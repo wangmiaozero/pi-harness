@@ -20,6 +20,8 @@ Release notes describe user-visible additions and fixes.
 #### Images
 
 - The image studio model picker uses the same borderless style as the quality selector.
+- The strength control appears only for models that support it and never shows an unclickable state.
+- Template details no longer offer a strength option.
 
 #### Startup
 

@@ -28,7 +28,6 @@ import StudioImageCard from '@renderer/features/image-studio/StudioImageCard.vue
 import ChatImagePreview from '@renderer/components/chat/ChatImagePreview.vue'
 import ComposerModelPicker from '@renderer/components/chat/ComposerModelPicker.vue'
 import Button from '@renderer/components/ui/Button.vue'
-import Select from '@renderer/components/ui/Select.vue'
 import Textarea from '@renderer/components/ui/Textarea.vue'
 
 const { t } = useI18n()
@@ -136,12 +135,6 @@ const supportsQuality = computed(() => isGptImageModel(selectedModel.value?.mode
 const qualityLabel = computed(() =>
   t(`imageStudio.qualities.${supportsQuality.value ? studio.quality : 'auto'}`)
 )
-const qualityOptions = computed(() =>
-  IMAGE_QUALITIES.map((value) => ({
-    value,
-    label: t(`imageStudio.qualities.${value}`)
-  }))
-)
 const activeTemplatePrompt = computed(() =>
   activeTemplate.value ? t(`imageStudio.templatesData.${activeTemplate.value}.prompt`) : ''
 )
@@ -201,12 +194,6 @@ async function applyTemplate() {
   studio.prompt = t(`imageStudio.templatesData.${activeTemplate.value}.prompt`)
   activeTemplate.value = null
   await focusPrompt()
-}
-
-function setTemplateQuality(value: string) {
-  if ((IMAGE_QUALITIES as readonly string[]).includes(value)) {
-    studio.quality = value as (typeof IMAGE_QUALITIES)[number]
-  }
 }
 
 async function focusPrompt() {
@@ -453,12 +440,13 @@ function generate() {
                 test-id="image-studio-model"
                 class="image-studio__model"
               />
-              <PopoverRoot>
+              <!-- Strength only applies to GPT image models. Other models use
+                   their provider's default, so the control stays hidden for them. -->
+              <PopoverRoot v-if="supportsQuality">
                 <PopoverTrigger as-child>
                   <Button
                     variant="ghost"
                     size="sm"
-                    :disabled="!supportsQuality"
                     :aria-label="t('imageStudio.quality')"
                     :title="t('imageStudio.quality')"
                     class="image-studio__quality"
@@ -558,18 +546,6 @@ function generate() {
           >
             {{ t(promptExpanded ? 'imageStudio.showLess' : 'imageStudio.showMore') }}
           </button>
-          <div class="image-template-dialog__row">
-            <span>{{ t('imageStudio.quality') }}</span>
-            <Select
-              :model-value="supportsQuality ? studio.quality : 'auto'"
-              :options="qualityOptions"
-              :disabled="!supportsQuality"
-              :aria-label="t('imageStudio.quality')"
-              size="sm"
-              data-testid="image-template-quality"
-              @update:model-value="setTemplateQuality"
-            />
-          </div>
           <p class="image-template-dialog__hint">{{ t('imageStudio.referenceHint') }}</p>
           <button
             type="button"
@@ -1030,16 +1006,6 @@ function generate() {
   color: var(--text-primary);
   font-size: 13px;
   font-weight: 600;
-}
-.image-template-dialog__row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  font-size: 13px;
-}
-.image-template-dialog__row > :last-child {
-  width: 112px;
 }
 .image-template-dialog__hint {
   margin: 4px 0 0;
