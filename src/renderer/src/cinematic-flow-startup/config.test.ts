@@ -5,6 +5,7 @@ import {
   briefFlowTime,
   flowDismissalCap,
   flowResolution,
+  flowRingRadius,
   flowStage,
   irisRadius
 } from './config'
@@ -54,5 +55,22 @@ describe('Cinematic Flow timeline', () => {
     expect(area * low ** 2).toBeLessThanOrEqual(1_050_001)
     expect(low).toBeLessThan(high)
     expect(flowResolution(600, 400, 1, false)).toBe(1)
+  })
+
+  it('keeps the short cover ring inside its shorter canvas', () => {
+    // The brief canvas is roughly the top two thirds of a 16:10 window.
+    const width = 1200
+    const height = 500
+    const radius = flowRingRadius(width, height, true)
+    // Worst orbit reach below the center: lane spread, tilt oscillation,
+    // perspective gain, ripple and the cross-plane drift.
+    expect(radius * 1.04 + 0.05 * Math.min(width, height)).toBeLessThanOrEqual(height / 2)
+    // The ring stays prominent instead of shrinking to a dot.
+    expect(radius).toBeGreaterThan(height * 0.35)
+  })
+
+  it('keeps the full cinematic ring bleeding across wide windows', () => {
+    expect(flowRingRadius(1024, 666, false)).toBe(1024 * 0.48)
+    expect(flowRingRadius(1024, 426, true)).toBeLessThan(flowRingRadius(1024, 426, false))
   })
 })

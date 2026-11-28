@@ -1,4 +1,4 @@
-import { FLOW_LIMITS, FLOW_TIMELINE as T, flowResolution, smooth } from './config'
+import { FLOW_LIMITS, FLOW_TIMELINE as T, flowResolution, flowRingRadius, smooth } from './config'
 import { prepareFlowShapes } from './paths'
 
 const TAU = Math.PI * 2
@@ -27,7 +27,7 @@ function makeSeed() {
   return canvas
 }
 
-export function createFlowRenderer(canvas: HTMLCanvasElement) {
+export function createFlowRenderer(canvas: HTMLCanvasElement, fitRing = false) {
   const light = document.createElement('canvas')
   const frontContext = canvas.getContext('2d')
   const bloomContext = light.getContext('2d')
@@ -131,7 +131,7 @@ export function createFlowRenderer(canvas: HTMLCanvasElement) {
     const tilt = -0.47 + Math.sin(seconds * 0.85) * 0.17
     const tiltX = Math.cos(tilt)
     const tiltY = Math.sin(tilt)
-    const radius = Math.min(w * 0.48, h * 0.74) * (1 - collapse * 0.62)
+    const radius = flowRingRadius(w, h, fitRing) * (1 - collapse * 0.62)
     const rotation = (seconds - 9) * 1.14 + collapse * 1.75
     const step = low ? 2 : 1
     const last = points - 1

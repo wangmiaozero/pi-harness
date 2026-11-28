@@ -95,3 +95,14 @@ export function irisRadius(width: number, height: number, progress: number): num
   const t = clamp(progress)
   return (Math.hypot(width, height) / 2 + 3) * (t * t * (3 - 2 * t))
 }
+
+/**
+ * Orbit ring radius for the cover canvas. The short cover renders in a canvas
+ * shorter than the window, so its ring must fit inside the canvas instead of
+ * bleeding past the top and bottom edges like the full cinematic. The tilt
+ * oscillation, perspective gain, lane spread, ripple and drift together reach
+ * about 1.04 x this radius below the center, hence the smaller factor.
+ */
+export function flowRingRadius(width: number, height: number, fit: boolean): number {
+  return Math.min(width * 0.48, height * (fit ? 0.42 : 0.74))
+}

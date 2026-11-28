@@ -20,6 +20,8 @@ Release notes describe user-visible additions and fixes.
 #### Startup
 
 - The workspace opens even when the theme catalog is slow to load.
+- Every launch plays the same default startup animation instead of alternating between a long and a short sequence.
+- The short startup sequence keeps the full ring in view instead of cutting it off at the top and bottom.
 
 ## 2.4.21 — 2026-11-28
 

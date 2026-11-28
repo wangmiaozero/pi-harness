@@ -204,7 +204,7 @@ onMounted(() => {
     }
     const element = canvas.value!
     element.addEventListener('contextlost', onContextLost)
-    renderer = createFlowRenderer(element)
+    renderer = createFlowRenderer(element, Boolean(props.brief))
     low = navigator.hardwareConcurrency > 0 && navigator.hardwareConcurrency <= 4
     resize()
     observer = new ResizeObserver(resizeSafely)
