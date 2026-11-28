@@ -208,9 +208,10 @@ for (const [withImage, precreated] of [
         await composer.getByTestId('composer-add').click()
         await expect(page.getByTestId('composer-mode-goal')).toBeDisabled()
         await expect(page.getByTestId('composer-mode-plan')).toBeDisabled()
+        const attachImage = page.getByTestId('composer-add-image')
         const [chooser] = await Promise.all([
           page.waitForEvent('filechooser'),
-          page.getByTestId('composer-add-image').click()
+          attachImage.click()
         ])
         await chooser.setFiles({
           name: 'follow-up.png',
@@ -218,6 +219,7 @@ for (const [withImage, precreated] of [
           buffer: Buffer.from(imageData, 'base64')
         })
         await expect(composer.getByAltText('follow-up.png')).toBeVisible()
+        await expect(attachImage).toBeHidden()
         await expect(editor).toBeFocused()
         await expect(queue).toBeHidden()
         await editor.pressSequentially(queuedText)

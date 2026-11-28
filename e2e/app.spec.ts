@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures'
+import { IPC_INVOKE } from '../src/shared/ipc/channels'
 
 test.describe('Application shell', () => {
   test('double-clicking the titlebar restores and maximizes the window', async ({
@@ -161,6 +162,37 @@ test.describe('Application shell', () => {
     await expect(startup).toHaveAttribute('data-flow-stage', 'iris')
     await expect(startup).toHaveCount(0)
     await expect(page.getByTestId('app-shell')).toBeVisible()
+  })
+
+  test('opens the workspace while the optional theme catalog is still pending', async ({
+    page,
+    electronApp
+  }) => {
+    await electronApp.evaluate(({ ipcMain }, channel) => {
+      let release!: () => void
+      const pending = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      ipcMain.removeHandler(channel)
+      ipcMain.handle(channel, async () => {
+        await pending
+        return { ok: true, data: { themes: [], pets: [] } }
+      })
+      ipcMain.once('e2e:release-startup-catalog', release)
+    }, IPC_INVOKE.marketInstalled)
+    try {
+      await page.reload()
+      await expect(page.getByTestId('app-shell')).toBeAttached()
+      const startup = page.getByTestId('startup-animation')
+      await expect(startup).toHaveAttribute('data-startup-variant', 'pending')
+      await expect(startup).toBeHidden({ timeout: 12_000 })
+      await page.locator('a[href="#/workspace"]').click()
+      await expect(page.getByTestId('composer-editor')).toBeVisible()
+    } finally {
+      await electronApp.evaluate(({ ipcMain }) => {
+        ipcMain.emit('e2e:release-startup-catalog')
+      })
+    }
   })
 
   test('keeps the command palette open on outside clicks and closes by Escape or its close button', async ({

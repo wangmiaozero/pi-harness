@@ -22,7 +22,13 @@ import type { AppUpdateState } from '@shared/ipc/api-types'
 import { usePetStore } from '@renderer/stores/pet'
 import { installPetRuntimeAdapter } from '@renderer/pet/install-runtime-adapter'
 import { MASCOT_ENABLED } from '@shared/feature-flags'
-import { runtimeStartupChecks, startupChecks, startupPhase, startupScheme } from './startup'
+import {
+  runtimeStartupChecks,
+  startupCatalogReady,
+  startupChecks,
+  startupPhase,
+  startupScheme
+} from './startup'
 import {
   applyVisualSkin,
   setInstalledPetIds,
@@ -171,7 +177,7 @@ async function bootstrap() {
 setInstalledThemeAssets([])
 setInstalledPetIds([])
 void bootstrap()
-if (startupScheme === 'flow') app.mount('#app')
+app.mount('#app')
 void getApi()
   .market.installed()
   .then((installed) => {
@@ -180,7 +186,7 @@ void getApi()
   })
   .catch(() => undefined)
   .finally(() => {
-    if (startupScheme !== 'flow') app.mount('#app')
+    startupCatalogReady.value = true
   })
 
 if (import.meta.hot) {

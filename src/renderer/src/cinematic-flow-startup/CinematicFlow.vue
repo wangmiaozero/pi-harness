@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { LEGACY_STARTUP_MAX_MS } from '@renderer/startup'
 import {
   BRIEF_FLOW,
   FLOW_LIMITS,
@@ -64,6 +65,10 @@ function applyIris(now: number): void {
 function tick(now: number): void {
   frame = 0
   if (ended) return
+  if (props.brief && performance.now() >= LEGACY_STARTUP_MAX_MS) {
+    end('timeout')
+    return
+  }
   try {
     if (revealStarted !== undefined) {
       applyIris(now)

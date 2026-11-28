@@ -5,6 +5,7 @@ import type { StartupScheme } from '@shared/startup-selection'
 export type StartupPhase = 'settings' | 'services' | 'ready'
 
 export const STARTUP_MINIMUM_VISIBLE_MS = 5000
+export const LEGACY_STARTUP_MAX_MS = 10_000
 
 /** Cold process launch only. A later window in the same process passes startup=0. */
 export function shouldPlayStartupAnimation(search: string): boolean {
@@ -13,6 +14,7 @@ export function shouldPlayStartupAnimation(search: string): boolean {
 }
 
 export const startupPhase = ref<StartupPhase>('settings')
+export const startupCatalogReady = ref(false)
 const search = typeof location === 'undefined' ? '' : location.search
 export const startupScheme: StartupScheme =
   new URLSearchParams(search).get('startup') === 'flow' ? 'flow' : 'legacy'

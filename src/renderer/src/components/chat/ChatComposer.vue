@@ -142,6 +142,7 @@ const moreOpen = ref(false)
 const dragActive = ref(false)
 const pendingImageReads = reactive(new Map<string, number>())
 const pendingImageCount = computed(() => pendingImageReads.get(workspace.draftKey) ?? 0)
+let closingAddMenuForImagePicker = false
 const modelSwitching = ref(false)
 const imageModelValue = ref<string | null>(null)
 const skillMention = ref<ActiveSkillMention | null>(null)
@@ -169,7 +170,8 @@ function switchComposerMode(mode: AgentMode) {
 }
 
 function restoreAddMenuFocus(event: Event) {
-  if (editorFocused.value) event.preventDefault()
+  if (closingAddMenuForImagePicker || editorFocused.value) event.preventDefault()
+  closingAddMenuForImagePicker = false
 }
 const permissionModeValue = computed({
   get: () => permission.modeFor(sessions.currentId),
@@ -1010,7 +1012,12 @@ function chooseImages() {
     warnImageUnsupported()
     return
   }
-  fileInput.value?.click()
+  const input = fileInput.value
+  if (!input) return
+  // The picker returns focus to the editor. Do not let the closing menu
+  // schedule its own focus restoration while the picker is still open.
+  closingAddMenuForImagePicker = true
+  input.click()
 }
 
 function onFileChange(event: Event) {
@@ -1020,6 +1027,10 @@ function onFileChange(event: Event) {
   if (!files.length || inputLocked.value) return
   void processImageFiles(files)
   focus()
+}
+
+function onFileCancel() {
+  if (active.value && !inputLocked.value) focus()
 }
 async function savePastedToSession(files: File[]): Promise<string[] | null> {
   try {
@@ -1195,6 +1206,7 @@ onBeforeUnmount(() => {
         multiple
         class="hidden"
         @change="onFileChange"
+        @cancel="onFileCancel"
       />
       <section
         v-if="queuePreviews.length"

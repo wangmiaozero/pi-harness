@@ -15,6 +15,11 @@ Release notes describe user-visible additions and fixes.
 #### Chat
 
 - Expand reasoning in one step, including when it appears alongside tool calls. Consecutive reasoning fragments open together in Full History and AI Sessions.
+- The message editor keeps focus after the image picker closes.
+
+#### Startup
+
+- The workspace opens even when the theme catalog is slow to load.
 
 ## 2.4.21 — 2026-11-28
 

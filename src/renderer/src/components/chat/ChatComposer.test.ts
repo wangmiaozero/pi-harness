@@ -132,6 +132,41 @@ function addMenuItem(testId: string) {
 }
 
 describe('ChatComposer Add menu', () => {
+  it('keeps editor focus after selecting or canceling an image attachment', async () => {
+    const models = useModelsStore()
+    useProvidersStore().items = [provider()]
+    models.items = [model('vision', true)]
+    models.active = { providerKey: 'provider', modelId: 'vision' }
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const wrapper = mount(ChatComposer, {
+        attachTo: document.body,
+        props: { soundEnabled: false },
+        global: { plugins: [i18n] }
+      })
+      const editor = wrapper.get('[data-testid="composer-editor"]')
+      const picker = wrapper.get<HTMLInputElement>('input[type="file"]')
+      const pickerClick = vi.spyOn(picker.element, 'click').mockImplementation(() => {})
+      await openAddMenu(wrapper)
+      await addMenuItem('composer-add-image').trigger('click')
+      expect(pickerClick).toHaveBeenCalledOnce()
+      const file = new File(['fixture'], 'fixture.png', { type: 'image/png' })
+      Object.defineProperty(picker.element, 'files', { value: [file] })
+      await picker.trigger('change')
+      expect(document.activeElement).toBe(editor.element)
+      await vi.runOnlyPendingTimersAsync()
+      expect(document.activeElement).toBe(editor.element)
+
+      await openAddMenu(wrapper)
+      await addMenuItem('composer-add-image').trigger('click')
+      await vi.runOnlyPendingTimersAsync()
+      await picker.trigger('cancel')
+      expect(document.activeElement).toBe(editor.element)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('applies and clears Goal and Plan choices for the normal send action', async () => {
     const workspace = useWorkspaceStore()
     workspace.projectRoots = ['/code/test']

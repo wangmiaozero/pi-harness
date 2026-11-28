@@ -10,8 +10,10 @@ import {
   type Component
 } from 'vue'
 import {
+  LEGACY_STARTUP_MAX_MS,
   STARTUP_MINIMUM_VISIBLE_MS,
   startupAnimationVisible,
+  startupCatalogReady,
   startupPhase,
   startupScheme
 } from '@renderer/startup'
@@ -470,7 +472,9 @@ async function beginFlow(animate = true): Promise<void> {
   setCinematicCover(true)
   if (dismissalTimer === undefined)
     dismissalTimer = setTimeout(() => fallbackFlow(true), flowDismissalCap(brief))
-  if (!animate || prefersReducedMotion()) {
+  const hasTimeToAnimate = () =>
+    !brief || performance.now() + BRIEF_FLOW.end < LEGACY_STARTUP_MAX_MS
+  if (!animate || prefersReducedMotion() || !hasTimeToAnimate()) {
     fallbackFlow()
     return
   }
@@ -478,7 +482,9 @@ async function beginFlow(animate = true): Promise<void> {
   flowTimer = setTimeout(() => fallbackFlow(), FLOW_LIMITS.moduleTimeout)
   try {
     const { default: Flow } = await import('@renderer/cinematic-flow-startup/CinematicFlow.vue')
-    if (visible.value && mode.value === 'flow') flowComponent.value = Flow
+    if (!visible.value || mode.value !== 'flow') return
+    if (hasTimeToAnimate()) flowComponent.value = Flow
+    else fallbackFlow()
   } catch {
     fallbackFlow()
   }
@@ -539,6 +545,7 @@ async function beginVideoStartup(clip: DeepseekBootClip): Promise<void> {
 
 function considerStartup(): void {
   if (startupScheme === 'flow' || !visible.value || !MASCOT_ENABLED || startupDecided) return
+  if (!startupCatalogReady.value) return
   if (settings.settings) {
     startupDecided = true
     const reducedMotion = prefersReducedMotion()
@@ -565,18 +572,24 @@ function considerStartup(): void {
   }
 }
 
-watch(() => [settings.settings, settings.loading, settings.error] as const, considerStartup, {
-  immediate: true
-})
+watch(
+  () => [settings.settings, settings.loading, settings.error, startupCatalogReady.value] as const,
+  considerStartup,
+  { immediate: true }
+)
 
 onMounted(() => {
   if (!visible.value) return
-  // Packaged tests only wait 12s. Hold plus a later flow deadline can exceed that
-  // when a frame blocks the clock, so the default cover has one deadline from mount.
+  // Include renderer initialization in the legacy cover's deadline.
   if (startupScheme !== 'flow') {
+    const remaining = LEGACY_STARTUP_MAX_MS - performance.now()
+    if (remaining <= 0) {
+      dismissCover()
+      return
+    }
     coverDeadline = setTimeout(() => {
       if (visible.value) dismissCover()
-    }, 10_000)
+    }, remaining)
   }
   if (startupScheme === 'flow') {
     void beginFlow()
