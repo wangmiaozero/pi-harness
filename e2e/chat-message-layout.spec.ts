@@ -10,7 +10,10 @@ const test = base.extend({
     const root = path.resolve(import.meta.dirname, '..')
     const piAgentDir = path.join(testUserData, 'mock-pi-role-layout')
     fs.cpSync(path.join(root, 'fixtures', 'mock-pi'), piAgentDir, { recursive: true })
-    fs.writeFileSync(path.join(testUserData, 'settings.json'), JSON.stringify({ theme: 'light' }))
+    fs.writeFileSync(
+      path.join(testUserData, 'settings.json'),
+      JSON.stringify({ theme: 'light', language: 'zh-CN' })
+    )
     seedSession(piAgentDir, workspaceRoot)
     await use(piAgentDir)
   }
