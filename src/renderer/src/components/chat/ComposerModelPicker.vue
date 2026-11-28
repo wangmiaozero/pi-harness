@@ -37,6 +37,7 @@ const props = withDefaults(
     refreshLabel?: string
     refreshing?: boolean
     showThinking?: boolean
+    ghost?: boolean
     ariaLabel?: string
     testId?: string
   }>(),
@@ -48,6 +49,7 @@ const props = withDefaults(
     refreshGroup: '',
     refreshLabel: '',
     showThinking: true,
+    ghost: false,
     ariaLabel: '',
     testId: 'workspace-model-select'
   }
@@ -337,7 +339,12 @@ watch(active, (visible) => {
     <button
       ref="trigger"
       type="button"
-      class="ui-select-trigger inline-flex h-[var(--height-select)] w-full items-center justify-start gap-2 rounded-[var(--radius-sm)] border border-[var(--control-border)] bg-[var(--control-bg)] px-2.5 text-left text-[13px] text-[var(--text-primary)] shadow-[var(--control-shadow)] transition-[background-color,border-color,box-shadow] duration-[var(--motion-fast)] ease-[var(--ease-out)] hover:border-[var(--control-border-hover)] hover:bg-[var(--control-bg-hover)] focus:border-[var(--accent)] focus:bg-[var(--control-bg-hover)] focus:outline-none focus:shadow-[var(--focus-ring)] disabled:cursor-not-allowed disabled:opacity-45"
+      class="ui-select-trigger inline-flex h-[var(--height-select)] w-full items-center justify-start gap-2 rounded-[var(--radius-sm)] px-2.5 text-left text-[13px] transition-[background-color,border-color,box-shadow,color] duration-[var(--motion-fast)] ease-[var(--ease-out)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-45"
+      :class="
+        ghost
+          ? 'bg-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] focus-visible:shadow-[var(--focus-ring)]'
+          : 'border border-[var(--control-border)] bg-[var(--control-bg)] text-[var(--text-primary)] shadow-[var(--control-shadow)] hover:border-[var(--control-border-hover)] hover:bg-[var(--control-bg-hover)] focus:border-[var(--accent)] focus:bg-[var(--control-bg-hover)] focus:shadow-[var(--focus-ring)]'
+      "
       :disabled="disabled"
       :aria-disabled="switching || undefined"
       :aria-expanded="open"

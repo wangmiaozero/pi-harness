@@ -17,6 +17,10 @@ Release notes describe user-visible additions and fixes.
 - Expand reasoning in one step, including when it appears alongside tool calls. Consecutive reasoning fragments open together in Full History and AI Sessions.
 - The message editor keeps focus after the image picker closes.
 
+#### Images
+
+- The image studio model picker uses the same borderless style as the quality selector.
+
 #### Startup
 
 - The workspace opens even when the theme catalog is slow to load.

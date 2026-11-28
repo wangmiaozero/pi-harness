@@ -448,6 +448,7 @@ function generate() {
                 v-model:model="studio.model"
                 :options="modelMenu"
                 :show-thinking="false"
+                ghost
                 :aria-label="t('imageStudio.model')"
                 test-id="image-studio-model"
                 class="image-studio__model"
