@@ -54,7 +54,11 @@ function createHooks(overrides: Partial<CheckpointHooks> = {}): {
 }
 
 describe('CheckpointService', () => {
-  it('retains recovery anchors created concurrently for different sessions', async () => {
+  // 20 concurrent creates enqueue 20 serialized file-lease + fsync store
+  // mutations. That deterministic I/O cost legitimately exceeds vitest's 5s
+  // default on loaded CI runners (observed >5s on Windows). The await below
+  // is already the real completion signal — the budget only sizes it.
+  it('retains recovery anchors created concurrently for different sessions', { timeout: 60_000 }, async () => {
     const store = createStore()
     const service = new CheckpointService(store, createHooks().hooks)
     const checkpoints = await Promise.all(
