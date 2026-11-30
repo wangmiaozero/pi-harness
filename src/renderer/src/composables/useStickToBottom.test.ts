@@ -24,7 +24,8 @@ class FakeScroller {
     return { left: 0, top: 0, right: 320, bottom: 400, width: 320, height: 400 }
   }
 
-  scrollTo(options: { top?: number }) {
+  scrollTo(options: { top?: number; behavior?: ScrollBehavior }) {
+    if (options.behavior === 'smooth') return
     this.scrollTop = options.top ?? this.scrollTop
   }
 
@@ -175,6 +176,26 @@ describe('useStickToBottom', () => {
     api.scheduleSync()
     await flushFrames()
     expect(scroller.scrollTop).toBe(startTop)
+  })
+
+  it('does not reattach to the bottom while an explicit top scroll is pending', () => {
+    const { scroller, api } = setup({ scrollHeight: 800 })
+    vi.useFakeTimers()
+    try {
+      api.scrollToEdge('top', 'smooth')
+      scroller.scrollTop = 400
+      vi.advanceTimersByTime(401)
+      api.onScroll()
+
+      expect(api.isStuck()).toBe(false)
+
+      scroller.scrollTop = 100
+      scroller.scrollTop = 400
+      expect(api.isStuck()).toBe(true)
+    } finally {
+      api.unbind()
+      vi.useRealTimers()
+    }
   })
 
   it('reports the edge threshold used by the scroll controls', () => {
