@@ -1,6 +1,16 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { ArrowUp, ChevronDown, Image, Images, LoaderCircle, Plus, Square, X } from '@lucide/vue'
+import {
+  ArrowUp,
+  ChevronDown,
+  ChevronRight,
+  Image,
+  Images,
+  LoaderCircle,
+  Plus,
+  Square,
+  X
+} from '@lucide/vue'
 import { PopoverContent, PopoverRoot, PopoverTrigger } from 'reka-ui'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -320,6 +330,9 @@ function generate() {
             type="button"
             class="image-template"
             :aria-label="t(`imageStudio.templatesData.${id}.name`)"
+            :aria-describedby="
+              studio.section === 'templates' ? `image-template-prompt-${id}` : undefined
+            "
             @click="openTemplate(id)"
           >
             <span
@@ -327,13 +340,21 @@ function generate() {
               :class="'image-template__art--' + id"
               aria-hidden="true"
             >
-              <span class="image-template__caption">{{
+              <span v-if="studio.section === 'featured'" class="image-template__caption">
+                {{ t(`imageStudio.templatesData.${id}.name`) }}
+              </span>
+            </span>
+            <span v-if="studio.section === 'templates'" class="image-template__details">
+              <span class="image-template__name">{{
                 t(`imageStudio.templatesData.${id}.name`)
               }}</span>
+              <span class="image-template__chevron" aria-hidden="true">
+                <ChevronRight class="size-3.5" />
+              </span>
+              <span :id="`image-template-prompt-${id}`" class="image-template__prompt">
+                {{ t(`imageStudio.templatesData.${id}.prompt`) }}
+              </span>
             </span>
-            <span v-if="studio.section === 'templates'" class="image-template__prompt">{{
-              t(`imageStudio.templatesData.${id}.prompt`)
-            }}</span>
           </button>
         </div>
         <template v-else>
@@ -656,6 +677,10 @@ function generate() {
   gap: 14px;
   padding-bottom: 140px;
 }
+.image-studio__grid--templates {
+  row-gap: 18px;
+  padding-top: 2px;
+}
 .image-studio__dock {
   position: absolute;
   z-index: 5;
@@ -865,8 +890,17 @@ function generate() {
   border-radius: 12px;
   background: transparent;
 }
-.image-template:hover {
+.image-studio__grid:not(.image-studio__grid--templates) .image-template:hover {
   filter: brightness(1.03);
+}
+.image-studio__grid--templates .image-template {
+  cursor: pointer;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+}
+.image-studio__grid--templates .image-template:hover {
+  border-color: var(--accent-border);
 }
 .image-template__art {
   position: relative;
@@ -877,6 +911,9 @@ function generate() {
   background-size: 200% 200%;
   background-repeat: no-repeat;
   background-image: url('../assets/image-studio-templates.webp');
+}
+.image-studio__grid--templates .image-template__art {
+  border-radius: 0;
 }
 .image-template__art--landscape {
   background-position: left top;
@@ -926,6 +963,46 @@ function generate() {
   background: linear-gradient(transparent, rgb(0 0 0 / 0.62));
   font-size: 13px;
   font-weight: 550;
+}
+.image-template__details {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 5px 8px;
+  padding: 10px 12px 12px;
+}
+.image-template__name {
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.image-template__chevron {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  border-radius: var(--radius-pill);
+  background: var(--bg-hover);
+  color: var(--text-secondary);
+}
+.image-template:is(:hover, :focus-visible) .image-template__chevron {
+  background: var(--accent-tint);
+  color: var(--accent);
+}
+.image-template__prompt {
+  display: -webkit-box;
+  overflow: hidden;
+  grid-column: 1 / -1;
+  min-height: 2lh;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 .image-template-layer {
   position: absolute;
@@ -1031,17 +1108,6 @@ function generate() {
 .image-template-dialog__apply {
   align-self: flex-end;
   margin-top: auto;
-}
-.image-template__prompt {
-  display: -webkit-box;
-  overflow: hidden;
-  min-height: calc(2em * 1.35);
-  margin: 0 12px 10px;
-  color: var(--text-secondary);
-  font-size: 12px;
-  line-height: 1.35;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
 }
 @media (max-width: 640px) {
   .image-studio__actions {

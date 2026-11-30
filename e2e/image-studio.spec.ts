@@ -49,7 +49,11 @@ test('opens Images below Home and shows the gallery with a floating composer', a
   await page.screenshot({ path: testInfo.outputPath('image-studio-layout.png') })
 
   await studio.getByTestId('image-studio-templates').click()
-  await studio.getByTestId('image-template-landscape').click()
+  const landscape = studio.getByRole('button', { name: '高山蓝调时刻' })
+  await expect(landscape).toHaveAccessibleDescription(/胶片摄影/)
+  await waitForTemplateArt(studio)
+  await page.screenshot({ path: testInfo.outputPath('image-studio-templates.png') })
+  await landscape.click()
   const templateDialog = page.getByTestId('image-template-dialog')
   await expect(templateDialog).toBeVisible()
   await expect(templateDialog).toContainText('胶片摄影')
