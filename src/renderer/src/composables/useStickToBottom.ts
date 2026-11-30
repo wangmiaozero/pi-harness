@@ -21,6 +21,7 @@ export function useStickToBottom(
   const atBottom = ref(true)
 
   let stickToBottom = true
+  let ignoreBottom = false
   let programmatic = false
   let programmaticGeneration = 0
   let syncFrame: number | null = null
@@ -112,10 +113,11 @@ export function useStickToBottom(
 
   function onScroll() {
     updateState()
+    if (!atBottom.value) ignoreBottom = false
     if (programmatic) return
     // A late layout/scroll event can arrive after the programmatic guard has
     // expired. Only explicit gestures should release follow mode.
-    if (atBottom.value) stickToBottom = true
+    if (atBottom.value && !ignoreBottom) stickToBottom = true
     else if (stickToBottom) scheduleSync()
   }
 
@@ -163,6 +165,7 @@ export function useStickToBottom(
   function scrollToEdge(edge: 'top' | 'bottom', behavior?: ScrollBehavior) {
     const el = scroller.value
     if (!el) return
+    ignoreBottom = edge === 'top'
     stickToBottom = edge === 'bottom'
     const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
     const resolved = behavior ?? (reducedMotion ? 'auto' : 'smooth')
