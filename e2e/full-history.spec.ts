@@ -57,6 +57,13 @@ test('renders full history inside the themed Pi-Harness dialog', async ({
       scrollTop()
     ])
 
+  // Late-rendered history grows the scroll height after the click and can
+  // park scrollTop above 0 forever — the poll then races the renderer and
+  // loses. Wait until every seeded message has mounted first: once the
+  // render settles, the scroll position stops moving and the click below
+  // deterministically reaches the top.
+  await expect(scroller.locator('[data-message-role="user"]')).toHaveCount(13)
+  await expect(scroller.locator('[data-message-role="assistant"]')).toHaveCount(13)
   // Leave follow-latest mode before measuring a reader's position. At the
   // bottom, late rendering of history can legitimately change scrollTop.
   await page.getByTestId('chat-scroll-top').click()
