@@ -27,38 +27,38 @@ describe.each(process.platform === 'darwin' ? (['darwin', 'linux'] as const) : [
     it('keeps home config edits live without subscribing to app state or nested home trees', async () => {
       directory = await mkdtemp(path.join(tmpdir(), 'workspace-home-'))
       const home = path.join(directory, 'home')
-      const state = path.join(home, 'AppData', 'Roaming', 'Pi-Harness')
-      const project = path.join(home, 'project', 'src')
+      const appData = path.join(home, 'AppData')
+      const state = path.join(appData, 'Roaming', 'Pi-Harness')
+      const projectRoot = path.join(home, 'project')
+      const source = path.join(projectRoot, 'src')
       const pi = path.join(home, '.pi', 'agent', 'sessions')
-      await Promise.all([state, project, pi].map((folder) => mkdir(folder, { recursive: true })))
+      await Promise.all([state, source, pi].map((folder) => mkdir(folder, { recursive: true })))
       const config = path.join(home, '.bashrc')
-      const nested = [
-        path.join(state, 'settings.json'),
-        path.join(pi, 'session.jsonl'),
-        path.join(project, 'main.ts')
-      ]
-      await Promise.all([config, ...nested].map((file) => writeFile(file, 'before')))
-      service = new WorkspaceWatcherService(platform, {
+      const sourceFile = path.join(source, 'main.ts')
+      const stateFiles = [path.join(state, 'settings.json'), path.join(pi, 'session.jsonl')]
+      await Promise.all([config, sourceFile, ...stateFiles].map((file) => writeFile(file, 'before')))
+      const watcher = new WorkspaceWatcherService(platform, {
         homeDirectory: home,
         excludedDirectories: [state]
       })
-      await service.sync([home])
-      await service.ready()
-      const changed = vi.fn()
-      service.onChange(changed)
-      await Promise.all(nested.map((file) => writeFile(file, 'after')))
-      await new Promise((resolve) => setTimeout(resolve, 700))
-      expect(changed).not.toHaveBeenCalled()
-      await writeFile(config, 'updated config')
-      await vi.waitFor(() => expect(changed).toHaveBeenCalledWith([home]), { timeout: 3000 })
+      service = watcher
+      await watcher.sync([home, projectRoot])
+      await watcher.ready()
 
-      // A separately selected project still gets recursive live updates.
-      const projectRoot = path.dirname(project)
-      await service.sync([projectRoot])
-      await service.ready()
-      changed.mockClear()
-      await writeFile(nested[2]!, 'explicit project edit')
-      await vi.waitFor(() => expect(changed).toHaveBeenCalledWith([projectRoot]), { timeout: 3000 })
+      // Creating an entry under AppData changes that directory's metadata on Windows.
+      // The only notification should be from the explicitly watched project's edit.
+      const projectEdit = new Promise<string[]>((resolve) => watcher.onChange(resolve))
+      await Promise.all([
+        ...stateFiles.map((file) => writeFile(file, 'after')),
+        writeFile(path.join(appData, 'new.txt'), 'background file')
+      ])
+      await writeFile(sourceFile, 'explicit project edit')
+      expect(await projectEdit).toEqual([projectRoot])
+
+      await watcher.sync([home])
+      const configEdit = new Promise<string[]>((resolve) => watcher.onChange(resolve))
+      await writeFile(config, 'updated config')
+      expect(await configEdit).toEqual([home])
     })
 
     it('ignores continuous application writes under an ordinary ancestor workspace', async () => {

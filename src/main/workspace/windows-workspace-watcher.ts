@@ -14,15 +14,18 @@ export function watchWindowsWorkspace(
 ): { close(): Promise<void>; ready: Promise<void> } {
   let closed = false
   let checking = false
-  const pending = new Set<string>()
+  const pending = new Map<string, 'change' | 'rename'>()
 
-  async function isVisible(relative: string): Promise<boolean> {
+  async function isVisible(relative: string, event: 'change' | 'rename'): Promise<boolean> {
     let file = root
     for (const segment of relative.split(path.sep)) {
       if (closed) return false
       file = path.join(file, segment)
       const stat = await lstat(file).catch(() => null)
       if (stat?.isSymbolicLink()) return false
+      // Windows reports metadata changes on direct child directories even for a
+      // non-recursive watch. Name changes still affect the shallow file tree.
+      if (depth === 0 && event === 'change' && stat?.isDirectory()) return false
       // A removed entry can still invalidate the file tree.
       if (!stat) break
     }
@@ -32,9 +35,9 @@ export function watchWindowsWorkspace(
   async function checkPending(): Promise<void> {
     checking = true
     try {
-      for (const relative of pending) {
+      for (const [relative, event] of pending) {
         pending.delete(relative)
-        if (!(await isVisible(relative)) || closed) continue
+        if (!(await isVisible(relative, event)) || closed) continue
         pending.clear()
         changed()
       }
@@ -43,7 +46,7 @@ export function watchWindowsWorkspace(
     }
   }
 
-  function onEvent(_event: string, filename: string | null): void {
+  function onEvent(event: 'change' | 'rename', filename: string | null): void {
     if (closed) return
     const file = path.resolve(root, filename ?? '')
     const relative = path.relative(root, file)
@@ -61,7 +64,7 @@ export function watchWindowsWorkspace(
       ignored(file)
     )
       return
-    pending.add(relative)
+    if (event === 'rename' || !pending.has(relative)) pending.set(relative, event)
     if (pending.size > MAX_PENDING_PATHS) {
       pending.clear()
       changed()

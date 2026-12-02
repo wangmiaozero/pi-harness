@@ -12,10 +12,12 @@ const fixture = vi.hoisted(() => ({
       (
         root: string,
         options: { recursive: boolean },
-        onEvent: (event: string, filename: string | null) => void
+        onEvent: (event: 'change' | 'rename', filename: string | null) => void
       ) => { on: (event: 'error', callback: (error: Error) => void) => void; close: () => void }
     >(),
-  lstat: vi.fn<(file: string) => Promise<{ isSymbolicLink: () => boolean }>>()
+  lstat: vi.fn<
+    (file: string) => Promise<{ isSymbolicLink: () => boolean; isDirectory: () => boolean }>
+  >()
 }))
 vi.mock('chokidar', () => ({ watch: fixture.watch }))
 vi.mock('node:fs', async (original) => ({
@@ -180,7 +182,8 @@ it('starts a single native Windows subscription without scanning project entries
   const close = vi.fn()
   fixture.watchWindows.mockReturnValue({ on: vi.fn(), close })
   fixture.lstat.mockImplementation(async (file) => ({
-    isSymbolicLink: () => file === path.join(root, 'linked')
+    isSymbolicLink: () => file === path.join(root, 'linked'),
+    isDirectory: () => false
   }))
   const watcher = new WorkspaceWatcherService('win32', {
     excludedDirectories: [appState]
@@ -231,6 +234,45 @@ it('starts a single native Windows subscription without scanning project entries
     await vi.advanceTimersByTimeAsync(200)
     expect(changed).not.toHaveBeenCalled()
     expect(close).toHaveBeenCalledOnce()
+  } finally {
+    await watcher.close()
+  }
+})
+
+it('filters Windows shallow directory metadata changes while preserving top-level edits', async () => {
+  directory = await fs.mkdtemp(path.join(os.tmpdir(), 'workspace-windows-shallow-'))
+  const home = directory
+  const project = path.join(home, 'project')
+  fixture.watchWindows.mockReturnValue({ on: vi.fn(), close: vi.fn() })
+  fixture.lstat.mockImplementation(async (file) => ({
+    isSymbolicLink: () => false,
+    isDirectory: () => file === project
+  }))
+  const watcher = new WorkspaceWatcherService('win32', { homeDirectory: home })
+  const changed = vi.fn()
+  watcher.onChange(changed)
+  try {
+    await watcher.sync([home])
+    const emit = fixture.watchWindows.mock.calls[0]![2]
+    vi.useFakeTimers()
+
+    emit('change', path.join('project', 'nested.txt'))
+    emit('change', 'project')
+    await vi.advanceTimersByTimeAsync(200)
+    expect(fixture.lstat).toHaveBeenCalledExactlyOnceWith(project)
+    expect(changed).not.toHaveBeenCalled()
+
+    emit('change', '.bashrc')
+    await vi.advanceTimersByTimeAsync(200)
+    expect(changed).toHaveBeenCalledExactlyOnceWith([home])
+
+    changed.mockClear()
+    // A name change must survive later metadata events for the same directory.
+    emit('change', 'project')
+    emit('rename', 'project')
+    emit('change', 'project')
+    await vi.advanceTimersByTimeAsync(200)
+    expect(changed).toHaveBeenCalledExactlyOnceWith([home])
   } finally {
     await watcher.close()
   }
