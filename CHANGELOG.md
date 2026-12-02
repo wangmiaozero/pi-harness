@@ -2,6 +2,32 @@
 
 Release notes describe user-visible additions and fixes.
 
+## 2.4.23 — 2026-12-02
+
+### Added
+
+#### Voice
+
+- Choose Doubao Realtime in voice settings to make calls with live transcripts, interrupt spoken replies, and send tasks to the workspace from a call.
+
+### Fixed
+
+#### Workspace
+
+- Opening or restoring a large workspace on Windows keeps the app responsive and files continue to update as they change.
+
+#### Chat
+
+- Full History stays at the top after you use the jump-to-top button.
+
+#### Images
+
+- Image template cards show the template name and prompt preview together below the thumbnail.
+
+#### Security
+
+- Fixed security issues in runtime archive extraction and voice connections.
+
 ## 2.4.22 — 2026-11-28
 
 ### Added

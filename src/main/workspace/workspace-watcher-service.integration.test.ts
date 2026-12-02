@@ -156,8 +156,8 @@ describe.each(process.platform === 'darwin' ? (['darwin', 'linux'] as const) : [
       await vi.waitFor(() => expect(changed).toHaveBeenCalledWith([root]), { timeout: 3000 })
     })
 
-    it.runIf(platform === 'darwin')(
-      'keeps descriptors bounded for thousands of assets and still delivers edits, additions, renames and removals',
+    it.runIf(platform === 'darwin' || platform === 'win32')(
+      'keeps watcher handles bounded for thousands of assets and delivers edits, additions, renames and removals',
       async () => {
         directory = await mkdtemp(path.join(tmpdir(), 'workspace-assets-'))
         const assets = path.join(directory, 'resources', 'petpacks')
@@ -168,11 +168,16 @@ describe.each(process.platform === 'darwin' ? (['darwin', 'linux'] as const) : [
               writeFile(path.join(assets, `${batch * 64 + index}.webp`), 'fixture')
             )
           )
-        const before = (await readdir('/dev/fd')).length
+        const nativeWatchers = () =>
+          process.getActiveResourcesInfo().filter((resource) => resource === 'FSEventWrap').length
+        const before = platform === 'darwin' ? (await readdir('/dev/fd')).length : nativeWatchers()
         await startWatching(directory)
-        const after = (await readdir('/dev/fd')).length
-        expect(after - before).toBeLessThan(32)
-        await expect(promisify(execFile)('/usr/bin/true')).resolves.toMatchObject({ stdout: '' })
+        if (platform === 'darwin') {
+          expect((await readdir('/dev/fd')).length - before).toBeLessThan(32)
+          await expect(promisify(execFile)('/usr/bin/true')).resolves.toMatchObject({ stdout: '' })
+        } else {
+          expect(nativeWatchers() - before).toBe(1)
+        }
         const changed = vi.fn()
         service!.onChange(changed)
         const original = path.join(assets, '0.webp')
@@ -191,8 +196,11 @@ describe.each(process.platform === 'darwin' ? (['darwin', 'linux'] as const) : [
           })
         }
         await service!.sync([])
-        const closed = (await readdir('/dev/fd')).length
-        expect(closed - before).toBeLessThan(8)
+        if (platform === 'darwin') {
+          expect((await readdir('/dev/fd')).length - before).toBeLessThan(8)
+        } else {
+          await vi.waitFor(() => expect(nativeWatchers()).toBe(before), { timeout: 3000 })
+        }
       }
     )
   }

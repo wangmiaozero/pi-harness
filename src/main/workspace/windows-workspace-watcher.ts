@@ -1,0 +1,93 @@
+import { watch } from 'node:fs'
+import { lstat } from 'node:fs/promises'
+import path from 'node:path'
+
+const MAX_PENDING_PATHS = 128
+
+/** ReadDirectoryChangesW watches a subtree through a single directory handle. */
+export function watchWindowsWorkspace(
+  root: string,
+  depth: number,
+  ignored: (file: string) => boolean,
+  changed: () => void,
+  failed: (error: unknown) => void
+): { close(): Promise<void>; ready: Promise<void> } {
+  let closed = false
+  let checking = false
+  const pending = new Set<string>()
+
+  async function isVisible(relative: string): Promise<boolean> {
+    let file = root
+    for (const segment of relative.split(path.sep)) {
+      if (closed) return false
+      file = path.join(file, segment)
+      const stat = await lstat(file).catch(() => null)
+      if (stat?.isSymbolicLink()) return false
+      // A removed entry can still invalidate the file tree.
+      if (!stat) break
+    }
+    return true
+  }
+
+  async function checkPending(): Promise<void> {
+    checking = true
+    try {
+      for (const relative of pending) {
+        pending.delete(relative)
+        if (!(await isVisible(relative)) || closed) continue
+        pending.clear()
+        changed()
+      }
+    } finally {
+      checking = false
+    }
+  }
+
+  function onEvent(_event: string, filename: string | null): void {
+    if (closed) return
+    const file = path.resolve(root, filename ?? '')
+    const relative = path.relative(root, file)
+    if (!relative) {
+      // Windows can omit the filename when its notification buffer overflows.
+      pending.clear()
+      changed()
+      return
+    }
+    if (
+      relative === '..' ||
+      relative.startsWith(`..${path.sep}`) ||
+      path.isAbsolute(relative) ||
+      relative.split(path.sep).length > depth + 1 ||
+      ignored(file)
+    )
+      return
+    pending.add(relative)
+    if (pending.size > MAX_PENDING_PATHS) {
+      pending.clear()
+      changed()
+    } else if (!checking) {
+      void checkPending().catch(onError)
+    }
+  }
+
+  function close(): void {
+    if (closed) return
+    closed = true
+    pending.clear()
+    watcher.close()
+  }
+
+  function onError(error: unknown): void {
+    close()
+    failed(error)
+  }
+
+  const watcher = watch(root, { recursive: depth > 0 }, onEvent)
+  watcher.on('error', onError)
+  return {
+    ready: Promise.resolve(),
+    async close() {
+      close()
+    }
+  }
+}

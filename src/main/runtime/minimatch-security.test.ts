@@ -23,14 +23,16 @@ afterEach(async () => {
 })
 
 it.each(['**/../a/b', '**/../x/y/'])(
-  'bounds Pi dependency preprocessing for repeated %s patterns',
+  'rejects repeated %s patterns that exceed the Pi dependency preprocessing limit',
   (segment) => {
-    expect(piRequire('minimatch/package.json').version).toBe('11.0.3')
-    const matcher = new Minimatch(Array(7).fill(segment).join('/'), {
-      optimizationLevel: 2,
-      braceExpandMax: 8
-    })
-    expect(matcher.set.length).toBeLessThanOrEqual(8)
+    expect(piRequire('minimatch/package.json').version).toBe('11.0.8')
+    expect(
+      () =>
+        new Minimatch(Array(7).fill(segment).join('/'), {
+          optimizationLevel: 2,
+          braceExpandMax: 8
+        })
+    ).toThrow(RangeError)
   }
 )
 
