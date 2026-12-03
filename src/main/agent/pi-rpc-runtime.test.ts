@@ -5,10 +5,14 @@ import { existsSync } from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 import http from 'node:http'
+import net from 'node:net'
 import type { SessionService } from '../sessions/session-service'
 import { RuntimeManager } from '../runtime/runtime-manager'
-import { PiRpcRuntime } from './pi-rpc-runtime'
+import { NO_PROGRESS_LIMIT_MS, PiRpcRuntime } from './pi-rpc-runtime'
 import { PiRpcClient } from './pi-rpc-client'
+import { DesktopBridge } from './desktop-bridge'
+import { IPC_EVENT } from '@shared/ipc/channels'
+import type { BrowserWindow } from 'electron'
 import * as discovery from '../environment/command-resolver'
 import { catalog, runtimeLayout, verifyDistribution } from '../runtime/distribution.mjs'
 import type { HarnessEvent } from '@shared/types/harness'
@@ -1192,4 +1196,313 @@ export default function(pi: any) {
       await new Promise<void>((resolve) => remote.close(() => resolve()))
     }
   }, 45_000)
+})
+
+/** Minimal desktop-extension peer: authenticates on the bridge socket and answers host calls. */
+class FakeDesktopExtension {
+  private socket: net.Socket | null = null
+  private buffer = ''
+  private nextId = 0
+  private readonly pending = new Map<string, (value: unknown) => void>()
+  constructor(
+    private readonly endpoint: string,
+    private readonly token: string,
+    private readonly sessionId: string
+  ) {}
+  connect(): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const socket = net.connect(this.endpoint)
+      socket.on('error', reject)
+      socket.on('connect', () => {
+        this.socket = socket
+        socket.write(JSON.stringify({ token: this.token }) + '\n')
+        resolve()
+      })
+      socket.on('data', (chunk: Buffer) => {
+        this.buffer += chunk.toString('utf8')
+        let newline: number
+        while ((newline = this.buffer.indexOf('\n')) >= 0) {
+          const line = this.buffer.slice(0, newline)
+          this.buffer = this.buffer.slice(newline + 1)
+          const message = JSON.parse(line) as {
+            type?: string
+            id?: string
+            method?: string
+            data?: unknown
+          }
+          if (message.type === 'response' && message.id) {
+            const settle = this.pending.get(message.id)
+            if (settle) {
+              this.pending.delete(message.id)
+              settle(message.data)
+            }
+          } else if (message.type === 'request' && message.id && message.method) {
+            socket.write(
+              JSON.stringify({
+                type: 'response',
+                id: message.id,
+                data: this.answer(message.method)
+              }) + '\n'
+            )
+          }
+        }
+      })
+    })
+  }
+  private answer(method: string): unknown {
+    if (method === 'snapshot')
+      return {
+        tools: [],
+        entries: [],
+        branch: [],
+        leafId: null,
+        sessionId: this.sessionId,
+        idle: true
+      }
+    return null
+  }
+  call(method: string, params: Record<string, unknown> = {}): Promise<unknown> {
+    const id = `extension-${this.nextId++}`
+    return new Promise((resolve) => {
+      this.pending.set(id, resolve)
+      this.socket?.write(JSON.stringify({ type: 'request', id, method, params }) + '\n')
+    })
+  }
+  destroy(): void {
+    this.socket?.destroy()
+    this.socket = null
+  }
+}
+
+describe('PiRpcRuntime no-progress watchdog', () => {
+  const SESSION_ID = 'watchdog-fixture-session'
+  let root: string
+  let cwd: string
+  let config: string
+  let runtime: PiRpcRuntime
+  let endpoint: string
+  let token: string
+  let extension: FakeDesktopExtension | null = null
+  const sinks: Array<(event: Record<string, unknown>) => void> = []
+  const events: HarnessEvent[] = []
+  const windowSend = vi.fn()
+
+  const until = async (ready: () => boolean): Promise<void> => {
+    while (!ready()) await new Promise((resolve) => setImmediate(resolve))
+  }
+  const piEmits = (event: Record<string, unknown>): void => sinks[sinks.length - 1]!(event)
+  const failures = (): HarnessEvent[] => events.filter((event) => event.type === 'runtime.error')
+
+  beforeEach(async () => {
+    root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'pi watchdog ')))
+    cwd = path.join(root, 'workspace')
+    config = path.join(root, 'agent')
+    await fs.mkdir(cwd)
+    await fs.mkdir(config)
+    endpoint = ''
+    token = ''
+    sinks.length = 0
+    events.length = 0
+    windowSend.mockReset()
+    extension = null
+    vi.spyOn(PiRpcClient.prototype, 'start').mockImplementation(() => {})
+    vi.spyOn(PiRpcClient.prototype, 'stop').mockImplementation(async () => {})
+    vi.spyOn(PiRpcClient.prototype, 'request').mockImplementation(async (command) => {
+      if (command.type === 'get_state')
+        return { sessionId: SESSION_ID, sessionFile: path.join(config, 'session.jsonl') }
+      if (command.type === 'prompt') return { disposition: 'started' }
+      return null
+    })
+    const onEvent = PiRpcClient.prototype.onEvent
+    vi.spyOn(PiRpcClient.prototype, 'onEvent').mockImplementation(function (
+      this: PiRpcClient,
+      listener
+    ) {
+      sinks.push(listener)
+      return onEvent.call(this, listener)
+    })
+    const bridgeStart = DesktopBridge.prototype.start
+    vi.spyOn(DesktopBridge.prototype, 'start').mockImplementation(async function (
+      this: DesktopBridge,
+      directory: string
+    ) {
+      const env = await bridgeStart.call(this, directory)
+      endpoint = String(env.PI_HARNESS_DESKTOP_SOCKET ?? '')
+      token = String(env.PI_HARNESS_DESKTOP_TOKEN ?? '')
+      return env
+    })
+    const paths = new Map<string, string>()
+    const sessions = {
+      cachePath: (id: string, file: string) => paths.set(id, file),
+      invalidate: () => {},
+      resolvePath: async (id: string) => paths.get(id) ?? null,
+      get: async () => ({ info: { cwd } })
+    } as unknown as SessionService
+    const runtimes = {
+      resolve: async (kind: string) => ({ valid: true, executablePath: `fixture-${kind}.exe` }),
+      environment: async () => ({}),
+      isChanging: () => false
+    } as unknown as RuntimeManager
+    runtime = new PiRpcRuntime(sessions, runtimes, {
+      configDir: () => config,
+      extensionPath: 'fixture-extension.mjs'
+    })
+    runtime.attachWindow(
+      () =>
+        ({
+          isDestroyed: () => false,
+          webContents: { isDestroyed: () => false, send: windowSend }
+        }) as unknown as BrowserWindow
+    )
+  })
+  afterEach(async () => {
+    vi.useRealTimers()
+    await runtime?.shutdownAll()
+    extension?.destroy()
+    vi.restoreAllMocks()
+    await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+  })
+
+  const startBusySession = async (emitAgentStart = true): Promise<void> => {
+    const starting = runtime.startSession({ cwd })
+    await until(() => endpoint !== '')
+    extension = new FakeDesktopExtension(endpoint, token, SESSION_ID)
+    await extension.connect()
+    await extension.call('ready', {})
+    expect((await starting).sessionId).toBe(SESSION_ID)
+    runtime.subscribe(SESSION_ID, (event) => events.push(event))
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    await runtime.prompt(SESSION_ID, 'Start the fixture run')
+    if (emitAgentStart) piEmits({ type: 'agent_start' })
+    expect(runtime.listRunning()).toEqual([SESSION_ID])
+  }
+  const converge = async (): Promise<void> => {
+    vi.useRealTimers()
+    await until(() => failures().length > 0)
+  }
+
+  it('converges a busy session that stops making progress', async () => {
+    await startBusySession()
+    vi.advanceTimersByTime(NO_PROGRESS_LIMIT_MS)
+    await converge()
+    expect(failures()).toHaveLength(1)
+    expect(String((failures()[0] as { message?: unknown }).message)).toContain(
+      'stopped making progress'
+    )
+    expect(runtime.listRunning()).toEqual([])
+    expect(await runtime.getAgentState(SESSION_ID)).toBeNull()
+  }, 15_000)
+
+  it('converges a run that goes silent before the first agent_start event', async () => {
+    await startBusySession(false)
+    vi.advanceTimersByTime(NO_PROGRESS_LIMIT_MS - 1)
+    expect(runtime.listRunning()).toEqual([SESSION_ID])
+    vi.advanceTimersByTime(1)
+    await converge()
+    expect(failures()).toHaveLength(1)
+    expect(String((failures()[0] as { message?: unknown }).message)).toContain(
+      'stopped making progress'
+    )
+    expect(runtime.listRunning()).toEqual([])
+    expect(await runtime.getAgentState(SESSION_ID)).toBeNull()
+  }, 15_000)
+
+  it('re-arms on Pi progress events so an active run survives far past the threshold', async () => {
+    await startBusySession()
+    const steps: Array<[number, Record<string, unknown>]> = [
+      [20 * 60_000, { type: 'message_update', assistantMessageEvent: { delta: 'still working' } }],
+      [20 * 60_000, { type: 'tool_execution_start', toolCallId: 'tool-1', toolName: 'bash' }],
+      [29 * 60_000, { type: 'tool_execution_update', toolCallId: 'tool-1', toolName: 'bash' }],
+      [29 * 60_000, { type: 'tool_execution_end', toolCallId: 'tool-1', toolName: 'bash' }]
+    ]
+    for (const [gap, progress] of steps) {
+      vi.advanceTimersByTime(gap)
+      piEmits(progress)
+      expect(runtime.listRunning()).toEqual([SESSION_ID])
+    }
+    vi.advanceTimersByTime(NO_PROGRESS_LIMIT_MS - 1)
+    expect(runtime.listRunning()).toEqual([SESSION_ID])
+    vi.advanceTimersByTime(1)
+    await converge()
+    expect(failures()).toHaveLength(1)
+    expect(await runtime.getAgentState(SESSION_ID)).toBeNull()
+  }, 15_000)
+
+  it('still converges when only queue updates arrive', async () => {
+    await startBusySession()
+    vi.advanceTimersByTime(25 * 60_000)
+    piEmits({ type: 'queue_update', steering: [], followUp: ['queued reply'] })
+    vi.advanceTimersByTime(10 * 60_000)
+    await converge()
+    expect(failures()).toHaveLength(1)
+    expect(runtime.listRunning()).toEqual([])
+  }, 15_000)
+
+  it('pauses while a permission request waits for the user and resumes after the answer', async () => {
+    await startBusySession()
+    const asked = extension!.call('permission_request', {
+      name: 'bash',
+      input: { command: 'echo fixture' }
+    })
+    await until(() =>
+      windowSend.mock.calls.some(([channel]) => channel === IPC_EVENT.agentPermission)
+    )
+    const permission = windowSend.mock.calls.find(
+      ([channel]) => channel === IPC_EVENT.agentPermission
+    )![1] as { requestId: string }
+    vi.advanceTimersByTime(NO_PROGRESS_LIMIT_MS + 5 * 60_000)
+    expect(failures()).toHaveLength(0)
+    expect(await runtime.getAgentState(SESSION_ID)).not.toBeNull()
+    expect(runtime.respondPermission(permission.requestId, false)).toBe(true)
+    await expect(asked).resolves.toBe(false)
+    vi.advanceTimersByTime(NO_PROGRESS_LIMIT_MS - 1)
+    expect(runtime.listRunning()).toEqual([SESSION_ID])
+    vi.advanceTimersByTime(1)
+    await converge()
+    expect(failures()).toHaveLength(1)
+    expect(runtime.listRunning()).toEqual([])
+  }, 15_000)
+
+  it('accepts a new prompt on the same session after convergence', async () => {
+    await startBusySession()
+    vi.advanceTimersByTime(NO_PROGRESS_LIMIT_MS)
+    await converge()
+    expect(await runtime.getAgentState(SESSION_ID)).toBeNull()
+    const staleEndpoint = endpoint
+    const retry = runtime.prompt(SESSION_ID, 'Resume the fixture run')
+    await until(() => endpoint !== staleEndpoint)
+    extension = new FakeDesktopExtension(endpoint, token, SESSION_ID)
+    await extension.connect()
+    await extension.call('ready', {})
+    await expect(retry).resolves.toEqual({ disposition: 'started' })
+    expect(runtime.listRunning()).toEqual([SESSION_ID])
+    expect((await runtime.getAgentState(SESSION_ID))?.sessionId).toBe(SESSION_ID)
+    expect(failures()).toHaveLength(1)
+  }, 15_000)
+
+  it('re-arms the watchdog when a prompt fails after the run settled', async () => {
+    await startBusySession()
+    const prior = vi.mocked(PiRpcClient.prototype.request).getMockImplementation()
+    let rejectPrompt: ((error: Error) => void) | undefined
+    vi.mocked(PiRpcClient.prototype.request).mockImplementation(async (command) => {
+      if (command.type === 'prompt')
+        return new Promise((_resolve, reject) => {
+          rejectPrompt = reject
+        })
+      return prior!(command)
+    })
+    const second = runtime.prompt(SESSION_ID, 'Steer the busy run')
+    await until(() => rejectPrompt !== undefined)
+    piEmits({ type: 'agent_settled', aborted: false })
+    rejectPrompt!(new Error('prompt write failed'))
+    await expect(second).rejects.toThrow('prompt write failed')
+    expect(runtime.listRunning()).toEqual([SESSION_ID])
+    vi.advanceTimersByTime(NO_PROGRESS_LIMIT_MS)
+    await converge()
+    expect(failures()).toHaveLength(1)
+    expect(String((failures()[0] as { message?: unknown }).message)).toContain(
+      'stopped making progress'
+    )
+    expect(runtime.listRunning()).toEqual([])
+  }, 15_000)
 })
