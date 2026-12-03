@@ -108,6 +108,19 @@ describe('IPC schemas', () => {
     expect(pickKnownAppSettings({ theme: 'dark', density: 'compact' })).toEqual({ theme: 'dark' })
   })
 
+  it('accepts and normalises the no-progress timeout setting', () => {
+    expect(appSettingsPatchSchema.parse({ noProgressTimeoutMs: 300_000 }).noProgressTimeoutMs).toBe(
+      300_000
+    )
+    expect(appSettingsPatchSchema.parse({ noProgressTimeoutMs: 59_999 }).noProgressTimeoutMs).toBe(
+      1_800_000
+    )
+    expect(appSettingsPatchSchema.parse({ noProgressTimeoutMs: 12.5 }).noProgressTimeoutMs).toBe(
+      1_800_000
+    )
+    expect(appSettingsPatchSchema.safeParse({ noProgressTimeoutMinutes: 30 }).success).toBe(false)
+  })
+
   it('rejects oversized UI state', () => {
     expect(uiStateSchema.safeParse({ selected: 'overview' }).success).toBe(true)
     expect(uiStateSchema.safeParse({ payload: 'x'.repeat(2 * 1024 * 1024 + 1) }).success).toBe(

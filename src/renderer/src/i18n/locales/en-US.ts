@@ -917,6 +917,7 @@ export const enUS = {
     smartCompaction: 'Smart early compaction',
     smartCompactionRatio: 'Trigger ratio (of current model context)',
     smartCompactionMaxTokens: 'Trigger cap (large context windows)',
+    noProgressTimeout: 'Interrupt after no progress (minutes)',
     manualPaths: 'Manual paths',
     cliPath: 'Pi CLI path',
     configDir: 'Pi config directory',

@@ -775,6 +775,8 @@ export interface AppSettings {
   chatContentMaxWidth: number
   /** Early compaction before Pi's native threshold; keeps recent context and continues work. */
   smartCompaction: import('../workspace/smart-compaction').SmartCompactionSettings
+  /** A busy session with no Pi progress for this long is converged as a lost run. */
+  noProgressTimeoutMs: number
   mockMode: boolean
   manualCliPath: string | null
   manualConfigDir: string | null

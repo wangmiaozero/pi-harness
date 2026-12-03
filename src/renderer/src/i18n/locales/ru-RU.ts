@@ -919,6 +919,7 @@ export const ruRU: MessageTree = {
     smartCompaction: 'Умное раннее сжатие',
     smartCompactionRatio: 'Порог (доля окна текущей модели)',
     smartCompactionMaxTokens: 'Потолок (большие окна)',
+    noProgressTimeout: 'Прерывать при отсутствии прогресса (минуты)',
     manualPaths: 'Пути вручную',
     cliPath: 'Путь к Pi CLI',
     configDir: 'Каталог конфигурации Pi',

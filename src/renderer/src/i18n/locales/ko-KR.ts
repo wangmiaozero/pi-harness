@@ -911,6 +911,7 @@ export const koKR: MessageTree = {
     smartCompaction: '스마트 조기 압축',
     smartCompactionRatio: '압축 비율 (현재 모델 컨텍스트 기준)',
     smartCompactionMaxTokens: '압축 상한 (대형 컨텍스트)',
+    noProgressTimeout: '진행 없을 때 중단까지(분)',
     manualPaths: '수동 경로',
     cliPath: 'Pi CLI 경로',
     configDir: 'Pi 구성 디렉터리',

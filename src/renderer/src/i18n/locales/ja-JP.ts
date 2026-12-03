@@ -911,6 +911,7 @@ export const jaJP: MessageTree = {
     smartCompaction: 'スマート早期圧縮',
     smartCompactionRatio: '圧縮しきい値（現在のモデル文脈比）',
     smartCompactionMaxTokens: '圧縮上限（巨大コンテキスト）',
+    noProgressTimeout: '進捗なしで中断するまでの時間（分）',
     manualPaths: '手動パス',
     cliPath: 'Pi CLI パス',
     configDir: 'Pi 構成ディレクトリ',

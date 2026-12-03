@@ -8,7 +8,8 @@ import http from 'node:http'
 import net from 'node:net'
 import type { SessionService } from '../sessions/session-service'
 import { RuntimeManager } from '../runtime/runtime-manager'
-import { NO_PROGRESS_LIMIT_MS, PiRpcRuntime } from './pi-rpc-runtime'
+import { PiRpcRuntime } from './pi-rpc-runtime'
+import { DEFAULT_NO_PROGRESS_TIMEOUT_MS } from '@shared/workspace/no-progress-timeout'
 import { PiRpcClient } from './pi-rpc-client'
 import { DesktopBridge } from './desktop-bridge'
 import { IPC_EVENT } from '@shared/ipc/channels'
@@ -1383,7 +1384,7 @@ describe('PiRpcRuntime no-progress watchdog', () => {
 
   it('converges a busy session that stops making progress', async () => {
     await startBusySession()
-    vi.advanceTimersByTime(NO_PROGRESS_LIMIT_MS)
+    vi.advanceTimersByTime(DEFAULT_NO_PROGRESS_TIMEOUT_MS)
     await converge()
     expect(failures()).toHaveLength(1)
     expect(String((failures()[0] as { message?: unknown }).message)).toContain(
@@ -1395,7 +1396,7 @@ describe('PiRpcRuntime no-progress watchdog', () => {
 
   it('converges a run that goes silent before the first agent_start event', async () => {
     await startBusySession(false)
-    vi.advanceTimersByTime(NO_PROGRESS_LIMIT_MS - 1)
+    vi.advanceTimersByTime(DEFAULT_NO_PROGRESS_TIMEOUT_MS - 1)
     expect(runtime.listRunning()).toEqual([SESSION_ID])
     vi.advanceTimersByTime(1)
     await converge()
@@ -1420,7 +1421,7 @@ describe('PiRpcRuntime no-progress watchdog', () => {
       piEmits(progress)
       expect(runtime.listRunning()).toEqual([SESSION_ID])
     }
-    vi.advanceTimersByTime(NO_PROGRESS_LIMIT_MS - 1)
+    vi.advanceTimersByTime(DEFAULT_NO_PROGRESS_TIMEOUT_MS - 1)
     expect(runtime.listRunning()).toEqual([SESSION_ID])
     vi.advanceTimersByTime(1)
     await converge()
@@ -1450,12 +1451,12 @@ describe('PiRpcRuntime no-progress watchdog', () => {
     const permission = windowSend.mock.calls.find(
       ([channel]) => channel === IPC_EVENT.agentPermission
     )![1] as { requestId: string }
-    vi.advanceTimersByTime(NO_PROGRESS_LIMIT_MS + 5 * 60_000)
+    vi.advanceTimersByTime(DEFAULT_NO_PROGRESS_TIMEOUT_MS + 5 * 60_000)
     expect(failures()).toHaveLength(0)
     expect(await runtime.getAgentState(SESSION_ID)).not.toBeNull()
     expect(runtime.respondPermission(permission.requestId, false)).toBe(true)
     await expect(asked).resolves.toBe(false)
-    vi.advanceTimersByTime(NO_PROGRESS_LIMIT_MS - 1)
+    vi.advanceTimersByTime(DEFAULT_NO_PROGRESS_TIMEOUT_MS - 1)
     expect(runtime.listRunning()).toEqual([SESSION_ID])
     vi.advanceTimersByTime(1)
     await converge()
@@ -1465,7 +1466,7 @@ describe('PiRpcRuntime no-progress watchdog', () => {
 
   it('accepts a new prompt on the same session after convergence', async () => {
     await startBusySession()
-    vi.advanceTimersByTime(NO_PROGRESS_LIMIT_MS)
+    vi.advanceTimersByTime(DEFAULT_NO_PROGRESS_TIMEOUT_MS)
     await converge()
     expect(await runtime.getAgentState(SESSION_ID)).toBeNull()
     const staleEndpoint = endpoint
@@ -1497,7 +1498,47 @@ describe('PiRpcRuntime no-progress watchdog', () => {
     rejectPrompt!(new Error('prompt write failed'))
     await expect(second).rejects.toThrow('prompt write failed')
     expect(runtime.listRunning()).toEqual([SESSION_ID])
-    vi.advanceTimersByTime(NO_PROGRESS_LIMIT_MS)
+    vi.advanceTimersByTime(DEFAULT_NO_PROGRESS_TIMEOUT_MS)
+    await converge()
+    expect(failures()).toHaveLength(1)
+    expect(String((failures()[0] as { message?: unknown }).message)).toContain(
+      'stopped making progress'
+    )
+    expect(runtime.listRunning()).toEqual([])
+  }, 15_000)
+
+  it('applies a changed threshold to the next timer without a restart', async () => {
+    const paths = new Map<string, string>()
+    const sessions = {
+      cachePath: (id: string, file: string) => paths.set(id, file),
+      invalidate: () => {},
+      resolvePath: async (id: string) => paths.get(id) ?? null,
+      get: async () => ({ info: { cwd } })
+    } as unknown as SessionService
+    const runtimes = {
+      resolve: async (kind: string) => ({ valid: true, executablePath: `fixture-${kind}.exe` }),
+      environment: async () => ({}),
+      isChanging: () => false
+    } as unknown as RuntimeManager
+    let limitMs = DEFAULT_NO_PROGRESS_TIMEOUT_MS
+    runtime = new PiRpcRuntime(sessions, runtimes, {
+      configDir: () => config,
+      extensionPath: 'fixture-extension.mjs',
+      noProgressTimeoutMs: () => limitMs
+    })
+    runtime.attachWindow(
+      () =>
+        ({
+          isDestroyed: () => false,
+          webContents: { isDestroyed: () => false, send: windowSend }
+        }) as unknown as BrowserWindow
+    )
+    await startBusySession()
+    limitMs = 60_000
+    piEmits({ type: 'message_update', assistantMessageEvent: { delta: 'still working' } })
+    vi.advanceTimersByTime(59_000)
+    expect(runtime.listRunning()).toEqual([SESSION_ID])
+    vi.advanceTimersByTime(1_000)
     await converge()
     expect(failures()).toHaveLength(1)
     expect(String((failures()[0] as { message?: unknown }).message)).toContain(
