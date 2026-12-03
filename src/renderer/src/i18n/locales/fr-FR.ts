@@ -1548,6 +1548,8 @@ export const frFR: MessageTree = {
     composerAdd: 'Ajouter',
     attachImage: 'Joindre une image',
     previewImage: 'Aperçu de l\'image',
+    imageGenerating: 'Génération de l’image…',
+    mermaidDiagram: 'Diagramme Mermaid',
     imageZoomIn: 'Agrandir',
     imageZoomOut: 'Réduire',
     imageCopy: 'Copier l’image',

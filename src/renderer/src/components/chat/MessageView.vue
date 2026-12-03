@@ -337,6 +337,7 @@ const messageCopyText = computed(() => {
           <button
             v-else-if="block.type === 'image' && imageSource(block)"
             type="button"
+            data-testid="assistant-message-image"
             class="block max-w-[320px] overflow-hidden rounded-[var(--radius-sm)] border border-[var(--border-default)] bg-[var(--bg-surface)] focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]"
             :title="$t('workspace.previewImage')"
             @click="openImage(block)"
@@ -542,6 +543,21 @@ const messageCopyText = computed(() => {
 
 .markdown-content :deep(> :last-child) {
   margin-bottom: 0;
+}
+
+.markdown-content :deep(.chat-math-display) {
+  max-width: 100%;
+  margin: 0.75em 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  text-align: center;
+  white-space: pre-wrap;
+}
+
+.markdown-content :deep(.chat-math-display > .katex) {
+  display: block;
+  width: max-content;
+  min-width: 100%;
 }
 
 .markdown-content :deep(h1),

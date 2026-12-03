@@ -1549,6 +1549,8 @@ export const deDE: MessageTree = {
     composerAdd: 'Hinzufügen',
     attachImage: 'Bild anhängen',
     previewImage: 'Bildvorschau',
+    imageGenerating: 'Bild wird erstellt…',
+    mermaidDiagram: 'Mermaid-Diagramm',
     imageZoomIn: 'Vergrößern',
     imageZoomOut: 'Verkleinern',
     imageCopy: 'Bild kopieren',

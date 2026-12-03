@@ -1540,6 +1540,8 @@ export const jaJP: MessageTree = {
     composerAdd: '追加',
     attachImage: '画像を添付',
     previewImage: '画像をプレビュー',
+    imageGenerating: '画像を生成中…',
+    mermaidDiagram: 'Mermaid 図',
     imageZoomIn: '拡大',
     imageZoomOut: '縮小',
     imageCopy: '画像をコピー',

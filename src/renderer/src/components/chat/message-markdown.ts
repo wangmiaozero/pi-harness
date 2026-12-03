@@ -3,6 +3,7 @@ import security from '@comark/vue/plugins/security'
 import taskList from '@comark/vue/plugins/task-list'
 import { visit } from '@comark/vue/utils'
 import { parseMessageFileLink } from './message-file-link'
+import { messageMath } from './message-math'
 
 // One immutable policy/configuration identity for all historical messages.
 export const markdownOptions = {
@@ -11,6 +12,7 @@ export const markdownOptions = {
 type MarkdownPlugin = NonNullable<InstanceType<typeof Markdown>['$props']['plugins']>[number]
 export const markdownPlugins: MarkdownPlugin[] = [
   taskList(),
+  messageMath,
   {
     name: 'workspace-file-links',
     markdownItPlugins: [
@@ -64,7 +66,8 @@ export const markdownPlugins: MarkdownPlugin[] = [
       'tr',
       'th',
       'td',
-      'input'
+      'input',
+      'math'
     ],
     allowedProtocols: ['http', 'https', 'mailto'],
     allowDataImages: false

@@ -1548,6 +1548,8 @@ export const ruRU: MessageTree = {
     composerAdd: 'Добавить',
     attachImage: 'Прикрепить изображение',
     previewImage: 'Предпросмотр изображения',
+    imageGenerating: 'Генерация изображения…',
+    mermaidDiagram: 'Диаграмма Mermaid',
     imageZoomIn: 'Увеличить',
     imageZoomOut: 'Уменьшить',
     imageCopy: 'Копировать изображение',

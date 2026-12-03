@@ -66,7 +66,7 @@ importers:
         version: 6.43.14
       '@comark/vue':
         specifier: ^0.7.0
-        version: 0.7.0(vue@3.5.44(typescript@7.0.2))
+        version: 0.7.0(beautiful-mermaid@1.1.3)(katex@0.19.1)(vue@3.5.44(typescript@7.0.2))
       '@earendil-works/pi-agent-core':
         specifier: 1.6.1
         version: 1.6.1(@smithy/signature-v4@5.7.4)(google-auth-library@10.9.1)(undici@8.12.4)(ws@8.23.0)(zod@4.6.7)
@@ -97,6 +97,9 @@ importers:
       agent-aura:
         specifier: ^1.1.1
         version: 1.1.1
+      beautiful-mermaid:
+        specifier: ^1.1.3
+        version: 1.1.3
       chokidar:
         specifier: ^5.0.0
         version: 5.0.0
@@ -121,6 +124,9 @@ importers:
       jsonc-parser:
         specifier: ^3.3.1
         version: 3.3.1
+      katex:
+        specifier: ^0.19.1
+        version: 0.19.1
       pinia:
         specifier: ^4.1.0
         version: 4.1.0(@vue/devtools-api@8.2.1)(typescript@7.0.2)(vue@3.5.44(typescript@7.0.2))
@@ -2231,6 +2237,9 @@ packages:
     engines: {node: '>=6.0.0'}
     hasBin: true
 
+  beautiful-mermaid@1.1.3:
+    resolution: {integrity: sha512-TItrtrAyHp1vwFfFVYauWGrquouk/6SS21Aq3RsxindSYZODcN4xYrPZD6BiZRU+o5mKJzDPz9MUSMvELdylyg==}
+
   bidi-js@1.1.0:
     resolution: {integrity: sha512-fX1Onk0tdVPC7obPWB5EbJ1z7NVhLq4m2xZLq2YXBkxzMXIGRpNMU88n0EPgWseKl12J7zXs7qrDxPK4sRs2fg==}
 
@@ -2383,6 +2392,10 @@ packages:
   commander@14.0.3:
     resolution: {integrity: sha512-H+y0Jo/T1RZ9qPP4Eh1pkcQcLRglraJaSLoyOtHxu6AapkjWVCy2Sit1QQ4x3Dng8qDlSsZEet7g5Pq06MvTgw==}
     engines: {node: '>=20'}
+
+  commander@15.1.0:
+    resolution: {integrity: sha512-cgnQ88TRrWcC7pVq46RzJVRMktu3W2RcbnoidnfBsl1bmDCBwJS/udcIZpKoCrbAYYaCqsz1yZCVIgbIaU3ddQ==}
+    engines: {node: '>=22.12.0'}
 
   commander@5.1.0:
     resolution: {integrity: sha512-P0CysNDQ7rtVw4QIQtm+MRxV66vKFSvlsQvGYXZWR3qFU0jlMKHZZZgw8e+8DSah4UDKMqnknRDQz+xuQXQ/Zg==}
@@ -2590,6 +2603,9 @@ packages:
     resolution: {integrity: sha512-boP8zA5OIoMGYe3uWP4IqB1VJNoEzdHYgcBaVYnd1DBv5TogwXkbM4yJGSfNmYCzalVQ5J3TAIbaKOY+ILTnyg==}
     engines: {node: '>= 22.12.0'}
     hasBin: true
+
+  elkjs@0.11.1:
+    resolution: {integrity: sha512-zxxR9k+rx5ktMwT/FwyLdPCrq7xN6e4VGGHH8hA01vVYKjTFik7nHOxBnAYtrgYUB1RpAiLvA1/U2YraWxyKKg==}
 
   emoji-regex@8.0.0:
     resolution: {integrity: sha512-MSjYzcWNOA0ewAHpz0MxpYFvwg6yjy1NG3xteoqz644VCo/RPgnr1/GGt+ic3iJTzQ8Eu3TdM14SawnVUmGE6A==}
@@ -3129,6 +3145,10 @@ packages:
 
   jws@4.0.1:
     resolution: {integrity: sha512-EKI/M/yqPncGUUh44xz0PxSidXFr/+r0pA70+gIYhjv+et7yxM+s29Y+VGDkovRofQem0fs7Uvf4+YmAdyRduA==}
+
+  katex@0.19.1:
+    resolution: {integrity: sha512-jG8uKntjSEcm2EpQOh0XturpPuuC9r3Sq5HLHdsFdWZT27E672SF19QEi+of0/YeOy15lDgRhKvr5614uRrEfA==}
+    hasBin: true
 
   keyv@4.5.4:
     resolution: {integrity: sha512-oxVHkHR/EJf2CNXnWxRLW6mg7JyCCUcG0DtEGmL2ctUo1PNTin1PUil+r/+4r5MpVgC/fn1kjsx7mjSujKqIpw==}
@@ -5085,10 +5105,13 @@ snapshots:
       style-mod: 4.1.4
       w3c-keyname: 2.2.8
 
-  '@comark/vue@0.7.0(vue@3.5.44(typescript@7.0.2))':
+  '@comark/vue@0.7.0(beautiful-mermaid@1.1.3)(katex@0.19.1)(vue@3.5.44(typescript@7.0.2))':
     dependencies:
-      comark: 0.7.0
+      comark: 0.7.0(beautiful-mermaid@1.1.3)(katex@0.19.1)
       vue: 3.5.44(typescript@7.0.2)
+    optionalDependencies:
+      beautiful-mermaid: 1.1.3
+      katex: 0.19.1
     transitivePeerDependencies:
       - rangi
 
@@ -6537,6 +6560,11 @@ snapshots:
 
   baseline-browser-mapping@2.11.25: {}
 
+  beautiful-mermaid@1.1.3:
+    dependencies:
+      elkjs: 0.11.1
+      entities: 7.0.1
+
   bidi-js@1.1.0:
     dependencies:
       require-from-string: 2.0.2
@@ -6694,18 +6722,23 @@ snapshots:
 
   color-name@1.1.4: {}
 
-  comark@0.7.0:
+  comark@0.7.0(beautiful-mermaid@1.1.3)(katex@0.19.1):
     dependencies:
       entities: 8.1.0
       htmlparser2: 12.0.0
       js-yaml: 5.4.2
       markdown-exit: 1.1.0-beta.2
+    optionalDependencies:
+      beautiful-mermaid: 1.1.3
+      katex: 0.19.1
 
   combined-stream@1.0.8:
     dependencies:
       delayed-stream: 1.0.0
 
   commander@14.0.3: {}
+
+  commander@15.1.0: {}
 
   commander@5.1.0: {}
 
@@ -6959,6 +6992,8 @@ snapshots:
       '@types/node': 24.13.6
     transitivePeerDependencies:
       - supports-color
+
+  elkjs@0.11.1: {}
 
   emoji-regex@8.0.0: {}
 
@@ -7575,6 +7610,10 @@ snapshots:
     dependencies:
       jwa: 2.0.1
       safe-buffer: 5.2.1
+
+  katex@0.19.1:
+    dependencies:
+      commander: 15.1.0
 
   keyv@4.5.4:
     dependencies:

@@ -253,22 +253,19 @@ watch(
   }
 )
 
-const pendingDrafts = ref(new Set<string>())
-const submitting = computed(() => pendingDrafts.value.has(workspace.draftKey))
+const pendingDrafts = ref(new Map<string, 'message' | 'image'>())
+const pendingDraft = computed(() => pendingDrafts.value.get(workspace.draftKey))
+const submitting = computed(() => pendingDraft.value !== undefined)
 
-async function submitDraft(send: () => Promise<void>) {
+async function onSend(imageModel: ComposerImageModelTarget | null = null, mode?: AgentMode) {
   const key = workspace.draftKey
   if (pendingDrafts.value.has(key)) return
-  pendingDrafts.value.add(key)
+  pendingDrafts.value.set(key, imageModel ? 'image' : 'message')
   try {
-    await send()
+    await sendDraft(imageModel, mode)
   } finally {
     pendingDrafts.value.delete(key)
   }
-}
-
-async function onSend(imageModel: ComposerImageModelTarget | null = null, mode?: AgentMode) {
-  await submitDraft(() => sendDraft(imageModel, mode))
 }
 
 async function sendDraft(imageModel: ComposerImageModelTarget | null, mode?: AgentMode) {
@@ -428,6 +425,7 @@ function duration(value: number): string {
             :user-name="userName"
             :assistant-name="assistantName"
             :running="active && (submitting || agent.isBusy(sessions.currentId))"
+            :generating-image="active && pendingDraft === 'image'"
             :live-message="liveMessage"
           />
           <div

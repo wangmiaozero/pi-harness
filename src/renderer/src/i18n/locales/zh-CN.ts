@@ -1515,6 +1515,8 @@ export const zhCN: MessageTree = {
     composerAdd: '添加',
     attachImage: '附加图片',
     previewImage: '预览图片',
+    imageGenerating: '正在生成图片…',
+    mermaidDiagram: 'Mermaid 图表',
     imageZoomIn: '放大',
     imageZoomOut: '缩小',
     imageCopy: '复制图片',

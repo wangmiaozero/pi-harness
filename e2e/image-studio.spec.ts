@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { createServer } from 'node:http'
+import { createServer, type ServerResponse } from 'node:http'
 import { once } from 'node:events'
 import type { Locator } from '@playwright/test'
 import { expect, test } from './fixtures'
@@ -191,6 +191,91 @@ test('selects image models from all configured providers including hidden models
     await expect(page.getByTestId('chat-image-copy')).toBeVisible()
     await expect(page.getByTestId('chat-image-download')).toBeVisible()
   } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()))
+  }
+})
+
+test('shows an image generation placeholder in chat and replaces it with the saved result', async ({
+  page
+}) => {
+  const image = fs.readFileSync(path.join(import.meta.dirname, 'fixtures', 'portrait.png'))
+  const pending: ServerResponse[] = []
+  const server = createServer((request, response) => {
+    request.once('end', () => pending.push(response))
+    request.resume()
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  try {
+    const address = server.address()
+    if (!address || typeof address === 'string') throw new Error('Image API fixture did not bind')
+    await page.evaluate(
+      async ({ baseUrl, modelId }) => {
+        await window.piSwitch.providers.create({
+          key: 'chat-image-fixture',
+          name: 'Chat Image Fixture',
+          displayName: 'Chat Image Fixture',
+          protocol: 'openai-completions',
+          apiKey: null,
+          headers: {},
+          authHeader: false,
+          enabled: true,
+          timeout: null,
+          baseUrl,
+          defaultModelId: modelId
+        })
+      },
+      { baseUrl: `http://127.0.0.1:${address.port}/v1`, modelId }
+    )
+    await page.reload()
+    await page.locator('a[href="#/workspace"]').click()
+    await page.getByTestId('workspace-new-session').click()
+    const picker = page.getByTestId('workspace-model-select').getByRole('button')
+    await picker.click()
+    const allProviders = page.getByTestId('composer-model-panel').getByRole('button', {
+      name: '全部提供商'
+    })
+    if (await allProviders.isVisible()) await allProviders.click()
+    await page
+      .getByTestId('composer-vendor-panel')
+      .getByRole('button', { name: 'Chat Image Fixture' })
+      .hover()
+    await page.getByTestId('composer-model-panel').getByRole('option', { name: modelId }).click()
+    await expect(picker).toContainText(modelId)
+
+    const chat = page.getByTestId('chat-scroller')
+    const editor = page.getByTestId('composer-editor')
+    const placeholder = chat.getByTestId('chat-image-generating')
+    const result = chat.getByTestId('assistant-message-image')
+    await editor.fill('Draw a lighthouse at dusk')
+    await editor.press('Enter')
+    await expect(placeholder).toHaveText('正在生成图片…')
+    await expect(result).toHaveCount(0)
+    await expect.poll(() => pending.length).toBe(1)
+    pending[0].writeHead(200, { 'Content-Type': 'application/json' })
+    pending[0].end(JSON.stringify({ data: [{ b64_json: image.toString('base64') }] }))
+    await expect(placeholder).toHaveCount(0)
+    await expect(result).toBeVisible()
+    await result.locator('img').evaluate((element: HTMLImageElement) => element.decode())
+    await expect(editor).toBeEditable()
+
+    await editor.fill('Draw a second lighthouse')
+    await editor.press('Enter')
+    await expect(placeholder).toBeVisible()
+    await expect.poll(() => pending.length).toBe(2)
+    pending[1].writeHead(400, { 'Content-Type': 'application/json' })
+    pending[1].end(JSON.stringify({ error: { message: 'Fixture image request failed' } }))
+    await expect(placeholder).toHaveCount(0)
+    await expect(chat.getByRole('alert')).toBeVisible()
+    await expect(editor).toHaveText('Draw a second lighthouse')
+    await expect(result).toHaveCount(1)
+
+    await page.reload()
+    await expect(result).toBeVisible()
+    await result.click()
+    await expect(page.getByTestId('chat-image-preview')).toBeVisible()
+  } finally {
+    server.closeAllConnections()
     await new Promise<void>((resolve) => server.close(() => resolve()))
   }
 })

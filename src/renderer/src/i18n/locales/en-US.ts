@@ -1550,6 +1550,8 @@ export const enUS = {
     composerAdd: 'Add',
     attachImage: 'Attach image',
     previewImage: 'Preview image',
+    imageGenerating: 'Generating image…',
+    mermaidDiagram: 'Mermaid diagram',
     imageZoomIn: 'Zoom in',
     imageZoomOut: 'Zoom out',
     imageCopy: 'Copy image',

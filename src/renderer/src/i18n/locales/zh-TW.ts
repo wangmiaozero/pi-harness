@@ -1515,6 +1515,8 @@ export const zhTW: MessageTree = {
     composerAdd: '新增',
     attachImage: '附加圖片',
     previewImage: '預覽圖片',
+    imageGenerating: '正在產生圖片…',
+    mermaidDiagram: 'Mermaid 圖表',
     imageZoomIn: '放大',
     imageZoomOut: '縮小',
     imageCopy: '複製圖片',

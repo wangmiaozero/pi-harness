@@ -1541,6 +1541,8 @@ export const koKR: MessageTree = {
     composerAdd: '추가',
     attachImage: '이미지 첨부',
     previewImage: '이미지 미리 보기',
+    imageGenerating: '이미지 생성 중…',
+    mermaidDiagram: 'Mermaid 다이어그램',
     imageZoomIn: '확대',
     imageZoomOut: '축소',
     imageCopy: '이미지 복사',

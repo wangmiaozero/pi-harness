@@ -37,9 +37,18 @@ watch(
         if (node[0] === 'img') node[1].loading = 'lazy'
         pending.push(...node.slice(2))
       }
-      // The same security plugin supplied to StreamingMarkdown sanitizes this
-      // AST. Comark's HTML renderer escapes text and attribute values.
-      const html = await render(document, { format: 'text/html' })
+      // Render only sanitized Markdown nodes and KaTeX output from the math tokens.
+      const html = await render(document, {
+        format: 'text/html',
+        components: {
+          async math(node) {
+            const { renderChatMath } = await import('./chat-math-render')
+            const display = node[1].class === 'math block'
+            const html = renderChatMath(String(node[1].content ?? ''), display)
+            return display ? `<div class="chat-math-display">${html}</div>` : `<span>${html}</span>`
+          }
+        }
+      })
       if (current === generation) semanticHtml.value = html
     } catch {
       // Preserve the complete escaped source if formatting cannot be parsed.

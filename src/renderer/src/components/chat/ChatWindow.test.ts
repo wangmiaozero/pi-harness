@@ -84,9 +84,14 @@ it.each([
   }
 )
 
-it.each([false, true])(
-  'unlocks the composer after submission settles (failure: %s)',
-  async (failure) => {
+it.each([
+  ['message', false],
+  ['message', true],
+  ['image', false],
+  ['image', true]
+] as const)(
+  'unlocks the composer after %s submission settles (failure: %s)',
+  async (kind, failure) => {
     vi.stubGlobal(
       'ResizeObserver',
       class {
@@ -104,7 +109,7 @@ it.each([false, true])(
     sessions.selectSession('current')
     workspace.draft = 'Original'
     let finish!: (value: string) => void
-    const send = vi.spyOn(agent, 'send').mockImplementation(
+    const send = vi.spyOn(agent, kind === 'image' ? 'sendImage' : 'send').mockImplementation(
       () =>
         new Promise<string>((resolve) => {
           finish = resolve
@@ -113,11 +118,13 @@ it.each([false, true])(
     const wrapper = shallowMount(ChatWindow, { global: { plugins: [i18n] } })
     try {
       const composer = wrapper.getComponent<typeof ChatComposer>(ChatComposer)
-      composer.vm.$emit('send', null)
-      composer.vm.$emit('send', null)
+      const target = kind === 'image' ? { providerKey: 'fixture', modelId: 'gpt-image-2' } : null
+      composer.vm.$emit('send', target)
+      composer.vm.$emit('send', target)
       await flushPromises()
       expect(composer.props('submitting')).toBe(true)
       expect(wrapper.findComponent(MessageHistory).props('running')).toBe(true)
+      expect(wrapper.findComponent(MessageHistory).props('generatingImage')).toBe(kind === 'image')
       expect(send).toHaveBeenCalledTimes(1)
       expect(workspace.draft).toBe('Original')
       if (failure) agent.error = 'Fixture send failed'
@@ -125,6 +132,7 @@ it.each([false, true])(
       await flushPromises()
       expect(composer.props('submitting')).toBe(false)
       expect(wrapper.findComponent(MessageHistory).props('running')).toBe(false)
+      expect(wrapper.findComponent(MessageHistory).props('generatingImage')).toBe(false)
       expect(workspace.draft).toBe(failure ? 'Original' : '')
     } finally {
       wrapper.unmount()
