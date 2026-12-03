@@ -2,6 +2,17 @@
 
 Release notes describe user-visible additions and fixes.
 
+## 2.4.24 — 2026-12-03
+
+### Added
+
+#### Chat
+
+- Read inline and display math in assistant replies, including while they stream.
+- View Mermaid flowcharts, sequence diagrams, bar charts, and line charts directly in replies.
+- See a placeholder while an image is generating in chat, then click the finished image to preview it.
+- Code blocks longer than 20 lines start collapsed and can be expanded or copied in full.
+
 ## 2.4.23 — 2026-12-02
 
 ### Added
