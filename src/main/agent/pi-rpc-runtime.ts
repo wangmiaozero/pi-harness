@@ -39,6 +39,7 @@ import {
 } from '@shared/workspace/agent-event-wire'
 import { validateAgentImages } from '@shared/workspace/image-attachments'
 import { runtimeEventError } from '@shared/workspace/runtime-error'
+import { DEFAULT_NO_PROGRESS_TIMEOUT_MS } from '@shared/workspace/no-progress-timeout'
 import type { HarnessAdapter, HarnessPromptOptions } from '../harness/harness-types'
 import { mapHarnessState } from '../harness/harness-state'
 import { mapAgentEvent } from '../harness/harness-events'
@@ -76,8 +77,6 @@ interface DesktopSnapshot {
 }
 
 const DEFAULT_RESERVE_TOKENS = 16_384
-/** A busy session with no Pi progress for this long is converged as a lost run. */
-export const NO_PROGRESS_LIMIT_MS = 30 * 60 * 1000
 /** Progress is what Pi itself produces while working; queue churn is not progress. */
 const PI_PROGRESS_EVENTS = new Set([
   'message_update',
@@ -134,6 +133,8 @@ export class PiRpcRuntime implements HarnessAdapter {
     private readonly options: {
       extensionPath: string
       configDir: () => string
+      /** Lazy so a changed setting applies to the next timer without a restart. */
+      noProgressTimeoutMs?: () => number
       chatGpt?: Pick<ChatGptAccounts, 'list' | 'hasSelectableModel' | 'fetchResponses'>
       freeModels?: FreeModelService
       workspace?: ConstructorParameters<typeof AgentRuntimeService>[1]
@@ -1099,11 +1100,12 @@ export class PiRpcRuntime implements HarnessAdapter {
   private armNoProgress(live: LiveSession): void {
     this.clearNoProgress(live)
     if (!live.busy || live.pendingPermissions.size > 0) return
+    const limitMs = this.options.noProgressTimeoutMs?.() ?? DEFAULT_NO_PROGRESS_TIMEOUT_MS
     live.noProgressTimer = setTimeout(() => {
       live.noProgressTimer = null
       if (live.busy && !live.pendingPermissions.size && this.live.get(live.id) === live)
         void this.settleNoProgress(live)
-    }, NO_PROGRESS_LIMIT_MS)
+    }, limitMs)
     live.noProgressTimer.unref()
   }
   private clearNoProgress(live: LiveSession): void {

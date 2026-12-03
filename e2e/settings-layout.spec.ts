@@ -136,3 +136,23 @@ test('persists the input flame setting from General', async ({ page }) => {
   await expect(page.getByTestId('startup-animation')).toBeHidden({ timeout: 12_000 })
   await expect(toggle).toHaveAttribute('aria-checked', 'true')
 })
+
+test('persists the no-progress timeout from Workspace settings', async ({ page }) => {
+  await page.locator('a[href="#/settings"]').click()
+  await page.getByTestId('settings-section-workspace').click()
+  const input = page.getByTestId('no-progress-timeout-input')
+  await expect(input).toBeVisible()
+  await expect(input).toHaveValue('30')
+
+  await input.fill('45')
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.piSwitch.settings.get().then((s) => s.noProgressTimeoutMs))
+    )
+    .toBe(2_700_000)
+
+  await page.reload()
+  await expect(page.getByTestId('startup-animation')).toBeHidden({ timeout: 12_000 })
+  await page.getByTestId('settings-section-workspace').click()
+  await expect(page.getByTestId('no-progress-timeout-input')).toHaveValue('45')
+})

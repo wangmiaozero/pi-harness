@@ -889,6 +889,7 @@ export const zhCN: MessageTree = {
     smartCompaction: '智能提前压缩',
     smartCompactionRatio: '压缩触发比例（相对当前模型上下文）',
     smartCompactionMaxTokens: '压缩触发上限（超大上下文）',
+    noProgressTimeout: '无进展中断等待（分钟）',
     manualPaths: '手动路径',
     cliPath: 'Pi CLI 路径',
     configDir: 'Pi 配置目录',
