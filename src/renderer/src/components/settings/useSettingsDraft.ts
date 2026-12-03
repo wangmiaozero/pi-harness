@@ -13,6 +13,7 @@ import {
   normalizeUserName
 } from '@shared/constants/chat-participants'
 import { DEFAULT_MACOS27_BACKGROUND } from '@shared/constants/macos27-background'
+import { DEFAULT_NO_PROGRESS_TIMEOUT_MS } from '@shared/workspace/no-progress-timeout'
 
 /**
  * Debounce window that coalesces rapid setting changes into one IPC write.
@@ -53,6 +54,7 @@ export function useSettingsDraft(): SettingsDraft {
     petSound: false,
     chatContentMaxWidth: 760,
     smartCompaction: { enabled: true, ratio: 0.8, maxTokens: 256_000 },
+    noProgressTimeoutMs: DEFAULT_NO_PROGRESS_TIMEOUT_MS,
     mockMode: false,
     manualCliPath: null,
     manualConfigDir: null,

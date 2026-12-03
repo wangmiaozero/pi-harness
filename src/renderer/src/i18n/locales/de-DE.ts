@@ -919,6 +919,7 @@ export const deDE: MessageTree = {
     smartCompaction: 'Intelligente frühe Verdichtung',
     smartCompactionRatio: 'Auslöseanteil (aktuelles Modellfenster)',
     smartCompactionMaxTokens: 'Auslöseobergrenze (große Fenster)',
+    noProgressTimeout: 'Abbruch nach Fortschrittsstillstand (Minuten)',
     manualPaths: 'Manuelle Pfade',
     cliPath: 'Pi-CLI-Pfad',
     configDir: 'Pi-Konfigurationsverzeichnis',

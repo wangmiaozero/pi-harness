@@ -39,6 +39,7 @@ import {
 } from '@shared/workspace/agent-event-wire'
 import { validateAgentImages } from '@shared/workspace/image-attachments'
 import { runtimeEventError } from '@shared/workspace/runtime-error'
+import { DEFAULT_NO_PROGRESS_TIMEOUT_MS } from '@shared/workspace/no-progress-timeout'
 import type { HarnessAdapter, HarnessPromptOptions } from '../harness/harness-types'
 import { mapHarnessState } from '../harness/harness-state'
 import { mapAgentEvent } from '../harness/harness-events'
@@ -76,6 +77,14 @@ interface DesktopSnapshot {
 }
 
 const DEFAULT_RESERVE_TOKENS = 16_384
+/** Progress is what Pi itself produces while working; queue churn is not progress. */
+const PI_PROGRESS_EVENTS = new Set([
+  'message_update',
+  'tool_execution_start',
+  'tool_execution_update',
+  'tool_execution_end'
+])
+const NO_PROGRESS_ERROR = 'Pi stopped making progress; resume this session to continue'
 interface LiveSession {
   id: string
   cwd: string
@@ -88,6 +97,7 @@ interface LiveSession {
   controller: AbortController
   lastSnapshotAt: number
   idleTimer: ReturnType<typeof setTimeout> | null
+  noProgressTimer: ReturnType<typeof setTimeout> | null
   queue: { steering: string[]; followUp: string[] }
   commandName: string
   /** Loopback model server for this session, excluding the in-app gateway proxy. */
@@ -123,6 +133,8 @@ export class PiRpcRuntime implements HarnessAdapter {
     private readonly options: {
       extensionPath: string
       configDir: () => string
+      /** Lazy so a changed setting applies to the next timer without a restart. */
+      noProgressTimeoutMs?: () => number
       chatGpt?: Pick<ChatGptAccounts, 'list' | 'hasSelectableModel' | 'fetchResponses'>
       freeModels?: FreeModelService
       workspace?: ConstructorParameters<typeof AgentRuntimeService>[1]
@@ -432,6 +444,8 @@ export class PiRpcRuntime implements HarnessAdapter {
         })
         return new Promise<boolean>((resolve) => {
           live.pendingPermissions.set(requestId, resolve)
+          // Waiting on the user is not a hang; pause the no-progress watchdog.
+          this.clearNoProgress(live)
         })
       }
       throw new AgentError('Unsupported desktop bridge request')
@@ -475,6 +489,7 @@ export class PiRpcRuntime implements HarnessAdapter {
         controller: new AbortController(),
         lastSnapshotAt: 0,
         idleTimer: null,
+        noProgressTimer: null,
         queue: { steering: [], followUp: [] },
         commandName: `desktop-${env.PI_HARNESS_DESKTOP_TOKEN!.slice(0, 12)}`
       }
@@ -489,6 +504,7 @@ export class PiRpcRuntime implements HarnessAdapter {
           })
         live.controller.abort()
         if (live.idleTimer) clearTimeout(live.idleTimer)
+        this.clearNoProgress(live)
         void bridge.close()
         this.broadcastRunning()
       })
@@ -562,6 +578,7 @@ export class PiRpcRuntime implements HarnessAdapter {
     if (!wasBusy) {
       live.error = null
       live.controller = new AbortController()
+      this.armNoProgress(live)
     }
     this.broadcastRunning()
     try {
@@ -575,12 +592,17 @@ export class PiRpcRuntime implements HarnessAdapter {
       if ((result as { disposition?: string })?.disposition === 'handled') {
         const snapshot = (await live.bridge.request('snapshot')) as DesktopSnapshot
         live.busy = !snapshot.idle
-        if (!live.busy) this.emit(live.id, { type: 'prompt_done', success: true })
+        if (!live.busy) {
+          this.clearNoProgress(live)
+          this.emit(live.id, { type: 'prompt_done', success: true })
+        }
         this.broadcastRunning()
       }
       return result
     } catch (error) {
       live.busy = wasBusy
+      if (live.busy) this.armNoProgress(live)
+      else this.clearNoProgress(live)
       this.broadcastRunning()
       throw error
     }
@@ -599,6 +621,7 @@ export class PiRpcRuntime implements HarnessAdapter {
     if (!live) return
     live.stopping = true
     if (live.idleTimer) clearTimeout(live.idleTimer)
+    this.clearNoProgress(live)
     live.controller.abort()
     try {
       await live.client.request({ type: 'abort' }, 5000).catch(() => undefined)
@@ -794,6 +817,7 @@ export class PiRpcRuntime implements HarnessAdapter {
       if (!resolve) continue
       live.pendingPermissions.delete(requestId)
       resolve(approved)
+      if (!live.pendingPermissions.size) this.armNoProgress(live)
       return true
     }
     return false
@@ -1028,11 +1052,14 @@ export class PiRpcRuntime implements HarnessAdapter {
     if (event.type === 'agent_start') {
       live.busy = true
       live.error = null
+      this.armNoProgress(live)
     }
+    if (PI_PROGRESS_EVENTS.has(String(event.type))) this.armNoProgress(live)
     const eventError = runtimeEventError(event as AgentEvent)
     if (eventError !== undefined) live.error = eventError
     if (event.type === 'agent_settled') {
       live.busy = false
+      this.clearNoProgress(live)
       this.armIdle(live)
       if (live.error && !event.aborted)
         this.emit(live.id, { type: 'prompt_error', errorMessage: live.error })
@@ -1064,6 +1091,35 @@ export class PiRpcRuntime implements HarnessAdapter {
       10 * 60 * 1000
     )
     live.idleTimer.unref()
+  }
+  /**
+   * Watch a busy run for silent transport death (e.g. a half-open provider
+   * socket): Pi never settles on its own, so converge it exactly like the
+   * process-exit path instead of leaving the session busy forever.
+   */
+  private armNoProgress(live: LiveSession): void {
+    this.clearNoProgress(live)
+    if (!live.busy || live.pendingPermissions.size > 0) return
+    const limitMs = this.options.noProgressTimeoutMs?.() ?? DEFAULT_NO_PROGRESS_TIMEOUT_MS
+    live.noProgressTimer = setTimeout(() => {
+      live.noProgressTimer = null
+      if (live.busy && !live.pendingPermissions.size && this.live.get(live.id) === live)
+        void this.settleNoProgress(live)
+    }, limitMs)
+    live.noProgressTimer.unref()
+  }
+  private clearNoProgress(live: LiveSession): void {
+    if (live.noProgressTimer) clearTimeout(live.noProgressTimer)
+    live.noProgressTimer = null
+  }
+  private async settleNoProgress(live: LiveSession): Promise<void> {
+    if (this.live.get(live.id) !== live) return
+    this.clearNoProgress(live)
+    try {
+      await this.stopSession(live.id)
+    } finally {
+      this.emit(live.id, { type: 'prompt_error', errorMessage: NO_PROGRESS_ERROR })
+    }
   }
   private broadcastRunning(): void {
     const win = this.window()

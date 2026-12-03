@@ -918,6 +918,7 @@ export const frFR: MessageTree = {
     smartCompaction: 'Compactage anticipé intelligent',
     smartCompactionRatio: 'Seuil relatif (fenêtre du modèle actuel)',
     smartCompactionMaxTokens: 'Plafond (grandes fenêtres)',
+    noProgressTimeout: 'Interruption après absence de progrès (minutes)',
     manualPaths: 'Chemins manuels',
     cliPath: 'Chemin du Pi CLI',
     configDir: 'Répertoire de config Pi',

@@ -889,6 +889,7 @@ export const zhTW: MessageTree = {
     smartCompaction: '智慧提前壓縮',
     smartCompactionRatio: '壓縮觸發比例（相對目前模型上下文）',
     smartCompactionMaxTokens: '壓縮觸發上限（超大上下文）',
+    noProgressTimeout: '無進展中斷等待（分鐘）',
     manualPaths: '手動路徑',
     cliPath: 'Pi CLI 路徑',
     configDir: 'Pi 配置目錄',
