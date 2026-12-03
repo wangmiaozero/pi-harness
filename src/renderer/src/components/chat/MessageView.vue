@@ -654,6 +654,13 @@ const messageCopyText = computed(() => {
   padding-bottom: 42px;
 }
 
+.markdown-content :deep(.chat-code-block-foldable > pre) {
+  padding-bottom: 10px;
+  border-top: 0;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
 .markdown-content :deep(pre code) {
   border: 0;
   border-radius: 0;

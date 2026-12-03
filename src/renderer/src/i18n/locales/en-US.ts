@@ -1675,6 +1675,8 @@ export const enUS = {
     copyId: 'Copy session ID',
     copyMessage: 'Copy message',
     copyCode: 'Copy code',
+    expandCode: 'Expand code',
+    collapseCode: 'Collapse code',
     messages: 'Messages',
     messageUser: 'User',
     messageAssistant: 'Assistant',

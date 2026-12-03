@@ -1674,6 +1674,8 @@ export const deDE: MessageTree = {
     copyId: 'Sitzungs-ID kopieren',
     copyMessage: 'Nachricht kopieren',
     copyCode: 'Code kopieren',
+    expandCode: 'Code ausklappen',
+    collapseCode: 'Code einklappen',
     messages: 'Nachrichten',
     messageUser: 'Nutzer',
     messageAssistant: 'Assistent',

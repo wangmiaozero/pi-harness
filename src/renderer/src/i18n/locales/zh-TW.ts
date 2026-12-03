@@ -1637,6 +1637,8 @@ export const zhTW: MessageTree = {
     copyId: '複製工作階段 ID',
     copyMessage: '複製回覆',
     copyCode: '複製程式碼',
+    expandCode: '展開程式碼',
+    collapseCode: '收合程式碼',
     messages: '訊息',
     messageUser: '使用者',
     messageAssistant: '助手',

@@ -140,6 +140,7 @@ test('places user messages on the right and visually separates agent output', as
     }
   })
   const block = assistant.locator('.chat-code-block')
+  await expect(block.getByTestId('toggle-message-code')).toHaveCount(0)
   const copyCode = block.getByRole('button', { name: '复制代码', exact: true })
   await expect(copyCode).toBeVisible()
   const blockBox = (await block.boundingBox())!
@@ -289,6 +290,63 @@ test('renders Mermaid diagrams and data charts after a reply finishes', async ({
     'xychart\n  bar [1, invalid]'
   ])
   await expect(turn.getByTestId('copy-message-code')).toHaveCount(6)
+})
+
+test('folds long code blocks as they stream and copies the complete code', async ({
+  page,
+  electronApp,
+  workspaceRoot
+}) => {
+  await openHistory(page, workspaceRoot)
+  const lines = Array.from({ length: 60 }, (_, index) => `const item${index + 1} = 'A & B'`)
+  const preview = lines.slice(0, 20).join('\n')
+  const fullCode = lines.join('\n')
+  const reply: AssistantMessage = {
+    role: 'assistant',
+    model: 'test',
+    provider: 'test',
+    content: [{ type: 'text', text: `\`\`\`ts\n${preview}` }]
+  }
+  await emitAgentEvent(electronApp, {
+    type: 'message_end',
+    message: { role: 'user', content: '请给出完整代码。' }
+  })
+  await emitAgentEvent(electronApp, { type: 'agent_start' })
+  await emitAgentEvent(electronApp, { type: 'message_start', message: reply })
+
+  const turn = page.getByTestId('chat-scroller').getByTestId('assistant-turn').last()
+  const code = turn.locator('pre code')
+  const toggle = turn.getByTestId('toggle-message-code')
+  await expect(code).toHaveText(preview)
+  await expect(toggle).toHaveCount(0)
+
+  await emitAgentEvent(electronApp, {
+    type: 'message_update',
+    assistantMessageEvent: {
+      type: 'text_delta',
+      contentIndex: 0,
+      delta: `\n${lines.slice(20).join('\n')}\n\`\`\``
+    }
+  })
+  await expect(toggle).toHaveAccessibleName('展开代码')
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await expect(code).toHaveText(preview)
+
+  await electronApp.evaluate(({ clipboard }) => {
+    clipboard.writeText = (text: string) => Reflect.set(globalThis, 'foldedCodeCopy', text)
+  })
+  await turn.getByTestId('copy-message-code').click()
+  await expect
+    .poll(() => electronApp.evaluate(() => Reflect.get(globalThis, 'foldedCodeCopy')))
+    .toBe(fullCode)
+
+  await toggle.press('Enter')
+  await expect(toggle).toHaveAccessibleName('收起代码')
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  await expect(code).toHaveText(fullCode)
+  await toggle.press('Space')
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await expect(code).toHaveText(preview)
 })
 
 async function openHistory(page: Page, workspaceRoot: string) {

@@ -1673,6 +1673,8 @@ export const frFR: MessageTree = {
     copyId: 'Copier l\'ID de session',
     copyMessage: 'Copier le message',
     copyCode: 'Copier le code',
+    expandCode: 'Développer le code',
+    collapseCode: 'Réduire le code',
     messages: 'Messages',
     messageUser: 'Utilisateur',
     messageAssistant: 'Assistant',

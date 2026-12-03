@@ -1665,6 +1665,8 @@ export const jaJP: MessageTree = {
     copyId: 'セッション ID をコピー',
     copyMessage: 'メッセージをコピー',
     copyCode: 'コードをコピー',
+    expandCode: 'コードを展開',
+    collapseCode: 'コードを折りたたむ',
     messages: 'メッセージ',
     messageUser: 'ユーザー',
     messageAssistant: 'アシスタント',

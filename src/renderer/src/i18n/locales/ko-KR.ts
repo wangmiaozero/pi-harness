@@ -1665,6 +1665,8 @@ export const koKR: MessageTree = {
     copyId: '세션 ID 복사',
     copyMessage: '메시지 복사',
     copyCode: '코드 복사',
+    expandCode: '코드 펼치기',
+    collapseCode: '코드 접기',
     messages: '메시지',
     messageUser: '사용자',
     messageAssistant: '어시스턴트',

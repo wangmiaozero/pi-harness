@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, inject, onBeforeUnmount, ref, watch, type Ref } from 'vue'
-import { Check, Copy } from '@lucide/vue'
+import { computed, inject, onBeforeUnmount, ref, useId, watch, type Ref } from 'vue'
+import { Check, ChevronDown, Copy } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'
 import IconButton from '@renderer/components/ui/IconButton.vue'
@@ -10,6 +10,7 @@ import { prepareMermaidXYChart } from './mermaid-xy-chart'
 defineOptions({ inheritAttrs: false })
 const props = defineProps<{
   language?: string
+  id?: string
   // Comark passes the parsed element via this prop.
   // eslint-disable-next-line vue/prop-name-casing
   __node?: unknown[]
@@ -17,16 +18,33 @@ const props = defineProps<{
 
 const { t } = useI18n()
 const code = ref<HTMLPreElement | null>(null)
+const generatedId = useId()
+const codeId = computed(() => props.id ?? generatedId)
 const copied = ref(false)
 let resetTimer: ReturnType<typeof setTimeout> | undefined
 const streaming = inject<Readonly<Ref<boolean>>>('chat-markdown-streaming')
 const diagramSrc = ref('')
 const diagramReady = ref(false)
+const expanded = ref(false)
+const codeSource = computed(() => {
+  const node = props.__node?.[2]
+  return Array.isArray(node) && node[0] === 'code' && typeof node[2] === 'string' ? node[2] : null
+})
+const preview = computed(() => {
+  const source = codeSource.value
+  if (!source) return null
+  let cutoff = -1
+  for (let line = 0; line < 20; line++) {
+    cutoff = source.indexOf('\n', cutoff + 1)
+    if (cutoff === -1) return null
+  }
+  return source.slice(0, cutoff)
+})
+const foldable = computed(() => preview.value !== null && !diagramReady.value)
 const mermaidSource = computed(() => {
   if (streaming?.value || props.language?.toLowerCase() !== 'mermaid') return ''
-  const node = props.__node?.[2]
-  const source = Array.isArray(node) && node[0] === 'code' ? node[2] : undefined
-  if (typeof source !== 'string' || source.length > 50_000) return ''
+  const source = codeSource.value
+  if (!source || source.length > 50_000) return ''
   const [header, ...lines] = source
     .split('\n')
     .map((line) => line.trim())
@@ -86,7 +104,7 @@ function diagramFailed() {
 }
 
 async function copy() {
-  const text = code.value?.textContent
+  const text = codeSource.value ?? code.value?.textContent
   if (!text) return
   try {
     await callApi(() => getApi().system.copyText(text))
@@ -108,8 +126,42 @@ onBeforeUnmount(() => clearTimeout(resetTimer))
 </script>
 
 <template>
-  <div class="chat-code-block relative">
-    <pre v-show="!diagramReady" ref="code" :language="language" v-bind="$attrs"><slot /></pre>
+  <div class="chat-code-block relative" :class="{ 'chat-code-block-foldable': foldable }">
+    <div
+      :class="
+        foldable
+          ? 'sticky top-0 z-10 flex items-center justify-between rounded-t-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--code-bg)] px-2 py-1'
+          : 'absolute right-2 bottom-2'
+      "
+    >
+      <IconButton
+        v-if="foldable"
+        show-label
+        :label="t(expanded ? 'workspace.collapseCode' : 'workspace.expandCode')"
+        :aria-expanded="expanded"
+        :aria-controls="codeId"
+        data-testid="toggle-message-code"
+        @click="expanded = !expanded"
+      >
+        <ChevronDown aria-hidden="true" class="size-3.5" :class="{ 'rotate-180': expanded }" />
+      </IconButton>
+      <IconButton
+        :label="t('workspace.copyCode')"
+        :title="copied ? t('diagnostics.copied') : t('workspace.copyCode')"
+        data-testid="copy-message-code"
+        @click="copy"
+      >
+        <Check v-if="copied" aria-hidden="true" class="size-3.5" />
+        <Copy v-else aria-hidden="true" class="size-3.5" />
+      </IconButton>
+    </div>
+    <pre
+      v-show="!diagramReady"
+      :id="codeId"
+      ref="code"
+      :language="language"
+      v-bind="$attrs"
+    ><code v-if="foldable && !expanded" :class="language ? `language-${language}` : undefined">{{ preview }}</code><slot v-else /></pre>
     <img
       v-if="diagramSrc"
       :src="diagramSrc"
@@ -119,16 +171,6 @@ onBeforeUnmount(() => clearTimeout(resetTimer))
       @load="diagramReady = true"
       @error="diagramFailed"
     />
-    <IconButton
-      class="absolute right-2 bottom-2"
-      :label="t('workspace.copyCode')"
-      :title="copied ? t('diagnostics.copied') : t('workspace.copyCode')"
-      data-testid="copy-message-code"
-      @click="copy"
-    >
-      <Check v-if="copied" aria-hidden="true" class="size-3.5" />
-      <Copy v-else aria-hidden="true" class="size-3.5" />
-    </IconButton>
     <span role="status" class="sr-only">{{ copied ? t('diagnostics.copied') : '' }}</span>
   </div>
 </template>

@@ -1673,6 +1673,8 @@ export const ruRU: MessageTree = {
     copyId: 'Копировать ID сеанса',
     copyMessage: 'Копировать сообщение',
     copyCode: 'Копировать код',
+    expandCode: 'Развернуть код',
+    collapseCode: 'Свернуть код',
     messages: 'Сообщения',
     messageUser: 'Пользователь',
     messageAssistant: 'Ассистент',

@@ -1637,6 +1637,8 @@ export const zhCN: MessageTree = {
     copyId: '复制会话 ID',
     copyMessage: '复制回复',
     copyCode: '复制代码',
+    expandCode: '展开代码',
+    collapseCode: '收起代码',
     messages: '消息',
     messageUser: '用户',
     messageAssistant: '助手',
