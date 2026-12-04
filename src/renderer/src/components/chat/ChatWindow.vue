@@ -4,6 +4,8 @@ import { useI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'
 import { useChatViewActive } from '@renderer/composables/chat-view-activity'
 import MessageHistory from './MessageHistory.vue'
+import MessageView from './MessageView.vue'
+import CelebrationGiftCard from './CelebrationGiftCard.vue'
 import FullHistoryDialog from './FullHistoryDialog.vue'
 import ConversationWidthHandles from './ConversationWidthHandles.vue'
 import UniversalOrigin from '@renderer/components/universal/UniversalOrigin.vue'
@@ -46,6 +48,7 @@ import { hasRenderableMessageContent } from './message-visibility'
 import type { AgentMessage } from '@shared/types/workspace'
 import type { MessageFileChanges } from './message-file-changes'
 import { inspectRuntimeError } from '@shared/workspace/runtime-error'
+import { celebrationChatIntent, type GiftOccasion } from '@shared/workspace/celebration-gift'
 
 interface ComposerImageModelTarget {
   providerKey: string
@@ -256,6 +259,18 @@ watch(
 const pendingDrafts = ref(new Map<string, 'message' | 'image'>())
 const pendingDraft = computed(() => pendingDrafts.value.get(workspace.draftKey))
 const submitting = computed(() => pendingDraft.value !== undefined)
+const celebrationReply = ref<{
+  turn: number
+  key: string
+  cwd: string | null
+  prompt: string
+  occasion: GiftOccasion | null
+} | null>(null)
+let celebrationTurn = 0
+const visibleCelebrationReply = computed(() => {
+  const reply = celebrationReply.value
+  return reply?.key === workspace.draftKey && reply.cwd === workspace.currentCwd ? reply : null
+})
 
 async function onSend(
   imageModel: ComposerImageModelTarget | null = null,
@@ -313,6 +328,22 @@ async function sendDraft(
   }))
   if (!displayText && !images.length) return
   stickToLatest()
+  const celebration =
+    !imageModel && !skillInvocation && !images.length && !literal ? celebrationChatIntent(text) : null
+  if (celebration) {
+    celebrationReply.value = {
+      turn: ++celebrationTurn,
+      key: draftKey,
+      cwd: workspace.currentCwd,
+      prompt: text,
+      occasion: celebration === 'birthday-date' ? null : celebration
+    }
+    workspace.clearDraft(draftKey)
+    await nextTick()
+    if (active.value && visibleCelebrationReply.value) scheduleScrollSync()
+    return
+  }
+  if (visibleCelebrationReply.value) celebrationReply.value = null
   const selectedMode = normalizeAgentMode(mode)
   const preset = agent.activePreset()
   const effectivePreset = toolPresetForAgentMode(selectedMode, preset)
@@ -425,6 +456,7 @@ function duration(value: number): string {
             v-if="
               !persistedMessages.length &&
               !liveMessage &&
+              !visibleCelebrationReply &&
               !submitting &&
               !agent.loadingSession &&
               !agent.isBusy(sessions.currentId)
@@ -443,6 +475,32 @@ function duration(value: number): string {
             :generating-image="active && pendingDraft === 'image'"
             :live-message="liveMessage"
           />
+          <div
+            v-if="celebrationReply"
+            v-show="visibleCelebrationReply"
+            :key="celebrationReply.turn"
+            class="min-w-0"
+          >
+            <MessageView
+              :message="{ role: 'user', content: celebrationReply.prompt }"
+              :user-name="userName"
+            />
+            <CelebrationGiftCard
+              v-if="celebrationReply.occasion"
+              :occasion="celebrationReply.occasion"
+              :message="celebrationReply.prompt"
+              :model="composer?.getTextModelTarget()"
+              @dismiss="celebrationReply = null"
+            />
+            <p
+              v-else
+              role="status"
+              data-testid="birthday-date-reply"
+              class="my-3 text-[13px] leading-relaxed text-[var(--text-primary)]"
+            >
+              {{ t('celebrationGift.birthday.dateReply') }}
+            </p>
+          </div>
           <div
             v-if="
               (agent.error && !replyAborted) ||

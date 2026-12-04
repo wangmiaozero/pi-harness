@@ -77,6 +77,7 @@ import { GitService } from './git/git-service'
 import { GitCommitMessageService } from './git/commit-message-service'
 import { WorktreeService } from './git/worktree-service'
 import { SessionTitleService, createSessionTitleGenerator } from './sessions/session-title-service'
+import { CelebrationGiftService } from './services/celebration-gift-service'
 import { SessionService } from './sessions/session-service'
 import { SessionExportService } from './sessions/session-export-service'
 import { SessionCleanupService } from './sessions/session-cleanup-service'
@@ -747,6 +748,7 @@ async function bootstrap(): Promise<void> {
   market.start()
 
   registerIpc({
+    celebrationGift: new CelebrationGiftService(userData(), config, chatGpt, freeModels),
     runtimes,
     intelligence,
     architectureViewer: new ArchitectureViewer(

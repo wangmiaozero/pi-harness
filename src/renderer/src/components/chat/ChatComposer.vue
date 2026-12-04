@@ -261,7 +261,7 @@ function focus() {
   void nextTick(() => setEditorSelection(workspace.draft.length))
 }
 
-defineExpose({ focus })
+defineExpose({ focus, getTextModelTarget })
 
 const freeSnapshot = ref<FreeModelSnapshot>({
   models: [],
@@ -409,18 +409,26 @@ const modelOptions = computed(() => {
   return options
 })
 
+const textModelValue = computed(() => {
+  if (agent.state?.model) return `${agent.state.model.provider}/${agent.state.model.id}`
+  if (!sessions.currentId && models.draftFreeModel)
+    return `${FREE_PROVIDER_KEY}/${models.draftFreeModel}`
+  if (!sessions.currentId && chatGpt.effectiveDraftModel)
+    return `${chatGpt.effectiveDraftModel.provider}/${chatGpt.effectiveDraftModel.modelId}`
+  return models.active.providerKey && models.active.modelId
+    ? `${models.active.providerKey}/${models.active.modelId}`
+    : ''
+})
+
+function getTextModelTarget() {
+  const value = textModelValue.value
+  const slash = value.indexOf('/')
+  if (slash > 0) return { providerKey: value.slice(0, slash), modelId: value.slice(slash + 1) }
+  return undefined
+}
+
 const modelValue = computed({
-  get: () => {
-    if (imageModelValue.value) return imageModelValue.value
-    if (agent.state?.model) return `${agent.state.model.provider}/${agent.state.model.id}`
-    if (!sessions.currentId && models.draftFreeModel)
-      return `${FREE_PROVIDER_KEY}/${models.draftFreeModel}`
-    if (!sessions.currentId && chatGpt.effectiveDraftModel)
-      return `${chatGpt.effectiveDraftModel.provider}/${chatGpt.effectiveDraftModel.modelId}`
-    return models.active.providerKey && models.active.modelId
-      ? `${models.active.providerKey}/${models.active.modelId}`
-      : ''
-  },
+  get: () => imageModelValue.value ?? textModelValue.value,
   set: async (value: string) => {
     const [provider, ...rest] = value.split('/')
     const modelId = rest.join('/')

@@ -26,6 +26,7 @@ import { customSkinSelectionSchema } from './custom-skin'
 import { CHAT_PARTICIPANT_NAME_MAX_LENGTH } from '../constants/chat-participants'
 import { normalizeNoProgressTimeoutMs } from '../workspace/no-progress-timeout'
 import { normalizeSmartCompaction } from '../workspace/smart-compaction'
+import { celebrationChatIntent, GIFT_OCCASIONS, MAX_CELEBRATION_CHAT_INPUT_LENGTH } from '../workspace/celebration-gift'
 import {
   isBase64ImageWithinLimits,
   MAX_ATTACHED_IMAGE_BASE64_LENGTH
@@ -59,6 +60,46 @@ export const clipboardImageSchema = z
   .refine(isBase64ImageWithinLimits, 'invalid base64 image data')
 
 export const noArgsSchema = z.tuple([])
+
+export const giftGreetingSchema = z.strictObject({
+  title: z
+    .string()
+    .trim()
+    .min(1)
+    .max(48)
+    .regex(/^[^\r\n]+$/u),
+  note: z.string().trim().min(1).max(480)
+})
+
+export const giftOccasionSchema = z.enum(GIFT_OCCASIONS)
+
+export const giftCollectibleSchema = giftGreetingSchema.extend({
+  id: z.string().regex(/^PH-(?:0801|1225)-[A-F0-9]{8}$/),
+  collectedAt: z.iso.datetime()
+})
+
+export const generateGiftSchema = z.strictObject({
+  occasion: giftOccasionSchema,
+  locale: z.enum(APP_LANGUAGES).exclude(['auto']),
+  message: z
+    .string()
+    .trim()
+    .max(MAX_CELEBRATION_CHAT_INPUT_LENGTH),
+  model: z
+    .strictObject({
+      providerKey: providerKeySchema,
+      modelId: z
+        .string()
+        .trim()
+        .min(1)
+        .max(256)
+        .regex(/^[^\r\n\0]+$/u)
+    })
+    .optional()
+}).refine(({ message, occasion }) => celebrationChatIntent(message) === occasion, {
+  path: ['message'],
+  message: 'Expected a matching gift request'
+})
 
 export const systemPathSchema = z
   .string()

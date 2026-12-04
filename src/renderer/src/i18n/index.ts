@@ -3,6 +3,7 @@ import { providerDiagnostics } from './provider-diagnostics'
 import { providerAccountsEn, providerAccountsZh } from './provider-accounts'
 import { providerAdvancedEn, providerAdvancedZh } from './provider-advanced'
 import { chatActivity } from './chat-activity'
+import { celebrationGiftMessages } from './celebration-gift'
 import { mcpMarketEn, mcpMarketZh } from './mcp-market'
 import { liveVoiceEn, liveVoiceZh } from './live-voice'
 import { agentSettingsEn, agentSettingsZh } from './agent-settings'
@@ -39,6 +40,7 @@ import {
 
 const enMessages = {
   ...enUS,
+  celebrationGift: celebrationGiftMessages['en-US'],
   imageStudio: imageStudioMessages['en-US'],
   providerDiagnostics: providerDiagnostics['en-US'],
   providerAccounts: providerAccountsEn,
@@ -54,6 +56,7 @@ const enMessages = {
 
 const zhMessages = {
   ...zhCN,
+  celebrationGift: celebrationGiftMessages['zh-CN'],
   imageStudio: imageStudioMessages['zh-CN'],
   providerDiagnostics: providerDiagnostics['zh-CN'],
   providerAccounts: providerAccountsZh,
@@ -69,6 +72,7 @@ const zhMessages = {
 
 const zhTwMessages = {
   ...zhTW,
+  celebrationGift: celebrationGiftMessages['zh-TW'],
   imageStudio: imageStudioMessages['zh-TW'],
   providerDiagnostics: providerDiagnostics['zh-TW'],
   providerAdvanced: providerAdvancedEn,
@@ -84,6 +88,7 @@ const zhTwMessages = {
 
 const jaMessages = {
   ...jaJP,
+  celebrationGift: celebrationGiftMessages['ja-JP'],
   imageStudio: imageStudioMessages['ja-JP'],
   providerDiagnostics: providerDiagnostics['ja-JP'],
   providerAdvanced: providerAdvancedEn,
@@ -99,6 +104,7 @@ const jaMessages = {
 
 const koMessages = {
   ...koKR,
+  celebrationGift: celebrationGiftMessages['ko-KR'],
   imageStudio: imageStudioMessages['ko-KR'],
   providerDiagnostics: providerDiagnostics['ko-KR'],
   providerAdvanced: providerAdvancedEn,
@@ -114,6 +120,7 @@ const koMessages = {
 
 const ruMessages = {
   ...ruRU,
+  celebrationGift: celebrationGiftMessages['ru-RU'],
   imageStudio: imageStudioMessages['ru-RU'],
   providerDiagnostics: providerDiagnostics['ru-RU'],
   providerAdvanced: providerAdvancedEn,
@@ -129,6 +136,7 @@ const ruMessages = {
 
 const frMessages = {
   ...frFR,
+  celebrationGift: celebrationGiftMessages['fr-FR'],
   imageStudio: imageStudioMessages['fr-FR'],
   providerDiagnostics: providerDiagnostics['fr-FR'],
   providerAdvanced: providerAdvancedEn,
@@ -144,6 +152,7 @@ const frMessages = {
 
 const deMessages = {
   ...deDE,
+  celebrationGift: celebrationGiftMessages['de-DE'],
   imageStudio: imageStudioMessages['de-DE'],
   providerDiagnostics: providerDiagnostics['de-DE'],
   providerAdvanced: providerAdvancedEn,

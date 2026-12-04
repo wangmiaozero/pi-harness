@@ -1,4 +1,10 @@
 import type { AgentSettingsAPI } from '../agent-settings/schema'
+import type {
+  GiftCollectible,
+  GiftGreeting,
+  GenerateGiftInput,
+  GiftOccasion
+} from '../workspace/celebration-gift'
 import type { ImageModelSize, ImageQuality } from '../models/image-model'
 import type {
   MarketInstalled,
@@ -978,6 +984,11 @@ export interface AgentPermissionDecision {
 }
 
 export interface PiSwitchAPI {
+  celebrationGift: {
+    get(occasion: GiftOccasion): Promise<GiftCollectible | null>
+    generate(input: GenerateGiftInput): Promise<GiftGreeting | null>
+    save(occasion: GiftOccasion, greeting: GiftGreeting): Promise<GiftCollectible>
+  }
   agentSettings: AgentSettingsAPI
   harnessPlugins: HarnessPluginsAPI
   runtimes: {

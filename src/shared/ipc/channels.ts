@@ -315,6 +315,9 @@ export const IPC_INVOKE = {
   agentRespondPermission: invoke('agent:respond-permission'),
 
   pasteSave: invoke('paste:save'),
+  celebrationGiftGet: invoke('celebration-gift:get'),
+  celebrationGiftGenerate: invoke('celebration-gift:generate'),
+  celebrationGiftSave: invoke('celebration-gift:save'),
 
   harnessGetState: invoke('harness:get-state'),
   harnessGetTools: invoke('harness:get-tools'),

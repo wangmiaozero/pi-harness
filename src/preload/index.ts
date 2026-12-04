@@ -44,6 +44,11 @@ function onEvent(channel: string, listener: IpcEventListener): () => void {
 }
 
 const api: PiSwitchAPI = {
+  celebrationGift: {
+    get: (occasion) => invoke(IPC_INVOKE.celebrationGiftGet, occasion),
+    generate: (input) => invoke(IPC_INVOKE.celebrationGiftGenerate, input),
+    save: (occasion, greeting) => invoke(IPC_INVOKE.celebrationGiftSave, occasion, greeting)
+  },
   agentSettings: {
     ai: {
       get: () => invoke(IPC_INVOKE.agentSettingsAiGet),
