@@ -1,29 +1,7 @@
 {
-  "verifiedAt": "2026-10-31",
+  "verifiedAt": "2026-12-04",
   "providers": {
     "openai": [
-      {
-        "id": "gpt-6-astra",
-        "name": "GPT-6 Astra",
-        "contextWindow": 1050000,
-        "maxOutputTokens": 128000,
-        "input": ["text", "image"],
-        "reasoning": true,
-        "tools": true,
-        "streaming": true,
-        "thinkingLevels": {
-          "off": null,
-          "minimal": null,
-          "low": "low",
-          "medium": "medium",
-          "high": "high",
-          "xhigh": "xhigh",
-          "max": "max"
-        },
-        "sources": ["https://developers.openai.com/api/docs/models"],
-        "aliases": [],
-        "recommended": true
-      },
       {
         "id": "gpt-6.2-sol",
         "name": "GPT-6.2 Sol",
@@ -69,28 +47,6 @@
         "recommended": true
       },
       {
-        "id": "gpt-6.1-sol",
-        "name": "GPT-6.1 Sol",
-        "contextWindow": 1050000,
-        "maxOutputTokens": 128000,
-        "input": ["text", "image"],
-        "reasoning": true,
-        "tools": true,
-        "streaming": true,
-        "thinkingLevels": {
-          "off": null,
-          "minimal": null,
-          "low": "low",
-          "medium": "medium",
-          "high": "high",
-          "xhigh": "xhigh",
-          "max": "max"
-        },
-        "sources": ["https://developers.openai.com/api/docs/models"],
-        "aliases": [],
-        "recommended": true
-      },
-      {
         "id": "gpt-6.1-terra",
         "name": "GPT-6.1 Terra",
         "contextWindow": 1050000,
@@ -113,8 +69,30 @@
         "recommended": true
       },
       {
-        "id": "gpt-6-sol",
-        "name": "GPT-6 Sol",
+        "id": "gpt-6-luna",
+        "name": "GPT-6 Luna",
+        "contextWindow": 1050000,
+        "maxOutputTokens": 128000,
+        "input": ["text", "image"],
+        "reasoning": true,
+        "tools": true,
+        "streaming": true,
+        "thinkingLevels": {
+          "off": "none",
+          "minimal": null,
+          "low": "low",
+          "medium": "medium",
+          "high": "high",
+          "xhigh": "xhigh",
+          "max": "max"
+        },
+        "sources": ["https://developers.openai.com/api/docs/models"],
+        "aliases": [],
+        "recommended": true
+      },
+      {
+        "id": "gpt-6-astra",
+        "name": "GPT-6 Astra",
         "contextWindow": 1050000,
         "maxOutputTokens": 128000,
         "input": ["text", "image"],
@@ -135,8 +113,8 @@
         "recommended": true
       },
       {
-        "id": "gpt-6-luna",
-        "name": "GPT-6 Luna",
+        "id": "gpt-6.1-sol",
+        "name": "GPT-6.1 Sol",
         "contextWindow": 1050000,
         "maxOutputTokens": 128000,
         "input": ["text", "image"],
@@ -144,7 +122,29 @@
         "tools": true,
         "streaming": true,
         "thinkingLevels": {
-          "off": "none",
+          "off": null,
+          "minimal": null,
+          "low": "low",
+          "medium": "medium",
+          "high": "high",
+          "xhigh": "xhigh",
+          "max": "max"
+        },
+        "sources": ["https://developers.openai.com/api/docs/models"],
+        "aliases": [],
+        "recommended": true
+      },
+      {
+        "id": "gpt-6-sol",
+        "name": "GPT-6 Sol",
+        "contextWindow": 1050000,
+        "maxOutputTokens": 128000,
+        "input": ["text", "image"],
+        "reasoning": true,
+        "tools": true,
+        "streaming": true,
+        "thinkingLevels": {
+          "off": null,
           "minimal": null,
           "low": "low",
           "medium": "medium",
@@ -225,6 +225,31 @@
     ],
     "anthropic": [
       {
+        "id": "claude-fable-5-2",
+        "name": "Claude Fable 5.2",
+        "contextWindow": 1000000,
+        "maxOutputTokens": 128000,
+        "input": ["text", "image"],
+        "reasoning": true,
+        "tools": true,
+        "streaming": true,
+        "thinkingLevels": {
+          "off": null,
+          "minimal": null,
+          "low": "low",
+          "medium": "medium",
+          "high": "high",
+          "xhigh": "xhigh",
+          "max": "max"
+        },
+        "sources": [
+          "https://platform.claude.com/docs/en/models/overview",
+          "https://platform.claude.com/docs/en/build-with-claude/effort"
+        ],
+        "aliases": [],
+        "recommended": true
+      },
+      {
         "id": "claude-fable-5-1",
         "name": "Claude Fable 5.1",
         "contextWindow": 1000000,
@@ -247,7 +272,7 @@
           "https://platform.claude.com/docs/en/build-with-claude/effort"
         ],
         "aliases": [],
-        "recommended": true
+        "recommended": false
       },
       {
         "id": "claude-opus-5-5",
@@ -327,10 +352,10 @@
     ],
     "google": [
       {
-        "id": "gemini-4-argon",
-        "name": "Gemini 4 Argon",
+        "id": "gemini-4-carbon",
+        "name": "Gemini 4 Carbon",
         "contextWindow": 1048576,
-        "maxOutputTokens": 1048576,
+        "maxOutputTokens": 65536,
         "input": ["text", "image"],
         "reasoning": true,
         "tools": true,
@@ -344,7 +369,51 @@
           "xhigh": null,
           "max": null
         },
-        "sources": ["https://ai.google.dev/gemini-api/docs/latest-model"],
+        "sources": ["https://aistudio.google.com/docs/models/gemini-4-carbon"],
+        "aliases": [],
+        "recommended": true
+      },
+      {
+        "id": "gemini-4-neon",
+        "name": "Gemini 4 Neon",
+        "contextWindow": 1048576,
+        "maxOutputTokens": 65536,
+        "input": ["text", "image"],
+        "reasoning": true,
+        "tools": true,
+        "streaming": true,
+        "thinkingLevels": {
+          "off": null,
+          "minimal": null,
+          "low": "low",
+          "medium": "medium",
+          "high": "high",
+          "xhigh": "xhigh",
+          "max": null
+        },
+        "sources": ["https://aistudio.google.com/docs/models/gemini-4-neon"],
+        "aliases": [],
+        "recommended": true
+      },
+      {
+        "id": "gemini-4-hydrogen",
+        "name": "Gemini 4 Hydrogen",
+        "contextWindow": 1048576,
+        "maxOutputTokens": 65536,
+        "input": ["text", "image"],
+        "reasoning": true,
+        "tools": true,
+        "streaming": true,
+        "thinkingLevels": {
+          "off": null,
+          "minimal": null,
+          "low": "low",
+          "medium": "medium",
+          "high": "high",
+          "xhigh": "xhigh",
+          "max": null
+        },
+        "sources": ["https://aistudio.google.com/docs/models/gemini-4-hydrogen"],
         "aliases": [],
         "recommended": true
       },
@@ -369,6 +438,28 @@
         "sources": ["https://ai.google.dev/gemini-api/docs/models/gemini-3.8-flash/"],
         "aliases": [],
         "recommended": true
+      },
+      {
+        "id": "gemini-4-argon",
+        "name": "Gemini 4 Argon",
+        "contextWindow": 1048576,
+        "maxOutputTokens": 1048576,
+        "input": ["text", "image"],
+        "reasoning": true,
+        "tools": true,
+        "streaming": true,
+        "thinkingLevels": {
+          "off": null,
+          "minimal": null,
+          "low": "low",
+          "medium": "medium",
+          "high": "high",
+          "xhigh": null,
+          "max": null
+        },
+        "sources": ["https://aistudio.google.com/docs/models#gemini-4-models"],
+        "aliases": [],
+        "recommended": false
       }
     ],
     "deepseek": [
@@ -390,8 +481,11 @@
           "xhigh": null,
           "max": "max"
         },
-        "sources": ["https://api-docs.deepseek.com/api/list-models/"],
-        "aliases": ["deepseek-v4.1-flash"],
+        "sources": [
+          "https://api-docs.deepseek.com/api/list-models/",
+          "https://api-docs.deepseek.com/quick_start/pricing/"
+        ],
+        "aliases": ["deepseek-v4.1-flash", "deepseek-v4-flash", "deepseek-v4-flash-vision-exp"],
         "recommended": true
       },
       {
@@ -412,7 +506,10 @@
           "xhigh": null,
           "max": "max"
         },
-        "sources": ["https://api-docs.deepseek.com/api/list-models/"],
+        "sources": [
+          "https://api-docs.deepseek.com/api/list-models/",
+          "https://api-docs.deepseek.com/quick_start/pricing/"
+        ],
         "aliases": [],
         "recommended": true
       }
@@ -436,6 +533,67 @@
           "xhigh": null,
           "max": "max"
         },
+        "sources": [
+          "https://docs.volcengine.com/docs/ark/coding-plan-personal-plan-overview?lang=zh",
+          "https://docs.volcengine.com/docs/ark/deep-thinking?lang=zh"
+        ],
+        "aliases": [],
+        "recommended": true,
+        "providerScoped": true
+      },
+      {
+        "id": "glm-5.4",
+        "name": "GLM 5.4",
+        "contextWindow": 1048576,
+        "maxOutputTokens": 131072,
+        "input": ["text", "image"],
+        "reasoning": true,
+        "tools": true,
+        "streaming": true,
+        "thinkingLevels": {
+          "off": null,
+          "minimal": null,
+          "low": "low",
+          "medium": null,
+          "high": "high",
+          "xhigh": null,
+          "max": "max"
+        },
+        "sources": [
+          "https://docs.volcengine.com/docs/ark/coding-plan-personal-plan-overview?lang=zh",
+          "https://docs.volcengine.com/docs/ark/deep-thinking?lang=zh",
+          "https://docs.z.ai/guides/llm/glm-5.4",
+          "https://zcode.z.ai/en/docs/qa"
+        ],
+        "aliases": [],
+        "recommended": true,
+        "providerScoped": true
+      },
+      {
+        "id": "kimi-k2.8-preview",
+        "name": "Kimi K2.8 Preview",
+        "contextWindow": 1048576,
+        "maxOutputTokens": 131072,
+        "input": ["text", "image"],
+        "reasoning": true,
+        "tools": true,
+        "streaming": true,
+        "sources": [
+          "https://docs.volcengine.com/docs/ark/coding-plan-personal-plan-overview?lang=zh"
+        ],
+        "aliases": [],
+        "recommended": true,
+        "providerScoped": true
+      },
+      {
+        "id": "doubao-seed-2.0-mini",
+        "name": "Doubao Seed 2.0 Mini",
+        "contextWindow": 262144,
+        "maxOutputTokens": 131072,
+        "input": ["text", "image"],
+        "reasoning": true,
+        "tools": true,
+        "streaming": true,
         "sources": [
           "https://docs.volcengine.com/docs/ark/coding-plan-personal-plan-overview?lang=zh",
           "https://docs.volcengine.com/docs/ark/deep-thinking?lang=zh"
@@ -493,7 +651,7 @@
           "https://docs.volcengine.com/docs/ark/deep-thinking?lang=zh",
           "https://huggingface.co/zai-org/GLM-5.3/blob/main/README.md"
         ],
-        "aliases": [],
+        "aliases": ["glm-latest"],
         "recommended": true,
         "providerScoped": true
       },
@@ -741,6 +899,31 @@
     ],
     "qwen": [
       {
+        "id": "qwen4-max",
+        "name": "Qwen4 Max",
+        "contextWindow": 1000000,
+        "maxOutputTokens": 131072,
+        "input": ["text", "image"],
+        "reasoning": true,
+        "tools": true,
+        "streaming": true,
+        "thinkingLevels": {
+          "off": null,
+          "minimal": null,
+          "low": "low",
+          "medium": null,
+          "high": "high",
+          "xhigh": "xhigh",
+          "max": null
+        },
+        "sources": [
+          "https://help.aliyun.com/zh/model-studio/qwen4-max",
+          "https://help.aliyun.com/en/model-studio/token-plan-product-updates"
+        ],
+        "aliases": [],
+        "recommended": true
+      },
+      {
         "id": "qwen3.8-max",
         "name": "Qwen3.8 Max",
         "contextWindow": 1000000,
@@ -761,7 +944,7 @@
         "reasoning": true,
         "tools": true,
         "streaming": true,
-        "sources": ["https://docs.x.ai/developers/grok-4-7"],
+        "sources": ["https://docs.x.ai/developers/models/grok-4.7"],
         "thinkingLevels": {
           "off": null,
           "minimal": null,
@@ -771,18 +954,6 @@
           "xhigh": "xhigh",
           "max": null
         }
-      }
-    ],
-    "mistral": [
-      {
-        "id": "mistral-large-4",
-        "name": "Mistral Large 4",
-        "contextWindow": 1000000,
-        "input": ["text", "image"],
-        "reasoning": false,
-        "tools": true,
-        "streaming": true,
-        "sources": ["https://docs.mistral.ai/models/mistral-large-4-0"]
       }
     ],
     "minimax-anthropic": [
@@ -804,6 +975,433 @@
           "xhigh": "xhigh",
           "max": "max"
         },
+        "providerScoped": true
+      }
+    ],
+    "mistral-ai": [
+      {
+        "id": "mistral-large-4-0",
+        "name": "Mistral Large 4",
+        "contextWindow": 1000000,
+        "input": ["text", "image"],
+        "reasoning": true,
+        "tools": true,
+        "streaming": true,
+        "sources": [
+          "https://docs.mistral.ai/models/mistral-large-4-0",
+          "https://docs.mistral.ai/inference/conversations/reasoning"
+        ],
+        "aliases": ["mistral-large"],
+        "recommended": true,
+        "thinkingLevels": {
+          "off": null,
+          "minimal": null,
+          "low": "low",
+          "medium": "medium",
+          "high": "high",
+          "xhigh": null,
+          "max": null
+        }
+      },
+      {
+        "id": "mistral-large-4",
+        "name": "Mistral Large 4",
+        "contextWindow": 1000000,
+        "input": ["text", "image"],
+        "reasoning": false,
+        "tools": true,
+        "streaming": true,
+        "sources": ["https://docs.mistral.ai/models/mistral-large-4-0"],
+        "recommended": false
+      }
+    ],
+    "stepfun": [
+      {
+        "id": "step-5",
+        "name": "Step 5",
+        "contextWindow": 1048576,
+        "maxOutputTokens": 65536,
+        "input": ["text", "image"],
+        "reasoning": true,
+        "tools": true,
+        "streaming": true,
+        "thinkingLevels": {
+          "off": null,
+          "minimal": null,
+          "low": "low",
+          "medium": "medium",
+          "high": "high",
+          "xhigh": "xhigh",
+          "max": "max"
+        },
+        "sources": [
+          "https://platform.stepfun.ai/docs/en/guides/models/step-5",
+          "https://www.stepfun.com/news/step-5"
+        ],
+        "aliases": [],
+        "recommended": true
+      },
+      {
+        "id": "step-3.7-flash",
+        "name": "Step 3.7 Flash",
+        "input": ["text", "image"],
+        "reasoning": true,
+        "tools": true,
+        "streaming": true,
+        "sources": ["https://platform.stepfun.ai/"],
+        "aliases": [],
+        "recommended": true
+      }
+    ],
+    "moonshot": [
+      {
+        "id": "kimi-k3.1-pro",
+        "name": "Kimi K3.1 Pro",
+        "contextWindow": 1048576,
+        "input": ["text", "image"],
+        "reasoning": true,
+        "tools": true,
+        "streaming": true,
+        "thinkingLevels": {
+          "off": null,
+          "minimal": null,
+          "low": "low",
+          "medium": null,
+          "high": "high",
+          "xhigh": null,
+          "max": "max"
+        },
+        "sources": ["https://www.kimi.com/en/blog/kimi-k3-1-pro"],
+        "aliases": [],
+        "recommended": true,
+        "providerScoped": true
+      },
+      {
+        "id": "kimi-k3.1-pro-highspeed",
+        "name": "Kimi K3.1 Pro Highspeed",
+        "contextWindow": 1048576,
+        "input": ["text", "image"],
+        "reasoning": true,
+        "tools": true,
+        "streaming": true,
+        "thinkingLevels": {
+          "off": null,
+          "minimal": null,
+          "low": "low",
+          "medium": null,
+          "high": "high",
+          "xhigh": null,
+          "max": "max"
+        },
+        "sources": ["https://www.kimi.com/en/blog/kimi-k3-1-pro"],
+        "aliases": [],
+        "recommended": true,
+        "providerScoped": true
+      }
+    ],
+    "kimi-for-coding": [
+      {
+        "id": "k3.1-pro",
+        "name": "Kimi K3.1 Pro",
+        "contextWindow": 262144,
+        "input": ["text", "image"],
+        "reasoning": true,
+        "tools": true,
+        "streaming": true,
+        "thinkingLevels": {
+          "off": null,
+          "minimal": null,
+          "low": "low",
+          "medium": null,
+          "high": "high",
+          "xhigh": null,
+          "max": "max"
+        },
+        "sources": [
+          "https://www.kimi.com/code/docs/en/kimi-code/models",
+          "https://www.kimi.com/code/docs/en/third-party-tools/hermes.html"
+        ],
+        "aliases": [],
+        "recommended": true,
+        "providerScoped": true
+      },
+      {
+        "id": "k3.1-pro-highspeed",
+        "name": "Kimi K3.1 Pro Highspeed",
+        "contextWindow": 1048576,
+        "input": ["text", "image"],
+        "reasoning": true,
+        "tools": true,
+        "streaming": true,
+        "thinkingLevels": {
+          "off": null,
+          "minimal": null,
+          "low": "low",
+          "medium": null,
+          "high": "high",
+          "xhigh": null,
+          "max": "max"
+        },
+        "sources": [
+          "https://www.kimi.com/code/docs/en/kimi-code/models",
+          "https://www.kimi.com/code/docs/en/third-party-tools/hermes.html"
+        ],
+        "aliases": [],
+        "recommended": true,
+        "providerScoped": true
+      },
+      {
+        "id": "kimi-for-coding",
+        "name": "Kimi K2.8 Preview",
+        "contextWindow": 1048576,
+        "input": ["text", "image"],
+        "reasoning": true,
+        "tools": true,
+        "streaming": true,
+        "thinkingLevels": {
+          "off": null,
+          "minimal": null,
+          "low": "low",
+          "medium": null,
+          "high": "high",
+          "xhigh": null,
+          "max": "max"
+        },
+        "sources": [
+          "https://www.kimi.com/code/docs/en/kimi-code/models",
+          "https://www.kimi.com/code/docs/en/third-party-tools/hermes.html"
+        ],
+        "aliases": [],
+        "recommended": true,
+        "providerScoped": true
+      }
+    ],
+    "zai": [
+      {
+        "id": "glm-5.4",
+        "name": "GLM 5.4",
+        "contextWindow": 1048576,
+        "maxOutputTokens": 131072,
+        "input": ["text", "image"],
+        "reasoning": true,
+        "tools": true,
+        "streaming": true,
+        "thinkingLevels": {
+          "off": null,
+          "minimal": null,
+          "low": "low",
+          "medium": null,
+          "high": "high",
+          "xhigh": null,
+          "max": "max"
+        },
+        "sources": ["https://docs.z.ai/guides/llm/glm-5.4", "https://zcode.z.ai/en/docs/qa"],
+        "aliases": [],
+        "recommended": true,
+        "providerScoped": true
+      }
+    ],
+    "zhipuai-coding-plan": [
+      {
+        "id": "glm-5.4",
+        "name": "GLM 5.4",
+        "contextWindow": 1048576,
+        "maxOutputTokens": 131072,
+        "input": ["text", "image"],
+        "reasoning": true,
+        "tools": true,
+        "streaming": true,
+        "thinkingLevels": {
+          "off": null,
+          "minimal": null,
+          "low": "low",
+          "medium": null,
+          "high": "high",
+          "xhigh": null,
+          "max": "max"
+        },
+        "sources": ["https://docs.z.ai/guides/llm/glm-5.4", "https://zcode.z.ai/en/docs/qa"],
+        "aliases": [],
+        "recommended": true,
+        "providerScoped": true
+      },
+      {
+        "id": "glm-5.3-flash",
+        "name": "GLM 5.3 Flash",
+        "input": ["text", "image"],
+        "reasoning": true,
+        "tools": true,
+        "streaming": true,
+        "sources": ["https://zcode.z.ai/cn/docs/qa"],
+        "aliases": [],
+        "recommended": true,
+        "providerScoped": true
+      }
+    ],
+    "xiaomi": [
+      {
+        "id": "mimo-v2.6-pro",
+        "name": "MiMo V2.6 Pro",
+        "contextWindow": 1048576,
+        "maxOutputTokens": 131072,
+        "input": ["text", "image"],
+        "reasoning": true,
+        "tools": true,
+        "streaming": true,
+        "sources": [
+          "https://mimo.mi.com/docs/en-US/quick-start/model",
+          "https://mimo.mi.com/docs/en-US/api/chat/openai-api-post"
+        ],
+        "aliases": [],
+        "recommended": true,
+        "providerScoped": true
+      },
+      {
+        "id": "mimo-v2.6-flash",
+        "name": "MiMo V2.6 Flash",
+        "contextWindow": 1048576,
+        "maxOutputTokens": 131072,
+        "input": ["text", "image"],
+        "reasoning": true,
+        "tools": true,
+        "streaming": true,
+        "sources": [
+          "https://mimo.mi.com/docs/en-US/quick-start/model",
+          "https://mimo.mi.com/docs/en-US/api/chat/openai-api-post"
+        ],
+        "aliases": [],
+        "recommended": true,
+        "providerScoped": true
+      }
+    ],
+    "ollama": [
+      {
+        "id": "qwen3-coder:30b",
+        "name": "Qwen3 Coder 30B",
+        "contextWindow": 262144,
+        "input": ["text"],
+        "reasoning": false,
+        "tools": true,
+        "streaming": true,
+        "sources": ["https://ollama.com/library/qwen3-coder:30b"],
+        "aliases": [],
+        "recommended": true,
+        "providerScoped": true
+      },
+      {
+        "id": "qwen3.8:27b",
+        "name": "Qwen3.8 27B",
+        "input": ["text", "image"],
+        "reasoning": true,
+        "tools": true,
+        "streaming": true,
+        "sources": ["https://ollama.com/library/qwen3.8:27b"],
+        "aliases": ["qwen3.8", "qwen3.8:latest"],
+        "recommended": true,
+        "providerScoped": true
+      }
+    ],
+    "doubao": [
+      {
+        "id": "doubao-seed-2-1-pro-260915",
+        "name": "Doubao Seed 2.1 Pro",
+        "contextWindow": 1048576,
+        "maxOutputTokens": 262144,
+        "input": ["text", "image"],
+        "reasoning": true,
+        "tools": true,
+        "streaming": true,
+        "thinkingLevels": {
+          "off": "none",
+          "minimal": "minimal",
+          "low": "low",
+          "medium": "medium",
+          "high": "high",
+          "xhigh": null,
+          "max": null
+        },
+        "sources": [
+          "https://docs.volcengine.com/docs/ark/model-list?lang=zh",
+          "https://docs.volcengine.com/docs/ark/deep-thinking?lang=zh"
+        ],
+        "aliases": [],
+        "recommended": true,
+        "providerScoped": true
+      },
+      {
+        "id": "doubao-seed-2-1-lite-260915",
+        "name": "Doubao Seed 2.1 Lite",
+        "contextWindow": 1048576,
+        "maxOutputTokens": 262144,
+        "input": ["text", "image"],
+        "reasoning": true,
+        "tools": true,
+        "streaming": true,
+        "thinkingLevels": {
+          "off": "none",
+          "minimal": "minimal",
+          "low": "low",
+          "medium": "medium",
+          "high": "high",
+          "xhigh": null,
+          "max": null
+        },
+        "sources": [
+          "https://docs.volcengine.com/docs/ark/model-list?lang=zh",
+          "https://docs.volcengine.com/docs/ark/deep-thinking?lang=zh"
+        ],
+        "aliases": [],
+        "recommended": true,
+        "providerScoped": true
+      }
+    ],
+    "groq": [
+      {
+        "id": "openai/gpt-oss-120b",
+        "name": "GPT-OSS 120B",
+        "contextWindow": 131072,
+        "maxOutputTokens": 65536,
+        "input": ["text"],
+        "reasoning": true,
+        "tools": true,
+        "streaming": true,
+        "thinkingLevels": {
+          "off": null,
+          "minimal": null,
+          "low": "low",
+          "medium": "medium",
+          "high": "high",
+          "xhigh": null,
+          "max": null
+        },
+        "sources": [
+          "https://console.groq.com/docs/models",
+          "https://console.groq.com/docs/reasoning"
+        ],
+        "providerScoped": true
+      },
+      {
+        "id": "openai/gpt-oss-20b",
+        "name": "GPT-OSS 20B",
+        "contextWindow": 131072,
+        "maxOutputTokens": 65536,
+        "input": ["text"],
+        "reasoning": true,
+        "tools": true,
+        "streaming": true,
+        "thinkingLevels": {
+          "off": null,
+          "minimal": null,
+          "low": "low",
+          "medium": "medium",
+          "high": "high",
+          "xhigh": null,
+          "max": null
+        },
+        "sources": [
+          "https://console.groq.com/docs/models",
+          "https://console.groq.com/docs/reasoning"
+        ],
         "providerScoped": true
       }
     ]

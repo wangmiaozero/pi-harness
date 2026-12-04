@@ -12,7 +12,8 @@ export function latestModelIds(provider: {
   baseUrl: string
 }): Set<string> | undefined {
   const preset = findProviderPreset(provider)
-  if (!preset) return
+  // The curated Ollama models are installation options. Local tags have their own availability.
+  if (!preset || preset.id === 'ollama') return
   if (preset.id === 'openai') return new Set(CODEX_RECOMMENDED_MODELS)
   const models = suggestedModelPresets(preset)
   if (!models.length) return

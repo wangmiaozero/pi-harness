@@ -69,10 +69,6 @@ const CURRENT_MODEL_OVERRIDES = {
   zhipuai: {
     defaultModelId: 'glm-5.3-flash',
     models: [{ id: 'glm-5.3-flash', name: 'GLM-5.3-Flash', input: ['text', 'image'] }]
-  },
-  'zhipuai-coding-plan': {
-    defaultModelId: 'glm-5.3-flash',
-    models: [{ id: 'glm-5.3-flash', name: 'GLM-5.3-Flash', input: ['text', 'image'] }]
   }
 } as const satisfies Partial<
   Record<
@@ -84,13 +80,36 @@ const CURRENT_MODEL_OVERRIDES = {
   >
 >
 
+const SHARED_CURRENT_MODEL_CATALOGS: Readonly<Record<string, string>> = {
+  'step-plan': 'stepfun',
+  'stepfun-global': 'stepfun',
+  'step-plan-global': 'stepfun',
+  'moonshot-ai': 'moonshot',
+  'kimi-code-global': 'kimi-for-coding',
+  'zai-coding-plan': 'zhipuai-coding-plan',
+  'qwen-international': 'qwen',
+  'qwen-token-plan': 'qwen',
+  'bailian-token-plan': 'qwen',
+  'alibaba-token-plan': 'qwen',
+  'qwencloud-token-plan': 'qwen',
+  'xiaomi-api': 'xiaomi',
+  'xiaomi-token-plan-cn': 'xiaomi',
+  'xiaomi-token-plan-ams': 'xiaomi',
+  'xiaomi-token-plan-sgp': 'xiaomi'
+}
+
+function currentModelsFor(presetId: string): readonly ProviderPresetModel[] | undefined {
+  const catalogId = SHARED_CURRENT_MODEL_CATALOGS[presetId] ?? presetId
+  return (currentCatalog.providers as Record<string, ProviderPresetModel[]>)[catalogId]
+}
+
 function applyCurrentModelOverrides(preset: ProviderPreset): ProviderPreset {
-  const latest = (currentCatalog.providers as Record<string, ProviderPresetModel[]>)[preset.id]
-  if (latest)
+  const latest = currentModelsFor(preset.id)?.filter((model) => model.recommended !== false)
+  if (latest?.length)
     return {
       ...preset,
       defaultModelId: latest[0].id,
-      models: latest.filter((model) => model.recommended !== false)
+      models: latest
     }
   const override = CURRENT_MODEL_OVERRIDES[preset.id as keyof typeof CURRENT_MODEL_OVERRIDES]
   if (!override) return preset
@@ -140,7 +159,7 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
   ...genericPresets,
   ...importedPresets,
   openAiResponsesPreset,
-  ...OFFICIAL_PROVIDER_PRESETS
+  ...OFFICIAL_PROVIDER_PRESETS.map(applyCurrentModelOverrides)
 ]
 
 const endpointPresets = [
@@ -199,8 +218,7 @@ function findExactModelPreset(
   const key = modelId.trim().toLowerCase()
   const matches = (model: ProviderPresetModel) =>
     model.id.toLowerCase() === key || model.aliases?.some((alias) => alias.toLowerCase() === key)
-  const local =
-    provider && (currentCatalog.providers as Record<string, ProviderPresetModel[]>)[provider.id]
+  const local = provider && currentModelsFor(provider.id)
   const exact = local?.find(matches)
   if (exact) return exact
   const common =
@@ -276,7 +294,7 @@ export function suggestedModelPresets(provider?: ProviderPreset): readonly Provi
   if (provider) {
     if (provider.id === openAiResponsesPreset.id || provider.id === 'ark-agent-plan')
       return provider.models
-    const latest = (currentCatalog.providers as Record<string, ProviderPresetModel[]>)[provider.id]
+    const latest = currentModelsFor(provider.id)
     if (latest) return latest.filter((model) => model.recommended !== false)
     if (!provider.id.endsWith('-compatible')) return []
   }

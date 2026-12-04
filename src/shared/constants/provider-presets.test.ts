@@ -141,7 +141,9 @@ describe('provider preset catalog', () => {
         input: ['text', 'image'],
         contextWindow: 1_024_000
       })
-      expect(findProviderPreset({ key: 'doubao' })?.defaultModelId).toBe('doubao-seed-1-6')
+      expect(findProviderPreset({ key: 'doubao' })?.defaultModelId).toBe(
+        'doubao-seed-2-1-pro-260915'
+      )
     }
   )
 
@@ -173,15 +175,13 @@ describe('provider preset catalog', () => {
     ).toEqual(['text', 'image'])
   })
 
-  it('ships the current GLM flash model as multimodal', () => {
-    for (const providerId of ['zhipuai', 'zhipuai-coding-plan']) {
-      const preset = findProviderPreset({ key: providerId })
-      expect(preset?.defaultModelId).toBe('glm-5.3-flash')
-      expect(preset?.models.find((model) => model.id === 'glm-5.3-flash')?.input).toEqual([
-        'text',
-        'image'
-      ])
-    }
+  it('keeps GLM Flash as a multimodal choice on the BigModel API and Coding Plan', () => {
+    const api = findProviderPreset({ key: 'zhipuai' })
+    expect(api?.defaultModelId).toBe('glm-5.3-flash')
+    const plan = findProviderPreset({ key: 'zhipuai-coding-plan' })
+    expect(plan?.defaultModelId).toBe('glm-5.4')
+    expect(findModelPreset('glm-5.3-flash', api)?.input).toEqual(['text', 'image'])
+    expect(findModelPreset('glm-5.3-flash', plan)?.input).toEqual(['text', 'image'])
   })
 
   it('uses current catalog input modes before stale local model metadata', () => {
@@ -211,13 +211,13 @@ describe('provider preset catalog', () => {
   it('suggests current models and resolves older typed ids without recommending them', () => {
     const openai = findProviderPreset({ key: 'openai' })!
     expect(suggestedModelPresets(openai).map((m) => m.id)).toEqual([
-      'gpt-6-astra',
       'gpt-6.2-sol',
       'gpt-6.2-astra',
-      'gpt-6.1-sol',
       'gpt-6.1-terra',
-      'gpt-6-sol',
-      'gpt-6-luna'
+      'gpt-6-luna',
+      'gpt-6-astra',
+      'gpt-6.1-sol',
+      'gpt-6-sol'
     ])
     expect(suggestedModelPresets(openai).map((m) => m.id)).not.toContain('gpt-5.6-sol')
     expect(findModelPreset('gpt-6-astra', openai)).toMatchObject({
@@ -247,11 +247,58 @@ describe('provider preset catalog', () => {
       findModelPreset('deepseek-v4.1-flash', findProviderPreset({ key: 'deepseek' }))?.id
     ).toBe('deepseek-flash')
     expect(findModelPreset('unknown-model')).toBeUndefined()
+    expect(findModelPreset('kimi-k3.1-pro', findProviderPreset({ key: 'moonshot' }))).toMatchObject(
+      {
+        name: 'Kimi K3.1 Pro',
+        thinkingLevels: { off: null, medium: null, max: 'max' }
+      }
+    )
     expect(
-      findModelPreset('kimi-k3.1-pro', findProviderPreset({ key: 'moonshot' }))
+      findModelPreset('kimi-k3.1-pro', findProviderPreset({ key: 'kimi-for-coding' }))
     ).toBeUndefined()
     expect(findModelPreset('kimi-k3.1-pro')).toBeUndefined()
-    expect(suggestedModelPresets(findProviderPreset({ key: 'ollama' }))).toEqual([])
+    expect(
+      suggestedModelPresets(findProviderPreset({ key: 'ollama' })).map(({ id }) => id)
+    ).toEqual(['qwen3-coder:30b', 'qwen3.8:27b'])
+  })
+
+  it.each([
+    ['stepfun-global', 'step-5'],
+    ['step-plan', 'step-5'],
+    ['step-plan-global', 'step-5'],
+    ['qwen-international', 'qwen4-max'],
+    ['bailian-token-plan', 'qwen4-max'],
+    ['xiaomi-api', 'mimo-v2.6-pro'],
+    ['xiaomi-token-plan-sgp', 'mimo-v2.6-pro'],
+    ['moonshot-ai', 'kimi-k3.1-pro'],
+    ['kimi-code-global', 'k3.1-pro'],
+    ['zai-coding-plan', 'glm-5.4'],
+    ['mistral-ai', 'mistral-large-4-0'],
+    ['groq', 'openai/gpt-oss-120b'],
+    ['doubao', 'doubao-seed-2-1-pro-260915']
+  ])('offers the current model for %s through its preset', (key, id) => {
+    const preset = findProviderPreset({ key })
+    expect(preset?.defaultModelId).toBe(id)
+    expect(suggestedModelPresets(preset)[0]?.id).toBe(id)
+    expect(findModelPreset(id, preset)?.sources?.[0]).toMatch(/^https:\/\//)
+  })
+
+  it('keeps Gemini 4 Argon and Claude Fable 5.1 available as typed IDs', () => {
+    const google = findProviderPreset({ key: 'google' })
+    expect(suggestedModelPresets(google).map(({ id }) => id)).toEqual([
+      'gemini-4-carbon',
+      'gemini-4-neon',
+      'gemini-4-hydrogen',
+      'gemini-3.8-flash'
+    ])
+    expect(findModelPreset('gemini-4-argon', google)?.recommended).toBe(false)
+    expect(findModelPreset('gemini-4-carbon', google)).toMatchObject({
+      maxOutputTokens: 65_536,
+      thinkingLevels: { off: null, xhigh: null }
+    })
+    const anthropic = findProviderPreset({ key: 'anthropic' })
+    expect(anthropic?.defaultModelId).toBe('claude-fable-5-2')
+    expect(findModelPreset('claude-fable-5-1', anthropic)?.recommended).toBe(false)
   })
 })
 
