@@ -530,6 +530,7 @@ function duration(value: number): string {
         </div>
       </div>
       <ConversationMinimap
+        :key="sessions.currentId ?? 'new-chat'"
         :target="active ? scroller : null"
         :messages="persistedMessages"
         @release-follow="releaseFollow"

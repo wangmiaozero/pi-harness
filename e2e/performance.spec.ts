@@ -255,20 +255,47 @@ test('streams into a long transcript without losing history or blocking the comp
       .slice(0, 25)
   }
   const rail = page.getByTestId('minimap-rail')
-  // Dense rails contain subpixel markers: keyboard activation can select an
-  // exact turn while a physical pointer selects the nearest visible dash.
-  const activate = async (last: boolean) => {
-    const marker = last ? rail.getByRole('button').last() : rail.getByRole('button').first()
-    if (messageCount <= 100) await marker.click()
-    else {
-      await marker.focus()
-      await marker.press('Enter')
-    }
+  const markers = rail.locator('[data-minimap-target]')
+  const preview = rail.getByTestId('minimap-preview')
+  const prompt = preview.locator('[data-minimap-role="user"]')
+  const reply = preview.locator('[data-minimap-role="assistant"]')
+  if (await markers.nth(6).count()) {
+    const peak = markers.nth(3)
+    const waveWidths = () =>
+      markers.evaluateAll((elements) =>
+        elements
+          .slice(0, 7)
+          .map((element) => parseFloat(getComputedStyle(element, '::before').width))
+      )
+    const expectedWave = [10, 16, 23, 30, 23, 16, 10]
+    await peak.hover()
+    await expect.poll(waveWidths).toEqual(expectedWave)
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await expect.poll(waveWidths).toEqual(expectedWave)
+    await draft.hover()
+    await expect
+      .poll(() => peak.evaluate((el) => parseFloat(getComputedStyle(el, '::before').width)))
+      .toBeLessThanOrEqual(14)
+    await page.emulateMedia({ reducedMotion: null })
+    await page.getByTestId('chat-width-handle-left').hover()
   }
-  await activate(false)
+  const first = markers.first()
+  await first.hover()
+  await expect(prompt).toContainText('Long transcript performance')
+  await expect(reply).toContainText(mixed ? 'Reply 3' : 'Reply 1')
+  await prompt.hover()
+  await expect(preview).toBeVisible()
+  await prompt.click()
   await expect(page.locator('.message-hud').first()).toBeInViewport()
-  await activate(true)
+  await expect(first).toHaveAttribute('aria-current', 'location')
+  await first.focus()
+  await first.press('End')
+  const last = markers.last()
+  await expect(last).toBeFocused()
+  await expect(reply).toContainText(`Reply ${messageCount - 1}`)
+  await reply.click()
   await expect(page.locator('.message-hud').last()).toBeInViewport()
+  await expect(last).toHaveAttribute('aria-current', 'location')
   if (lifecycle) {
     await electronApp.evaluate(
       ({ BrowserWindow }, input) => {

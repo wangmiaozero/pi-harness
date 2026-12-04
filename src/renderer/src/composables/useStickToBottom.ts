@@ -197,6 +197,7 @@ export function useStickToBottom(
   /** Leave follow mode without a user gesture: minimap jumps call this first. */
   function release() {
     stickToBottom = false
+    ignoreBottom = true
   }
 
   function bind() {

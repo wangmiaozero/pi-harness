@@ -1,15 +1,17 @@
-import { mount } from '@vue/test-utils'
-import { describe, expect, it, vi } from 'vitest'
+import { enableAutoUnmount, mount } from '@vue/test-utils'
+import { afterEach, describe, expect, it } from 'vitest'
 import type { AgentMessage } from '@shared/types/workspace'
 import { i18n } from '@renderer/i18n'
 import {
   CONVERSATION_MINIMAP_PREVIEW_MAX_CHARS,
-  buildConversationMinimapMarkers,
+  buildConversationMinimapTurns,
   messageTextContent,
   shouldRenderConversationMinimap,
   type MinimapMessage
 } from './conversation-minimap'
 import ConversationMinimap from './ConversationMinimap.vue'
+
+enableAutoUnmount(afterEach)
 
 function entry(key: string, message: AgentMessage): MinimapMessage {
   return { key, message }
@@ -37,11 +39,13 @@ function toolResult(key: string): MinimapMessage {
   } as AgentMessage)
 }
 
-describe('conversation minimap markers', () => {
-  it('renders the rail only for overflowing transcripts with at least two turns', () => {
-    expect(shouldRenderConversationMinimap({ markerCount: 1, overflows: true })).toBe(false)
-    expect(shouldRenderConversationMinimap({ markerCount: 3, overflows: false })).toBe(false)
-    expect(shouldRenderConversationMinimap({ markerCount: 2, overflows: true })).toBe(true)
+describe('conversation minimap turns', () => {
+  it('requires overflow and at least two navigation destinations', () => {
+    const turns = buildConversationMinimapTurns([user('u1', 'question'), assistant('a1', 'answer')])
+    const promptOnly = buildConversationMinimapTurns([user('u1', 'question')])
+    expect(shouldRenderConversationMinimap({ turns: promptOnly, overflows: true })).toBe(false)
+    expect(shouldRenderConversationMinimap({ turns, overflows: false })).toBe(false)
+    expect(shouldRenderConversationMinimap({ turns, overflows: true })).toBe(true)
   })
 
   it('extracts plain text from strings and text blocks only', () => {
@@ -68,8 +72,8 @@ describe('conversation minimap markers', () => {
     expect(messageTextContent({ role: 'user', content: [] } as AgentMessage)).toBe('')
   })
 
-  it('builds one marker per user turn and one per assistant turn', () => {
-    const markers = buildConversationMinimapMarkers([
+  it('pairs a prompt with its public reply and keeps both jump targets', () => {
+    const turns = buildConversationMinimapTurns([
       user('u1', 'first question'),
       toolResult('t1'),
       assistant('a1', 'first answer'),
@@ -78,27 +82,37 @@ describe('conversation minimap markers', () => {
       assistant('a3', 'second answer')
     ])
 
-    expect(markers.map((marker) => marker.id)).toEqual(['u1', 'a1', 'u2', 'a3'])
-    expect(markers.map((marker) => marker.role)).toEqual(['user', 'assistant', 'user', 'assistant'])
-    expect(markers[1].preview).toBe('first answer\n\ncontinued')
+    expect(turns.map((turn) => turn.id)).toEqual(['u1', 'u2'])
+    expect(turns[0].entries).toEqual([
+      { id: 'u1', role: 'user', preview: 'first question' },
+      { id: 'a1', role: 'assistant', preview: 'first answer\n\ncontinued' }
+    ])
+    expect(turns[1].entries.map(({ id }) => id)).toEqual(['u2', 'a3'])
   })
 
   it('skips assistant turns without text and caps previews', () => {
     const long = 'x'.repeat(CONVERSATION_MINIMAP_PREVIEW_MAX_CHARS + 40)
-    const markers = buildConversationMinimapMarkers([
+    const [turn] = buildConversationMinimapTurns([
       user('u1', 'question'),
       assistant('t1', ''),
       assistant('a1', long),
       assistant('a2', ' never appended')
     ])
 
-    expect(markers.map((marker) => marker.id)).toEqual(['u1', 'a1'])
-    expect(markers[1].preview).toHaveLength(CONVERSATION_MINIMAP_PREVIEW_MAX_CHARS)
-    expect(markers[1].preview.endsWith(' never appended')).toBe(false)
+    expect(turn.entries.map(({ id }) => id)).toEqual(['u1', 'a1'])
+    expect(turn.entries[1].preview).toHaveLength(CONVERSATION_MINIMAP_PREVIEW_MAX_CHARS)
   })
 
   it('returns empty markers for tool-only transcripts', () => {
-    expect(buildConversationMinimapMarkers([toolResult('t1'), toolResult('t2')])).toEqual([])
+    expect(buildConversationMinimapTurns([toolResult('t1'), toolResult('t2')])).toEqual([])
+  })
+
+  it('keeps standalone replies and unanswered prompts navigable', () => {
+    const turns = buildConversationMinimapTurns([assistant('a1', 'welcome'), user('u1', [])])
+    expect(turns.map(({ entries }) => entries)).toEqual([
+      [{ id: 'a1', role: 'assistant', preview: 'welcome' }],
+      [{ id: 'u1', role: 'user', preview: '' }]
+    ])
   })
 })
 
@@ -106,58 +120,83 @@ describe('ConversationMinimap component', () => {
   function stubScroller(): HTMLElement {
     const el = document.createElement('div')
     const content = document.createElement('div')
-    for (const id of ['u1', 'a1']) {
+    for (const [index, id] of ['u1', 'a1'].entries()) {
       const row = document.createElement('article')
       row.dataset.minimapId = id
-      row.scrollIntoView = () => undefined
+      row.getBoundingClientRect = () => new DOMRect(0, index * 200 - el.scrollTop, 300, 50)
       content.appendChild(row)
     }
     el.appendChild(content)
     Object.defineProperty(el, 'scrollHeight', { value: 800, configurable: true })
     Object.defineProperty(el, 'clientHeight', { value: 300, configurable: true })
-    el.scrollTo = () => undefined
     return el
   }
 
-  function mountMinimap(target: HTMLElement) {
+  function mountMinimap(
+    target: HTMLElement,
+    messages = [user('u1', 'hello there'), assistant('a1', 'hi, ready to help')]
+  ) {
     return mount(ConversationMinimap, {
-      props: {
-        target,
-        messages: [user('u1', 'hello there'), assistant('a1', 'hi, ready to help')]
-      },
+      props: { target, messages },
+      attachTo: document.body,
       global: { plugins: [i18n] }
     })
   }
 
-  it('renders dashes for overflowing transcripts and previews on hover', async () => {
+  it('renders one marker per exchange and previews both parts on hover', async () => {
     const wrapper = mountMinimap(stubScroller())
     await new Promise(requestAnimationFrame)
-    await wrapper.vm.$nextTick()
     const rail = wrapper.get('[data-testid="minimap-rail"]')
-    expect(rail.findAll('.minimap-marker')).toHaveLength(2)
-    expect(rail.findAll('.minimap-marker.user')).toHaveLength(1)
-    expect(rail.findAll('.minimap-marker.assistant')).toHaveLength(1)
+    expect(rail.findAll('[data-minimap-target]')).toHaveLength(1)
+    await rail.get('[data-minimap-target="u1"]').trigger('pointerenter')
+    const card = wrapper.get('[data-testid="minimap-preview"]')
+    expect(card.get('[data-minimap-role="user"]').text()).toContain('hello there')
+    expect(card.get('[data-minimap-role="assistant"]').text()).toContain('hi, ready to help')
 
-    await rail.trigger('mousemove', { clientY: 8 })
-    await new Promise((resolve) => setTimeout(resolve, 20))
-    const popover = wrapper.get('.minimap-popover')
-    expect(popover.text()).toContain(i18n.global.t('workspace.minimapUserMessage'))
-    expect(popover.text()).toContain('hello there')
+    await rail.trigger('pointerleave')
+    expect(wrapper.find('[data-testid="minimap-preview"]').exists()).toBe(false)
   })
 
   it('jumps to a turn and asks the transcript to release follow mode', async () => {
     const target = stubScroller()
-    const scrollTo = vi.spyOn(
-      target.querySelector<HTMLElement>('[data-minimap-id]')!,
-      'scrollIntoView'
-    )
+    target.scrollTop = 100
     const wrapper = mountMinimap(target)
     await new Promise(requestAnimationFrame)
-    await wrapper.vm.$nextTick()
 
-    await wrapper.get('button.minimap-marker.user').trigger('click')
+    const marker = wrapper.get('[data-minimap-target="u1"]')
+    await marker.trigger('click')
     expect(wrapper.emitted('releaseFollow')).toHaveLength(1)
-    expect(scrollTo).toHaveBeenCalledWith({ block: 'start', behavior: 'auto' })
+    expect(target.scrollTop).toBe(0)
+
+    await marker.trigger('pointerenter')
+    await wrapper.get('[data-minimap-role="assistant"]').trigger('click')
+    expect(wrapper.emitted('releaseFollow')).toHaveLength(2)
+    expect(target.scrollTop).toBe(200)
+    expect(marker.attributes('aria-current')).toBe('location')
+  })
+
+  it('uses one tab stop for markers and supports keyboard preview navigation', async () => {
+    const wrapper = mountMinimap(stubScroller(), [
+      user('u1', 'hello there'),
+      assistant('a1', 'hi, ready to help'),
+      user('u2', 'next question')
+    ])
+    await new Promise(requestAnimationFrame)
+    const first = wrapper.get<HTMLButtonElement>('[data-minimap-target="u1"]')
+    const last = wrapper.get<HTMLButtonElement>('[data-minimap-target="u2"]')
+    expect(first.attributes('tabindex')).toBe('0')
+    expect(last.attributes('tabindex')).toBe('-1')
+    first.element.focus()
+    await first.trigger('keydown', { key: 'End' })
+    expect(document.activeElement).toBe(last.element)
+    await last.trigger('keydown', { key: 'Home' })
+    expect(document.activeElement).toBe(first.element)
+    await first.trigger('keydown', { key: 'ArrowRight' })
+    const prompt = wrapper.get('[data-minimap-role="user"]')
+    expect(document.activeElement).toBe(prompt.element)
+    await prompt.trigger('keydown', { key: 'Escape' })
+    expect(document.activeElement).toBe(first.element)
+    expect(wrapper.find('[data-testid="minimap-preview"]').exists()).toBe(false)
   })
 
   it('stays hidden when the transcript does not overflow', async () => {
@@ -173,15 +212,14 @@ describe('ConversationMinimap component', () => {
     const wrapper = mountMinimap(target)
     await new Promise(requestAnimationFrame)
     await wrapper.vm.$nextTick()
-    const marker = wrapper.get('button.minimap-marker.user').element
+    const marker = wrapper.get('[data-minimap-target="u1"]').element
     const rail = wrapper.get<HTMLElement>('[data-testid="minimap-rail"]').element
     await wrapper.setProps({ target: null })
     expect(rail.style.display).toBe('none')
     await wrapper.setProps({ target })
     await new Promise(requestAnimationFrame)
     expect(rail.style.display).not.toBe('none')
-    expect(wrapper.get('button.minimap-marker.user').element).toBe(marker)
-    expect(wrapper.findAll('button.minimap-marker')).toHaveLength(2)
-    wrapper.unmount()
+    expect(wrapper.get('[data-minimap-target="u1"]').element).toBe(marker)
+    expect(wrapper.findAll('[data-minimap-target]')).toHaveLength(1)
   })
 })

@@ -6,20 +6,25 @@ export interface MinimapMessage {
   message: AgentMessage
 }
 
-export interface ConversationMinimapMarker {
+export interface ConversationMinimapEntry {
   id: string
   role: 'user' | 'assistant'
   preview: string
 }
 
+export interface ConversationMinimapTurn {
+  id: string
+  entries: ConversationMinimapEntry[]
+}
+
 export const CONVERSATION_MINIMAP_PREVIEW_MAX_CHARS = 280
 
-/** One-page transcripts gain nothing from a rail; only overflow earns one. */
+/** Keep navigation available for a long single exchange with two destinations. */
 export function shouldRenderConversationMinimap(input: {
-  markerCount: number
+  turns: readonly ConversationMinimapTurn[]
   overflows: boolean
 }): boolean {
-  return input.markerCount >= 2 && input.overflows
+  return input.overflows && (input.turns.length > 1 || input.turns[0]?.entries.length === 2)
 }
 
 /** Plain text of a message: user strings or text blocks; tool noise stays out. */
@@ -55,47 +60,45 @@ function appendPreview(current: string, next: string): string {
   )
 }
 
-/** Build one user marker and one assistant marker per conversational turn. */
-export function buildConversationMinimapMarkers(
-  messages: MinimapMessage[]
-): ConversationMinimapMarker[] {
-  const markers: ConversationMinimapMarker[] = []
-  let assistantMarkerIndex: number | null = null
+/** Collect each prompt and the public reply fragments that follow it. */
+export function buildConversationMinimapTurns(
+  messages: readonly MinimapMessage[]
+): ConversationMinimapTurn[] {
+  const turns: ConversationMinimapTurn[] = []
+  let turn: ConversationMinimapTurn | undefined
+  let reply: ConversationMinimapEntry | undefined
 
-  for (const entry of messages) {
-    if (entry.message.role === 'user') {
-      markers.push({
-        id: entry.key,
-        role: 'user',
-        preview: messageTextContent(entry.message).slice(0, CONVERSATION_MINIMAP_PREVIEW_MAX_CHARS)
-      })
-      assistantMarkerIndex = null
+  for (const { key, message } of messages) {
+    if (message.role === 'user') {
+      turn = {
+        id: key,
+        entries: [
+          { id: key, role: 'user', preview: appendPreview('', messageTextContent(message)) }
+        ]
+      }
+      turns.push(turn)
+      reply = undefined
       continue
     }
-    if (entry.message.role !== 'assistant') continue
-
-    // Later fragments cannot change a saturated preview or its first anchor.
     if (
-      assistantMarkerIndex !== null &&
-      markers[assistantMarkerIndex].preview.length >= CONVERSATION_MINIMAP_PREVIEW_MAX_CHARS
+      message.role !== 'assistant' ||
+      (reply && reply.preview.length >= CONVERSATION_MINIMAP_PREVIEW_MAX_CHARS)
     ) {
       continue
     }
-    const content = messageTextContent(entry.message)
+    const content = messageTextContent(message)
     if (!content) continue
-    if (assistantMarkerIndex === null) {
-      markers.push({
-        id: entry.key,
-        role: 'assistant',
-        preview: content.slice(0, CONVERSATION_MINIMAP_PREVIEW_MAX_CHARS)
-      })
-      assistantMarkerIndex = markers.length - 1
-      continue
+    if (reply) {
+      reply.preview = appendPreview(reply.preview, content)
+    } else {
+      reply = { id: key, role: 'assistant', preview: appendPreview('', content) }
+      if (!turn) {
+        turn = { id: key, entries: [] }
+        turns.push(turn)
+      }
+      turn.entries.push(reply)
     }
-
-    const marker = markers[assistantMarkerIndex]
-    marker.preview = appendPreview(marker.preview, content)
   }
 
-  return markers
+  return turns
 }

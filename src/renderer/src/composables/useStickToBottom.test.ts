@@ -133,6 +133,21 @@ describe('useStickToBottom', () => {
     expect(scroller.scrollTop).toBe(1800)
   })
 
+  it('ignores a queued bottom event after an outline jump releases follow mode', async () => {
+    const { scroller, api } = setup({ scrollHeight: 800 })
+    await flushFrames()
+
+    api.release()
+    api.onScroll()
+    expect(api.isStuck()).toBe(false)
+    scroller.scrollTop = 50
+    scroller.scrollHeight = 1400
+    api.scheduleSync()
+    await flushFrames()
+    expect(scroller.scrollTop).toBe(50)
+    api.unbind()
+  })
+
   it('keeps following when final markdown layout shifts the viewport after the pin guard expires', async () => {
     const { scroller, api } = setup({ scrollHeight: 800 })
     await flushFrames()
