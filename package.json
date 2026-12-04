@@ -108,14 +108,14 @@
     "reka-ui": "^2.11.0",
     "semver": "^7.8.5",
     "smol-toml": "1.9.1",
-    "tar": "^7.5.22",
+    "tar": "^8.0.5",
     "typebox": "1.4.2",
     "unzipper": "0.12.5",
     "vue": "^3.5.44",
     "vue-i18n": "^11.4.14",
     "vue-router": "4.6.5",
     "vue-sonner": "^2.0.9",
-    "ws": "8.22.0",
+    "ws": "8.23.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -151,7 +151,9 @@
   "pnpm": {
     "overrides": {
       "source-map-js": "1.2.2",
-      "vue-tsgo>get-tsconfig": "-"
+      "vue-tsgo>get-tsconfig": "-",
+      "cross-spawn": "^7.1.0",
+      "@earendil-works/pi-coding-agent>minimatch": "11.0.7"
     },
     "packageExtensions": {
       "vue-tsgo@0.3.0": {

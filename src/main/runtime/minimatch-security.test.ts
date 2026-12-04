@@ -25,12 +25,16 @@ afterEach(async () => {
 it.each(['**/../a/b', '**/../x/y/'])(
   'bounds Pi dependency preprocessing for repeated %s patterns',
   (segment) => {
-    expect(piRequire('minimatch/package.json').version).toBe('11.0.3')
-    const matcher = new Minimatch(Array(7).fill(segment).join('/'), {
-      optimizationLevel: 2,
-      braceExpandMax: 8
-    })
-    expect(matcher.set.length).toBeLessThanOrEqual(8)
+    expect(piRequire('minimatch/package.json').version).toBe('11.0.7')
+    // minimatch 11.0.7 rejects the pathological pattern outright instead of
+    // silently bounding the expansion; both refuse unbounded preprocessing.
+    expect(
+      () =>
+        new Minimatch(Array(7).fill(segment).join('/'), {
+          optimizationLevel: 2,
+          braceExpandMax: 8
+        })
+    ).toThrow(/too many patterns/)
   }
 )
 
