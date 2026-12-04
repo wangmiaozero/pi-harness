@@ -5,6 +5,7 @@ import { realpathSync } from 'node:fs'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
+import semver from 'semver'
 import {
   DefaultPackageManager,
   SettingsManager,
@@ -23,18 +24,16 @@ afterEach(async () => {
 })
 
 it.each(['**/../a/b', '**/../x/y/'])(
-  'bounds Pi dependency preprocessing for repeated %s patterns',
+  'rejects repeated %s patterns that exceed the Pi dependency preprocessing limit',
   (segment) => {
-    expect(piRequire('minimatch/package.json').version).toBe('11.0.7')
-    // minimatch 11.0.7 rejects the pathological pattern outright instead of
-    // silently bounding the expansion; both refuse unbounded preprocessing.
+    expect(semver.gte(piRequire('minimatch/package.json').version, '11.0.9')).toBe(true)
     expect(
       () =>
         new Minimatch(Array(7).fill(segment).join('/'), {
           optimizationLevel: 2,
           braceExpandMax: 8
         })
-    ).toThrow(/too many patterns/)
+    ).toThrow(RangeError)
   }
 )
 

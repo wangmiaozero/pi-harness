@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'
 import {
@@ -7,14 +7,16 @@ import {
   DropdownMenuTrigger,
   DropdownMenuPortal,
   DropdownMenuContent,
-  DropdownMenuItem
+  DropdownMenuItem,
+  DropdownMenuCheckboxItem,
+  DropdownMenuSeparator
 } from 'reka-ui'
 import WorkspaceVoiceControl from '@renderer/features/agent-settings/WorkspaceVoiceControl.vue'
 import Button from '@renderer/components/ui/Button.vue'
 import Dialog from '@renderer/components/ui/Dialog.vue'
 import { useChatViewActive } from '@renderer/composables/chat-view-activity'
 import ComposerModelPicker from './ComposerModelPicker.vue'
-import { getApi } from '@renderer/composables/useApi'
+import { callApi, getApi, getErrorMessage } from '@renderer/composables/useApi'
 import ComposerOptionMenu from './ComposerOptionMenu.vue'
 import ComposerToolList from './ComposerToolList.vue'
 import AgentAuraFireBorder from '@renderer/components/ui/AgentAuraFireBorder.vue'
@@ -49,12 +51,12 @@ import {
   MAX_ATTACHED_IMAGES
 } from '@shared/workspace/image-attachments'
 import {
-  ArrowDown,
   ArrowUp,
   AtSign,
   BookOpen,
-  Bot,
   Boxes,
+  Check,
+  Clock3,
   CircleOff,
   Hand,
   ImagePlus,
@@ -62,8 +64,8 @@ import {
   LoaderCircle,
   Minimize2,
   MoreHorizontal,
+  Plus,
   Square,
-  Pencil,
   ShieldCheck,
   ShieldAlert,
   SquareTerminal,
@@ -74,32 +76,41 @@ import {
   X
 } from '@lucide/vue'
 import { isImageGenerationModel } from '@shared/models/image-model'
-import { AGENT_MODES, normalizeAgentMode, type AgentMode } from '@shared/workspace/agent-mode'
+import {
+  agentModeDirective,
+  normalizeAgentMode,
+  type AgentMode
+} from '@shared/workspace/agent-mode'
 import { PERMISSION_MODES, normalizePermissionMode } from '@shared/workspace/permission-mode'
 import { usePermissionStore } from '@renderer/stores/permission'
+import { parseChatSlashInput, type NativeSlashCommand } from '@shared/workspace/slash-command'
+import {
+  desktopChatCommands,
+  findChatCommand,
+  matchChatCommands,
+  type ChatCommandOption
+} from './composer-commands'
 import {
   findActiveSkillMention,
   removeSkillMention,
   type ActiveSkillMention
 } from './skill-invocation'
-import type { AgentImageAttachment } from '@shared/types/workspace'
 interface ComposerImageModelTarget {
   providerKey: string
   modelId: string
 }
 
-const props = defineProps<{ soundEnabled: boolean; submitting?: boolean }>()
-interface PasteQueueItem {
-  id: string
-  name: string
-  image: ChatDraftImage
-}
-
+const props = defineProps<{
+  soundEnabled: boolean
+  submitting?: boolean
+  followUpQueue?: readonly string[]
+}>()
 const AGENT_MODE_LABEL_KEYS: Record<AgentMode, string> = {
   agent: 'workspace.modeAgent',
   plan: 'workspace.modePlan',
   goal: 'workspace.modeGoal'
 }
+const ADD_MENU_MODES = ['goal', 'plan'] as const
 
 const PERMISSION_MODE_LABEL_KEYS: Record<string, string> = {
   ask: 'workspace.permissionAsk',
@@ -111,8 +122,8 @@ const PERMISSION_MODE_LABEL_KEYS: Record<string, string> = {
 const LARGE_PASTE_THRESHOLD = 8_000
 
 const emit = defineEmits<{
-  send: [imageModel: ComposerImageModelTarget | null, mode?: AgentMode]
-  sendQueue: [images: AgentImageAttachment[], mode: AgentMode]
+  send: [imageModel: ComposerImageModelTarget | null, mode?: AgentMode, literal?: boolean]
+  viewHistory: []
   abort: []
   toggleSound: []
   unlockAudio: []
@@ -134,25 +145,57 @@ const inputBox = ref<HTMLElement | null>(null)
 const editorFocused = ref(false)
 const previewImage = ref<ChatDraftImage | null>(null)
 const previewOpen = ref(false)
+const addMenuOpen = ref(false)
 const moreOpen = ref(false)
 const dragActive = ref(false)
-const pendingImageCount = ref(0)
+const pendingImageReads = reactive(new Map<string, number>())
+const pendingImageCount = computed(() => pendingImageReads.get(workspace.draftKey) ?? 0)
+let closingAddMenuForImagePicker = false
 const modelSwitching = ref(false)
-const pasteQueue = ref<PasteQueueItem[]>([])
-const pasteQueueIndex = ref(0)
 const imageModelValue = ref<string | null>(null)
 const skillMention = ref<ActiveSkillMention | null>(null)
 const activeSkillIndex = ref(0)
 const skillMenuStyle = ref<Record<string, string>>({})
+const slashQuery = ref<string | null>(null)
+const unknownSlash = ref(false)
+const slashIndex = ref(0)
+const nativeCommands = ref<NativeSlashCommand[]>([])
+const loadingCommands = ref(false)
+const commandDrafts = reactive(new Set<string>())
+let commandRequest = 0
+let commandLoad: Promise<void> | undefined
+let loadedCommandSession: string | undefined
+let historyCursor: {
+  entries: string[]
+  index: number
+  draft: string
+  skill: string | null
+} | null = null
 let dragDepth = 0
 const permission = usePermissionStore()
 const agentMode = ref<AgentMode>(normalizeAgentMode(settings.settings?.defaultAgentMode ?? 'agent'))
-const agentModeValue = computed({
-  get: () => agentMode.value,
-  set: (value: string) => {
-    agentMode.value = normalizeAgentMode(value)
-  }
+const queuePreviews = computed(() => {
+  const directives = ADD_MENU_MODES.map(agentModeDirective)
+  return (props.followUpQueue ?? []).map((message) => {
+    const prefix = directives.find((directive) => directive && message.startsWith(directive))
+    return message
+      .slice(prefix?.length ?? 0)
+      .trim()
+      .split('\n', 1)[0]
+  })
 })
+
+function switchComposerMode(mode: AgentMode) {
+  if (busy.value || inputLocked.value) return
+  agentMode.value = agentMode.value === mode ? 'agent' : mode
+  emit('unlockAudio')
+  focus()
+}
+
+function restoreAddMenuFocus(event: Event) {
+  if (closingAddMenuForImagePicker || editorFocused.value) event.preventDefault()
+  closingAddMenuForImagePicker = false
+}
 const permissionModeValue = computed({
   get: () => permission.modeFor(sessions.currentId),
   set: (value: string) => {
@@ -171,6 +214,7 @@ const inputLocked = computed(
     props.submitting ||
     toolsApplying.value ||
     manualCompacting.value ||
+    commandDrafts.has(workspace.draftKey) ||
     (agent.sending && agent.sendingSessionId === sessions.currentId)
 )
 const compactDisabled = computed(
@@ -186,9 +230,6 @@ function compactContext() {
   void compaction.requestSmartCompaction({ sessionId: sessions.currentId, force: true })
 }
 
-const pasteQueueCurrent = computed(
-  () => pasteQueue.value[Math.min(pasteQueueIndex.value, pasteQueue.value.length - 1)] ?? null
-)
 function onEditorFocus() {
   editorFocused.value = true
   ensureEditorTextNode()
@@ -211,6 +252,8 @@ function onEditorMouseDown(event: MouseEvent) {
 function onEditorBlur() {
   editorFocused.value = false
   skillMention.value = null
+  slashQuery.value = null
+  unknownSlash.value = false
 }
 
 function focus() {
@@ -485,6 +528,39 @@ const skillMenuOpen = computed(
 const activeMentionSkill = computed(
   () => filteredMentionSkills.value[activeSkillIndex.value] ?? null
 )
+const slashMenuOpen = computed(
+  () =>
+    active.value && !selectedImageModel.value && (slashQuery.value !== null || unknownSlash.value)
+)
+const slashCommands = computed<ChatCommandOption[]>(() => {
+  const selectedSession = Boolean(sessions.currentId)
+  const commands: ChatCommandOption[] = desktopChatCommands.map((command) => ({
+    ...command,
+    source: 'desktop',
+    description: t(command.descriptionKey),
+    disabled:
+      !selectedSession ||
+      (command.name === 'compact' && compactDisabled.value) ||
+      (command.name === 'name' && busy.value) ||
+      (command.name === 'session' && sessions.current?.transient)
+  }))
+  for (const command of nativeCommands.value) {
+    if (findChatCommand(commands, command.name)) continue
+    commands.push({
+      ...command,
+      disabled: command.source !== 'skill' && (busy.value || agentMode.value !== 'agent')
+    })
+  }
+  for (const skill of mentionSkills.value) {
+    const name = `skill:${skill.name}`
+    if (!findChatCommand(commands, name))
+      commands.push({ name, description: skill.description, source: 'skill' })
+  }
+  return commands
+})
+const matchingSlashCommands = computed(() =>
+  matchChatCommands(slashCommands.value, slashQuery.value ?? '')
+)
 const supportsImages = computed(
   () =>
     selectedImageModel.value ||
@@ -514,8 +590,20 @@ function warnImageUnsupported() {
   toast.warning(t('workspace.imageUnsupported'))
 }
 
-function emitSend() {
-  if (inputLocked.value) return
+function emitSend(literal = false) {
+  if (
+    !literal &&
+    !selectedImageModel.value &&
+    !workspace.draftSkill &&
+    parseChatSlashInput(workspace.draft)
+  ) {
+    void submitSlashCommand()
+    return
+  }
+  if (!canSend.value) return
+  historyCursor = null
+  slashQuery.value = null
+  unknownSlash.value = false
   const value = modelValue.value
   const slash = value.indexOf('/')
   emit(
@@ -523,8 +611,114 @@ function emitSend() {
     selectedImageModel.value && slash > 0
       ? { providerKey: value.slice(0, slash), modelId: value.slice(slash + 1) }
       : null,
-    agentMode.value
+    agentMode.value,
+    ...(literal ? ([true] as const) : [])
   )
+}
+
+function loadSlashCommands(): Promise<void> | undefined {
+  const id = sessions.currentId
+  if (!id || !getApi().agent?.listSlashCommands) return
+  if (commandLoad) return commandLoad
+  const generation = ++commandRequest
+  loadingCommands.value = true
+  commandLoad = callApi(() => getApi().agent.listSlashCommands(id))
+    .then((commands) => {
+      if (generation !== commandRequest) return
+      nativeCommands.value = commands
+      loadedCommandSession = id
+    })
+    .catch(() => {
+      if (generation === commandRequest) nativeCommands.value = []
+    })
+    .finally(() => {
+      if (generation !== commandRequest) return
+      loadingCommands.value = false
+      commandLoad = undefined
+    })
+  return commandLoad
+}
+
+function selectSlashCommand(command: ChatCommandOption) {
+  if (command.disabled) {
+    toast.warning(t('workspace.slashUnavailable'))
+    return
+  }
+  workspace.draft = `/${command.name} `
+  slashQuery.value = null
+  unknownSlash.value = false
+  skillMention.value = null
+  syncEditorText()
+  focus()
+}
+
+async function submitSlashCommand() {
+  const original = workspace.draft
+  const parsed = parseChatSlashInput(original)
+  const key = workspace.draftKey
+  const id = sessions.currentId
+  if (!parsed || commandDrafts.has(key)) return
+  let command = findChatCommand(slashCommands.value, parsed.name)
+  if (!command && id && (commandLoad || loadedCommandSession !== id)) {
+    await loadSlashCommands()
+    if (workspace.draftKey !== key || workspace.draft !== original || commandDrafts.has(key)) return
+    command = findChatCommand(slashCommands.value, parsed.name)
+  }
+  if (!command) {
+    unknownSlash.value = true
+    syncSkillMenu()
+    return
+  }
+  if (command.disabled) {
+    toast.warning(t('workspace.slashUnavailable'))
+    return
+  }
+  if (command.source === 'skill' || command.source === 'prompt') {
+    if (!canSend.value) return
+    historyCursor = null
+    slashQuery.value = null
+    unknownSlash.value = false
+    emit('send', null, agentMode.value)
+    return
+  }
+  if (!id || workspace.draftImages.length) {
+    toast.warning(t('workspace.slashUnavailable'))
+    return
+  }
+  if (
+    (command.name === 'name' && (!parsed.args.trim() || parsed.args.length > 256)) ||
+    (command.name === 'session' && parsed.args)
+  ) {
+    toast.warning(
+      t(command.name === 'name' ? 'workspace.slashRenameHint' : 'workspace.slashNoArguments')
+    )
+    return
+  }
+  commandDrafts.add(key)
+  slashQuery.value = null
+  unknownSlash.value = false
+  try {
+    if (command.source === 'extension') {
+      await callApi(() => getApi().agent.runSlashCommand(id, command.name, parsed.args))
+    } else if (command.name === 'compact') {
+      const result = await compaction.requestSmartCompaction({
+        sessionId: id,
+        force: true,
+        instruction: parsed.args
+      })
+      if (result.status === 'failed' || result.status === 'declined') return
+    } else if (command.name === 'name') {
+      await callApi(() => getApi().sessions.rename(id, parsed.args.trim()))
+      await sessions.refresh(true)
+    } else if (command.name === 'session') {
+      emit('viewHistory')
+    }
+    if (workspace.draftKey === key && workspace.draft === original) workspace.draft = ''
+  } catch (error) {
+    if (workspace.draftKey === key) toast.error(getErrorMessage(error))
+  } finally {
+    commandDrafts.delete(key)
+  }
 }
 
 function skillScopeRank(skill: SkillInfo): number {
@@ -560,6 +754,19 @@ function syncSkillMenu() {
 function updateSkillMention(value = workspace.draft, cursor = editorSelection()?.end ?? null) {
   if (selectedImageModel.value) {
     skillMention.value = null
+    slashQuery.value = null
+    return
+  }
+  const query =
+    !workspace.draftSkill && cursor === value.length
+      ? /^\/([\p{L}\p{N}_.:-]*)$/u.exec(value)?.[1]
+      : undefined
+  const opening = slashQuery.value === null && query !== undefined
+  slashQuery.value = query ?? null
+  if (query !== undefined) {
+    skillMention.value = null
+    syncSkillMenu()
+    if (opening) void loadSlashCommands()
     return
   }
   skillMention.value = findActiveSkillMention(value, cursor)
@@ -650,6 +857,8 @@ function setEditorSelection(start: number, end = start) {
 
 function replaceEditorSelection(text: string) {
   if (inputLocked.value) return
+  historyCursor = null
+  unknownSlash.value = false
   const selection = editorSelection() ?? {
     start: workspace.draft.length,
     end: workspace.draft.length
@@ -661,10 +870,60 @@ function replaceEditorSelection(text: string) {
   updateSkillMention(workspace.draft, cursor)
 }
 
-function onComposerInput() {
+function onComposerInput(event?: Event) {
   if (inputLocked.value) return
+  historyCursor = null
+  unknownSlash.value = false
   workspace.draft = editorTextValue()
+  if (event instanceof InputEvent && event.isComposing) {
+    skillMention.value = null
+    slashQuery.value = null
+    return
+  }
   updateSkillMention(workspace.draft, editorSelection()?.end ?? workspace.draft.length)
+}
+
+function inFirstEditorLine(offset: number): boolean {
+  if (offset === 0) return true
+  if (workspace.draft.slice(0, offset).includes('\n')) return false
+  const range = document.createRange()
+  const first = textPosition(0)
+  range.setStart(first.node, first.offset)
+  range.collapse(true)
+  const start = range.getBoundingClientRect()
+  const caret = textPosition(offset)
+  range.setStart(caret.node, caret.offset)
+  range.collapse(true)
+  const current = range.getBoundingClientRect()
+  return start.height > 0 && current.height > 0 && Math.abs(current.top - start.top) < 1
+}
+
+function navigateInputHistory(direction: -1 | 1, offset: number): boolean {
+  if (historyCursor && offset !== workspace.draft.length) historyCursor = null
+  if (!historyCursor) {
+    if (direction === 1 || !inFirstEditorLine(offset)) return false
+    const entries = agent.historyInputsFor(sessions.currentId)
+    if (!entries.length) return false
+    historyCursor = {
+      entries,
+      index: entries.length,
+      draft: workspace.draft,
+      skill: workspace.draftSkill
+    }
+  }
+  const history = historyCursor
+  history.index = Math.max(0, history.index + direction)
+  if (history.index >= history.entries.length) {
+    workspace.draft = history.draft
+    workspace.draftSkill = history.skill
+    historyCursor = null
+  } else {
+    workspace.draft = history.entries[history.index]
+    workspace.draftSkill = null
+  }
+  syncEditorText()
+  setEditorSelection(workspace.draft.length)
+  return true
 }
 
 function selectSkill(skill: SkillInfo) {
@@ -850,6 +1109,48 @@ function onKeydown(e: KeyboardEvent) {
     e.preventDefault()
     return
   }
+  if (e.isComposing || e.keyCode === 229) return
+  if (slashMenuOpen.value) {
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      e.stopPropagation()
+      slashQuery.value = null
+      unknownSlash.value = false
+      return
+    }
+    if (
+      (e.key === 'ArrowUp' || e.key === 'ArrowDown') &&
+      !e.shiftKey &&
+      !e.altKey &&
+      !e.ctrlKey &&
+      !e.metaKey
+    ) {
+      e.preventDefault()
+      const count = matchingSlashCommands.value.length
+      if (count)
+        slashIndex.value = (slashIndex.value + (e.key === 'ArrowDown' ? 1 : -1) + count) % count
+      return
+    }
+    if (
+      !e.shiftKey &&
+      !e.altKey &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      (e.key === 'Tab' || e.key === 'Enter')
+    ) {
+      const choice = matchingSlashCommands.value[slashIndex.value]
+      if (unknownSlash.value && e.key === 'Tab') {
+        e.preventDefault()
+        emitSend(true)
+        return
+      }
+      if (!unknownSlash.value && slashQuery.value !== null && choice) {
+        e.preventDefault()
+        selectSlashCommand(choice)
+        return
+      }
+    }
+  }
   if (skillMenuOpen.value && !e.isComposing && e.keyCode !== 229) {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault()
@@ -869,11 +1170,27 @@ function onKeydown(e: KeyboardEvent) {
     }
     if (e.key === 'Escape') {
       e.preventDefault()
+      e.stopPropagation()
       skillMention.value = null
       return
     }
   }
   const selection = editorSelection()
+  if (
+    !slashMenuOpen.value &&
+    !skillMenuOpen.value &&
+    !e.shiftKey &&
+    !e.altKey &&
+    !e.ctrlKey &&
+    !e.metaKey &&
+    selection &&
+    selection.start === selection.end &&
+    (e.key === 'ArrowUp' || e.key === 'ArrowDown') &&
+    navigateInputHistory(e.key === 'ArrowUp' ? -1 : 1, selection.start)
+  ) {
+    e.preventDefault()
+    return
+  }
   if (
     e.key === 'Backspace' &&
     workspace.draftSkill &&
@@ -893,7 +1210,7 @@ function onKeydown(e: KeyboardEvent) {
     e.preventDefault()
     if (hasUnsupportedImages.value) warnImageUnsupported()
     else if (hasTooManyImageSources.value) toast.warning(t('workspace.imageLimit', { count: 1 }))
-    else if (canSend.value) emitSend()
+    else if (canSend.value || parseChatSlashInput(workspace.draft)) emitSend()
   }
   if (e.key === 'Escape' && busy.value) {
     e.preventDefault()
@@ -961,8 +1278,8 @@ async function processImageFiles(files: File[]) {
     toast.warning(t('workspace.imageTooLarge', { size: MAX_ATTACHED_IMAGE_BYTES / 1024 / 1024 }))
   }
   const imageLimit = selectedImageModel.value ? 1 : MAX_ATTACHED_IMAGES
-  const queuedCount = busy.value ? pasteQueue.value.length : workspace.draftImages.length
-  const remaining = Math.max(0, imageLimit - queuedCount - pendingImageCount.value)
+  const draftKey = workspace.draftKey
+  const remaining = Math.max(0, imageLimit - workspace.draftImages.length - pendingImageCount.value)
   if (remaining === 0) {
     toast.warning(t('workspace.imageLimit', { count: imageLimit }))
     return
@@ -973,69 +1290,19 @@ async function processImageFiles(files: File[]) {
   }
   if (!accepted.length) return
 
-  pendingImageCount.value += accepted.length
+  pendingImageReads.set(draftKey, pendingImageCount.value + accepted.length)
   try {
     const results = await Promise.allSettled(accepted.map(readImage))
     const images = results.flatMap((result) =>
       result.status === 'fulfilled' ? [result.value] : []
     )
-    if (images.length) {
-      if (busy.value) enqueuePasteImages(images)
-      else workspace.addDraftImages(images)
-    }
+    workspace.addDraftImages(images, draftKey)
     if (images.length < results.length) toast.error(t('workspace.imageReadFailed'))
   } finally {
-    pendingImageCount.value -= accepted.length
+    const pending = (pendingImageReads.get(draftKey) ?? 0) - accepted.length
+    if (pending > 0) pendingImageReads.set(draftKey, pending)
+    else pendingImageReads.delete(draftKey)
   }
-}
-function enqueuePasteImages(images: ChatDraftImage[]) {
-  pasteQueue.value = [
-    ...pasteQueue.value,
-    ...images.map((image) => ({ id: image.id, name: image.name, image }))
-  ]
-  pasteQueueIndex.value = pasteQueue.value.length - 1
-}
-
-function clearPasteQueue() {
-  pasteQueue.value = []
-  pasteQueueIndex.value = 0
-}
-
-function cyclePasteQueue(step: 1 | -1) {
-  if (pasteQueue.value.length < 2) return
-  pasteQueueIndex.value =
-    (pasteQueueIndex.value + step + pasteQueue.value.length) % pasteQueue.value.length
-}
-
-function movePasteQueueItemToDraft() {
-  const current = pasteQueueCurrent.value
-  if (!current) return
-  workspace.addDraftImages([current.image])
-  removePasteQueueItem(current.id)
-}
-
-function removePasteQueueItem(id: string) {
-  const index = pasteQueue.value.findIndex((item) => item.id === id)
-  if (index < 0) return
-  pasteQueue.value = pasteQueue.value.filter((item) => item.id !== id)
-  pasteQueueIndex.value = Math.max(0, Math.min(index, pasteQueue.value.length - 1))
-}
-
-function removePasteQueueCurrent() {
-  const current = pasteQueueCurrent.value
-  if (current) removePasteQueueItem(current.id)
-}
-
-function sendPasteQueue() {
-  if (!pasteQueue.value.length || inputLocked.value) return
-  const images: AgentImageAttachment[] = pasteQueue.value.map((item) => ({
-    type: 'image' as const,
-    data: item.image.data,
-    mimeType: item.image.mimeType
-  }))
-  clearPasteQueue()
-  emit('unlockAudio')
-  emit('sendQueue', images, agentMode.value)
 }
 
 function chooseImages() {
@@ -1045,13 +1312,25 @@ function chooseImages() {
     warnImageUnsupported()
     return
   }
-  fileInput.value?.click()
+  const input = fileInput.value
+  if (!input) return
+  // The picker returns focus to the editor. Do not let the closing menu
+  // schedule its own focus restoration while the picker is still open.
+  closingAddMenuForImagePicker = true
+  input.click()
 }
 
 function onFileChange(event: Event) {
   const input = event.target as HTMLInputElement
-  void processImageFiles(Array.from(input.files ?? []))
+  const files = Array.from(input.files ?? [])
   input.value = ''
+  if (!files.length || inputLocked.value) return
+  void processImageFiles(files)
+  focus()
+}
+
+function onFileCancel() {
+  if (active.value && !inputLocked.value) focus()
 }
 async function savePastedToSession(files: File[]): Promise<string[] | null> {
   try {
@@ -1141,6 +1420,7 @@ function onDrop(event: DragEvent) {
   event.preventDefault()
   if (inputLocked.value) return
   void processImageFiles(files)
+  if (!editorFocused.value) focus()
 }
 
 function onSoundToggle() {
@@ -1152,11 +1432,6 @@ watch(
   () => workspace.currentCwd,
   () => void skills.fetchSkills(),
   { immediate: true }
-)
-
-watch(
-  () => workspace.draftKey,
-  () => clearPasteQueue()
 )
 
 watch(
@@ -1176,9 +1451,33 @@ watch(skillMenuOpen, (open) => {
   if (open) void nextTick(syncSkillMenu)
 })
 
+watch(slashQuery, () => {
+  slashIndex.value = 0
+})
+watch(slashIndex, (index) => {
+  void nextTick(() =>
+    document.getElementById(`composer-slash-${index}`)?.scrollIntoView?.({ block: 'nearest' })
+  )
+})
+watch(
+  () => workspace.draftKey,
+  () => {
+    historyCursor = null
+    slashQuery.value = null
+    unknownSlash.value = false
+    nativeCommands.value = []
+    loadingCommands.value = false
+    commandLoad = undefined
+    loadedCommandSession = undefined
+    commandRequest++
+  }
+)
+
 watch(selectedImageModel, (selected) => {
   if (selected) {
     skillMention.value = null
+    slashQuery.value = null
+    unknownSlash.value = false
     workspace.draftSkill = null
   }
 })
@@ -1186,8 +1485,12 @@ watch(selectedImageModel, (selected) => {
 watch(active, (visible) => {
   if (visible) return
   skillMention.value = null
+  slashQuery.value = null
+  unknownSlash.value = false
+  historyCursor = null
   previewOpen.value = false
   customToolsOpen.value = false
+  addMenuOpen.value = false
   moreOpen.value = false
 })
 
@@ -1230,7 +1533,30 @@ onBeforeUnmount(() => {
         multiple
         class="hidden"
         @change="onFileChange"
+        @cancel="onFileCancel"
       />
+      <section
+        v-if="queuePreviews.length"
+        data-testid="composer-follow-up-queue"
+        :aria-label="$t('workspace.harnessQueue')"
+        class="mb-2 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs"
+      >
+        <div class="mb-1 flex items-center gap-1.5 font-medium text-[var(--text-secondary)]">
+          <Clock3 aria-hidden="true" class="size-3.5" />
+          <span>{{ $t('workspace.harnessQueue') }}</span>
+          <span class="tabular-nums text-[var(--text-tertiary)]">{{ queuePreviews.length }}</span>
+        </div>
+        <ol
+          class="max-h-24 list-inside list-decimal space-y-1 overflow-auto text-[var(--text-primary)]"
+        >
+          <li v-for="(message, index) in queuePreviews" :key="index" class="truncate">
+            {{ message || $t('workspace.harnessArtifactType.image') }}
+          </li>
+        </ol>
+        <p class="mt-1 text-[var(--text-tertiary)]">
+          {{ t('workspace.queueItemActionsUnavailable') }}
+        </p>
+      </section>
       <div v-if="workspace.draftImages.length" class="mb-2 flex flex-wrap gap-2">
         <div
           v-for="image in workspace.draftImages"
@@ -1263,74 +1589,6 @@ onBeforeUnmount(() => {
       <p v-else-if="hasTooManyImageSources" class="mb-2 text-[11px] text-[var(--danger)]">
         {{ $t('workspace.imageLimit', { count: 1 }) }}
       </p>
-      <div
-        v-if="pasteQueue.length"
-        data-testid="composer-paste-queue"
-        class="mb-2 flex min-w-0 items-center gap-1.5 rounded-[var(--radius-sm)] border border-[var(--control-border)] bg-[var(--control-bg)] px-2 py-1.5 shadow-[var(--control-shadow)]"
-        role="group"
-        :aria-label="$t('workspace.pasteQueueLabel')"
-      >
-        <button
-          type="button"
-          class="inline-flex size-6 shrink-0 items-center justify-center rounded-[var(--radius-xs)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-40"
-          :disabled="pasteQueue.length < 2"
-          :title="$t('workspace.pasteQueuePrev')"
-          :aria-label="$t('workspace.pasteQueuePrev')"
-          @click="cyclePasteQueue(-1)"
-        >
-          <ArrowUp aria-hidden="true" class="size-3.5" :stroke-width="1.8" />
-        </button>
-        <button
-          type="button"
-          class="inline-flex size-6 shrink-0 items-center justify-center rounded-[var(--radius-xs)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-40"
-          :disabled="pasteQueue.length < 2"
-          :title="$t('workspace.pasteQueueNext')"
-          :aria-label="$t('workspace.pasteQueueNext')"
-          @click="cyclePasteQueue(1)"
-        >
-          <ArrowDown aria-hidden="true" class="size-3.5" :stroke-width="1.8" />
-        </button>
-        <span
-          class="min-w-0 flex-1 truncate font-[family-name:var(--font-mono)] text-[11.5px] text-[var(--text-primary)]"
-          :title="pasteQueueCurrent?.name"
-        >
-          @{{ pasteQueueCurrent?.name ?? $t('workspace.pastedImage') }}
-        </span>
-        <span
-          class="shrink-0 font-[family-name:var(--font-mono)] text-[10.5px] text-[var(--text-tertiary)]"
-        >
-          {{ pasteQueueIndex + 1 }}/{{ pasteQueue.length }}
-        </span>
-        <Button
-          data-testid="composer-paste-queue-send"
-          variant="primary"
-          size="sm"
-          :disabled="inputLocked"
-          :loading="Boolean(inputLocked)"
-          :title="$t('workspace.pasteQueueSend')"
-          @click="sendPasteQueue"
-        >
-          {{ $t('workspace.pasteQueueSend') }}
-        </Button>
-        <button
-          type="button"
-          class="inline-flex size-6 shrink-0 items-center justify-center rounded-[var(--radius-xs)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-          :title="$t('workspace.pasteQueueToDraft')"
-          :aria-label="$t('workspace.pasteQueueToDraft')"
-          @click="movePasteQueueItemToDraft"
-        >
-          <Pencil aria-hidden="true" class="size-3.5" :stroke-width="1.8" />
-        </button>
-        <button
-          type="button"
-          class="inline-flex size-6 shrink-0 items-center justify-center rounded-[var(--radius-xs)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--danger)]"
-          :title="$t('workspace.pasteQueueRemove')"
-          :aria-label="$t('workspace.pasteQueueRemove')"
-          @click="removePasteQueueCurrent"
-        >
-          <X aria-hidden="true" class="size-3.5" :stroke-width="1.8" />
-        </button>
-      </div>
       <div
         ref="inputBox"
         class="command-console-input relative overflow-hidden rounded-[var(--radius-composer)] border border-[var(--composer-border)] bg-[var(--composer-bg)] shadow-[var(--composer-shadow)] transition-[border-color,box-shadow] duration-[var(--motion-fast)] ease-[var(--ease-out)]"
@@ -1368,17 +1626,29 @@ onBeforeUnmount(() => {
           <div
             ref="editor"
             data-testid="composer-editor"
-            role="textbox"
+            :role="slashMenuOpen || skillMenuOpen ? 'combobox' : 'textbox'"
             :contenteditable="inputLocked ? 'false' : 'plaintext-only'"
             :aria-disabled="Boolean(inputLocked)"
             :aria-busy="Boolean(inputLocked)"
             :tabindex="inputLocked ? -1 : 0"
-            aria-multiline="true"
+            :aria-multiline="slashMenuOpen || skillMenuOpen ? undefined : 'true'"
             :aria-label="$t('workspace.composerPlaceholder')"
-            :aria-expanded="skillMenuOpen"
-            :aria-controls="skillMenuOpen ? 'composer-skill-listbox' : undefined"
+            :aria-expanded="slashMenuOpen || skillMenuOpen ? 'true' : undefined"
+            :aria-controls="
+              slashMenuOpen
+                ? 'composer-slash-listbox'
+                : skillMenuOpen
+                  ? 'composer-skill-listbox'
+                  : undefined
+            "
             :aria-activedescendant="
-              skillMenuOpen && activeMentionSkill ? `composer-skill-${activeSkillIndex}` : undefined
+              slashMenuOpen && unknownSlash
+                ? 'composer-slash-literal'
+                : slashMenuOpen && matchingSlashCommands[slashIndex]
+                  ? `composer-slash-${slashIndex}`
+                  : skillMenuOpen && activeMentionSkill
+                    ? `composer-skill-${activeSkillIndex}`
+                    : undefined
             "
             aria-autocomplete="list"
             :data-placeholder="$t('workspace.composerPlaceholder')"
@@ -1388,13 +1658,75 @@ onBeforeUnmount(() => {
             @blur="onEditorBlur"
             @keydown="onKeydown"
             @input="onComposerInput"
+            @compositionend="onComposerInput"
             @click="updateSkillMention()"
             @paste="onPaste"
           ></div>
         </div>
         <Teleport to="body">
           <div
-            v-if="skillMenuOpen"
+            v-if="slashMenuOpen"
+            id="composer-slash-listbox"
+            data-testid="composer-slash-menu"
+            role="listbox"
+            :aria-label="t('workspace.slashCommands')"
+            class="fixed z-[125] max-h-[224px] overflow-y-auto rounded-[var(--radius-sm)] border border-[var(--border-default)] bg-[var(--bg-surface-raised)]/95 p-1 shadow-[var(--shadow-popover)] backdrop-blur-xl"
+            :style="skillMenuStyle"
+            @mousedown.prevent
+          >
+            <template v-if="unknownSlash">
+              <p role="status" class="px-2 py-1 text-xs text-[var(--text-secondary)]">
+                {{ t('workspace.slashUnknown') }}
+              </p>
+              <button
+                id="composer-slash-literal"
+                type="button"
+                role="option"
+                aria-selected="true"
+                class="w-full rounded-[var(--radius-xs)] bg-[var(--accent-tint)] px-2 py-1 text-left text-xs text-[var(--text-primary)]"
+                @click="emitSend(true)"
+              >
+                {{ t('workspace.slashSendLiteral') }}
+              </button>
+            </template>
+            <template v-else>
+              <button
+                v-for="(command, index) in matchingSlashCommands"
+                :id="`composer-slash-${index}`"
+                :key="command.name"
+                type="button"
+                role="option"
+                :aria-selected="index === slashIndex"
+                :aria-disabled="command.disabled || undefined"
+                class="flex min-h-9 w-full items-center gap-2 rounded-[var(--radius-xs)] px-2 py-1 text-left text-xs outline-none"
+                :class="[
+                  index === slashIndex ? 'bg-[var(--accent-tint)]' : '',
+                  command.disabled ? 'text-[var(--text-tertiary)]' : 'text-[var(--text-primary)]'
+                ]"
+                @mouseenter="slashIndex = index"
+                @click="selectSlashCommand(command)"
+              >
+                <span class="min-w-0 flex-1 truncate">
+                  <span class="font-medium">/{{ command.name }}</span>
+                  <span v-if="command.description" class="ml-2 text-[var(--text-secondary)]">{{
+                    command.description
+                  }}</span>
+                </span>
+                <span class="shrink-0 text-[var(--text-tertiary)]">{{
+                  t(`workspace.slashSource.${command.source}`)
+                }}</span>
+              </button>
+              <p
+                v-if="loadingCommands || !matchingSlashCommands.length"
+                role="status"
+                class="px-2 py-1 text-xs text-[var(--text-tertiary)]"
+              >
+                {{ t(loadingCommands ? 'common.loading' : 'workspace.slashNoMatches') }}
+              </p>
+            </template>
+          </div>
+          <div
+            v-else-if="skillMenuOpen"
             id="composer-skill-listbox"
             data-testid="composer-skill-menu"
             role="listbox"
@@ -1454,29 +1786,109 @@ onBeforeUnmount(() => {
         </Teleport>
         <div class="command-console-controls flex min-w-0 flex-nowrap items-center gap-2">
           <div class="composer-tools flex min-w-0 items-center gap-0.5">
+            <DropdownMenuRoot v-model:open="addMenuOpen" :modal="false">
+              <DropdownMenuTrigger as-child>
+                <button
+                  type="button"
+                  data-testid="composer-add"
+                  class="cockpit-control-button inline-flex h-8 min-w-8 shrink-0 items-center justify-center gap-1 rounded-[var(--radius-sm)] px-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] data-[state=open]:bg-[var(--bg-hover)]"
+                  :aria-label="$t('workspace.composerAdd')"
+                  :title="$t('workspace.composerAdd')"
+                >
+                  <Plus aria-hidden="true" class="size-4 shrink-0" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuPortal>
+                <DropdownMenuContent
+                  side="top"
+                  align="start"
+                  :side-offset="8"
+                  :collision-padding="8"
+                  class="z-[125] w-[min(15rem,calc(100vw-16px))] rounded-[var(--menu-radius)] border border-[var(--border-default)] bg-[var(--bg-surface-raised)] p-1.5 shadow-[var(--shadow-popover)]"
+                  @close-auto-focus="restoreAddMenuFocus"
+                >
+                  <DropdownMenuItem
+                    data-testid="composer-add-image"
+                    class="composer-add-item"
+                    :disabled="inputLocked || !supportsImages"
+                    :title="!supportsImages ? $t('workspace.imageUnsupported') : undefined"
+                    @select="chooseImages"
+                  >
+                    <ImagePlus aria-hidden="true" class="size-4 shrink-0" />
+                    {{ $t('workspace.attachImage') }}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    data-testid="composer-skill-trigger"
+                    class="composer-add-item"
+                    :disabled="Boolean(selectedImageModel || inputLocked)"
+                    @select="openSkillMention"
+                  >
+                    <AtSign aria-hidden="true" class="size-4 shrink-0" />
+                    {{ $t('workspace.mentionSkill') }}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    data-testid="composer-compact"
+                    class="composer-add-item"
+                    :disabled="compactDisabled"
+                    :aria-busy="manualCompacting"
+                    :title="
+                      !sessions.currentId
+                        ? $t('workspace.compactSessionMissing')
+                        : manualCompacting
+                          ? $t('workspace.compactingNow')
+                          : undefined
+                    "
+                    @select="compactContext"
+                  >
+                    <LoaderCircle
+                      v-if="manualCompacting"
+                      aria-hidden="true"
+                      class="size-4 shrink-0 motion-safe:animate-spin"
+                    />
+                    <Minimize2 v-else aria-hidden="true" class="size-4 shrink-0" />
+                    {{ $t('workspace.compactContext') }}
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator class="my-1 border-t border-[var(--border-subtle)]" />
+                  <DropdownMenuCheckboxItem
+                    v-for="mode in ADD_MENU_MODES"
+                    :key="mode"
+                    :data-testid="`composer-mode-${mode}`"
+                    class="composer-add-item"
+                    :model-value="agentMode === mode"
+                    :disabled="busy || inputLocked"
+                    :title="t(`${AGENT_MODE_LABEL_KEYS[mode]}Description`)"
+                    @select="switchComposerMode(mode)"
+                  >
+                    <component
+                      :is="mode === 'plan' ? ListChecks : Target"
+                      aria-hidden="true"
+                      class="size-4 shrink-0"
+                    />
+                    <span>{{ t(AGENT_MODE_LABEL_KEYS[mode]) }}</span>
+                    <Check
+                      v-if="agentMode === mode"
+                      aria-hidden="true"
+                      class="ml-auto size-4 shrink-0"
+                    />
+                  </DropdownMenuCheckboxItem>
+                </DropdownMenuContent>
+              </DropdownMenuPortal>
+            </DropdownMenuRoot>
             <button
+              v-if="agentMode !== 'agent'"
               type="button"
-              data-testid="composer-skill-trigger"
-              class="cockpit-control-button inline-flex size-8 shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-40"
-              :disabled="selectedImageModel || inputLocked"
-              :title="$t('workspace.mentionSkill')"
-              :aria-label="$t('workspace.mentionSkill')"
-              @click="openSkillMention"
+              class="cockpit-control-button inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-[var(--radius-sm)] bg-[var(--accent-tint)] px-2 text-xs text-[var(--accent)] disabled:opacity-60"
+              :disabled="busy || inputLocked"
+              :aria-label="$t('workspace.modeAgent')"
+              :title="$t('workspace.modeAgent')"
+              @click="switchComposerMode(agentMode)"
             >
-              <AtSign aria-hidden="true" class="size-3.5" :stroke-width="1.8" />
-            </button>
-            <button
-              type="button"
-              class="cockpit-control-button inline-flex size-8 shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-40"
-              :class="workspace.draftImages.length ? 'text-[var(--accent)]' : ''"
-              :disabled="inputLocked || !supportsImages"
-              :title="
-                supportsImages ? $t('workspace.attachImage') : $t('workspace.imageUnsupported')
-              "
-              :aria-label="$t('workspace.attachImage')"
-              @click="chooseImages"
-            >
-              <ImagePlus aria-hidden="true" class="size-3.5" :stroke-width="1.8" />
+              <component
+                :is="agentMode === 'plan' ? ListChecks : Target"
+                aria-hidden="true"
+                class="size-3.5"
+              />
+              <span class="composer-option-label">{{ t(AGENT_MODE_LABEL_KEYS[agentMode]) }}</span>
             </button>
             <ComposerOptionMenu
               ref="toolsMenu"
@@ -1489,23 +1901,6 @@ onBeforeUnmount(() => {
               :disabled="busy || toolsApplying"
               :menu-width="390"
               @reselect="(value) => value === 'custom' && openCustomTools()"
-              @interact="emit('unlockAudio')"
-            />
-            <ComposerOptionMenu
-              v-model="agentModeValue"
-              :disabled="busy"
-              :label="$t('workspace.agentModeLabel')"
-              :heading="$t('workspace.agentModeHeading')"
-              :icon="agentMode === 'plan' ? ListChecks : agentMode === 'goal' ? Target : Bot"
-              :options="
-                AGENT_MODES.map((mode) => ({
-                  value: mode,
-                  label: t(AGENT_MODE_LABEL_KEYS[mode]),
-                  description: t(`${AGENT_MODE_LABEL_KEYS[mode]}Description`),
-                  icon: mode === 'plan' ? ListChecks : mode === 'goal' ? Target : Bot
-                }))
-              "
-              :menu-width="390"
               @interact="emit('unlockAudio')"
             />
             <ComposerOptionMenu
@@ -1527,30 +1922,6 @@ onBeforeUnmount(() => {
               :menu-width="390"
               @interact="emit('unlockAudio')"
             />
-            <button
-              type="button"
-              data-testid="composer-compact"
-              class="cockpit-control-button inline-flex size-8 shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-40"
-              :disabled="compactDisabled"
-              :aria-label="$t('workspace.compactContext')"
-              :aria-busy="manualCompacting"
-              :title="
-                !sessions.currentId
-                  ? $t('workspace.compactSessionMissing')
-                  : manualCompacting
-                    ? $t('workspace.compactingNow')
-                    : $t('workspace.compactContext')
-              "
-              @click="compactContext"
-            >
-              <LoaderCircle
-                v-if="manualCompacting"
-                aria-hidden="true"
-                class="size-3.5 motion-safe:animate-spin"
-                :stroke-width="1.8"
-              />
-              <Minimize2 v-else aria-hidden="true" class="size-3.5" :stroke-width="1.8" />
-            </button>
             <slot name="session-actions" />
           </div>
           <div
@@ -1638,7 +2009,7 @@ onBeforeUnmount(() => {
               :title="$t('workspace.send')"
               :disabled="!canSend"
               :loading="Boolean(inputLocked)"
-              @click="emitSend"
+              @click="emitSend()"
             >
               <ArrowUp aria-hidden="true" class="size-[18px]" :stroke-width="2" />
             </Button>
@@ -1797,6 +2168,31 @@ onBeforeUnmount(() => {
 
 .command-console-controls {
   padding: 0 10px 10px;
+}
+
+.composer-add-item {
+  display: flex;
+  min-height: 34px;
+  cursor: default;
+  align-items: center;
+  gap: 8px;
+  border-radius: var(--radius-xs);
+  padding: 5px 8px;
+  color: var(--text-primary);
+  font-size: 12px;
+  outline: none;
+}
+
+.composer-add-item[data-highlighted] {
+  background: var(--bg-hover);
+}
+
+.composer-add-item[data-state='checked'] {
+  color: var(--accent);
+}
+
+.composer-add-item[data-disabled] {
+  opacity: 0.45;
 }
 
 .composer-tools > *,

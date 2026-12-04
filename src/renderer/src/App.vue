@@ -8,6 +8,7 @@ import StartupAnimation from '@renderer/components/layout/StartupAnimation.vue'
 import CommandPalette from '@renderer/components/common/CommandPalette.vue'
 import ConflictDialog from '@renderer/components/common/ConflictDialog.vue'
 import ConfirmDialog from '@renderer/components/common/ConfirmDialog.vue'
+import PiMaintenanceDialog from '@renderer/components/common/PiMaintenanceDialog.vue'
 import UpdateReminderDialog from '@renderer/components/common/UpdateReminderDialog.vue'
 import AgentAuraGlow from '@renderer/components/ui/AgentAuraGlow.vue'
 import { Toaster } from 'vue-sonner'
@@ -22,8 +23,12 @@ import {
 } from '@renderer/composables/useAgentAuraFrame'
 import { getApi, isBridgeAvailable } from '@renderer/composables/useApi'
 import { usesDeepseekVideoSkin } from '@renderer/bigfish-startup/gate'
-import { themePackInstalled } from '@renderer/utils/visual-skin'
-import { applyVisualSkin, getActiveVisualSkin } from '@renderer/utils/visual-skin'
+import {
+  applyVisualSkin,
+  getActiveVisualSkin,
+  installRevision,
+  themePackInstalled
+} from '@renderer/utils/visual-skin'
 
 const settings = useSettingsStore()
 const agent = useAgentStore()
@@ -62,7 +67,8 @@ watch(
     settings.settings?.theme,
     settings.settings?.mascotStyle,
     settings.settings?.mascotUnlocked,
-    settings.settings?.customSkinId
+    settings.settings?.customSkinId,
+    installRevision.value
   ],
   () => {
     applyVisualSkin(settings.settings)
@@ -144,10 +150,11 @@ onBeforeUnmount(() => {
   <CommandPalette v-model:open="paletteOpen" />
   <ConflictDialog />
   <ConfirmDialog />
+  <PiMaintenanceDialog />
   <UpdateReminderDialog />
   <Toaster
     :theme="toasterTheme"
-    position="bottom-right"
+    :position="router.currentRoute.value.name === 'images' ? 'top-right' : 'bottom-right'"
     :toast-options="{ class: 'pi-harness-toast' }"
   />
   <div

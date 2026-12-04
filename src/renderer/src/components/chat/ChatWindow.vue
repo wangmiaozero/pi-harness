@@ -29,7 +29,7 @@ import { useSettingsStore } from '@renderer/stores/settings'
 import { useHarnessStore } from '@renderer/stores/harness'
 import { useSkillsStore } from '@renderer/stores/skills'
 import { buildMessageFileChanges } from './message-file-changes'
-import { resolveSkillMention } from './skill-invocation'
+import { parseSkillInvocation, resolveSkillMention } from './skill-invocation'
 import {
   agentModeDirective,
   normalizeAgentMode,
@@ -104,12 +104,18 @@ function focusComposer() {
 defineExpose({ focusComposer })
 
 const stats = computed(() => agent.sessionStats)
+const followUpQueue = computed(() =>
+  harness.state?.sessionId === sessions.currentId ? harness.state?.queue.followUp : undefined
+)
 const contextUsage = computed(() => agent.state?.contextUsage ?? null)
 const chatContentMaxWidth = computed(() => `${settings.settings?.chatContentMaxWidth ?? 760}px`)
-const contextPercent = computed(() => contextUsage.value?.percent ?? null)
+const contextPercent = computed(() => {
+  const percent = contextUsage.value?.percent
+  return typeof percent === 'number' && Number.isFinite(percent) ? percent : null
+})
 const contextPercentLabel = computed(() =>
   contextPercent.value === null
-    ? '?'
+    ? ''
     : `${contextPercent.value.toLocaleString(locale.value, { maximumFractionDigits: 1 })}%`
 )
 const showContextWarning = computed(
@@ -222,6 +228,10 @@ watch(
   { immediate: true }
 )
 
+watch(contextPercent, (percent) => {
+  if (percent === null) statsOpen.value = false
+})
+
 function toggleCompletionSound() {
   completionSound.toggle()
   void settings
@@ -243,45 +253,57 @@ watch(
   }
 )
 
-const pendingDrafts = ref(new Set<string>())
-const submitting = computed(() => pendingDrafts.value.has(workspace.draftKey))
+const pendingDrafts = ref(new Map<string, 'message' | 'image'>())
+const pendingDraft = computed(() => pendingDrafts.value.get(workspace.draftKey))
+const submitting = computed(() => pendingDraft.value !== undefined)
 
-async function submitDraft(send: () => Promise<void>) {
+async function onSend(
+  imageModel: ComposerImageModelTarget | null = null,
+  mode?: AgentMode,
+  literal = false
+) {
   const key = workspace.draftKey
   if (pendingDrafts.value.has(key)) return
-  pendingDrafts.value.add(key)
+  pendingDrafts.value.set(key, imageModel ? 'image' : 'message')
   try {
-    await send()
+    await sendDraft(imageModel, mode, literal)
   } finally {
     pendingDrafts.value.delete(key)
   }
 }
 
-async function onSend(imageModel: ComposerImageModelTarget | null = null, mode?: AgentMode) {
-  await submitDraft(() => sendDraft(imageModel, mode))
-}
-
-async function sendDraft(imageModel: ComposerImageModelTarget | null, mode?: AgentMode) {
+async function sendDraft(
+  imageModel: ComposerImageModelTarget | null,
+  mode: AgentMode | undefined,
+  literal: boolean
+) {
   const text = workspace.draft.trim()
   const selectedSkillName = imageModel ? null : workspace.draftSkill
-  const skillInvocation = imageModel
-    ? null
-    : selectedSkillName
-      ? {
-          name: selectedSkillName,
-          prompt: text,
-          runtimeText: text ? `/skill:${selectedSkillName} ${text}` : `/skill:${selectedSkillName}`
-        }
-      : resolveSkillMention(
-          text,
-          skills.skills.filter((skill) => skill.isValid).map((skill) => skill.name)
-        )
+  const skillInvocation =
+    imageModel || literal
+      ? null
+      : selectedSkillName
+        ? {
+            name: selectedSkillName,
+            prompt: text,
+            runtimeText: text
+              ? `/skill:${selectedSkillName} ${text}`
+              : `/skill:${selectedSkillName}`
+          }
+        : ((text.startsWith('/skill:') ? parseSkillInvocation(text) : null) ??
+          resolveSkillMention(
+            text,
+            skills.skills.filter((skill) => skill.isValid).map((skill) => skill.name)
+          ))
   const directive = agentModeDirective(normalizeAgentMode(mode))
-  const runtimeText = [directive, skillInvocation?.runtimeText ?? text].filter(Boolean).join('\n\n')
-  const displayText = selectedSkillName
-    ? text
-      ? `@${selectedSkillName} ${text}`
-      : `@${selectedSkillName}`
+  const prompt = [directive, skillInvocation?.prompt ?? text].filter(Boolean).join('\n\n')
+  const runtimeText = skillInvocation
+    ? [`/skill:${skillInvocation.name}`, prompt].filter(Boolean).join(' ')
+    : literal && prompt.startsWith('/')
+      ? ` ${prompt}`
+      : prompt
+  const displayText = skillInvocation
+    ? [`@${skillInvocation.name}`, skillInvocation.prompt].filter(Boolean).join(' ')
     : text
   const draftKey = workspace.draftKey
   const images: AgentImageAttachment[] = workspace.draftImages.map(({ data, mimeType }) => ({
@@ -318,30 +340,6 @@ async function sendDraft(imageModel: ComposerImageModelTarget | null, mode?: Age
     // A reload immediately after the first reply must reopen this session.
     workspace.ensureChatTab(sessionId, displayText.slice(0, 32) || sessionId)
   }
-}
-
-async function onSendQueue(images: AgentImageAttachment[], mode?: AgentMode) {
-  await submitDraft(() => sendQueuedImages(images, mode))
-}
-
-async function sendQueuedImages(images: AgentImageAttachment[], mode?: AgentMode) {
-  if (!images.length) return
-  const sessionId = sessions.currentId
-  const cwd = workspace.currentCwd
-  const permissionMode = permission.modeFor(sessionId)
-  const selectedMode = normalizeAgentMode(mode)
-  const preset = toolPresetForAgentMode(selectedMode, agent.activePreset())
-  await completionSound.unlock()
-  stickToLatest()
-  await agent.send(
-    sessionId,
-    cwd,
-    agentModeDirective(selectedMode) ?? '',
-    preset,
-    images,
-    '',
-    permissionMode
-  )
 }
 
 async function onAbort() {
@@ -428,6 +426,7 @@ function duration(value: number): string {
               !persistedMessages.length &&
               !liveMessage &&
               !submitting &&
+              !agent.loadingSession &&
               !agent.isBusy(sessions.currentId)
             "
             :title="$t('workspace.emptyChat')"
@@ -441,6 +440,7 @@ function duration(value: number): string {
             :user-name="userName"
             :assistant-name="assistantName"
             :running="active && (submitting || agent.isBusy(sessions.currentId))"
+            :generating-image="active && pendingDraft === 'image'"
             :live-message="liveMessage"
           />
           <div
@@ -599,10 +599,10 @@ function duration(value: number): string {
                 </template>
                 <dt class="text-[var(--text-tertiary)]">{{ $t('workspace.total') }}</dt>
                 <dd>{{ stats.tokens.total.toLocaleString(locale) }}</dd>
-                <template v-if="contextUsage?.contextWindow">
+                <template v-if="contextUsage?.contextWindow && contextPercent !== null">
                   <dt class="text-[var(--text-tertiary)]">{{ $t('workspace.context') }}</dt>
                   <dd>
-                    {{ contextPercent === null ? '?' : `${contextPercent.toFixed(1)}%` }} /
+                    {{ contextPercentLabel }} /
                     {{ compactNumber(contextUsage.contextWindow) }}
                   </dd>
                 </template>
@@ -661,8 +661,9 @@ function duration(value: number): string {
       ref="composer"
       :sound-enabled="completionSound.enabled.value"
       :submitting="submitting"
+      :follow-up-queue="followUpQueue"
       @send="onSend"
-      @send-queue="onSendQueue"
+      @view-history="viewFullHistory"
       @abort="onAbort"
       @toggle-sound="toggleCompletionSound"
       @unlock-audio="completionSound.unlock"
@@ -684,7 +685,7 @@ function duration(value: number): string {
           <History aria-hidden="true" class="size-3.5" :stroke-width="1.8" />
         </button>
         <button
-          v-if="stats || contextUsage"
+          v-if="contextPercent !== null"
           type="button"
           data-testid="composer-context-usage"
           class="composer-context-usage cockpit-control-button inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-[var(--radius-sm)] px-1.5 text-[11px] text-[var(--text-secondary)] tabular-nums transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"

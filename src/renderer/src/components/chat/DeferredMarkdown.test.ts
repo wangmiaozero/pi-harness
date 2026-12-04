@@ -106,3 +106,45 @@ it('keeps static history images lazy while using the shared security policy', as
   await vi.waitFor(() => expect(wrapper.find('img').attributes('loading')).toBe('lazy'))
   wrapper.unmount()
 })
+
+it('typesets offscreen history math and preserves literal Markdown text', async () => {
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      observe = vi.fn()
+      disconnect = vi.fn()
+    }
+  )
+  const wrapper = mount(DeferredMarkdown, {
+    props: {
+      value: [
+        String.raw`Inline $2+2=4$ and \(x_i^2\). Prices: $5 and $10. Escaped: \$x$.`,
+        String.raw`$$\frac{1}{2}$$`,
+        String.raw`\[\frac{`,
+        '3}{4}\\]',
+        'Text after the block.',
+        'Inline code: `$x$`.',
+        '```tex\n$$x$$\n```',
+        String.raw`Invalid: $\frac{<tag>&amp;}$`,
+        String.raw`Untrusted: $\href{https://example.invalid}{x}$`
+      ].join('\n\n')
+    }
+  })
+  await vi.waitFor(() => expect(wrapper.findAll('math')).toHaveLength(5))
+  expect(wrapper.findAll('math[display="block"] mfrac')).toHaveLength(2)
+  expect(wrapper.findAll('math annotation').map((annotation) => annotation.text())).toEqual([
+    '2+2=4',
+    'x_i^2',
+    String.raw`\frac{1}{2}`,
+    '\\frac{\n\n3}{4}',
+    String.raw`\href{https://example.invalid}{x}`
+  ])
+  expect(wrapper.text()).toContain('Prices: $5 and $10. Escaped: $x$.')
+  expect(wrapper.text()).toContain('Text after the block.')
+  expect(wrapper.find('p code').text()).toBe('$x$')
+  expect(wrapper.find('pre code').text()).toBe('$$x$$')
+  expect(wrapper.text()).toContain(String.raw`$\frac{<tag>&amp;}$`)
+  expect(wrapper.find('tag').exists()).toBe(false)
+  expect(wrapper.find('[href]').exists()).toBe(false)
+  wrapper.unmount()
+})

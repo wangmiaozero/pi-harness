@@ -52,6 +52,34 @@ test('keeps the native caret visible in an empty focused composer', async ({ pag
   await expect(input).toHaveCSS('display', 'block')
 })
 
+test('keeps unavailable commands, file paths and composition in the editor', async ({ page }) => {
+  await page.locator('a[href="#/workspace"]').click()
+  const editor = page.getByTestId('composer-editor')
+  const menu = page.getByTestId('composer-slash-menu')
+  await editor.fill('/name')
+  await expect(menu.getByRole('option')).toHaveAttribute('aria-disabled', 'true')
+  await editor.press('Enter')
+  await expect(editor).toHaveText('/name')
+  await editor.fill('/Users/fixture/project')
+  await expect(menu).toBeHidden()
+
+  await editor.evaluate((node) => {
+    node.textContent = '/'
+    window.getSelection()?.collapse(node.firstChild ?? node, 1)
+    node.dispatchEvent(new InputEvent('input', { bubbles: true, data: '/', isComposing: true }))
+    node.dispatchEvent(
+      new KeyboardEvent('keydown', { bubbles: true, key: 'Enter', isComposing: true })
+    )
+  })
+  await expect(editor).toHaveText('/')
+  await expect(menu).toBeHidden()
+  await editor.dispatchEvent('compositionend')
+  await expect(menu).toBeVisible()
+  await editor.press('Escape')
+  await expect(menu).toBeHidden()
+  await expect(editor).toHaveText('/')
+})
+
 test('keeps the model submenu adjacent to its vendor panel', async ({ page }) => {
   await page.locator('a[href="#/workspace"]').click()
   for (const size of [

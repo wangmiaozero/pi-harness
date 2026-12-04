@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { BookOpen, Brain, CircleAlert, LoaderCircle, Terminal, Wrench } from '@lucide/vue'
+import { BookOpen, Brain, CircleAlert, Image, LoaderCircle, Terminal, Wrench } from '@lucide/vue'
 import AssistantTurn from './AssistantTurn.vue'
 import HistoryTurn from './HistoryTurn.vue'
 import type { HarnessRun } from '@shared/types/harness'
@@ -26,6 +26,7 @@ const props = defineProps<{
   userName: string
   assistantName: string
   running?: boolean
+  generatingImage?: boolean
   liveMessage?: AssistantMessage | null
 }>()
 const { t } = useI18n()
@@ -99,6 +100,7 @@ function summarize(
       warning: boolean
       note: string
       outcome: string
+      thinkingOnly: boolean
     }
   >()
   for (const group of presentation.items) {
@@ -159,6 +161,18 @@ function summarize(
       }
     }
     if (counts.size > 1) counts.delete('thinking')
+    const thinkingOnly = counts.has('thinking')
+    const lastEntry = group.items.at(-1)
+    if (
+      running &&
+      group === presentation.items.at(-1) &&
+      lastEntry?.streaming &&
+      lastEntry.message.role === 'assistant' &&
+      lastEntry.message.content.at(-1)?.type === 'thinking'
+    ) {
+      activeKind = 'thinking'
+      target = ''
+    }
     const warning = failures > 0 && complete && endedGroups.has(group.key)
     const error = failures > 0 && !warning
     const note = failures
@@ -195,6 +209,7 @@ function summarize(
       error,
       warning,
       note,
+      thinkingOnly,
       outcome: warning
         ? 'completed-with-errors'
         : error
@@ -226,7 +241,7 @@ const summaries = computed(() => {
     :duration-ms="durations.get(turn.key)"
     :user-name="userName"
     :assistant-name="assistantName"
-    :running="running && lastTurn === turn.key"
+    :running="running && !generatingImage && lastTurn === turn.key"
     :is-last="lastTurn === turn.key"
     :presentation="lastTurn === turn.key ? presentation : persistedPresentation"
     :summaries="lastTurn === turn.key ? summaries : persistedSummaries"
@@ -237,6 +252,19 @@ const summaries = computed(() => {
     v-if="!lastTurn && running"
     :assistant-name="assistantName"
     text=""
-    :streaming="running"
-  />
+    :streaming="!generatingImage"
+  >
+    <div
+      v-if="generatingImage"
+      data-testid="chat-image-generating"
+      role="status"
+      class="flex aspect-[8/7] w-full max-w-[320px] flex-col items-center justify-center gap-3 rounded-[var(--radius-sm)] border border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-secondary)]"
+    >
+      <Image aria-hidden="true" class="size-8 text-[var(--text-tertiary)]" :stroke-width="1.5" />
+      <div class="flex items-center gap-2 text-[13px]">
+        <LoaderCircle aria-hidden="true" class="size-3.5 motion-safe:animate-spin" />
+        {{ t('workspace.imageGenerating') }}
+      </div>
+    </div>
+  </AssistantTurn>
 </template>

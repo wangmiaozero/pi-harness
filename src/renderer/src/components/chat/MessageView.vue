@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { markdownOptions, markdownPlugins } from './message-markdown'
 import { computed, onErrorCaptured, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { toast } from 'vue-sonner'
 import { Archive, Brain, ChevronRight } from '@lucide/vue'
 import type { AgentMessage, ImageContent } from '@shared/types/workspace'
 import ToolCallView from './ToolCallView.vue'
@@ -8,7 +10,7 @@ import MessageActions from './MessageActions.vue'
 import BranchNavigator from './BranchNavigator.vue'
 import DeferredMarkdown from './DeferredMarkdown.vue'
 import FileChangesCard from './FileChangesCard.vue'
-import Dialog from '@renderer/components/ui/Dialog.vue'
+import ChatImagePreview from './ChatImagePreview.vue'
 import type { MessageFileChanges } from './message-file-changes'
 import type { ToolResults } from './message-activity'
 import { normalizeAssistantName, normalizeUserName } from '@shared/constants/chat-participants'
@@ -16,7 +18,12 @@ import { hasRenderableMessageContent } from './message-visibility'
 import { parseSkillInvocation } from './skill-invocation'
 import { stripImageMetadataSuffix } from '@shared/workspace/image-attachments'
 import { callApi, getApi } from '@renderer/composables/useApi'
+import { askConfirm } from '@renderer/composables/useConfirmDialog'
+import { useSessionStore } from '@renderer/stores/sessions'
+import { useWorkspaceStore } from '@renderer/stores/workspace'
 import { inspectRuntimeError } from '@shared/workspace/runtime-error'
+import { groupThinkingBlocks } from '@renderer/utils/group-thinking-blocks'
+import { resolveMessageFilePath } from './message-file-link'
 
 const props = defineProps<{
   message: AgentMessage
@@ -29,7 +36,10 @@ const props = defineProps<{
   pendingToolCalls?: ReadonlyMap<string, string>
   activityRunning?: boolean
   embedded?: boolean
+  inlineThinking?: boolean
 }>()
+const emit = defineEmits<{ 'file-opened': [] }>()
+const { t } = useI18n()
 const compactionOpen = ref(false)
 const isCompaction = computed(
   () => props.message.role === 'custom' && props.message.customType === 'compaction'
@@ -51,6 +61,15 @@ const hasVisibleContent = computed(
     hasRenderableMessageContent(props.message) ||
     (props.message.role === 'assistant' && Boolean(props.fileChanges) && !props.streaming)
 )
+const assistantBlocks = computed(() =>
+  props.message.role === 'assistant'
+    ? groupThinkingBlocks(props.message.content, (block) => {
+        if (typeof block.thinking === 'string' && block.thinking.trim()) return block.thinking
+        if (block.deferred) return t('workspace.thinkingDeferred')
+        return undefined
+      })
+    : []
+)
 
 onErrorCaptured(() => {
   markdownFailed.value = true
@@ -71,23 +90,53 @@ function openPreview(src: string) {
   previewOpen.value = true
 }
 
-/**
- * Markdown links must open in the user's browser: the window blocks in-app
- * navigation and scripted popups, so intercept anchor clicks and hand the URL
- * to the shell instead.
- */
-async function openExternalLink(event: MouseEvent): Promise<void> {
+async function openMessageLink(event: MouseEvent): Promise<void> {
+  if (event.type === 'auxclick' && event.button !== 1) return
   const anchor = (event.target as HTMLElement | null)?.closest('a')
   if (!anchor) return
   const href = anchor.getAttribute('href')
   if (!href) return
   event.preventDefault()
   event.stopPropagation()
-  if (!/^(https?:|mailto:)/i.test(href)) return
+
+  if (href.startsWith('#workspace-file=')) {
+    const target = new URLSearchParams(href.slice(1))
+    const file = target.get('workspace-file')
+    if (!file || file.includes('\0')) return
+    const workspace = useWorkspaceStore()
+    const candidate = resolveMessageFilePath(file, workspace.currentCwd)
+    let path = candidate
+    if (candidate && !workspace.folderForPath(candidate)) {
+      // Windows short paths and other filesystem aliases may name a file in this workspace.
+      const sessions = useSessionStore()
+      const sessionId = sessions.currentId
+      path = await callApi(() => getApi().files.resolve(candidate)).catch(() => null)
+      if (sessions.currentId !== sessionId) return
+    }
+    const title = path?.split(/[\\/]/).pop()
+    const requestedLine = Number(target.get('line'))
+    const line =
+      Number.isSafeInteger(requestedLine) && requestedLine > 0 ? requestedLine : undefined
+    if (!path || !title || !workspace.openFileTab(path, title, line)) {
+      toast.error(t('workspace.fileLoadFailed'), { description: file })
+    } else emit('file-opened')
+    return
+  }
+
+  const externalHref = href.startsWith('//') ? `https:${href}` : href
+  if (!/^(https?:|mailto:)/i.test(externalHref) || !URL.canParse(externalHref)) return
+  const url = new URL(externalHref).href
+  const accepted = await askConfirm({
+    title: t('workspace.confirmExternalLink'),
+    description: url,
+    confirmLabel: t('common.open'),
+    tone: 'primary'
+  })
+  if (!accepted) return
   try {
-    await callApi(() => getApi().system.openExternal(href))
+    await callApi(() => getApi().system.openExternal(url))
   } catch {
-    /* the shell rejects invalid URLs; nothing to show in a chat bubble */
+    toast.error(t('common.failed'))
   }
 }
 
@@ -237,8 +286,12 @@ const messageCopyText = computed(() => {
     </template>
 
     <template v-else-if="message.role === 'assistant'">
-      <div class="assistant-message-body space-y-2" @click.capture="openExternalLink">
-        <template v-for="(block, i) in message.content" :key="i">
+      <div
+        class="assistant-message-body space-y-2"
+        @click.capture="openMessageLink"
+        @auxclick.capture="openMessageLink"
+      >
+        <template v-for="{ block, index, thinking } in assistantBlocks" :key="index">
           <p
             v-if="block.type === 'text' && block.text.trim() && markdownFailed"
             class="whitespace-pre-wrap text-[13px] leading-relaxed text-[var(--text-primary)]"
@@ -259,20 +312,21 @@ const messageCopyText = computed(() => {
               </p>
             </template>
           </Suspense>
-          <details
-            v-else-if="block.type === 'thinking'"
-            data-testid="thinking-details"
-            class="thinking-hud"
+          <component
+            :is="inlineThinking ? 'div' : 'details'"
+            v-else-if="thinking"
+            :data-testid="inlineThinking ? undefined : 'thinking-details'"
+            :class="{ 'thinking-hud': !inlineThinking }"
           >
-            <summary class="thinking-summary">
+            <summary v-if="!inlineThinking" class="thinking-summary">
               <Brain aria-hidden="true" class="size-3.5 shrink-0" />
               {{ $t('workspace.thinking') }}
               <ChevronRight aria-hidden="true" class="thinking-chevron ml-auto size-3 shrink-0" />
             </summary>
-            <p class="mt-1 whitespace-pre-wrap text-[12px] text-[var(--text-secondary)]">
-              {{ block.thinking || (block.deferred ? $t('workspace.thinkingDeferred') : '') }}
+            <p class="thinking-text whitespace-pre-wrap text-[12px] text-[var(--text-secondary)]">
+              {{ thinking.join('\n\n') }}
             </p>
-          </details>
+          </component>
           <ToolCallView
             v-else-if="block.type === 'toolCall'"
             :block="block"
@@ -283,6 +337,7 @@ const messageCopyText = computed(() => {
           <button
             v-else-if="block.type === 'image' && imageSource(block)"
             type="button"
+            data-testid="assistant-message-image"
             class="block max-w-[320px] overflow-hidden rounded-[var(--radius-sm)] border border-[var(--border-default)] bg-[var(--bg-surface)] focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]"
             :title="$t('workspace.previewImage')"
             @click="openImage(block)"
@@ -347,9 +402,7 @@ const messageCopyText = computed(() => {
 
     <BranchNavigator v-if="entryId" :entry-id="entryId" />
 
-    <Dialog v-model:open="previewOpen" wide :title="$t('workspace.previewImage')">
-      <img v-if="previewSrc" :src="previewSrc" alt="" class="max-h-[68vh] w-full object-contain" />
-    </Dialog>
+    <ChatImagePreview v-if="previewSrc" v-model:open="previewOpen" :src="previewSrc" />
   </article>
 </template>
 
@@ -387,13 +440,15 @@ const messageCopyText = computed(() => {
 .thinking-hud[open] .thinking-chevron {
   transform: rotate(90deg);
 }
-.thinking-hud > p {
+.thinking-text {
   max-height: 20rem;
   overflow: auto;
+  line-height: 1.6;
+}
+.thinking-hud > .thinking-text {
   margin: 3px 0 10px 7px;
   padding: 6px 13px;
   border-left: 1px solid var(--border-subtle);
-  line-height: 1.6;
 }
 .message-role-label {
   display: flex;
@@ -480,6 +535,7 @@ const messageCopyText = computed(() => {
 .markdown-content :deep(ul),
 .markdown-content :deep(ol),
 .markdown-content :deep(pre),
+.markdown-content :deep(.chat-code-block),
 .markdown-content :deep(blockquote),
 .markdown-content :deep(table) {
   margin: 0 0 0.75em;
@@ -487,6 +543,21 @@ const messageCopyText = computed(() => {
 
 .markdown-content :deep(> :last-child) {
   margin-bottom: 0;
+}
+
+.markdown-content :deep(.chat-math-display) {
+  max-width: 100%;
+  margin: 0.75em 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  text-align: center;
+  white-space: pre-wrap;
+}
+
+.markdown-content :deep(.chat-math-display > .katex) {
+  display: block;
+  width: max-content;
+  min-width: 100%;
 }
 
 .markdown-content :deep(h1),
@@ -576,6 +647,18 @@ const messageCopyText = computed(() => {
   background: var(--code-bg);
   padding: 10px 12px;
   line-height: 1.55;
+}
+
+.markdown-content :deep(.chat-code-block > pre) {
+  margin: 0;
+  padding-bottom: 42px;
+}
+
+.markdown-content :deep(.chat-code-block-foldable > pre) {
+  padding-bottom: 10px;
+  border-top: 0;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
 }
 
 .markdown-content :deep(pre code) {

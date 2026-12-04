@@ -29,6 +29,7 @@ export const IPC_INVOKE = {
   voiceReview: invoke('voice:review'),
   voiceStop: invoke('voice:stop'),
   voiceAudio: invoke('voice:audio'),
+  voiceMute: invoke('voice:mute'),
   remoteHostsList: invoke('remote:hosts:list'),
   remoteHostsPair: invoke('remote:hosts:pair'),
   remoteHostsConnect: invoke('remote:hosts:connect'),
@@ -84,9 +85,11 @@ export const IPC_INVOKE = {
   systemOpenProjectLink: invoke('system:open-project-link'),
   systemOpenExternal: invoke('system:open-external'),
   systemCopyText: invoke('system:copy-text'),
+  systemCopyImage: invoke('system:copy-image'),
 
   // pi environment
   piDetect: invoke('pi:detect'),
+  piGetTerminalInstallation: invoke('pi:get-terminal-installation'),
   piGetVersion: invoke('pi:get-version'),
   piRunHelp: invoke('pi:run-help'),
   piCheckLatest: invoke('pi:check-latest'),
@@ -159,6 +162,7 @@ export const IPC_INVOKE = {
   modelFastMode: invoke('models:fast-mode'),
   modelSetFastMode: invoke('models:set-fast-mode'),
   modelInvokeImage: invoke('models:invoke-image'),
+  modelCancelImage: invoke('models:cancel-image'),
 
   // config (Pi native config service)
   configRead: invoke('config:read'),
@@ -305,6 +309,8 @@ export const IPC_INVOKE = {
   agentState: invoke('agent:state'),
   agentRunning: invoke('agent:running'),
   agentCommand: invoke('agent:command'),
+  agentListSlashCommands: invoke('agent:list-slash-commands'),
+  agentRunSlashCommand: invoke('agent:run-slash-command'),
   agentSetPermissionMode: invoke('agent:set-permission-mode'),
   agentRespondPermission: invoke('agent:respond-permission'),
 
@@ -384,6 +390,7 @@ export const IPC_INVOKE = {
   orchestrationListHandoffs: invoke('orchestration:list-handoffs'),
 
   filesList: invoke('files:list'),
+  filesResolve: invoke('files:resolve'),
   filesRead: invoke('files:read'),
   filesWrite: invoke('files:write'),
   filesUpload: invoke('files:upload'),

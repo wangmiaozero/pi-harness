@@ -1,55 +1,55 @@
 {
   "schemaVersion": 1,
   "pi": {
-    "version": "1.6.0",
+    "version": "1.8.0",
     "license": "MIT",
-    "baseUrl": "https://github.com/earendil-works/pi/releases/download/v1.6.0/",
+    "baseUrl": "https://github.com/earendil-works/pi/releases/download/v1.8.0/",
     "checksumsFile": "SHA256SUMS",
-    "checksumsSha256": "b460037dd18c3e4d146d4dc826983f517e075a09838c827ca26ec6e5260134e9",
+    "checksumsSha256": "fbdd329ee5b26df084e7a8ec4cbfd0b99a5a696d39ce558ce3ea860168434cb3",
     "assets": {
       "darwin-arm64": {
         "file": "pi-darwin-arm64.tar.gz",
-        "sha256": "6429287b7ae98d726ec577815d14fd680e7c587e89ecc5153b4a145dc4adba33",
-        "treeSha256": "582319940c3848378833ab803eade1e450b67d512b79c257fcb00a2d5a5c8259",
+        "sha256": "d5e34f47eea56ec0aad6ef1a3bebb7256dc33392cae5b642f51a35a8443604c4",
+        "treeSha256": "296394ed6da31d50ba752d49eb7689f39c687772f80197e4643bbdce01e66499",
         "signedFileContentSha256": {
           "native/darwin/prebuilds/darwin-arm64/darwin-platform.node": "f6704c32e9c601f4c8dadc950acb7bceb76ff4a1d01b6d2ff68820fabc45c3f7",
-          "pi": "4698ccd9d177a90ef4ff88ec9779886aeca9e5dccbc474f6cfbb7b94fe04fc3b"
+          "pi": "e6ac8a34286e837564736a4006b2c5926b95214831999a57da0bde723ad8c79e"
         }
       },
       "darwin-x64": {
         "file": "pi-darwin-x64.tar.gz",
-        "sha256": "5b69cd87c3b00e74cce2d1499df3b7a1ec73632f11abf64696d110f0f4dc4192",
-        "treeSha256": "ed1edd049d265747a1bdd5480d7eb16d0b7eb45fa7e9b191aeae299cecdbfb52",
+        "sha256": "54f3bfabcac202c0787aa80e5948798e4d35afeed8e492dab8e11e1cad21eccb",
+        "treeSha256": "1518f04843e8976a30f8f7418ca35ab175e3f6313cbd7f5cdc1ab96ea2a6764f",
         "signedFileContentSha256": {
           "native/darwin/prebuilds/darwin-x64/darwin-platform.node": "d2c16cc8dc69b8321f4b08cad4ea5bbe16867e4922692562bad51bf9bf677b68",
-          "pi": "4d58623f682a86dc48ccf94b2613ab3f49694dd3e41c6c46340925d78cd0b844"
+          "pi": "75f88b936d7f04519e0b0e46d67efe6d8c280b17313813393db22afc1a1b6482"
         }
       },
       "linux-arm64": {
         "file": "pi-linux-arm64.tar.gz",
-        "sha256": "5404547b9739be596d50ae7142c52535899e8e7dd37a7bace9be593e0355b468",
-        "treeSha256": "a109ff7ad9be8c9580dc7d3957a7027745da1b13aaed9f0c7d39523cdfebf87e"
+        "sha256": "028f26cc2d025091b994193660d5dc08ad50a71b4ec14928661ae3c9ab6e2f9e",
+        "treeSha256": "44f4a3bcd3a0b50c7e8352eccfaf73ca29e7de5696adaf17f0739b1b3c7f5697"
       },
       "linux-x64": {
         "file": "pi-linux-x64.tar.gz",
-        "sha256": "ef77dbe4379b3bdeb425a1e1b862fa3c915c255000dfe4965c98eee96a5765d1",
-        "treeSha256": "2f6d50235b4e48e8408a7bfeb48421c55b5d2f71c20a5e1eb252a8a60cef2e13"
+        "sha256": "acb943e33e71fe6f4db786f869724d3f43fa20dccac5d6b6b7e0d7461831a2f0",
+        "treeSha256": "4aac9dc28e6bac84b0666890b20742b9ab055d98f33cc87a83f63efdb6f91385"
       },
       "win32-arm64": {
         "file": "pi-windows-arm64.zip",
-        "sha256": "56433d392e1baecf9f1692785a3bf171c125b415a29dd36097d02baca98bc9eb",
-        "treeSha256": "053cbedede8f44764da004ef67230b5253df18d8281e6d41754a7e76a4f15adc"
+        "sha256": "d7360bf2c005df7c263385b7de5673f3cdc0cf3ec82aa4f19715f3ab8631f44c",
+        "treeSha256": "f612c49ca810371c2e857b7a4c4a3be22faeb47dc1d974a88f79b7acadd99fef"
       },
       "win32-x64": {
         "file": "pi-windows-x64.zip",
-        "sha256": "f5defb6c403ee698f5b3f8886db473e55b78aac670a8ce03620a47f5f0aec57c",
-        "treeSha256": "78945210239383df614808983f2832ec7f7e177434f5718f04764a5ab9cb60a1"
+        "sha256": "0281e77aa0f6f0c7d7dbdc06dd1506595641fc33668bade8ab5e319d686ed879",
+        "treeSha256": "8a5c4ab123ff85994089d5e6527bf3a98620de74b94c5e2c45a0941cd06a148b"
       }
     },
     "notices": {
       "LICENSE": {
-        "url": "https://raw.githubusercontent.com/earendil-works/pi/v1.6.0/LICENSE",
-        "sha256": "0457f5bcec3b3b211605dfb5d1a49042fd638f3686a410fe099c24a25af13c48"
+        "url": "https://raw.githubusercontent.com/earendil-works/pi/v1.8.0/LICENSE",
+        "sha256": "4780a6e9d4b2213784027092b8f305d49059728495fab1ddb93f3c6fb8b283c7"
       }
     }
   },

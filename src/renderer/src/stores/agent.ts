@@ -47,7 +47,9 @@ import {
   type ComposerSelection
 } from './composer-cache'
 import { rasterizeSvgImageResult } from '@renderer/utils/svg-rasterize'
-import { stripImageMetadataSuffix } from '@shared/workspace/image-attachments'
+import { userInputText as userText } from '@shared/workspace/session-input'
+import { parseSkillInvocation } from '@shared/skills/skill-invocation'
+import { agentModeDirective } from '@shared/workspace/agent-mode'
 
 export const useAgentStore = defineStore('agent', () => {
   const messages = shallowRef<AgentMessage[]>([])
@@ -69,6 +71,8 @@ export const useAgentStore = defineStore('agent', () => {
   const completionCount = ref(0)
   const error = ref<string | null>(null)
   const sending = ref(false)
+  // True while the selected session's history is being read.
+  const loadingSession = ref(false)
   // Session the in-flight `send()` belongs to, so "busy" UI stays scoped to
   // that conversation instead of leaking onto whichever session is selected.
   const sendingSessionId = ref<string | null>(null)
@@ -274,6 +278,18 @@ export const useAgentStore = defineStore('agent', () => {
   }
 
   async function load(sessionId: string | null) {
+    loadingSession.value = sessionId !== null
+    const pending = loadSession(sessionId)
+    const generation = loadGeneration
+    try {
+      await pending
+    } finally {
+      // A load that a newer one superseded must not clear that newer load's state.
+      if (loadGeneration === generation) loadingSession.value = false
+    }
+  }
+
+  async function loadSession(sessionId: string | null) {
     const sameSession = sessionId === loadedSessionId
     const previousPersisted = new Set(
       sameSession
@@ -291,6 +307,9 @@ export const useAgentStore = defineStore('agent', () => {
     if (!sameSession) {
       // Per-session snapshots belong to the previously loaded conversation;
       // dropping them keeps busy/streaming UI from leaking across switches.
+      messages.value = []
+      entryIds.value = []
+      entryParents.value = {}
       state.value = null
       tools.value = []
       customToolNames.value = []
@@ -498,8 +517,12 @@ export const useAgentStore = defineStore('agent', () => {
       content: imageBlocks.length ? [...textBlocks, ...imageBlocks] : message,
       timestamp: Date.now()
     }
-    optimisticUserMessages.add(optimistic)
-    messages.value = [...messages.value, optimistic]
+    // A session opened while the composer was unlocking must not take this message.
+    const shownHere = loadedSessionId === null || loadedSessionId === sessionId
+    if (shownHere) {
+      optimisticUserMessages.add(optimistic)
+      messages.value = [...messages.value, optimistic]
+    }
     let createdSessionId: string | null = null
     try {
       if (!sessionId) {
@@ -530,14 +553,17 @@ export const useAgentStore = defineStore('agent', () => {
             ...(permissionMode ? { permissionMode } : {})
           })
         )
-        loadedSessionId = started.sessionId
+        // A conversation opened while Pi was starting stays selected.
+        if (loadedSessionId === null) {
+          loadedSessionId = started.sessionId
+          toolPreset.value = preset
+        }
         sendingSessionId.value = started.sessionId
         transientSessionIds.add(started.sessionId)
         composerSelections.set(started.sessionId, {
           thinkingLevel: thinkingLevel.value,
           toolPreset: preset
         })
-        toolPreset.value = preset
         createdSessionId = started.sessionId
         useSessionStore().addTransientSession(
           started.sessionId,
@@ -618,6 +644,7 @@ export const useAgentStore = defineStore('agent', () => {
   ) {
     const text = prompt.trim()
     if (!text || sourceImages.length > 1) return sessionId
+    const requestedInSessionId = loadedSessionId
     sending.value = true
     error.value = null
     const optimistic: AgentMessage = {
@@ -632,7 +659,9 @@ export const useAgentStore = defineStore('agent', () => {
       ],
       timestamp: Date.now()
     }
-    messages.value = [...messages.value, optimistic]
+    // A session opened while the composer was unlocking must not take this message.
+    if (loadedSessionId === null || loadedSessionId === sessionId)
+      messages.value = [...messages.value, optimistic]
     let createdSessionId: string | null = null
     try {
       const source = sourceImages[0]
@@ -667,7 +696,7 @@ export const useAgentStore = defineStore('agent', () => {
           })
         )
         activeSessionId = started.sessionId
-        loadedSessionId = activeSessionId
+        if (loadedSessionId === null) loadedSessionId = activeSessionId
         createdSessionId = activeSessionId
         transientSessionIds.add(activeSessionId)
         composerSelections.set(activeSessionId, {
@@ -696,16 +725,19 @@ export const useAgentStore = defineStore('agent', () => {
         stopReason: 'stop',
         timestamp: Date.now()
       }
-      messages.value = [...messages.value, assistant]
-      entryIds.value = [...entryIds.value, persisted.userEntryId, persisted.assistantEntryId]
-      loadedStatsOverride = null
-      refreshLocalStats()
+      // Only the conversation the image was requested in, or its own new one, shows it.
+      if (loadedSessionId === requestedInSessionId || loadedSessionId === activeSessionId) {
+        messages.value = [...messages.value, assistant]
+        entryIds.value = [...entryIds.value, persisted.userEntryId, persisted.assistantEntryId]
+        loadedStatsOverride = null
+        refreshLocalStats()
+      }
       completionCount.value += 1
       await syncPersistedSession(activeSessionId)
       return activeSessionId
     } catch (cause) {
       error.value = getErrorMessage(cause)
-      messages.value = messages.value.slice(0, -1)
+      messages.value = messages.value.filter((message) => message !== optimistic)
       if (createdSessionId) {
         transientSessionIds.delete(createdSessionId)
         composerSelections.delete(createdSessionId)
@@ -764,6 +796,25 @@ export const useAgentStore = defineStore('agent', () => {
 
   function isSessionLoaded(sessionId: string) {
     return loadedSessionId === sessionId
+  }
+
+  function historyInputsFor(sessionId: string | null): string[] {
+    if (!sessionId || loadedSessionId !== sessionId) return []
+    const context = loadedDetail?.sessionId === sessionId ? loadedDetail.context : undefined
+    const summaryIds = new Set(context?.branchSummaryIds)
+    const summaries = new Set<AgentMessage>()
+    if (context && summaryIds.size) {
+      context.entryIds.forEach((id, index) => {
+        if (summaryIds.has(id)) summaries.add(context.messages[index])
+      })
+    }
+    const inputs = [...(context?.compactedUserInputs ?? [])]
+    for (const message of messages.value) {
+      if (message.role !== 'user' || optimisticUserMessages.has(message) || summaries.has(message))
+        continue
+      inputs.push(userText(message))
+    }
+    return inputs.map(composerHistoryText).filter(Boolean)
   }
 
   async function syncPersistedSession(sessionId: string, terminalError?: string) {
@@ -988,6 +1039,7 @@ export const useAgentStore = defineStore('agent', () => {
     error,
     sending,
     sendingSessionId,
+    loadingSession,
     setupListeners,
     load,
     adoptRunningSession,
@@ -1000,6 +1052,7 @@ export const useAgentStore = defineStore('agent', () => {
     compact,
     setAutoCompaction,
     isSessionLoaded,
+    historyInputsFor,
     rememberComposerSelection,
     forgetComposerSelection,
     setThinking,
@@ -1082,16 +1135,20 @@ function userEventKey(message: AgentMessage): string | null {
     : null
 }
 
-function userText(message: AgentMessage): string {
-  if (message.role !== 'user') return ''
-  const raw =
-    typeof message.content === 'string'
-      ? message.content
-      : message.content
-          .filter((b) => b.type === 'text')
-          .map((b) => (b.type === 'text' ? b.text : ''))
-          .join('\n')
-  return (userImageCount(message) ? stripImageMetadataSuffix(raw, true) : raw).trim()
+export function composerHistoryText(value: string): string {
+  const stripMode = (text: string) => {
+    for (const mode of ['plan', 'goal'] as const) {
+      const prefix = agentModeDirective(mode)!
+      if (text === prefix || text.startsWith(`${prefix}\n\n`))
+        return text.slice(prefix.length).trim()
+    }
+    return text
+  }
+  const text = stripMode(value)
+  const skill = parseSkillInvocation(text)
+  if (!skill) return text
+  const prompt = stripMode(skill.prompt)
+  return prompt ? `@${skill.name} ${prompt}` : `@${skill.name}`
 }
 
 function deriveSessionStats(

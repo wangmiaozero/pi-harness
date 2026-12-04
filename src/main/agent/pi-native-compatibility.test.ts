@@ -792,6 +792,39 @@ describe('Pi native execution compatibility', () => {
     expect(() => sdk.initTheme('fixture')).not.toThrow()
   })
 
+  it('dispatches only registered native extension commands and surfaces handler failures', async () => {
+    await fs.mkdir(path.join(agentDir, 'extensions'))
+    const marker = path.join(cwd, 'command-arguments')
+    await fs.writeFile(
+      path.join(agentDir, 'extensions', 'commands.js'),
+      `import { writeFile } from 'node:fs/promises'
+       export default function(pi) {
+         pi.registerCommand('fixture-command', {
+           description: 'Record fixture arguments',
+           handler: async (args) => {
+             if (args === 'fail') throw new Error('fixture command failure')
+             await writeFile(${JSON.stringify(marker)}, args)
+           }
+         })
+       }`
+    )
+    const { sessionId } = await start()
+    await expect(
+      runtime.command(sessionId, { type: 'list_slash_commands' })
+    ).resolves.toContainEqual({
+      name: 'fixture-command',
+      description: 'Record fixture arguments',
+      source: 'extension'
+    })
+    const run = (name: string, args: string) =>
+      runtime.command(sessionId, { type: 'run_slash_command', name, args })
+    await expect(run('missing-command', '')).rejects.toThrow(/no longer available/)
+    await run('fixture-command', 'one two\nthree')
+    expect(await fs.readFile(marker, 'utf8')).toBe('one two\nthree')
+    await expect(run('fixture-command', 'fail')).rejects.toThrow('fixture command failure')
+    expect(requests).toHaveLength(0)
+  })
+
   it('reads legacy and truncated history through native migration without changing source bytes', async () => {
     const file = path.join(root, 'legacy.jsonl')
     const entries = [

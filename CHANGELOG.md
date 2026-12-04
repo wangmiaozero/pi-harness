@@ -2,6 +2,158 @@
 
 Release notes describe user-visible additions and fixes.
 
+## 2.4.25 — 2026-12-04
+
+### Added
+
+#### Chat
+
+- Type `/` to find chat commands, including conversation actions and available Pi commands and Skills.
+- Press Up and Down to recall your inputs from the current conversation branch. Moving past the newest input restores your draft.
+
+#### Runtime
+
+- The app ships with Pi Coding Agent 1.8.0.
+- Set how long a reply can go without progress in Workspace settings.
+
+### Fixed
+
+#### Chat
+
+- When a reply stops making progress, the session times out and becomes available for new messages again.
+
+#### Security
+
+- Updated the desktop runtime with security fixes.
+
+## 2.4.24 — 2026-12-03
+
+### Added
+
+#### Chat
+
+- Read inline and display math in assistant replies, including while they stream.
+- View Mermaid flowcharts, sequence diagrams, bar charts, and line charts directly in replies.
+- See a placeholder while an image is generating in chat, then click the finished image to preview it.
+- Code blocks longer than 20 lines start collapsed and can be expanded or copied in full.
+
+## 2.4.23 — 2026-12-02
+
+### Added
+
+#### Voice
+
+- Choose Doubao Realtime in voice settings to make calls with live transcripts, interrupt spoken replies, and send tasks to the workspace from a call.
+
+### Fixed
+
+#### Workspace
+
+- Opening or restoring a large workspace on Windows keeps the app responsive and files continue to update as they change.
+
+#### Chat
+
+- Full History stays at the top after you use the jump-to-top button.
+
+#### Images
+
+- Image template cards show the template name and prompt preview together below the thumbnail.
+
+#### Security
+
+- Fixed security issues in runtime archive extraction and voice connections.
+
+## 2.4.22 — 2026-11-28
+
+### Added
+
+#### Chat
+
+- Copy an individual code block in chat using the button in its bottom-right corner.
+
+### Fixed
+
+#### Chat
+
+- Expand reasoning in one step, including when it appears alongside tool calls. Consecutive reasoning fragments open together in Full History and AI Sessions.
+- The message editor keeps focus after the image picker closes.
+
+#### Images
+
+- The image studio model picker uses the same borderless style as the quality selector.
+- The strength control appears only for models that support it and never shows an unclickable state.
+- Template details no longer offer a strength option.
+
+#### Startup
+
+- The workspace opens even when the theme catalog is slow to load.
+- Every launch plays the same default startup animation instead of alternating between a long and a short sequence.
+- The short startup sequence keeps the full ring in view instead of cutting it off at the top and bottom.
+
+## 2.4.21 — 2026-11-28
+
+### Added
+
+#### Images
+
+- Open Images from the sidebar to generate or edit pictures with configured image models. Models are grouped by provider, the same way as the home composer.
+- A placeholder shows the prompt and model while an image is generating. Stop the request from the button beside send.
+- Browse featured prompts and templates, then keep results in My images to download, reuse as a reference, or delete.
+
+#### Startup
+
+- The first window may open with a new startup animation.
+
+### Fixed
+
+- The startup cover closes if the animation cannot keep drawing.
+
+## 2.4.20 — 2026-11-27
+
+### Added
+
+#### Providers
+
+- Select a preset API URL to set the matching protocol, or enter a custom URL with any supported protocol.
+- Configure Volcengine Ark Agent Plan with OpenAI or Anthropic endpoints and choose from its supported models.
+
+#### Runtime
+
+- Choose whether to update or reinstall the bundled Pi or the Pi used by your terminal. When only the bundled Pi is present, the action starts directly.
+- The app ships with Pi Coding Agent 1.6.1.
+
+### Fixed
+
+#### Runtime
+
+- Refreshing runtime settings keeps the chosen source and custom executable path.
+
+## 2.4.19 — 2026-11-26
+
+### Added
+
+#### Chat
+
+- Zoom in or out, copy, and download images from the chat preview.
+- Use the + menu in the composer to attach images, select a Skill, switch to Goal or Plan mode, or compact the conversation.
+- See queued follow-up messages above the composer while a task is running.
+
+#### File changes
+
+- Review changes in a side-by-side diff and navigate them from a searchable file tree.
+
+### Fixed
+
+#### Chat
+
+- Images stay in the draft while a task is running. Send them together with your text or on their own.
+- Chat links open local files directly and ask for confirmation before opening external addresses.
+- The context indicator appears when a usage percentage is available.
+
+#### File changes
+
+- Selecting a changed file scrolls to it in the right panel, even when the change list is long.
+
 ## 2.4.18 — 2026-11-25
 
 ### Added

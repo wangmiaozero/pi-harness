@@ -4,6 +4,7 @@ import { CHATGPT_PROVIDER_PREFIX } from '@shared/providers/account-management'
 import {
   allowRootSchema,
   agentCommandSchema,
+  runSlashCommandSchema,
   fileListSchema,
   fileReadSchema,
   fileWriteSchema,
@@ -36,6 +37,7 @@ import {
   workspaceBindSessionSchema,
   workspaceOpenFileSchema,
   workspaceOpenTerminalSchema,
+  workspacePathSchema,
   workspaceRelocateFolderSchema,
   workspaceSaveSchema,
   workspaceSearchSchema,
@@ -329,7 +331,8 @@ export function registerWorkspaceIpc(
   ipcMain.handle(IPC_INVOKE.sessionGet, (_e, sessionId: unknown) =>
     wrap(async () => {
       const id = sessionIdSchema.parse(sessionId)
-      return sessions.get(id)
+      const leafId = await agent.getSessionLeaf?.(id).catch(() => undefined)
+      return leafId === undefined ? sessions.get(id) : sessions.get(id, leafId)
     })
   )
   ipcMain.handle(IPC_INVOKE.sessionRename, (_e, input: unknown) =>
@@ -353,7 +356,7 @@ export function registerWorkspaceIpc(
       const parsed = sessionContextSchema.safeParse(input)
       if (!parsed.success)
         throw new ValidationError('Invalid context query', { issues: parsed.error.issues })
-      const detail = await sessions.get(parsed.data.sessionId, parsed.data.leafId)
+      const detail = await sessions.get(parsed.data.sessionId, parsed.data.leafId ?? undefined)
       return detail.context
     })
   )
@@ -452,6 +455,15 @@ export function registerWorkspaceIpc(
     wrap(() => agent.getState(sessionIdSchema.parse(sessionId)))
   )
   ipcMain.handle(IPC_INVOKE.agentRunning, () => wrap(async () => agent.listRunning()))
+  ipcMain.handle(IPC_INVOKE.agentListSlashCommands, (_e, sessionId: unknown) =>
+    wrap(() => agent.command(sessionIdSchema.parse(sessionId), { type: 'list_slash_commands' }))
+  )
+  ipcMain.handle(IPC_INVOKE.agentRunSlashCommand, (_e, input: unknown) =>
+    wrap(async () => {
+      const { sessionId, name, args } = runSlashCommandSchema.parse(input)
+      await agent.command(sessionId, { type: 'run_slash_command', name, args })
+    })
+  )
   ipcMain.handle(IPC_INVOKE.agentCommand, (_e, input: unknown) =>
     wrap(async () => {
       const parsed = agentCommandSchema.safeParse(input)
@@ -470,6 +482,14 @@ export function registerWorkspaceIpc(
       if (!parsed.success)
         throw new ValidationError('Invalid directory', { issues: parsed.error.issues })
       return files.list(parsed.data.directory)
+    })
+  )
+  ipcMain.handle(IPC_INVOKE.filesResolve, (_e, input: unknown) =>
+    wrap(async () => {
+      const parsed = workspacePathSchema.safeParse(input)
+      if (!parsed.success)
+        throw new ValidationError('Invalid path', { issues: parsed.error.issues })
+      return files.resolveFile(parsed.data)
     })
   )
   ipcMain.handle(IPC_INVOKE.filesRead, (_e, input: unknown) =>

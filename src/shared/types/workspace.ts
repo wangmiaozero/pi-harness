@@ -170,6 +170,8 @@ export interface SessionContext {
   messages: AgentMessage[]
   entryIds: string[]
   entryParents: Record<string, string | null>
+  compactedUserInputs?: string[]
+  branchSummaryIds?: string[]
   thinkingLevel: string
   model: { provider: string; modelId: string } | null
 }

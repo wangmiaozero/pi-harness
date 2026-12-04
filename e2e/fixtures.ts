@@ -6,7 +6,9 @@ import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { redactSecretText } from '../src/main/services/logger'
 import { installPetFixtures, installThemeFixtures } from './installed-packs'
-import type { StartAgentSessionInput } from '../src/shared/types/workspace'
+import { IPC_INVOKE } from '../src/shared/ipc/channels'
+import type { StartupScheme } from '../src/shared/startup-selection'
+import type { AgentStateSnapshot, StartAgentSessionInput } from '../src/shared/types/workspace'
 import {
   test as base,
   expect,
@@ -47,6 +49,8 @@ type Fixtures = {
   isolateSystemRuntime: boolean
   themePacks: boolean
   petPacks: boolean
+  startupBranch: StartupScheme
+  waitForStartup: boolean
   electronApp: ElectronApplication
   page: Page
   workspaceRoot: string
@@ -61,6 +65,8 @@ export const test = base.extend<Fixtures>({
   fakeAudio: [false, { option: true }],
   themePacks: [false, { option: true }],
   petPacks: [false, { option: true }],
+  startupBranch: ['legacy', { option: true }],
+  waitForStartup: [true, { option: true }],
   workspaceRoot: async ({}, use) => {
     const workspaceRoot = fs.realpathSync(
       fs.mkdtempSync(path.join(os.tmpdir(), 'pi-harness-e2e-workspace-'))
@@ -90,7 +96,15 @@ export const test = base.extend<Fixtures>({
     await use(isolatedPi)
   },
   electronApp: async (
-    { workspaceRoot, testUserData, piAgentDir, isolateSystemRuntime, fakeAudio, freeModelsTest },
+    {
+      workspaceRoot,
+      testUserData,
+      piAgentDir,
+      isolateSystemRuntime,
+      fakeAudio,
+      freeModelsTest,
+      startupBranch
+    },
     use,
     testInfo
   ) => {
@@ -168,6 +182,7 @@ export const test = base.extend<Fixtures>({
         PI_HARNESS_PI_CONFIG_DIR: piAgentDir,
         PI_CODING_AGENT_DIR: piAgentDir,
         PI_HARNESS_USER_DATA: testUserData,
+        PI_HARNESS_STARTUP: startupBranch,
         PI_HARNESS_DISABLE_ACCOUNT_DISCOVERY: '1',
         PI_HARNESS_FREE_MODELS_TEST: freeModelsTest,
         PI_HARNESS_SESSION_HOME: path.join(testUserData, 'history-home'),
@@ -194,10 +209,12 @@ export const test = base.extend<Fixtures>({
       await testInfo.attach('application log', { path: file, contentType: 'text/plain' })
     }
   },
-  page: async ({ electronApp }, use) => {
+  page: async ({ electronApp, waitForStartup }, use) => {
     const page = await waitForMainWindow(electronApp)
     await page.waitForLoadState('domcontentloaded')
-    await expect(page.getByTestId('startup-animation')).toBeHidden({ timeout: 12_000 })
+    if (waitForStartup) {
+      await expect(page.getByTestId('startup-animation')).toBeHidden({ timeout: 12_000 })
+    }
     await use(page)
   },
   startupMetrics: async ({ electronApp, page }, use) => {
@@ -217,4 +234,48 @@ export async function startFixtureSession(page: Page, input: StartAgentSessionIn
       throw new Error(JSON.stringify(error), { cause: error })
     }
   }, input)
+}
+
+export async function mockSessionContextUsage(electronApp: ElectronApplication, sessionId: string) {
+  const snapshot: AgentStateSnapshot = {
+    sessionId,
+    sessionFile: '',
+    status: 'idle',
+    isStreaming: false,
+    isPromptRunning: false,
+    isBashRunning: false,
+    isCompacting: false,
+    autoCompactionEnabled: true,
+    thinkingLevel: 'off',
+    contextUsage: { tokens: 3400, contextWindow: 10000, percent: 34 },
+    pendingMessageCount: 0,
+    queuedMessages: { steering: [], followUp: [] }
+  }
+  await electronApp.evaluate(
+    ({ ipcMain }, { stateChannel, commandChannel, snapshot }) => {
+      const handlers = (
+        ipcMain as unknown as {
+          _invokeHandlers: Map<string, (...args: unknown[]) => unknown>
+        }
+      )._invokeHandlers
+      const originalState = handlers.get(stateChannel)!
+      const originalCommand = handlers.get(commandChannel)!
+      ipcMain.removeHandler(stateChannel)
+      ipcMain.handle(stateChannel, (event, id: unknown) =>
+        id === snapshot.sessionId ? { ok: true, data: snapshot } : originalState(event, id)
+      )
+      // Reading tools or stats normally opens the Pi runtime. Keep this snapshot
+      // independent of the startup events emitted during a real session restore.
+      ipcMain.removeHandler(commandChannel)
+      ipcMain.handle(commandChannel, (event, input: unknown) => {
+        const command = input as { sessionId?: string; type?: string } | null
+        if (command?.sessionId === snapshot.sessionId) {
+          if (command.type === 'get_tools') return { ok: true, data: [] }
+          if (command.type === 'get_session_stats') return { ok: true, data: {} }
+        }
+        return originalCommand(event, input)
+      })
+    },
+    { stateChannel: IPC_INVOKE.agentState, commandChannel: IPC_INVOKE.agentCommand, snapshot }
+  )
 }

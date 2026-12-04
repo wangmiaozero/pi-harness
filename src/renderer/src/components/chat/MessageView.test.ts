@@ -75,6 +75,47 @@ describe('MessageView', () => {
     expect(writeText).toHaveBeenCalledWith('**交付摘要**')
   })
 
+  it('copies the selected Markdown code block verbatim', async () => {
+    const copyText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined)
+    vi.stubGlobal('piSwitch', { system: { copyText } })
+    const code = '  <p>A & B</p>\n\n    <span>indented</span>  '
+    const message: AssistantMessage = {
+      role: 'assistant',
+      model: 'test-model',
+      provider: 'test-provider',
+      content: [
+        {
+          type: 'text',
+          text: [
+            'Use `inline`.',
+            '',
+            '```sh',
+            'echo first',
+            '```',
+            '',
+            '```html',
+            code,
+            '```'
+          ].join('\n')
+        }
+      ]
+    }
+    const wrapper = mount(MessageView, { props: { message }, global: { plugins: [i18n] } })
+    try {
+      await flushPromises()
+      const buttons = wrapper.findAll('[data-testid="copy-message-code"]')
+      expect(buttons).toHaveLength(2)
+      await buttons[1].trigger('click')
+      await flushPromises()
+      expect(copyText).toHaveBeenCalledExactlyOnceWith(code)
+      expect(buttons[0].attributes('title')).toBe('Copy code')
+      expect(buttons[1].attributes('title')).toBe('Copied to clipboard')
+    } finally {
+      wrapper.unmount()
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('uses the configured user display name', () => {
     const message: AgentMessage = { role: 'user', content: '请继续' }
     const wrapper = mount(MessageView, {
@@ -214,12 +255,19 @@ describe('MessageView', () => {
     expect(details.get('pre').text()).toBe('<html>generated output</html>')
   })
 
-  it('collapses assistant thinking by default and allows expanding it', async () => {
+  it('collapses consecutive thinking blocks together and keeps later thinking separate', async () => {
     const message: AssistantMessage = {
       role: 'assistant',
       model: 'test-model',
       provider: 'test-provider',
-      content: [{ type: 'thinking', thinking: '分析问题' }]
+      content: [
+        { type: 'thinking', thinking: '分析问题' },
+        { type: 'thinking', thinking: ' ', deferred: true },
+        { type: 'thinking', thinking: '核对结果' },
+        { type: 'thinking', thinking: '' },
+        { type: 'text', text: '第一步完成' },
+        { type: 'thinking', thinking: '复查' }
+      ]
     }
 
     const wrapper = mount(MessageView, {
@@ -235,9 +283,14 @@ describe('MessageView', () => {
       }
     })
 
-    const details = wrapper.get('[data-testid="thinking-details"]')
+    const disclosures = wrapper.findAll('[data-testid="thinking-details"]')
+    expect(disclosures).toHaveLength(2)
+    const [details, later] = disclosures
     expect(details.attributes('open')).toBeUndefined()
     expect(details.text()).toContain('分析问题')
+    expect(details.text()).toContain('Thinking omitted from the initial payload')
+    expect(details.text()).toContain('核对结果')
+    expect(later.text()).toContain('复查')
 
     await details.get('summary').trigger('click')
     expect((details.element as HTMLDetailsElement).open).toBe(true)

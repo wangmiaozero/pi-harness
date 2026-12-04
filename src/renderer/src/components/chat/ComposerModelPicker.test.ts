@@ -55,6 +55,17 @@ describe('ComposerModelPicker', () => {
     expect(document.body.querySelector('[role="listbox"]')?.textContent).not.toContain('MiniMax M3')
   })
 
+  it('offers a borderless ghost trigger while keeping the outlined default', async () => {
+    const wrapper = mountPicker()
+    expect(wrapper.get('button').classes()).toContain('border')
+    await wrapper.setProps({ ghost: true })
+    const trigger = wrapper.get('button')
+    expect(trigger.classes()).not.toContain('border')
+    expect(trigger.classes()).toContain('bg-transparent')
+    expect(trigger.classes()).toContain('hover:bg-[var(--bg-hover)]')
+    expect(trigger.text()).toContain('MiniMax M3')
+  })
+
   it('offers Fast only on models that support it and reports the toggle', async () => {
     const wrapper = mountPicker()
     const fastButton = () =>

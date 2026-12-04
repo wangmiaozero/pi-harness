@@ -49,6 +49,7 @@ export interface HarnessAdapter {
   navigateTree(sessionId: string, targetId: string): Promise<unknown>
   getStats(sessionId: string): Promise<HarnessStats>
   getSession(sessionId: string): Promise<HarnessSessionInfo>
+  getSessionLeaf?(sessionId: string): Promise<string | null | undefined>
   subscribe(sessionId: string, listener: (event: HarnessEvent) => void): () => void
   executeAgentCommand(sessionId: string, command: Record<string, unknown>): Promise<unknown>
   defaultToolNames(): string[]

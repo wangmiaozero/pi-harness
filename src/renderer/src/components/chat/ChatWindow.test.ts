@@ -30,7 +30,7 @@ it.each([
   ['planning', 'full', 'read-only', true],
   ['planning', 'none', 'none', true]
 ] as const)(
-  'uses the displayed planning tools for session %s (%s → %s, queued images: %s)',
+  'uses the displayed planning tools for session %s (%s → %s, with images: %s)',
   async (sessionId, selected: ToolPreset, effective, queued) => {
     vi.stubGlobal(
       'ResizeObserver',
@@ -56,8 +56,18 @@ it.each([
         ? [{ type: 'image' as const, data: 'fixture', mimeType: 'image/png' }]
         : []
       const composer = wrapper.getComponent<typeof ChatComposer>(ChatComposer)
-      if (queued) composer.vm.$emit('sendQueue', images, 'plan')
-      else composer.vm.$emit('send', null, 'plan')
+      if (queued) {
+        agent.runningIds = [sessionId!]
+        workspace.addDraftImages(
+          images.map((image) => ({
+            ...image,
+            id: 'fixture-image',
+            name: 'fixture.png',
+            size: 7
+          }))
+        )
+      }
+      composer.vm.$emit('send', null, 'plan')
       await flushPromises()
       expect(send).toHaveBeenCalledWith(
         sessionId,
@@ -65,7 +75,7 @@ it.each([
         expect.stringContaining('[Mode: plan]'),
         effective,
         images,
-        queued ? '' : 'Inspect this project',
+        'Inspect this project',
         'auto'
       )
     } finally {
@@ -74,9 +84,14 @@ it.each([
   }
 )
 
-it.each([false, true])(
-  'unlocks the composer after submission settles (failure: %s)',
-  async (failure) => {
+it.each([
+  ['message', false],
+  ['message', true],
+  ['image', false],
+  ['image', true]
+] as const)(
+  'unlocks the composer after %s submission settles (failure: %s)',
+  async (kind, failure) => {
     vi.stubGlobal(
       'ResizeObserver',
       class {
@@ -94,7 +109,7 @@ it.each([false, true])(
     sessions.selectSession('current')
     workspace.draft = 'Original'
     let finish!: (value: string) => void
-    const send = vi.spyOn(agent, 'send').mockImplementation(
+    const send = vi.spyOn(agent, kind === 'image' ? 'sendImage' : 'send').mockImplementation(
       () =>
         new Promise<string>((resolve) => {
           finish = resolve
@@ -103,11 +118,13 @@ it.each([false, true])(
     const wrapper = shallowMount(ChatWindow, { global: { plugins: [i18n] } })
     try {
       const composer = wrapper.getComponent<typeof ChatComposer>(ChatComposer)
-      composer.vm.$emit('send', null)
-      composer.vm.$emit('send', null)
+      const target = kind === 'image' ? { providerKey: 'fixture', modelId: 'gpt-image-2' } : null
+      composer.vm.$emit('send', target)
+      composer.vm.$emit('send', target)
       await flushPromises()
       expect(composer.props('submitting')).toBe(true)
       expect(wrapper.findComponent(MessageHistory).props('running')).toBe(true)
+      expect(wrapper.findComponent(MessageHistory).props('generatingImage')).toBe(kind === 'image')
       expect(send).toHaveBeenCalledTimes(1)
       expect(workspace.draft).toBe('Original')
       if (failure) agent.error = 'Fixture send failed'
@@ -115,6 +132,7 @@ it.each([false, true])(
       await flushPromises()
       expect(composer.props('submitting')).toBe(false)
       expect(wrapper.findComponent(MessageHistory).props('running')).toBe(false)
+      expect(wrapper.findComponent(MessageHistory).props('generatingImage')).toBe(false)
       expect(workspace.draft).toBe(failure ? 'Original' : '')
     } finally {
       wrapper.unmount()
@@ -213,7 +231,7 @@ it('suspends hidden transcript presentation and resumes from the current store w
   wrapper.unmount()
 })
 
-it('colors only the composer context icon when usage exceeds 80%', async () => {
+it('hides unknown context usage and colors the icon only above 80%', async () => {
   window.piSwitch = { on: vi.fn(() => () => undefined) } as unknown as PiSwitchAPI
   setActivePinia(createPinia())
   const agent = useAgentStore()
@@ -238,7 +256,8 @@ it('colors only the composer context icon when usage exceeds 80%', async () => {
     }
   })
   try {
-    for (const percent of [null, 70, 80, 80.5]) {
+    expect(wrapper.find('[data-testid="composer-context-usage"]').exists()).toBe(false)
+    for (const percent of [0, 70, 80, 80.5, null]) {
       agent.state = {
         ...state,
         contextUsage: {
@@ -248,12 +267,14 @@ it('colors only the composer context icon when usage exceeds 80%', async () => {
         }
       }
       await wrapper.vm.$nextTick()
-      const usage = wrapper.get('[data-testid="composer-context-usage"]')
-      expect(usage.text()).toBe(
-        percent === null ? '?' : `${percent.toLocaleString(i18n.global.locale.value)}%`
-      )
+      const usage = wrapper.find('[data-testid="composer-context-usage"]')
+      if (percent === null) {
+        expect(usage.exists()).toBe(false)
+        continue
+      }
+      expect(usage.text()).toBe(`${percent.toLocaleString(i18n.global.locale.value)}%`)
       expect(usage.getComponent(Gauge).classes().includes('text-[var(--danger)]')).toBe(
-        percent !== null && percent > 80
+        percent > 80
       )
       expect(usage.classes()).not.toContain('text-[var(--danger)]')
     }

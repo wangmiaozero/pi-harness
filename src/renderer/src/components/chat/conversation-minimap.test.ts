@@ -174,10 +174,12 @@ describe('ConversationMinimap component', () => {
     await new Promise(requestAnimationFrame)
     await wrapper.vm.$nextTick()
     const marker = wrapper.get('button.minimap-marker.user').element
+    const rail = wrapper.get<HTMLElement>('[data-testid="minimap-rail"]').element
     await wrapper.setProps({ target: null })
-    expect(wrapper.get('[data-testid="minimap-rail"]').isVisible()).toBe(false)
+    expect(rail.style.display).toBe('none')
     await wrapper.setProps({ target })
     await new Promise(requestAnimationFrame)
+    expect(rail.style.display).not.toBe('none')
     expect(wrapper.get('button.minimap-marker.user').element).toBe(marker)
     expect(wrapper.findAll('button.minimap-marker')).toHaveLength(2)
     wrapper.unmount()

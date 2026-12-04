@@ -1,4 +1,5 @@
 import type { AgentSettingsAPI } from '../agent-settings/schema'
+import type { ImageModelSize, ImageQuality } from '../models/image-model'
 import type {
   MarketInstalled,
   MarketInstallResult,
@@ -22,6 +23,7 @@ import type {
   UsageReport
 } from '../providers/account-management'
 import type {
+  PiMaintenanceTarget,
   RuntimeDiagnostics,
   RuntimeKind,
   RuntimeSelection,
@@ -58,6 +60,7 @@ import type {
   FileSearchScope,
   FileTreeEntry,
   FileWriteResult,
+  ImageContent,
   GitFileDiffResponse,
   GitCommitInfo,
   GitCommitDetails,
@@ -214,6 +217,11 @@ export interface PiEnvironment {
   state: EnvironmentState
   piStatus: RuntimeStatus
   checks: EnvironmentCheckResult[]
+}
+
+export interface PiTerminalInstallation {
+  cliPath: string
+  version: string | null
 }
 
 export type EnvironmentCheckStatus = 'healthy' | 'warning' | 'error'
@@ -919,7 +927,8 @@ export interface ImageModelRequest {
   providerKey: string
   modelId: string
   prompt: string
-  size: '1024x1024' | '768x1360' | '896x1184' | '1360x768' | '1184x896'
+  size?: ImageModelSize
+  quality?: ImageQuality
   sourceImage?: {
     mimeType: 'image/png' | 'image/jpeg' | 'image/webp'
     base64: string
@@ -991,9 +1000,11 @@ export interface PiSwitchAPI {
     openProjectLink(target: ProjectLinkTarget): Promise<void>
     openExternal(url: string): Promise<void>
     copyText(text: string): Promise<void>
+    copyImage(image: ImageContent): Promise<void>
   }
   pi: {
     detect(): Promise<PiEnvironment>
+    getTerminalInstallation(): Promise<PiTerminalInstallation | null>
     getVersion(): Promise<PiVersionInfo>
     runHelp(): Promise<string>
     checkLatest(): Promise<PiLatestInfo>
@@ -1002,11 +1013,10 @@ export interface PiSwitchAPI {
     /** Install/repair Node, npm, and Pi as one guarded task. */
     bootstrap(): Promise<PiInstallResult>
     installNode(): Promise<EnvironmentInstallTask>
-    reinstall(): Promise<PiInstallResult>
+    reinstall(target?: PiMaintenanceTarget): Promise<PiInstallResult>
     getInstallTask(): Promise<EnvironmentInstallTask | null>
     cancelInstall(): Promise<EnvironmentInstallTask | null>
-    /** Update installed Pi using its detected installation source. */
-    update(force?: boolean): Promise<PiInstallResult>
+    update(force?: boolean, target?: PiMaintenanceTarget): Promise<PiInstallResult>
     copyInstallCommand(): Promise<string>
     openNodeDownload(): Promise<void>
   }
@@ -1088,7 +1098,8 @@ export interface PiSwitchAPI {
     setVisibility(entries: { id: string; enabled: boolean }[]): Promise<ModelDefinition[]>
     fastMode(): Promise<boolean>
     setFastMode(enabled: boolean): Promise<boolean>
-    invokeImage(input: ImageModelRequest): Promise<ImageModelResult>
+    invokeImage(input: ImageModelRequest & { requestId?: string }): Promise<ImageModelResult>
+    cancelImage(requestId: string): Promise<void>
   }
   config: {
     read(): Promise<RawConfig>
@@ -1301,6 +1312,10 @@ export interface PiSwitchAPI {
     state(sessionId: string): Promise<AgentStateSnapshot | null>
     running(): Promise<string[]>
     command(sessionId: string, command: Record<string, unknown>): Promise<unknown>
+    listSlashCommands(
+      sessionId: string
+    ): Promise<import('../workspace/slash-command').NativeSlashCommand[]>
+    runSlashCommand(sessionId: string, name: string, args: string): Promise<void>
     setPermissionMode(sessionId: string, mode: string): Promise<void>
     respondPermission(requestId: string, approved: boolean): Promise<void>
   }
@@ -1479,6 +1494,7 @@ export interface PiSwitchAPI {
   }
   files: {
     list(directory: string): Promise<FileTreeEntry[]>
+    resolve(path: string): Promise<string>
     read(path: string): Promise<FilePreview>
     write(
       path: string,

@@ -7,6 +7,7 @@ import { homedir } from 'node:os'
 import { isIgnoredWorkspaceDirectoryName } from '@shared/workspace/search-ignore'
 import { log } from '../services/logger'
 import { WATCH_STREAM_SILENT, watchNativeWorkspace } from './native-workspace-watcher'
+import { watchWindowsWorkspace } from './windows-workspace-watcher'
 
 interface RootWatcher {
   close(): Promise<void>
@@ -20,6 +21,7 @@ interface WatcherOptions {
 
 export class WorkspaceWatcherService {
   private watchers = new Map<string, RootWatcher>()
+  private operations = Promise.resolve()
   private pending = new Set<string>()
   private timer: ReturnType<typeof setTimeout> | null = null
   private listener: ((roots: string[]) => void) | null = null
@@ -33,13 +35,20 @@ export class WorkspaceWatcherService {
     this.listener = listener
   }
 
-  async sync(roots: string[]): Promise<void> {
+  sync(roots: string[]): Promise<void> {
     const next = new Set(roots.filter(Boolean))
+    const operation = this.operations.then(() => this.syncRoots(next))
+    this.operations = operation.catch(() => undefined)
+    return operation
+  }
+
+  private async syncRoots(next: Set<string>): Promise<void> {
     await Promise.all(
       [...this.watchers.entries()].map(async ([root, watcher]) => {
         if (next.has(root)) return
-        await watcher.close().catch(() => undefined)
         this.watchers.delete(root)
+        this.pending.delete(root)
+        await watcher.close().catch(() => undefined)
       })
     )
     for (const root of next) {
@@ -66,6 +75,8 @@ export class WorkspaceWatcherService {
         )
       }
       const excluded = await this.directoryIgnores(root)
+      const ignoreEvent = (file: string, directory?: boolean) =>
+        shouldIgnore(file) || this.isGitIgnored(root, file, directory, excluded)
       const failed = (error: unknown) =>
         log.session.warn('Workspace file watcher failed', {
           code:
@@ -73,11 +84,32 @@ export class WorkspaceWatcherService {
               ? error.code
               : 'WATCH_ERROR'
         })
+      const depth = shallow ? 0 : 12
+      if (this.platform === 'win32') {
+        try {
+          const watcher: RootWatcher = watchWindowsWorkspace(
+            root,
+            depth,
+            ignoreEvent,
+            () => this.queue(root),
+            (error) => {
+              failed(error)
+              if (this.watchers.get(root) !== watcher) return
+              this.watchers.delete(root)
+              this.pending.delete(root)
+            }
+          )
+          this.watchers.set(root, watcher)
+        } catch (error) {
+          // The workspace remains usable on drives that cannot deliver change events.
+          failed(error)
+        }
+        continue
+      }
       if (this.platform === 'darwin') {
         const watcher = watchNativeWorkspace(
           root,
-          (file, directory) =>
-            shouldIgnore(file) || this.isGitIgnored(root, file, directory, excluded),
+          ignoreEvent,
           () => this.queue(root),
           failed,
           !shallow,
@@ -108,15 +140,14 @@ export class WorkspaceWatcherService {
         ignored: (watchPath, stat) => {
           const ignored =
             (path.resolve(watchPath) !== path.resolve(root) && stat?.isSymbolicLink()) ||
-            shouldIgnore(watchPath) ||
-            this.isGitIgnored(root, watchPath, stat?.isDirectory(), excluded)
+            ignoreEvent(watchPath, stat?.isDirectory())
           if (!ignored && !initialized && stat?.isFile())
             initialFiles.set(path.resolve(watchPath), fingerprint(stat))
           return ignored
         },
         ignorePermissionErrors: true,
         followSymlinks: false,
-        depth: shallow ? 0 : 12,
+        depth,
         awaitWriteFinish: { stabilityThreshold: 250, pollInterval: 100 }
       })
       // Chokidar can emit initial symlink additions despite ignoreInitial.
@@ -125,7 +156,7 @@ export class WorkspaceWatcherService {
         if (!initialized) return
         const key = path.resolve(file)
         // Suppress unchanged initialization replays using the scanned file state.
-        // Filesystem timestamps and the process clock need not agree on Windows.
+        // Filesystem timestamps and the process clock need not agree.
         if (event === 'change' && stat && initialFiles.get(key) === fingerprint(stat)) return
         initialFiles.delete(key)
         this.queue(root)
@@ -148,13 +179,10 @@ export class WorkspaceWatcherService {
   }
 
   async close(): Promise<void> {
+    await this.sync([])
     if (this.timer) clearTimeout(this.timer)
     this.timer = null
     this.pending.clear()
-    await Promise.all(
-      [...this.watchers.values()].map((watcher) => watcher.close().catch(() => undefined))
-    )
-    this.watchers.clear()
   }
 
   private async directoryIgnores(root: string): Promise<Ignore> {
@@ -213,7 +241,7 @@ export class WorkspaceWatcherService {
       const roots = [...this.pending]
       this.pending.clear()
       this.timer = null
-      this.listener?.(roots)
+      if (roots.length) this.listener?.(roots)
     }, 200)
   }
 }

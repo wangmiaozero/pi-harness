@@ -1,3 +1,4 @@
+import { registerImageRequests } from './register-image-requests'
 import { registerProviderConnection } from './register-provider-connection'
 import { registerProviderGatewaySwitch } from './register-provider-gateway-switch'
 import { registerModelPreferences } from './register-model-preferences'
@@ -7,7 +8,11 @@ import type { HarnessPluginHost } from '../harness/plugins/plugin-host'
 import { registerHarnessPluginsIpc } from './register-harness-plugins'
 import fs from 'node:fs/promises'
 import type { RuntimeManager } from '../runtime/runtime-manager'
-import { runtimeSwitchSchema, runtimeMaintenanceSchema } from '@shared/runtime/schema'
+import {
+  piMaintenanceTargetSchema,
+  runtimeSwitchSchema,
+  runtimeMaintenanceSchema
+} from '@shared/runtime/schema'
 /**
  * IPC handler registration — all channels validated; errors become AppErrorPayload.
  */
@@ -17,6 +22,8 @@ import {
   ipcMain as electronIpcMain,
   shell,
   clipboard,
+  ClipboardItem,
+  nativeImage,
   app,
   nativeTheme,
   dialog
@@ -27,7 +34,12 @@ import { NODE_DOWNLOAD_URL, PI_INSTALL_COMMAND } from '@shared/constants/pi-inst
 import { toErrorPayload } from '../services/errors'
 import { log } from '../services/logger'
 import { savePastedFiles } from '../services/paste-store'
-import { pasteSaveSchema, externalUrlSchema, clipboardTextSchema } from '@shared/schemas/ipc'
+import {
+  pasteSaveSchema,
+  externalUrlSchema,
+  clipboardTextSchema,
+  clipboardImageSchema
+} from '@shared/schemas/ipc'
 import { APP_VERSION, PROJECT_LINK_URLS } from '@shared/constants/index'
 import { normalizePermissionMode } from '@shared/workspace/permission-mode'
 import {
@@ -366,9 +378,24 @@ export function registerIpc(services: Services): void {
       clipboard.writeText(text)
     })
   )
+  ipcMain.handle(IPC_INVOKE.systemCopyImage, (_e, input: unknown) =>
+    wrap(async () => {
+      const image = parseInput(clipboardImageSchema, input, 'Invalid clipboard image')
+      const decoded = nativeImage.createFromDataURL(`data:${image.mimeType};base64,${image.data}`)
+      if (decoded.isEmpty()) throw new ValidationError('Could not decode clipboard image')
+      const png = new Blob([new Uint8Array(decoded.toPNG())], { type: 'image/png' })
+      await clipboard.write([new ClipboardItem({ 'image/png': png })])
+    })
+  )
 
   // ---- pi ----
   ipcMain.handle(IPC_INVOKE.piDetect, () => wrap(() => environment.detect()))
+  ipcMain.handle(IPC_INVOKE.piGetTerminalInstallation, (_event, ...args: unknown[]) =>
+    wrap(() => {
+      parseInput(noArgsSchema, args, 'Invalid terminal installation request')
+      return environment.getTerminalPi()
+    })
+  )
   ipcMain.handle(IPC_INVOKE.piGetVersion, () =>
     wrap(async () => {
       const s = settingsStore.peek()
@@ -382,13 +409,16 @@ export function registerIpc(services: Services): void {
   ipcMain.handle(IPC_INVOKE.piInstall, () => wrap(() => environment.installPi()))
   ipcMain.handle(IPC_INVOKE.piBootstrap, () => wrap(() => environment.bootstrap()))
   ipcMain.handle(IPC_INVOKE.piInstallNode, () => wrap(() => environment.installNode()))
-  ipcMain.handle(IPC_INVOKE.piReinstall, () => wrap(() => environment.reinstallPi()))
+  ipcMain.handle(IPC_INVOKE.piReinstall, (_event, target: unknown) =>
+    wrap(() => environment.reinstallPi(parseInput(piMaintenanceTargetSchema, target, 'Invalid Pi installation')))
+  )
   ipcMain.handle(IPC_INVOKE.piGetInstallTask, () => wrap(async () => environment.getTask()))
   ipcMain.handle(IPC_INVOKE.piCancelInstall, () => wrap(() => environment.cancel()))
-  ipcMain.handle(IPC_INVOKE.piUpdate, (_e, force: unknown) =>
+  ipcMain.handle(IPC_INVOKE.piUpdate, (_e, force: unknown, target: unknown) =>
     wrap(() =>
       environment.updatePi(
-        parseInput(optionalBooleanSchema, force, 'Invalid update option') ?? false
+        parseInput(optionalBooleanSchema, force, 'Invalid update option') ?? false,
+        parseInput(piMaintenanceTargetSchema, target, 'Invalid Pi installation')
       )
     )
   )
@@ -524,9 +554,7 @@ export function registerIpc(services: Services): void {
       )
   )
   ipcMain.handle(IPC_INVOKE.modelGetActive, () => wrap(() => models.getActive()))
-  ipcMain.handle(IPC_INVOKE.modelInvokeImage, (_e, input: unknown) =>
-    wrap(() => providers.invokeImageModel(input))
-  )
+  registerImageRequests(ipcMain, wrap, providers)
 
   // ---- config ----
   ipcMain.handle(IPC_INVOKE.configRead, () =>

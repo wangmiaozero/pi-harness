@@ -73,6 +73,7 @@ const api: PiSwitchAPI = {
         invoke(IPC_INVOKE.voiceReview, { callId, operationId, accept }),
       stop: (callId) => invoke(IPC_INVOKE.voiceStop, { callId }),
       audio: (callId, data) => invoke(IPC_INVOKE.voiceAudio, { callId, data }),
+      mute: (callId, muted) => invoke(IPC_INVOKE.voiceMute, { callId, muted }),
       onEvent: (listener) =>
         onEvent(IPC_EVENT.voiceEvent, (payload) =>
           listener(payload as import('../shared/agent-settings/schema').VoiceEvent)
@@ -161,20 +162,22 @@ const api: PiSwitchAPI = {
     showItem: (path) => invoke(IPC_INVOKE.systemShowItem, path),
     openProjectLink: (target) => invoke(IPC_INVOKE.systemOpenProjectLink, target),
     openExternal: (url) => invoke(IPC_INVOKE.systemOpenExternal, url),
-    copyText: (text) => invoke(IPC_INVOKE.systemCopyText, text)
+    copyText: (text) => invoke(IPC_INVOKE.systemCopyText, text),
+    copyImage: (image) => invoke(IPC_INVOKE.systemCopyImage, image)
   },
   pi: {
     detect: () => invoke(IPC_INVOKE.piDetect),
+    getTerminalInstallation: () => invoke(IPC_INVOKE.piGetTerminalInstallation),
     getVersion: () => invoke(IPC_INVOKE.piGetVersion),
     runHelp: () => invoke(IPC_INVOKE.piRunHelp),
     checkLatest: () => invoke(IPC_INVOKE.piCheckLatest),
     install: () => invoke(IPC_INVOKE.piInstall),
     bootstrap: () => invoke(IPC_INVOKE.piBootstrap),
     installNode: () => invoke(IPC_INVOKE.piInstallNode),
-    reinstall: () => invoke(IPC_INVOKE.piReinstall),
+    reinstall: (target) => invoke(IPC_INVOKE.piReinstall, target),
     getInstallTask: () => invoke(IPC_INVOKE.piGetInstallTask),
     cancelInstall: () => invoke(IPC_INVOKE.piCancelInstall),
-    update: (force) => invoke(IPC_INVOKE.piUpdate, force),
+    update: (force, target) => invoke(IPC_INVOKE.piUpdate, force, target),
     copyInstallCommand: () => invoke(IPC_INVOKE.piCopyInstallCommand),
     openNodeDownload: () => invoke(IPC_INVOKE.piOpenNodeDownload)
   },
@@ -243,7 +246,8 @@ const api: PiSwitchAPI = {
     setVisibility: (entries) => invoke(IPC_INVOKE.modelSetVisibility, entries),
     fastMode: () => invoke(IPC_INVOKE.modelFastMode),
     setFastMode: (enabled) => invoke(IPC_INVOKE.modelSetFastMode, enabled),
-    invokeImage: (input) => invoke(IPC_INVOKE.modelInvokeImage, input)
+    invokeImage: (input) => invoke(IPC_INVOKE.modelInvokeImage, input),
+    cancelImage: (requestId) => invoke(IPC_INVOKE.modelCancelImage, requestId)
   },
   config: {
     read: () => invoke(IPC_INVOKE.configRead),
@@ -418,6 +422,9 @@ const api: PiSwitchAPI = {
     state: (sessionId) => invoke(IPC_INVOKE.agentState, sessionId),
     running: () => invoke(IPC_INVOKE.agentRunning),
     command: (sessionId, command) => invoke(IPC_INVOKE.agentCommand, { sessionId, ...command }),
+    listSlashCommands: (sessionId) => invoke(IPC_INVOKE.agentListSlashCommands, sessionId),
+    runSlashCommand: (sessionId, name, args) =>
+      invoke(IPC_INVOKE.agentRunSlashCommand, { sessionId, name, args }),
     setPermissionMode: (sessionId, mode) =>
       invoke(IPC_INVOKE.agentSetPermissionMode, { sessionId, mode }),
     respondPermission: (requestId, approved) =>
@@ -550,6 +557,7 @@ const api: PiSwitchAPI = {
   },
   files: {
     list: (directory) => invoke(IPC_INVOKE.filesList, directory),
+    resolve: (path) => invoke(IPC_INVOKE.filesResolve, path),
     read: (path) => invoke(IPC_INVOKE.filesRead, path),
     write: (path, text, expectedRevision, overwrite) =>
       invoke(IPC_INVOKE.filesWrite, { path, text, expectedRevision, overwrite }),

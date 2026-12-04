@@ -23,6 +23,7 @@ import { summarizeSessionTitle } from '@shared/workspace/session-title'
 import type { SessionTitleService } from './session-title-service'
 import { SessionIndexClient, type SessionIndex } from './session-index-client'
 import { atomicWriteText } from '../services/storage'
+import { userInputText } from '@shared/workspace/session-input'
 
 export class SessionService {
   private pathCache = new Map<string, string>()
@@ -151,7 +152,7 @@ export class SessionService {
       this.readEntries(filePath),
       readSessionHeader(filePath)
     ])
-    const resolvedLeaf = leafId ?? lastEntryId(entries)
+    const resolvedLeaf = leafId === undefined ? lastEntryId(entries) : leafId
     const context = await this.buildContext(entries, resolvedLeaf)
     const info = await this.infoFromHeader(filePath, header, context, latestSessionName(entries))
     const detail: SessionDetail = {
@@ -267,17 +268,38 @@ export class SessionService {
     const piContext = sdk.buildSessionContext(nativeEntries, leafId, byId)
     const messages: AgentMessage[] = []
     const entryIds: string[] = []
+    const branchSummaryIds: string[] = []
     for (const entry of contextEntries) {
       const message = entryToUiMessage({ ...entry })
       if (message) {
         messages.push(message)
         entryIds.push(entry.id)
+        if (entry.type === 'branch_summary') branchSummaryIds.push(entry.id)
       }
+    }
+    const compactedUserInputs: string[] = []
+    const compaction = contextEntries[0]
+    if (compaction?.type === 'compaction') {
+      const kept = new Set(entryIds)
+      const visited = new Set<string>()
+      for (let parent = compaction.parentId; parent && !visited.has(parent);) {
+        visited.add(parent)
+        const entry = byId.get(parent)
+        if (!entry) break
+        if (!kept.has(parent) && entry.type === 'message' && entry.message.role === 'user') {
+          const text = userInputText(entry.message)
+          if (text) compactedUserInputs.push(text)
+        }
+        parent = entry.parentId
+      }
+      compactedUserInputs.reverse()
     }
     return {
       messages,
       entryIds,
       entryParents: Object.fromEntries(entries.map((entry) => [entry.id, entry.parentId])),
+      ...(compactedUserInputs.length ? { compactedUserInputs } : {}),
+      ...(branchSummaryIds.length ? { branchSummaryIds } : {}),
       thinkingLevel: piContext.thinkingLevel,
       model: piContext.model
     }

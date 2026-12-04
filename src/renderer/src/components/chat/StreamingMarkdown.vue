@@ -1,6 +1,12 @@
 <script setup lang="ts">
 import { Markdown } from '@comark/vue'
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, provide, ref, watch } from 'vue'
+import ChatCodeBlock from './ChatCodeBlock.vue'
+
+const components = {
+  pre: ChatCodeBlock,
+  math: defineAsyncComponent(() => import('./chat-math-render').then(({ ChatMath }) => ChatMath))
+}
 
 /**
  * Streaming text arrives as many small deltas, and the Markdown renderer
@@ -24,6 +30,10 @@ const props = withDefaults(
 )
 
 defineOptions({ inheritAttrs: false })
+provide(
+  'chat-markdown-streaming',
+  computed(() => props.streaming)
+)
 
 // The concrete comark plugin type lives in a transitive dependency; derive it
 // from the wrapped component instead of coupling this wrapper to that type.
@@ -31,6 +41,10 @@ type MarkdownProps = InstanceType<typeof Markdown>['$props']
 const markdownPlugins = computed(() => props.plugins as NonNullable<MarkdownProps>['plugins'])
 
 const displayed = ref(props.value)
+// Comark drops standalone trailing dollars in streaming mode, including a math block's closer.
+const incremental = computed(
+  () => props.streaming && !/(?:^|\s)\$\$$/.test(displayed.value.trimEnd())
+)
 let timer: ReturnType<typeof setTimeout> | null = null
 
 function clearPendingTimer(): void {
@@ -74,6 +88,7 @@ onBeforeUnmount(clearPendingTimer)
     :value="displayed"
     :options="options"
     :plugins="markdownPlugins"
-    :streaming="streaming"
+    :components="components"
+    :streaming="incremental"
   />
 </template>

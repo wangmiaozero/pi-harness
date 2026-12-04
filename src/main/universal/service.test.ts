@@ -520,19 +520,20 @@ describe('local history discovery, persistence and isolation', () => {
         uuid,
         message: { role: 'user', content }
       }) + '\n'
-    await fs.writeFile(log, row('u1', 'late source'))
     await service.sync()
     const watcher = (
       service as unknown as { watcher: { once(event: string, fn: () => void): void } }
     ).watcher
     await new Promise<void>((resolve) => watcher.once('ready', resolve))
-    await fs.appendFile(log, row('u2', 'new directory watched'))
+    // The late root is discovered while empty. Publish its first session only after
+    // the new watcher reports ready, so setup writes cannot overlap its first scan.
+    await fs.writeFile(log, row('u1', 'new directory watched'))
     await vi.waitFor(
       async () => expect((await service.list({ query: 'new directory watched' })).total).toBe(1),
       { timeout: 10_000, interval: 100 }
     )
     const changed = new Promise<void>((resolve) => watcher.once('all', resolve))
-    await fs.appendFile(log, row('u3', 'disabled pending refresh'))
+    await fs.appendFile(log, row('u2', 'disabled pending refresh'))
     await changed
     await service.setWatch(false)
     await new Promise((resolve) => setTimeout(resolve, 3000))

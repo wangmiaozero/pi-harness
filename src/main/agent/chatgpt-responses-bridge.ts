@@ -1,5 +1,6 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto'
-import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
+import net from 'node:net'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import type { ReadableStream as NodeReadableStream } from 'node:stream/web'
@@ -41,15 +42,19 @@ export class ChatGptResponsesBridge {
 
   start(): Promise<{ url: string; token: string }> {
     if (this.closed) return Promise.reject(new Error('ChatGPT connection closed'))
-    return (this.endpoint ??= new Promise((resolve, reject) => {
-      this.server.once('error', reject)
-      this.server.listen(0, '127.0.0.1', () => {
-        const address = this.server.address()
-        if (!address || typeof address === 'string')
-          return reject(new Error('ChatGPT connection unavailable'))
-        resolve({ url: `http://127.0.0.1:${address.port}/responses`, token: this.token })
-      })
-    }))
+    return (this.endpoint ??= this.open())
+  }
+
+  /** Windows can hand listen(0) a port that never accepts a connection. */
+  private async open(): Promise<{ url: string; token: string }> {
+    for (let attempt = 0; attempt < loopbackAttempts; attempt++) {
+      if (this.closed) throw new Error('ChatGPT connection closed')
+      const port = await listenEphemeral(this.server)
+      if (await loopbackAccepts(port))
+        return { url: `http://127.0.0.1:${port}/responses`, token: this.token }
+      await closeListening(this.server)
+    }
+    throw new Error('ChatGPT connection unavailable')
   }
 
   async close(): Promise<void> {
@@ -237,10 +242,60 @@ export class ChatGptResponsesBridge {
         headers[name] = value
       }
     }
+    headers.connection = 'close'
     response.writeHead(upstream.status, headers)
     response.flushHeaders()
     if (upstream.body)
       await pipeline(Readable.fromWeb(upstream.body as unknown as NodeReadableStream), response)
-    else response.end()
+    if (!response.writableEnded) response.end()
   }
+}
+
+const loopbackAttempts = 8
+const loopbackProbeMs = 300
+
+function listenEphemeral(server: Server): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const onError = (error: Error) => {
+      server.removeListener('listening', onListening)
+      reject(error)
+    }
+    const onListening = () => {
+      server.removeListener('error', onError)
+      const address = server.address()
+      if (!address || typeof address === 'string') {
+        reject(new Error('ChatGPT connection unavailable'))
+        return
+      }
+      resolve(address.port)
+    }
+    server.once('error', onError)
+    server.once('listening', onListening)
+    server.listen(0, '127.0.0.1')
+  })
+}
+
+function closeListening(server: Server): Promise<void> {
+  if (!server.listening) return Promise.resolve()
+  server.closeAllConnections()
+  return new Promise((resolve) => {
+    server.close(() => resolve())
+  })
+}
+
+function loopbackAccepts(port: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const socket = net.connect({ host: '127.0.0.1', port })
+    let settled = false
+    const finish = (ok: boolean) => {
+      if (settled) return
+      settled = true
+      socket.destroy()
+      resolve(ok)
+    }
+    socket.setTimeout(loopbackProbeMs)
+    socket.once('connect', () => finish(true))
+    socket.once('timeout', () => finish(false))
+    socket.once('error', () => finish(false))
+  })
 }
