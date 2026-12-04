@@ -38,8 +38,12 @@ import {
   hasAssistantSnapshot
 } from '@shared/workspace/agent-event-wire'
 import { validateAgentImages } from '@shared/workspace/image-attachments'
-import { runtimeEventError } from '@shared/workspace/runtime-error'
 import { DEFAULT_NO_PROGRESS_TIMEOUT_MS } from '@shared/workspace/no-progress-timeout'
+import { runtimeEventError } from '@shared/workspace/runtime-error'
+import {
+  isChatSlashCommandName,
+  normalizeNativeSlashCommands
+} from '@shared/workspace/slash-command'
 import type { HarnessAdapter, HarnessPromptOptions } from '../harness/harness-types'
 import { mapHarnessState } from '../harness/harness-state'
 import { mapAgentEvent } from '../harness/harness-events'
@@ -99,6 +103,7 @@ interface LiveSession {
   idleTimer: ReturnType<typeof setTimeout> | null
   noProgressTimer: ReturnType<typeof setTimeout> | null
   queue: { steering: string[]; followUp: string[] }
+  slashCommand?: { name: string; error?: string }
   commandName: string
   /** Loopback model server for this session, excluding the in-app gateway proxy. */
   localModelBaseUrl: string | null
@@ -456,7 +461,7 @@ export class PiRpcRuntime implements HarnessAdapter {
     }
     let executable = pi.executablePath
     const args = ['--mode', 'rpc', '--extension', this.options.extensionPath]
-    if (file) args.push('--session', file)
+    if (file) args.push('--session', file, '--session-dir', path.dirname(file))
     else args.push('--session-id', id)
     if (chatGptSelected || freeSelected)
       args.push('--provider', intended!.provider, '--model', intended!.modelId!)
@@ -572,6 +577,7 @@ export class PiRpcRuntime implements HarnessAdapter {
     const error = validateAgentImages(options.images)
     if (error) throw new AgentError(error)
     const live = await this.require(id)
+    if (live.slashCommand) throw new AgentError('Wait for the command to finish')
     const wasBusy = live.busy
     this.armIdle(live)
     live.busy = true
@@ -928,7 +934,21 @@ export class PiRpcRuntime implements HarnessAdapter {
       }))
     }
   }
+  async getSessionLeaf(id: string): Promise<string | null | undefined> {
+    const live = this.live.get(id)
+    if (!live || live.stopping) return undefined
+    const leaf = await live.bridge.request('session_leaf')
+    return typeof leaf === 'string' || leaf === null ? leaf : undefined
+  }
   async executeAgentCommand(id: string, command: Record<string, unknown>): Promise<unknown> {
+    if (command.type === 'list_slash_commands') {
+      const live = this.live.get(id)
+      if (!live || live.stopping) return []
+      const result = (await live.client.request({ type: 'get_commands' })) as { commands?: unknown }
+      return normalizeNativeSlashCommands(result.commands)
+    }
+    if (command.type === 'run_slash_command')
+      return this.runSlashCommand(id, String(command.name), String(command.args ?? ''))
     if (command.type === 'set_model' && !this.live.has(id))
       await this.startSession({
         sessionId: id,
@@ -982,6 +1002,7 @@ export class PiRpcRuntime implements HarnessAdapter {
         return this.abort(id)
       case 'steer':
       case 'follow_up': {
+        if (live.slashCommand) throw new AgentError('Wait for the command to finish')
         const error = validateAgentImages(command.images)
         if (error) throw new AgentError(error)
         return live.client.request({
@@ -1027,7 +1048,46 @@ export class PiRpcRuntime implements HarnessAdapter {
   defaultToolNames(): string[] {
     return getToolNamesForPreset('default')
   }
+
+  private async runSlashCommand(id: string, name: string, args: string): Promise<void> {
+    const live = this.live.get(id)
+    if (!live || live.stopping || this.closing || this.maintenance || this.runtimes.isChanging())
+      throw new AgentError('This Pi session is no longer available')
+    if (!isChatSlashCommandName(name)) throw new AgentError('Invalid Pi extension command')
+    if (live.busy || live.slashCommand) throw new AgentError('Wait for the current run to finish')
+    const running: NonNullable<LiveSession['slashCommand']> = { name }
+    live.slashCommand = running
+    this.armIdle(live)
+    let guardFinished = false
+    try {
+      const available = await live.bridge.request('begin_slash_command', { name })
+      if (available !== true || live.busy || live.stopping || this.live.get(id) !== live)
+        throw new AgentError('This Pi extension command is no longer available')
+      const response = (await live.client.request({
+        type: 'prompt',
+        message: args ? `/${name} ${args}` : `/${name}`
+      })) as { disposition?: string }
+      const blocked = await live.bridge.request('finish_slash_command')
+      guardFinished = true
+      if (blocked || response.disposition !== 'handled')
+        throw new AgentError('This Pi extension command is no longer available')
+      if (running.error) throw new AgentError(running.error)
+    } finally {
+      if (!guardFinished) await live.bridge.request('finish_slash_command').catch(() => undefined)
+      live.slashCommand = undefined
+    }
+  }
+
   private event(live: LiveSession, event: Record<string, unknown>): void {
+    if (
+      event.type === 'extension_error' &&
+      event.event === 'command' &&
+      live.slashCommand &&
+      event.extensionPath === `command:${live.slashCommand.name}`
+    ) {
+      live.slashCommand.error =
+        typeof event.error === 'string' ? event.error : 'Pi extension command failed'
+    }
     if (hasAssistantSnapshot(event as AgentEvent)) {
       const now = Date.now()
       if (now - live.lastSnapshotAt < 200) event = { ...event, message: undefined }
@@ -1085,7 +1145,7 @@ export class PiRpcRuntime implements HarnessAdapter {
     if (live.idleTimer) clearTimeout(live.idleTimer)
     live.idleTimer = setTimeout(
       () => {
-        if (live.busy) this.armIdle(live)
+        if (live.busy || live.slashCommand) this.armIdle(live)
         else void this.stopSession(live.id)
       },
       10 * 60 * 1000

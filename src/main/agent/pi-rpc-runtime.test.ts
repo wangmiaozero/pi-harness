@@ -223,6 +223,50 @@ native('official standalone Pi with independent Node', () => {
     expect(new Headers(forward.mock.calls[0][3]?.headers).get('x-api-key')).toBe('local-fixture')
     expect(await fs.readFile(paths.get(sessionId)!, 'utf8')).toContain('Standalone response')
   }, 45_000)
+
+  it('lists and executes real extension commands without sending a model prompt', async () => {
+    await fs.mkdir(path.join(config, 'extensions'))
+    const marker = path.join(cwd, 'command-arguments')
+    await fs.writeFile(
+      path.join(config, 'extensions', 'commands.js'),
+      `import { writeFile } from 'node:fs/promises'
+       export default function(pi) {
+         pi.registerCommand('fixture-command', {
+           description: 'Record fixture arguments',
+           handler: async (args) => {
+             if (args === 'fail') throw new Error('fixture command failure')
+             await writeFile(${JSON.stringify(marker)}, args)
+           }
+         })
+       }`
+    )
+    const { sessionId } = await runtime.startSession({
+      cwd,
+      provider: 'fixture',
+      modelId: 'fixture'
+    })
+    const catalog = (await runtime.executeAgentCommand(sessionId, {
+      type: 'list_slash_commands'
+    })) as Array<{ name: string }>
+    expect(catalog).toContainEqual({
+      name: 'fixture-command',
+      description: 'Record fixture arguments',
+      source: 'extension'
+    })
+    expect(catalog.some(({ name }) => name.startsWith('desktop-'))).toBe(false)
+    const run = (name: string, args: string) =>
+      runtime.executeAgentCommand(sessionId, { type: 'run_slash_command', name, args })
+    await expect(run('missing-command', '')).rejects.toThrow(/no longer available/)
+    const command = run('fixture-command', 'one two\nthree')
+    await expect(run('fixture-command', 'duplicate')).rejects.toThrow(/wait for the current run/i)
+    await expect(runtime.prompt(sessionId, 'Unexpected prompt')).rejects.toThrow(
+      /wait for the command/i
+    )
+    await command
+    expect(await fs.readFile(marker, 'utf8')).toBe('one two\nthree')
+    await expect(run('fixture-command', 'fail')).rejects.toThrow('fixture command failure')
+    expect(requests).toHaveLength(0)
+  })
   it('streams an untested ChatGPT model through Main in standalone Pi', async () => {
     const id = 'chatgpt-account-493957de-923a-4681-b5b6-d8de350c293a'
     const fixture = openaiProvider()
@@ -882,6 +926,8 @@ export default function(pi: any) {
       (entry) => entry.role === 'user'
     )!
     await runtime.navigateTree(forkedId, user.id)
+    await expect(runtime.getSessionLeaf(forkedId)).resolves.toBe(user.parentId)
+    await expect(runtime.getSessionLeaf(started.sessionId)).resolves.toBeUndefined()
     await runtime.setTools(forkedId, [])
     expect((await runtime.getTools(forkedId)).filter((tool) => tool.active)).toHaveLength(0)
     await runtime.setTools(forkedId, ['read', 'write'])

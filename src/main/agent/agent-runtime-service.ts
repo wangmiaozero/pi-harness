@@ -14,6 +14,7 @@ import { loadManagedProviderKeys } from '../pi/managed-provider-keys'
  */
 
 import { randomUUID } from 'node:crypto'
+import { dirname } from 'node:path'
 import type {
   AgentSessionServices,
   SessionStartEvent,
@@ -70,6 +71,10 @@ import { validateExecutable } from '../runtime/validator'
 import { smartCompactionGate } from './smart-compaction-gate'
 import { stopUserLocalModel } from './ollama-runner'
 import { smartCompactionThreshold } from '@shared/workspace/smart-compaction'
+import {
+  isChatSlashCommandName,
+  normalizeNativeSlashCommands
+} from '@shared/workspace/slash-command'
 
 const IDLE_MS = 10 * 60 * 1000
 const DEFAULT_RESERVE_TOKENS = 16_384
@@ -135,6 +140,7 @@ function readSessionStats(session: AgentSessionLike): Record<string, unknown> {
 }
 
 export class AgentSessionWrapper {
+  private slashCommandRunning = false
   private listeners: EventListener[] = []
   private unsubscribe: (() => void) | null = null
   private idleTimer: ReturnType<typeof setTimeout> | null = null
@@ -177,7 +183,8 @@ export class AgentSessionWrapper {
   isRunning(): boolean {
     return (
       this._alive &&
-      (this.pendingPromptCount > 0 ||
+      (this.slashCommandRunning ||
+        this.pendingPromptCount > 0 ||
         this.inner.isStreaming ||
         this.inner.isCompacting ||
         smartCompactionGate.isRunning(this.sessionId) ||
@@ -187,7 +194,8 @@ export class AgentSessionWrapper {
 
   status(): AgentRuntimeStatus {
     if (!this._alive) return 'idle'
-    if (this.inner.isCompacting || smartCompactionGate.isRunning(this.sessionId)) return 'compacting'
+    if (this.inner.isCompacting || smartCompactionGate.isRunning(this.sessionId))
+      return 'compacting'
     if (this.isRunning()) return 'running'
     return 'idle'
   }
@@ -280,12 +288,46 @@ export class AgentSessionWrapper {
     this.resetIdleTimer()
     const type = command.type as string
     switch (type) {
+      case 'list_slash_commands':
+        return normalizeNativeSlashCommands([
+          ...this.inner.extensionRunner.getRegisteredCommands().map((entry) => ({
+            name: entry.invocationName,
+            description: entry.description,
+            source: 'extension'
+          })),
+          ...this.inner.promptTemplates.map(({ name, description }) => ({
+            name,
+            description,
+            source: 'prompt'
+          })),
+          ...this.inner.resourceLoader.getSkills().skills.map(({ name, description }) => ({
+            name: `skill:${name}`,
+            description,
+            source: 'skill'
+          }))
+        ])
+      case 'run_slash_command': {
+        const name = String(command.name)
+        if (!this.inner.isIdle || this.isRunning())
+          throw new AgentError('Wait for the current run to finish')
+        const runner = this.inner.extensionRunner
+        const registered = isChatSlashCommandName(name) ? runner.getCommand(name) : undefined
+        if (!registered) throw new AgentError('This Pi extension command is no longer available')
+        this.slashCommandRunning = true
+        try {
+          await registered.handler(String(command.args), runner.createCommandContext())
+        } finally {
+          this.slashCommandRunning = false
+        }
+        return null
+      }
       case 'prompt': {
         const revision = this.abortRevision
         const imageError = validateAgentImages(command.images)
         if (imageError) throw new AgentError(imageError)
         const release = await this.acquirePromptAdmission()
         try {
+          if (this.slashCommandRunning) throw new AgentError('Wait for the command to finish')
           this.assertPromptActive(revision)
           if (this.inner.isBashRunning) {
             throw new AgentError('Cannot send a prompt while a shell command is running')
@@ -948,7 +990,7 @@ export class AgentRuntimeService implements AgentRuntime {
       }
       const filePath = await this.sessions.resolvePath(input.sessionId)
       if (!filePath) throw new AgentError(`Session not found: ${input.sessionId}`)
-      sessionManager = sdk.SessionManager.open(filePath)
+      sessionManager = sdk.SessionManager.open(filePath, dirname(filePath))
       lockKey = input.sessionId
     } else {
       if (!input.cwd) throw new AgentError('cwd is required for a new session')
@@ -1023,6 +1065,12 @@ export class AgentRuntimeService implements AgentRuntime {
   }
 
   async command(sessionId: string, command: Record<string, unknown>): Promise<unknown> {
+    if (command.type === 'list_slash_commands' || command.type === 'run_slash_command') {
+      const current = this.registry.get(sessionId)
+      if (current?.isAlive()) return current.send(command)
+      if (command.type === 'list_slash_commands') return []
+      throw new AgentError('This Pi session is no longer running')
+    }
     if (command.type === 'set_model' && !this.registry.get(sessionId)?.isAlive())
       await this.start({
         sessionId,

@@ -19,6 +19,7 @@ export interface AgentRuntime {
   diagnostics(): { implementation: 'pi'; sdkLoaded: boolean }
   listRunning(): string[]
   getState(sessionId: string): Promise<AgentStateSnapshot | null>
+  getSessionLeaf?(sessionId: string): Promise<string | null | undefined>
   start(input: StartAgentSessionInput): Promise<{ sessionId: string; cwd: string }>
   prompt(sessionId: string, message: string, extras?: AgentPromptOptions): Promise<unknown>
   abort(sessionId: string): Promise<void>

@@ -5,6 +5,75 @@ import type { IpcHandleRegistrar } from './trusted-ipc'
 
 vi.mock('electron', () => ({ BrowserWindow: {}, Menu: {}, dialog: {} }))
 
+it('loads the live leaf, including the root, and falls back to the persisted path offline', async () => {
+  const handlers = new Map<string, (...args: unknown[]) => Promise<unknown>>()
+  const get = vi.fn(async () => null)
+  const getSessionLeaf = vi
+    .fn<() => Promise<string | null | undefined>>()
+    .mockResolvedValueOnce('active-entry')
+    .mockResolvedValueOnce(null)
+    .mockResolvedValueOnce(undefined)
+    .mockRejectedValueOnce(new Error('Runtime stopped'))
+  registerWorkspaceIpc(
+    {
+      handle: (channel: string, handler: (...args: unknown[]) => Promise<unknown>) =>
+        handlers.set(channel, handler)
+    } as unknown as IpcHandleRegistrar,
+    async (fn) => ({ ok: true, data: await fn() }),
+    { agent: { getSessionLeaf }, sessions: { get } } as unknown as WorkspaceServices
+  )
+  const read = handlers.get(IPC_INVOKE.sessionGet)!
+  for (let check = 0; check < 4; check++) await read(null, 'fixture-session')
+  expect(get.mock.calls).toEqual([
+    ['fixture-session', 'active-entry'],
+    ['fixture-session', null],
+    ['fixture-session'],
+    ['fixture-session']
+  ])
+})
+
+it('only permits validated slash command invocations through dedicated handlers', async () => {
+  const handlers = new Map<string, (...args: unknown[]) => Promise<unknown>>()
+  const catalog = [{ name: 'fixture', source: 'extension' }]
+  const command = vi.fn(async (_id: string, input: Record<string, unknown>) =>
+    input.type === 'list_slash_commands' ? catalog : undefined
+  )
+  registerWorkspaceIpc(
+    {
+      handle: (channel: string, handler: (...args: unknown[]) => Promise<unknown>) =>
+        handlers.set(channel, handler)
+    } as unknown as IpcHandleRegistrar,
+    async (fn) => ({ ok: true, data: await fn() }),
+    { agent: { command } } as unknown as WorkspaceServices
+  )
+
+  const list = handlers.get(IPC_INVOKE.agentListSlashCommands)!
+  const run = handlers.get(IPC_INVOKE.agentRunSlashCommand)!
+  const generic = handlers.get(IPC_INVOKE.agentCommand)!
+  const request = { sessionId: 'fixture-session', name: 'fixture', args: 'one two\nthree' }
+  await expect(list(null, '')).rejects.toThrow()
+  for (const invalid of [
+    { ...request, sessionId: '' },
+    { ...request, name: 'desktop-bridge' },
+    { ...request, name: '../fixture' },
+    { ...request, args: 'bad\0arguments' },
+    { ...request, args: 'x'.repeat(32_001) },
+    { ...request, cwd: '/untrusted' }
+  ]) {
+    await expect(run(null, invalid)).rejects.toThrow()
+  }
+  for (const type of ['list_slash_commands', 'run_slash_command']) {
+    await expect(generic(null, { ...request, type })).rejects.toThrow('Invalid command')
+  }
+  expect(command).not.toHaveBeenCalled()
+  await expect(list(null, request.sessionId)).resolves.toEqual({ ok: true, data: catalog })
+  await expect(run(null, request)).resolves.toEqual({ ok: true, data: undefined })
+  expect(command.mock.calls).toEqual([
+    [request.sessionId, { type: 'list_slash_commands' }],
+    [request.sessionId, { type: 'run_slash_command', name: request.name, args: request.args }]
+  ])
+})
+
 it('resolves only valid file path inputs through the file service', async () => {
   const handlers = new Map<string, (...args: unknown[]) => Promise<unknown>>()
   const resolveFile = vi.fn(async (_path: string) => '/project/file.txt')

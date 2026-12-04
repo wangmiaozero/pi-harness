@@ -1,3 +1,4 @@
+import type { MarkdownExitPlugin } from '@comark/vue/parse'
 import type { markdownPlugins } from './message-markdown'
 
 type MarkdownPlugin = (typeof markdownPlugins)[number]
@@ -41,7 +42,7 @@ function findClosingDelimiter(source: string, start: number, end: number, marker
 export const messageMath: MarkdownPlugin = {
   name: 'chat-math',
   markdownItPlugins: [
-    (parser) => {
+    (parser: Parameters<MarkdownExitPlugin>[0]) => {
       // Use Markdown tokens so code spans, fences, and Markdown escapes retain their meaning.
       parser.inline.ruler.before(
         'escape',

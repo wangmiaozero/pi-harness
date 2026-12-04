@@ -2,6 +2,30 @@
 
 Release notes describe user-visible additions and fixes.
 
+## 2.4.25 — 2026-12-04
+
+### Added
+
+#### Chat
+
+- Type `/` to find chat commands, including conversation actions and available Pi commands and Skills.
+- Press Up and Down to recall your inputs from the current conversation branch. Moving past the newest input restores your draft.
+
+#### Runtime
+
+- The app ships with Pi Coding Agent 1.8.0.
+- Set how long a reply can go without progress in Workspace settings.
+
+### Fixed
+
+#### Chat
+
+- When a reply stops making progress, the session times out and becomes available for new messages again.
+
+#### Security
+
+- Updated the desktop runtime with security fixes.
+
 ## 2.4.24 — 2026-12-03
 
 ### Added

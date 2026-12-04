@@ -1,4 +1,5 @@
 import type { Markdown } from '@comark/vue'
+import type { MarkdownExitPlugin } from '@comark/vue/parse'
 import security from '@comark/vue/plugins/security'
 import taskList from '@comark/vue/plugins/task-list'
 import { visit } from '@comark/vue/utils'
@@ -16,7 +17,7 @@ export const markdownPlugins: MarkdownPlugin[] = [
   {
     name: 'workspace-file-links',
     markdownItPlugins: [
-      (parser) => {
+      (parser: Parameters<MarkdownExitPlugin>[0]) => {
         const validateLink = parser.validateLink.bind(parser)
         // File anchors are rewritten before security runs. Local image sources
         // still pass through the unchanged protocol allowlist.

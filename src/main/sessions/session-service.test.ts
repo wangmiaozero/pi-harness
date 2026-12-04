@@ -6,6 +6,7 @@ import type { FileAccessService } from '../files/file-access-service'
 import { computeSessionTotalActiveMs, entryToUiMessage, SessionService } from './session-service'
 import type { PiSessionInfoLike } from '../agent/pi-sdk'
 import type { SessionIndex } from './session-index-client'
+import type { SessionEntry } from '@shared/types/workspace'
 import * as piSdk from '../agent/pi-sdk'
 
 function session(id: string): PiSessionInfoLike {
@@ -42,6 +43,51 @@ function indexedService(index: SessionIndex) {
     index
   )
 }
+
+it('keeps compacted user text on the active branch and identifies synthetic branch summaries', async () => {
+  const service = indexedService({ list: vi.fn().mockResolvedValue([]), close: vi.fn() })
+  const timestamp = '2026-11-12T00:00:00.000Z'
+  const user = (id: string, parentId: string | null, text: string): SessionEntry => ({
+    type: 'message',
+    id,
+    parentId,
+    timestamp,
+    message: { role: 'user', timestamp: Date.parse(timestamp), content: text }
+  })
+  const entries = [
+    user('original', null, 'Compacted user input'),
+    user('off-branch', 'original', 'Abandoned branch input'),
+    user('kept', 'original', 'Kept user input'),
+    {
+      type: 'compaction',
+      id: 'compaction',
+      parentId: 'kept',
+      firstKeptEntryId: 'kept',
+      timestamp,
+      summary: 'Generated compaction summary',
+      tokensBefore: 10
+    },
+    {
+      type: 'branch_summary',
+      id: 'branch-summary',
+      parentId: 'compaction',
+      fromId: 'off-branch',
+      timestamp,
+      summary: 'Generated branch summary'
+    },
+    user('latest', 'branch-summary', 'Latest user input')
+  ]
+
+  await expect(service.buildContext(entries, 'latest')).resolves.toMatchObject({
+    entryIds: ['compaction', 'kept', 'branch-summary', 'latest'],
+    compactedUserInputs: ['Compacted user input'],
+    branchSummaryIds: ['branch-summary']
+  })
+  const other = await service.buildContext(entries, 'off-branch')
+  expect(other.entryIds).toEqual(['original', 'off-branch'])
+  expect(other.compactedUserInputs).toBeUndefined()
+  expect(other.branchSummaryIds).toBeUndefined()
+})
 
 describe('SessionService background list', () => {
   it('coalesces concurrent reads and retains Native metadata and branch links', async () => {

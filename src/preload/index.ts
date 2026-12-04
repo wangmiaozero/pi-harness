@@ -422,6 +422,9 @@ const api: PiSwitchAPI = {
     state: (sessionId) => invoke(IPC_INVOKE.agentState, sessionId),
     running: () => invoke(IPC_INVOKE.agentRunning),
     command: (sessionId, command) => invoke(IPC_INVOKE.agentCommand, { sessionId, ...command }),
+    listSlashCommands: (sessionId) => invoke(IPC_INVOKE.agentListSlashCommands, sessionId),
+    runSlashCommand: (sessionId, name, args) =>
+      invoke(IPC_INVOKE.agentRunSlashCommand, { sessionId, name, args }),
     setPermissionMode: (sessionId, mode) =>
       invoke(IPC_INVOKE.agentSetPermissionMode, { sessionId, mode }),
     respondPermission: (requestId, approved) =>

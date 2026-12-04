@@ -309,6 +309,8 @@ export const IPC_INVOKE = {
   agentState: invoke('agent:state'),
   agentRunning: invoke('agent:running'),
   agentCommand: invoke('agent:command'),
+  agentListSlashCommands: invoke('agent:list-slash-commands'),
+  agentRunSlashCommand: invoke('agent:run-slash-command'),
   agentSetPermissionMode: invoke('agent:set-permission-mode'),
   agentRespondPermission: invoke('agent:respond-permission'),
 

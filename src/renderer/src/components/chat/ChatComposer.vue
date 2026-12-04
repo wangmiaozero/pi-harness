@@ -16,7 +16,7 @@ import Button from '@renderer/components/ui/Button.vue'
 import Dialog from '@renderer/components/ui/Dialog.vue'
 import { useChatViewActive } from '@renderer/composables/chat-view-activity'
 import ComposerModelPicker from './ComposerModelPicker.vue'
-import { getApi } from '@renderer/composables/useApi'
+import { callApi, getApi, getErrorMessage } from '@renderer/composables/useApi'
 import ComposerOptionMenu from './ComposerOptionMenu.vue'
 import ComposerToolList from './ComposerToolList.vue'
 import AgentAuraFireBorder from '@renderer/components/ui/AgentAuraFireBorder.vue'
@@ -83,6 +83,13 @@ import {
 } from '@shared/workspace/agent-mode'
 import { PERMISSION_MODES, normalizePermissionMode } from '@shared/workspace/permission-mode'
 import { usePermissionStore } from '@renderer/stores/permission'
+import { parseChatSlashInput, type NativeSlashCommand } from '@shared/workspace/slash-command'
+import {
+  desktopChatCommands,
+  findChatCommand,
+  matchChatCommands,
+  type ChatCommandOption
+} from './composer-commands'
 import {
   findActiveSkillMention,
   removeSkillMention,
@@ -115,7 +122,8 @@ const PERMISSION_MODE_LABEL_KEYS: Record<string, string> = {
 const LARGE_PASTE_THRESHOLD = 8_000
 
 const emit = defineEmits<{
-  send: [imageModel: ComposerImageModelTarget | null, mode?: AgentMode]
+  send: [imageModel: ComposerImageModelTarget | null, mode?: AgentMode, literal?: boolean]
+  viewHistory: []
   abort: []
   toggleSound: []
   unlockAudio: []
@@ -148,6 +156,21 @@ const imageModelValue = ref<string | null>(null)
 const skillMention = ref<ActiveSkillMention | null>(null)
 const activeSkillIndex = ref(0)
 const skillMenuStyle = ref<Record<string, string>>({})
+const slashQuery = ref<string | null>(null)
+const unknownSlash = ref(false)
+const slashIndex = ref(0)
+const nativeCommands = ref<NativeSlashCommand[]>([])
+const loadingCommands = ref(false)
+const commandDrafts = reactive(new Set<string>())
+let commandRequest = 0
+let commandLoad: Promise<void> | undefined
+let loadedCommandSession: string | undefined
+let historyCursor: {
+  entries: string[]
+  index: number
+  draft: string
+  skill: string | null
+} | null = null
 let dragDepth = 0
 const permission = usePermissionStore()
 const agentMode = ref<AgentMode>(normalizeAgentMode(settings.settings?.defaultAgentMode ?? 'agent'))
@@ -191,6 +214,7 @@ const inputLocked = computed(
     props.submitting ||
     toolsApplying.value ||
     manualCompacting.value ||
+    commandDrafts.has(workspace.draftKey) ||
     (agent.sending && agent.sendingSessionId === sessions.currentId)
 )
 const compactDisabled = computed(
@@ -228,6 +252,8 @@ function onEditorMouseDown(event: MouseEvent) {
 function onEditorBlur() {
   editorFocused.value = false
   skillMention.value = null
+  slashQuery.value = null
+  unknownSlash.value = false
 }
 
 function focus() {
@@ -502,6 +528,39 @@ const skillMenuOpen = computed(
 const activeMentionSkill = computed(
   () => filteredMentionSkills.value[activeSkillIndex.value] ?? null
 )
+const slashMenuOpen = computed(
+  () =>
+    active.value && !selectedImageModel.value && (slashQuery.value !== null || unknownSlash.value)
+)
+const slashCommands = computed<ChatCommandOption[]>(() => {
+  const selectedSession = Boolean(sessions.currentId)
+  const commands: ChatCommandOption[] = desktopChatCommands.map((command) => ({
+    ...command,
+    source: 'desktop',
+    description: t(command.descriptionKey),
+    disabled:
+      !selectedSession ||
+      (command.name === 'compact' && compactDisabled.value) ||
+      (command.name === 'name' && busy.value) ||
+      (command.name === 'session' && sessions.current?.transient)
+  }))
+  for (const command of nativeCommands.value) {
+    if (findChatCommand(commands, command.name)) continue
+    commands.push({
+      ...command,
+      disabled: command.source !== 'skill' && (busy.value || agentMode.value !== 'agent')
+    })
+  }
+  for (const skill of mentionSkills.value) {
+    const name = `skill:${skill.name}`
+    if (!findChatCommand(commands, name))
+      commands.push({ name, description: skill.description, source: 'skill' })
+  }
+  return commands
+})
+const matchingSlashCommands = computed(() =>
+  matchChatCommands(slashCommands.value, slashQuery.value ?? '')
+)
 const supportsImages = computed(
   () =>
     selectedImageModel.value ||
@@ -531,8 +590,20 @@ function warnImageUnsupported() {
   toast.warning(t('workspace.imageUnsupported'))
 }
 
-function emitSend() {
+function emitSend(literal = false) {
+  if (
+    !literal &&
+    !selectedImageModel.value &&
+    !workspace.draftSkill &&
+    parseChatSlashInput(workspace.draft)
+  ) {
+    void submitSlashCommand()
+    return
+  }
   if (!canSend.value) return
+  historyCursor = null
+  slashQuery.value = null
+  unknownSlash.value = false
   const value = modelValue.value
   const slash = value.indexOf('/')
   emit(
@@ -540,8 +611,114 @@ function emitSend() {
     selectedImageModel.value && slash > 0
       ? { providerKey: value.slice(0, slash), modelId: value.slice(slash + 1) }
       : null,
-    agentMode.value
+    agentMode.value,
+    ...(literal ? ([true] as const) : [])
   )
+}
+
+function loadSlashCommands(): Promise<void> | undefined {
+  const id = sessions.currentId
+  if (!id || !getApi().agent?.listSlashCommands) return
+  if (commandLoad) return commandLoad
+  const generation = ++commandRequest
+  loadingCommands.value = true
+  commandLoad = callApi(() => getApi().agent.listSlashCommands(id))
+    .then((commands) => {
+      if (generation !== commandRequest) return
+      nativeCommands.value = commands
+      loadedCommandSession = id
+    })
+    .catch(() => {
+      if (generation === commandRequest) nativeCommands.value = []
+    })
+    .finally(() => {
+      if (generation !== commandRequest) return
+      loadingCommands.value = false
+      commandLoad = undefined
+    })
+  return commandLoad
+}
+
+function selectSlashCommand(command: ChatCommandOption) {
+  if (command.disabled) {
+    toast.warning(t('workspace.slashUnavailable'))
+    return
+  }
+  workspace.draft = `/${command.name} `
+  slashQuery.value = null
+  unknownSlash.value = false
+  skillMention.value = null
+  syncEditorText()
+  focus()
+}
+
+async function submitSlashCommand() {
+  const original = workspace.draft
+  const parsed = parseChatSlashInput(original)
+  const key = workspace.draftKey
+  const id = sessions.currentId
+  if (!parsed || commandDrafts.has(key)) return
+  let command = findChatCommand(slashCommands.value, parsed.name)
+  if (!command && id && (commandLoad || loadedCommandSession !== id)) {
+    await loadSlashCommands()
+    if (workspace.draftKey !== key || workspace.draft !== original || commandDrafts.has(key)) return
+    command = findChatCommand(slashCommands.value, parsed.name)
+  }
+  if (!command) {
+    unknownSlash.value = true
+    syncSkillMenu()
+    return
+  }
+  if (command.disabled) {
+    toast.warning(t('workspace.slashUnavailable'))
+    return
+  }
+  if (command.source === 'skill' || command.source === 'prompt') {
+    if (!canSend.value) return
+    historyCursor = null
+    slashQuery.value = null
+    unknownSlash.value = false
+    emit('send', null, agentMode.value)
+    return
+  }
+  if (!id || workspace.draftImages.length) {
+    toast.warning(t('workspace.slashUnavailable'))
+    return
+  }
+  if (
+    (command.name === 'name' && (!parsed.args.trim() || parsed.args.length > 256)) ||
+    (command.name === 'session' && parsed.args)
+  ) {
+    toast.warning(
+      t(command.name === 'name' ? 'workspace.slashRenameHint' : 'workspace.slashNoArguments')
+    )
+    return
+  }
+  commandDrafts.add(key)
+  slashQuery.value = null
+  unknownSlash.value = false
+  try {
+    if (command.source === 'extension') {
+      await callApi(() => getApi().agent.runSlashCommand(id, command.name, parsed.args))
+    } else if (command.name === 'compact') {
+      const result = await compaction.requestSmartCompaction({
+        sessionId: id,
+        force: true,
+        instruction: parsed.args
+      })
+      if (result.status === 'failed' || result.status === 'declined') return
+    } else if (command.name === 'name') {
+      await callApi(() => getApi().sessions.rename(id, parsed.args.trim()))
+      await sessions.refresh(true)
+    } else if (command.name === 'session') {
+      emit('viewHistory')
+    }
+    if (workspace.draftKey === key && workspace.draft === original) workspace.draft = ''
+  } catch (error) {
+    if (workspace.draftKey === key) toast.error(getErrorMessage(error))
+  } finally {
+    commandDrafts.delete(key)
+  }
 }
 
 function skillScopeRank(skill: SkillInfo): number {
@@ -577,6 +754,19 @@ function syncSkillMenu() {
 function updateSkillMention(value = workspace.draft, cursor = editorSelection()?.end ?? null) {
   if (selectedImageModel.value) {
     skillMention.value = null
+    slashQuery.value = null
+    return
+  }
+  const query =
+    !workspace.draftSkill && cursor === value.length
+      ? /^\/([\p{L}\p{N}_.:-]*)$/u.exec(value)?.[1]
+      : undefined
+  const opening = slashQuery.value === null && query !== undefined
+  slashQuery.value = query ?? null
+  if (query !== undefined) {
+    skillMention.value = null
+    syncSkillMenu()
+    if (opening) void loadSlashCommands()
     return
   }
   skillMention.value = findActiveSkillMention(value, cursor)
@@ -667,6 +857,8 @@ function setEditorSelection(start: number, end = start) {
 
 function replaceEditorSelection(text: string) {
   if (inputLocked.value) return
+  historyCursor = null
+  unknownSlash.value = false
   const selection = editorSelection() ?? {
     start: workspace.draft.length,
     end: workspace.draft.length
@@ -678,10 +870,60 @@ function replaceEditorSelection(text: string) {
   updateSkillMention(workspace.draft, cursor)
 }
 
-function onComposerInput() {
+function onComposerInput(event?: Event) {
   if (inputLocked.value) return
+  historyCursor = null
+  unknownSlash.value = false
   workspace.draft = editorTextValue()
+  if (event instanceof InputEvent && event.isComposing) {
+    skillMention.value = null
+    slashQuery.value = null
+    return
+  }
   updateSkillMention(workspace.draft, editorSelection()?.end ?? workspace.draft.length)
+}
+
+function inFirstEditorLine(offset: number): boolean {
+  if (offset === 0) return true
+  if (workspace.draft.slice(0, offset).includes('\n')) return false
+  const range = document.createRange()
+  const first = textPosition(0)
+  range.setStart(first.node, first.offset)
+  range.collapse(true)
+  const start = range.getBoundingClientRect()
+  const caret = textPosition(offset)
+  range.setStart(caret.node, caret.offset)
+  range.collapse(true)
+  const current = range.getBoundingClientRect()
+  return start.height > 0 && current.height > 0 && Math.abs(current.top - start.top) < 1
+}
+
+function navigateInputHistory(direction: -1 | 1, offset: number): boolean {
+  if (historyCursor && offset !== workspace.draft.length) historyCursor = null
+  if (!historyCursor) {
+    if (direction === 1 || !inFirstEditorLine(offset)) return false
+    const entries = agent.historyInputsFor(sessions.currentId)
+    if (!entries.length) return false
+    historyCursor = {
+      entries,
+      index: entries.length,
+      draft: workspace.draft,
+      skill: workspace.draftSkill
+    }
+  }
+  const history = historyCursor
+  history.index = Math.max(0, history.index + direction)
+  if (history.index >= history.entries.length) {
+    workspace.draft = history.draft
+    workspace.draftSkill = history.skill
+    historyCursor = null
+  } else {
+    workspace.draft = history.entries[history.index]
+    workspace.draftSkill = null
+  }
+  syncEditorText()
+  setEditorSelection(workspace.draft.length)
+  return true
 }
 
 function selectSkill(skill: SkillInfo) {
@@ -867,6 +1109,48 @@ function onKeydown(e: KeyboardEvent) {
     e.preventDefault()
     return
   }
+  if (e.isComposing || e.keyCode === 229) return
+  if (slashMenuOpen.value) {
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      e.stopPropagation()
+      slashQuery.value = null
+      unknownSlash.value = false
+      return
+    }
+    if (
+      (e.key === 'ArrowUp' || e.key === 'ArrowDown') &&
+      !e.shiftKey &&
+      !e.altKey &&
+      !e.ctrlKey &&
+      !e.metaKey
+    ) {
+      e.preventDefault()
+      const count = matchingSlashCommands.value.length
+      if (count)
+        slashIndex.value = (slashIndex.value + (e.key === 'ArrowDown' ? 1 : -1) + count) % count
+      return
+    }
+    if (
+      !e.shiftKey &&
+      !e.altKey &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      (e.key === 'Tab' || e.key === 'Enter')
+    ) {
+      const choice = matchingSlashCommands.value[slashIndex.value]
+      if (unknownSlash.value && e.key === 'Tab') {
+        e.preventDefault()
+        emitSend(true)
+        return
+      }
+      if (!unknownSlash.value && slashQuery.value !== null && choice) {
+        e.preventDefault()
+        selectSlashCommand(choice)
+        return
+      }
+    }
+  }
   if (skillMenuOpen.value && !e.isComposing && e.keyCode !== 229) {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault()
@@ -886,11 +1170,27 @@ function onKeydown(e: KeyboardEvent) {
     }
     if (e.key === 'Escape') {
       e.preventDefault()
+      e.stopPropagation()
       skillMention.value = null
       return
     }
   }
   const selection = editorSelection()
+  if (
+    !slashMenuOpen.value &&
+    !skillMenuOpen.value &&
+    !e.shiftKey &&
+    !e.altKey &&
+    !e.ctrlKey &&
+    !e.metaKey &&
+    selection &&
+    selection.start === selection.end &&
+    (e.key === 'ArrowUp' || e.key === 'ArrowDown') &&
+    navigateInputHistory(e.key === 'ArrowUp' ? -1 : 1, selection.start)
+  ) {
+    e.preventDefault()
+    return
+  }
   if (
     e.key === 'Backspace' &&
     workspace.draftSkill &&
@@ -910,7 +1210,7 @@ function onKeydown(e: KeyboardEvent) {
     e.preventDefault()
     if (hasUnsupportedImages.value) warnImageUnsupported()
     else if (hasTooManyImageSources.value) toast.warning(t('workspace.imageLimit', { count: 1 }))
-    else if (canSend.value) emitSend()
+    else if (canSend.value || parseChatSlashInput(workspace.draft)) emitSend()
   }
   if (e.key === 'Escape' && busy.value) {
     e.preventDefault()
@@ -1151,9 +1451,33 @@ watch(skillMenuOpen, (open) => {
   if (open) void nextTick(syncSkillMenu)
 })
 
+watch(slashQuery, () => {
+  slashIndex.value = 0
+})
+watch(slashIndex, (index) => {
+  void nextTick(() =>
+    document.getElementById(`composer-slash-${index}`)?.scrollIntoView?.({ block: 'nearest' })
+  )
+})
+watch(
+  () => workspace.draftKey,
+  () => {
+    historyCursor = null
+    slashQuery.value = null
+    unknownSlash.value = false
+    nativeCommands.value = []
+    loadingCommands.value = false
+    commandLoad = undefined
+    loadedCommandSession = undefined
+    commandRequest++
+  }
+)
+
 watch(selectedImageModel, (selected) => {
   if (selected) {
     skillMention.value = null
+    slashQuery.value = null
+    unknownSlash.value = false
     workspace.draftSkill = null
   }
 })
@@ -1161,6 +1485,9 @@ watch(selectedImageModel, (selected) => {
 watch(active, (visible) => {
   if (visible) return
   skillMention.value = null
+  slashQuery.value = null
+  unknownSlash.value = false
+  historyCursor = null
   previewOpen.value = false
   customToolsOpen.value = false
   addMenuOpen.value = false
@@ -1226,6 +1553,9 @@ onBeforeUnmount(() => {
             {{ message || $t('workspace.harnessArtifactType.image') }}
           </li>
         </ol>
+        <p class="mt-1 text-[var(--text-tertiary)]">
+          {{ t('workspace.queueItemActionsUnavailable') }}
+        </p>
       </section>
       <div v-if="workspace.draftImages.length" class="mb-2 flex flex-wrap gap-2">
         <div
@@ -1296,17 +1626,29 @@ onBeforeUnmount(() => {
           <div
             ref="editor"
             data-testid="composer-editor"
-            role="textbox"
+            :role="slashMenuOpen || skillMenuOpen ? 'combobox' : 'textbox'"
             :contenteditable="inputLocked ? 'false' : 'plaintext-only'"
             :aria-disabled="Boolean(inputLocked)"
             :aria-busy="Boolean(inputLocked)"
             :tabindex="inputLocked ? -1 : 0"
-            aria-multiline="true"
+            :aria-multiline="slashMenuOpen || skillMenuOpen ? undefined : 'true'"
             :aria-label="$t('workspace.composerPlaceholder')"
-            :aria-expanded="skillMenuOpen"
-            :aria-controls="skillMenuOpen ? 'composer-skill-listbox' : undefined"
+            :aria-expanded="slashMenuOpen || skillMenuOpen ? 'true' : undefined"
+            :aria-controls="
+              slashMenuOpen
+                ? 'composer-slash-listbox'
+                : skillMenuOpen
+                  ? 'composer-skill-listbox'
+                  : undefined
+            "
             :aria-activedescendant="
-              skillMenuOpen && activeMentionSkill ? `composer-skill-${activeSkillIndex}` : undefined
+              slashMenuOpen && unknownSlash
+                ? 'composer-slash-literal'
+                : slashMenuOpen && matchingSlashCommands[slashIndex]
+                  ? `composer-slash-${slashIndex}`
+                  : skillMenuOpen && activeMentionSkill
+                    ? `composer-skill-${activeSkillIndex}`
+                    : undefined
             "
             aria-autocomplete="list"
             :data-placeholder="$t('workspace.composerPlaceholder')"
@@ -1316,13 +1658,75 @@ onBeforeUnmount(() => {
             @blur="onEditorBlur"
             @keydown="onKeydown"
             @input="onComposerInput"
+            @compositionend="onComposerInput"
             @click="updateSkillMention()"
             @paste="onPaste"
           ></div>
         </div>
         <Teleport to="body">
           <div
-            v-if="skillMenuOpen"
+            v-if="slashMenuOpen"
+            id="composer-slash-listbox"
+            data-testid="composer-slash-menu"
+            role="listbox"
+            :aria-label="t('workspace.slashCommands')"
+            class="fixed z-[125] max-h-[224px] overflow-y-auto rounded-[var(--radius-sm)] border border-[var(--border-default)] bg-[var(--bg-surface-raised)]/95 p-1 shadow-[var(--shadow-popover)] backdrop-blur-xl"
+            :style="skillMenuStyle"
+            @mousedown.prevent
+          >
+            <template v-if="unknownSlash">
+              <p role="status" class="px-2 py-1 text-xs text-[var(--text-secondary)]">
+                {{ t('workspace.slashUnknown') }}
+              </p>
+              <button
+                id="composer-slash-literal"
+                type="button"
+                role="option"
+                aria-selected="true"
+                class="w-full rounded-[var(--radius-xs)] bg-[var(--accent-tint)] px-2 py-1 text-left text-xs text-[var(--text-primary)]"
+                @click="emitSend(true)"
+              >
+                {{ t('workspace.slashSendLiteral') }}
+              </button>
+            </template>
+            <template v-else>
+              <button
+                v-for="(command, index) in matchingSlashCommands"
+                :id="`composer-slash-${index}`"
+                :key="command.name"
+                type="button"
+                role="option"
+                :aria-selected="index === slashIndex"
+                :aria-disabled="command.disabled || undefined"
+                class="flex min-h-9 w-full items-center gap-2 rounded-[var(--radius-xs)] px-2 py-1 text-left text-xs outline-none"
+                :class="[
+                  index === slashIndex ? 'bg-[var(--accent-tint)]' : '',
+                  command.disabled ? 'text-[var(--text-tertiary)]' : 'text-[var(--text-primary)]'
+                ]"
+                @mouseenter="slashIndex = index"
+                @click="selectSlashCommand(command)"
+              >
+                <span class="min-w-0 flex-1 truncate">
+                  <span class="font-medium">/{{ command.name }}</span>
+                  <span v-if="command.description" class="ml-2 text-[var(--text-secondary)]">{{
+                    command.description
+                  }}</span>
+                </span>
+                <span class="shrink-0 text-[var(--text-tertiary)]">{{
+                  t(`workspace.slashSource.${command.source}`)
+                }}</span>
+              </button>
+              <p
+                v-if="loadingCommands || !matchingSlashCommands.length"
+                role="status"
+                class="px-2 py-1 text-xs text-[var(--text-tertiary)]"
+              >
+                {{ t(loadingCommands ? 'common.loading' : 'workspace.slashNoMatches') }}
+              </p>
+            </template>
+          </div>
+          <div
+            v-else-if="skillMenuOpen"
             id="composer-skill-listbox"
             data-testid="composer-skill-menu"
             role="listbox"
@@ -1605,7 +2009,7 @@ onBeforeUnmount(() => {
               :title="$t('workspace.send')"
               :disabled="!canSend"
               :loading="Boolean(inputLocked)"
-              @click="emitSend"
+              @click="emitSend()"
             >
               <ArrowUp aria-hidden="true" class="size-[18px]" :stroke-width="2" />
             </Button>

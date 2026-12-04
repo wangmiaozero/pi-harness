@@ -181,6 +181,44 @@ for (const [withImage, precreated] of [
         (entry) => entry.type === 'message' && entry.message.role === 'user'
       )
       expect(nativeUsers).toHaveLength(1)
+      if (precreated) {
+        const menu = page.getByTestId('composer-slash-menu')
+        await editor.fill('/')
+        await expect(menu).toBeVisible()
+        await expect(editor).toHaveAttribute('aria-expanded', 'true')
+        await expect(menu.getByRole('option', { name: /^\/compact/ })).toHaveAttribute(
+          'aria-selected',
+          'true'
+        )
+        await editor.press('ArrowDown')
+        await expect(menu.getByRole('option', { name: /^\/name/ })).toHaveAttribute(
+          'aria-selected',
+          'true'
+        )
+        await editor.press('ArrowUp')
+        await expect(menu.getByRole('option', { name: /^\/compact/ })).toHaveAttribute(
+          'aria-selected',
+          'true'
+        )
+        await editor.fill('/rename')
+        await expect(menu.getByRole('option')).toHaveCount(1)
+        await editor.press('Tab')
+        await expect(editor).toHaveJSProperty('textContent', '/name ')
+        await expect(editor).toBeFocused()
+        await page.keyboard.insertText('Renamed through command')
+        await editor.press('Enter')
+        await expect(editor).toBeEmpty()
+        await expect(page.getByTestId(`session-row-${session.id}`)).toContainText(
+          'Renamed through command'
+        )
+        await editor.fill('/missing-command argument')
+        await editor.press('Enter')
+        await expect(menu.getByRole('status')).toContainText(/未知命令|Unknown command/)
+        await editor.press('Escape')
+        await expect(menu).toBeHidden()
+        await expect(editor).toHaveText('/missing-command argument')
+        expect(requests).toHaveLength(1)
+      }
       if (withImage) {
         expect(nativeUsers[0].message.content).toContainEqual(
           expect.objectContaining({
@@ -198,9 +236,41 @@ for (const [withImage, precreated] of [
       if (withImage)
         await expect(users.locator('img')).toHaveAttribute('src', /^data:image\/png;base64,/)
 
-      await editor.fill('Check the first message')
-      await editor.press('Enter')
+      if (withImage) {
+        await editor.fill('Draft before recall')
+        await editor.evaluate((node) => getSelection()?.collapse(node.firstChild ?? node, 0))
+        await editor.press('ArrowUp')
+        await expect(editor).toHaveText('Check the first message')
+        await expect(composer.locator('img')).toHaveCount(0)
+        await editor.press('ArrowDown')
+        await expect(editor).toHaveText('Draft before recall')
+        await editor.fill('')
+        await editor.press('ArrowUp')
+        await expect(editor).toHaveText('Check the first message')
+        await page.keyboard.insertText(' again without the attachment')
+      } else if (precreated) {
+        await editor.fill('/missing-command argument')
+        await editor.press('Enter')
+        await page
+          .getByTestId('composer-slash-menu')
+          .getByRole('option', { name: /按普通文本发送|Send as text/ })
+          .click()
+      } else {
+        await editor.fill('Check the first message')
+      }
+      if (!precreated) await editor.press('Enter')
       await expect.poll(() => requests.length).toBe(2)
+      if (precreated) {
+        const literal = requests[1].messages.filter((message) => message.role === 'user').at(-1)
+        expect(JSON.stringify(literal)).toContain('/missing-command argument')
+      }
+      if (withImage) {
+        const recalled = requests[1].messages.filter((message) => message.role === 'user').at(-1)
+        expect(JSON.stringify(recalled)).toContain(
+          'Check the first message again without the attachment'
+        )
+        expect(JSON.stringify(recalled)).not.toContain('data:image/png;base64,')
+      }
       await expect(users).toHaveCount(2)
       const queuedText = 'Review this follow-up image'
       const queue = composer.getByTestId('composer-follow-up-queue')
@@ -209,10 +279,7 @@ for (const [withImage, precreated] of [
         await expect(page.getByTestId('composer-mode-goal')).toBeDisabled()
         await expect(page.getByTestId('composer-mode-plan')).toBeDisabled()
         const attachImage = page.getByTestId('composer-add-image')
-        const [chooser] = await Promise.all([
-          page.waitForEvent('filechooser'),
-          attachImage.click()
-        ])
+        const [chooser] = await Promise.all([page.waitForEvent('filechooser'), attachImage.click()])
         await chooser.setFiles({
           name: 'follow-up.png',
           mimeType: 'image/png',
@@ -227,6 +294,10 @@ for (const [withImage, precreated] of [
         await editor.press('Enter')
         await expect(editor).toBeEmpty()
         await expect(queue).toContainText(queuedText)
+        await editor.fill(queuedText)
+        await editor.press('Enter')
+        await expect(editor).toBeEmpty()
+        await expect(queue.getByRole('listitem')).toHaveCount(2)
         expect(requests).toHaveLength(2)
       }
       finishResponse!()
@@ -235,11 +306,17 @@ for (const [withImage, precreated] of [
         const followUp = requests[2].messages.filter((message) => message.role === 'user').at(-1)
         expect(JSON.stringify(followUp)).toContain(queuedText)
         expect(JSON.stringify(followUp)).toContain('data:image/png;base64,')
+        await expect(queue.getByRole('listitem')).toHaveCount(1)
+        finishResponse!()
+        await expect.poll(() => requests.length).toBe(4)
+        const next = requests[3].messages.filter((message) => message.role === 'user').at(-1)
+        expect(JSON.stringify(next)).toContain(queuedText)
+        expect(JSON.stringify(next)).not.toContain('data:image/png;base64,')
         await expect(queue).toBeHidden()
         finishResponse!()
       }
       await expect(composer.getByRole('button', { name: /终止|Abort/, exact: true })).toHaveCount(0)
-      const messageCount = withImage ? 3 : 2
+      const messageCount = withImage ? 4 : 2
       await expect(users).toHaveCount(messageCount)
 
       await composer.getByRole('button', { name: /完整历史|Full history/ }).click()
@@ -247,9 +324,28 @@ for (const [withImage, precreated] of [
       await expect(dialog.locator('[data-message-role="user"]')).toHaveCount(messageCount)
       if (withImage)
         await expect(
-          dialog.locator('[data-message-role="user"]').last().locator('img')
+          dialog
+            .locator('[data-message-role="user"]')
+            .nth(messageCount - 2)
+            .locator('img')
         ).toHaveAttribute('src', /^data:image\/png;base64,/)
       await dialog.getByRole('button', { name: /关闭|Close/ }).click()
+
+      if (precreated) {
+        const earlierReply = entries.find(
+          (entry) => entry.type === 'message' && entry.message.role === 'assistant'
+        )
+        await page.evaluate(
+          ({ sessionId, targetId }) =>
+            window.piSwitch.agent.command(sessionId, { type: 'navigate_tree', targetId }),
+          { sessionId: session.id, targetId: earlierReply.id }
+        )
+        await page.reload()
+        await expect(users).toHaveCount(1)
+        await editor.click()
+        await editor.press('ArrowUp')
+        await expect(editor).toHaveText('Check the first message')
+      }
 
       if (withImage) {
         for (const format of ['markdown', 'html'] as const) {

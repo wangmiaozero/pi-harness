@@ -1312,6 +1312,10 @@ export interface PiSwitchAPI {
     state(sessionId: string): Promise<AgentStateSnapshot | null>
     running(): Promise<string[]>
     command(sessionId: string, command: Record<string, unknown>): Promise<unknown>
+    listSlashCommands(
+      sessionId: string
+    ): Promise<import('../workspace/slash-command').NativeSlashCommand[]>
+    runSlashCommand(sessionId: string, name: string, args: string): Promise<void>
     setPermissionMode(sessionId: string, mode: string): Promise<void>
     respondPermission(requestId: string, approved: boolean): Promise<void>
   }

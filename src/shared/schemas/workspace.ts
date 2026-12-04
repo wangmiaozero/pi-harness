@@ -13,6 +13,7 @@ import {
 } from '../workspace/image-attachments'
 import { TEXT_EDIT_MAX_BYTES } from '../workspace/file-types'
 import { chatGptVerifySchema } from './ipc'
+import { isChatSlashCommandName } from '../workspace/slash-command'
 
 export const sessionIdSchema = z.string().min(1).max(128)
 
@@ -100,6 +101,19 @@ export const agentCommandSchema = z
       command.type !== 'set_tools' || toolNamesSchema.safeParse(command.toolNames).success,
     'Invalid tool selection'
   )
+  .refine(
+    ({ type }) => type !== 'list_slash_commands' && type !== 'run_slash_command',
+    'Use the dedicated slash command API'
+  )
+
+export const runSlashCommandSchema = z.strictObject({
+  sessionId: sessionIdSchema,
+  name: z.string().refine(isChatSlashCommandName),
+  args: z
+    .string()
+    .max(32_000)
+    .refine((value) => !value.includes('\0'))
+})
 
 export const sessionRenameSchema = z.object({
   sessionId: sessionIdSchema,

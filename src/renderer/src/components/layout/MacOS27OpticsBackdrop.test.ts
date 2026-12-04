@@ -93,7 +93,7 @@ it('uses a static background without retrying every frame when WebGL is unavaila
   wrapper = mount(MacOS27OpticsBackdrop)
   await wrapper.vm.$nextTick()
   expect(wrapper.attributes('data-renderer')).toBe('static')
-  expect(wrapper.get('canvas').isVisible()).toBe(false)
+  expect(wrapper.get('canvas').element.style.display).toBe('none')
   expect(requestAnimationFrame).not.toHaveBeenCalled()
   expect(create).toHaveBeenCalledTimes(2)
 })

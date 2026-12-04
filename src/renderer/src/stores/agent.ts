@@ -47,7 +47,9 @@ import {
   type ComposerSelection
 } from './composer-cache'
 import { rasterizeSvgImageResult } from '@renderer/utils/svg-rasterize'
-import { stripImageMetadataSuffix } from '@shared/workspace/image-attachments'
+import { userInputText as userText } from '@shared/workspace/session-input'
+import { parseSkillInvocation } from '@shared/skills/skill-invocation'
+import { agentModeDirective } from '@shared/workspace/agent-mode'
 
 export const useAgentStore = defineStore('agent', () => {
   const messages = shallowRef<AgentMessage[]>([])
@@ -796,6 +798,25 @@ export const useAgentStore = defineStore('agent', () => {
     return loadedSessionId === sessionId
   }
 
+  function historyInputsFor(sessionId: string | null): string[] {
+    if (!sessionId || loadedSessionId !== sessionId) return []
+    const context = loadedDetail?.sessionId === sessionId ? loadedDetail.context : undefined
+    const summaryIds = new Set(context?.branchSummaryIds)
+    const summaries = new Set<AgentMessage>()
+    if (context && summaryIds.size) {
+      context.entryIds.forEach((id, index) => {
+        if (summaryIds.has(id)) summaries.add(context.messages[index])
+      })
+    }
+    const inputs = [...(context?.compactedUserInputs ?? [])]
+    for (const message of messages.value) {
+      if (message.role !== 'user' || optimisticUserMessages.has(message) || summaries.has(message))
+        continue
+      inputs.push(userText(message))
+    }
+    return inputs.map(composerHistoryText).filter(Boolean)
+  }
+
   async function syncPersistedSession(sessionId: string, terminalError?: string) {
     const sessions = useSessionStore()
     await sessions.refresh(true)
@@ -1031,6 +1052,7 @@ export const useAgentStore = defineStore('agent', () => {
     compact,
     setAutoCompaction,
     isSessionLoaded,
+    historyInputsFor,
     rememberComposerSelection,
     forgetComposerSelection,
     setThinking,
@@ -1113,16 +1135,20 @@ function userEventKey(message: AgentMessage): string | null {
     : null
 }
 
-function userText(message: AgentMessage): string {
-  if (message.role !== 'user') return ''
-  const raw =
-    typeof message.content === 'string'
-      ? message.content
-      : message.content
-          .filter((b) => b.type === 'text')
-          .map((b) => (b.type === 'text' ? b.text : ''))
-          .join('\n')
-  return (userImageCount(message) ? stripImageMetadataSuffix(raw, true) : raw).trim()
+export function composerHistoryText(value: string): string {
+  const stripMode = (text: string) => {
+    for (const mode of ['plan', 'goal'] as const) {
+      const prefix = agentModeDirective(mode)!
+      if (text === prefix || text.startsWith(`${prefix}\n\n`))
+        return text.slice(prefix.length).trim()
+    }
+    return text
+  }
+  const text = stripMode(value)
+  const skill = parseSkillInvocation(text)
+  if (!skill) return text
+  const prompt = stripMode(skill.prompt)
+  return prompt ? `@${skill.name} ${prompt}` : `@${skill.name}`
 }
 
 function deriveSessionStats(

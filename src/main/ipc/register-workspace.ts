@@ -4,6 +4,7 @@ import { CHATGPT_PROVIDER_PREFIX } from '@shared/providers/account-management'
 import {
   allowRootSchema,
   agentCommandSchema,
+  runSlashCommandSchema,
   fileListSchema,
   fileReadSchema,
   fileWriteSchema,
@@ -330,7 +331,8 @@ export function registerWorkspaceIpc(
   ipcMain.handle(IPC_INVOKE.sessionGet, (_e, sessionId: unknown) =>
     wrap(async () => {
       const id = sessionIdSchema.parse(sessionId)
-      return sessions.get(id)
+      const leafId = await agent.getSessionLeaf?.(id).catch(() => undefined)
+      return leafId === undefined ? sessions.get(id) : sessions.get(id, leafId)
     })
   )
   ipcMain.handle(IPC_INVOKE.sessionRename, (_e, input: unknown) =>
@@ -354,7 +356,7 @@ export function registerWorkspaceIpc(
       const parsed = sessionContextSchema.safeParse(input)
       if (!parsed.success)
         throw new ValidationError('Invalid context query', { issues: parsed.error.issues })
-      const detail = await sessions.get(parsed.data.sessionId, parsed.data.leafId)
+      const detail = await sessions.get(parsed.data.sessionId, parsed.data.leafId ?? undefined)
       return detail.context
     })
   )
@@ -453,6 +455,15 @@ export function registerWorkspaceIpc(
     wrap(() => agent.getState(sessionIdSchema.parse(sessionId)))
   )
   ipcMain.handle(IPC_INVOKE.agentRunning, () => wrap(async () => agent.listRunning()))
+  ipcMain.handle(IPC_INVOKE.agentListSlashCommands, (_e, sessionId: unknown) =>
+    wrap(() => agent.command(sessionIdSchema.parse(sessionId), { type: 'list_slash_commands' }))
+  )
+  ipcMain.handle(IPC_INVOKE.agentRunSlashCommand, (_e, input: unknown) =>
+    wrap(async () => {
+      const { sessionId, name, args } = runSlashCommandSchema.parse(input)
+      await agent.command(sessionId, { type: 'run_slash_command', name, args })
+    })
+  )
   ipcMain.handle(IPC_INVOKE.agentCommand, (_e, input: unknown) =>
     wrap(async () => {
       const parsed = agentCommandSchema.safeParse(input)

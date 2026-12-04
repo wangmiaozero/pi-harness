@@ -29,7 +29,7 @@ import { useSettingsStore } from '@renderer/stores/settings'
 import { useHarnessStore } from '@renderer/stores/harness'
 import { useSkillsStore } from '@renderer/stores/skills'
 import { buildMessageFileChanges } from './message-file-changes'
-import { resolveSkillMention } from './skill-invocation'
+import { parseSkillInvocation, resolveSkillMention } from './skill-invocation'
 import {
   agentModeDirective,
   normalizeAgentMode,
@@ -257,38 +257,53 @@ const pendingDrafts = ref(new Map<string, 'message' | 'image'>())
 const pendingDraft = computed(() => pendingDrafts.value.get(workspace.draftKey))
 const submitting = computed(() => pendingDraft.value !== undefined)
 
-async function onSend(imageModel: ComposerImageModelTarget | null = null, mode?: AgentMode) {
+async function onSend(
+  imageModel: ComposerImageModelTarget | null = null,
+  mode?: AgentMode,
+  literal = false
+) {
   const key = workspace.draftKey
   if (pendingDrafts.value.has(key)) return
   pendingDrafts.value.set(key, imageModel ? 'image' : 'message')
   try {
-    await sendDraft(imageModel, mode)
+    await sendDraft(imageModel, mode, literal)
   } finally {
     pendingDrafts.value.delete(key)
   }
 }
 
-async function sendDraft(imageModel: ComposerImageModelTarget | null, mode?: AgentMode) {
+async function sendDraft(
+  imageModel: ComposerImageModelTarget | null,
+  mode: AgentMode | undefined,
+  literal: boolean
+) {
   const text = workspace.draft.trim()
   const selectedSkillName = imageModel ? null : workspace.draftSkill
-  const skillInvocation = imageModel
-    ? null
-    : selectedSkillName
-      ? {
-          name: selectedSkillName,
-          prompt: text,
-          runtimeText: text ? `/skill:${selectedSkillName} ${text}` : `/skill:${selectedSkillName}`
-        }
-      : resolveSkillMention(
-          text,
-          skills.skills.filter((skill) => skill.isValid).map((skill) => skill.name)
-        )
+  const skillInvocation =
+    imageModel || literal
+      ? null
+      : selectedSkillName
+        ? {
+            name: selectedSkillName,
+            prompt: text,
+            runtimeText: text
+              ? `/skill:${selectedSkillName} ${text}`
+              : `/skill:${selectedSkillName}`
+          }
+        : ((text.startsWith('/skill:') ? parseSkillInvocation(text) : null) ??
+          resolveSkillMention(
+            text,
+            skills.skills.filter((skill) => skill.isValid).map((skill) => skill.name)
+          ))
   const directive = agentModeDirective(normalizeAgentMode(mode))
-  const runtimeText = [directive, skillInvocation?.runtimeText ?? text].filter(Boolean).join('\n\n')
-  const displayText = selectedSkillName
-    ? text
-      ? `@${selectedSkillName} ${text}`
-      : `@${selectedSkillName}`
+  const prompt = [directive, skillInvocation?.prompt ?? text].filter(Boolean).join('\n\n')
+  const runtimeText = skillInvocation
+    ? [`/skill:${skillInvocation.name}`, prompt].filter(Boolean).join(' ')
+    : literal && prompt.startsWith('/')
+      ? ` ${prompt}`
+      : prompt
+  const displayText = skillInvocation
+    ? [`@${skillInvocation.name}`, skillInvocation.prompt].filter(Boolean).join(' ')
     : text
   const draftKey = workspace.draftKey
   const images: AgentImageAttachment[] = workspace.draftImages.map(({ data, mimeType }) => ({
@@ -648,6 +663,7 @@ function duration(value: number): string {
       :submitting="submitting"
       :follow-up-queue="followUpQueue"
       @send="onSend"
+      @view-history="viewFullHistory"
       @abort="onAbort"
       @toggle-sound="toggleCompletionSound"
       @unlock-audio="completionSound.unlock"

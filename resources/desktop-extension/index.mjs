@@ -53,6 +53,7 @@ export default async function desktopExtension(pi) {
   let buffer = ''
   let disposing = false
   let context
+  let protectedSlash
   let forceEmpty = false
   const toolSelection = createToolSelection(pi)
   const pending = new Map()
@@ -166,6 +167,7 @@ export default async function desktopExtension(pi) {
     if (!context) throw new Error('Desktop extension is not ready')
     if (method === 'free_models_sync') return syncFreeModels()
     if (method === 'chatgpt_sync') return syncChatGpt()
+    if (method === 'session_leaf') return context.sessionManager.getLeafId()
     if (method === 'tools' || method === 'snapshot') {
       if (context.isIdle()) toolSelection.refresh()
       if (method === 'tools') return listTools(pi)
@@ -175,10 +177,7 @@ export default async function desktopExtension(pi) {
       const model = context.model
       const modelKey = model ? `${model.provider}/${model.id}` : undefined
       const override = modelKey ? settings.compaction?.modelOverrides?.[modelKey] : undefined
-      const reserveTokens =
-        override?.reserveTokens ??
-        settings.compaction?.reserveTokens ??
-        16_384
+      const reserveTokens = override?.reserveTokens ?? settings.compaction?.reserveTokens ?? 16_384
       return {
         tools: listTools(pi),
         contextUsage: context.getContextUsage() ?? null,
@@ -216,6 +215,25 @@ export default async function desktopExtension(pi) {
     if (method === 'set_permission_mode') {
       // Permission decisions are made by the host guard using the live session mode.
       return null
+    }
+    if (method === 'begin_slash_command') {
+      const { name } = params
+      if (
+        !context.isIdle() ||
+        protectedSlash ||
+        typeof name !== 'string' ||
+        !/^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$/.test(name) ||
+        /^desktop-/i.test(name) ||
+        !pi.getCommands().some((command) => command.source === 'extension' && command.name === name)
+      )
+        return false
+      protectedSlash = { blocked: false }
+      return true
+    }
+    if (method === 'finish_slash_command') {
+      const blocked = protectedSlash?.blocked ?? false
+      protectedSlash = undefined
+      return blocked
     }
     throw new Error('Unsupported desktop extension operation')
   }
@@ -289,6 +307,15 @@ export default async function desktopExtension(pi) {
       toolSelection.apply(saved.toolNames, { ...saved.options, restore: true })
       forceEmpty = saved.toolNames.length === 0
     }
+  })
+  // The native dispatcher runs before input hooks. If a command vanished,
+  // prevent its text from falling through to a model request.
+  pi.on('input', (event) => {
+    if (event.source === 'rpc' && protectedSlash) {
+      protectedSlash.blocked = true
+      return { action: 'handled' }
+    }
+    return undefined
   })
   pi.on('turn_end', () => toolSelection.refresh())
   pi.on('before_agent_start', async (event) => {
