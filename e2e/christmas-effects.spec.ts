@@ -34,45 +34,44 @@ async function paintedPixels(page: Page): Promise<number> {
   })
 }
 
-async function settledComposerGifts(page: Page) {
-  return page.getByTestId('christmas-snow-overlay').evaluate(async (element) => {
-    const canvas = element as HTMLCanvasElement
-    const context = canvas.getContext('2d')!
-    const frame = canvas.getBoundingClientRect()
-    const composer = document.querySelector('[data-testid="chat-composer"]')!.getBoundingClientRect()
-    const scale = canvas.width / frame.width
-    const left = Math.round((composer.left - frame.left + 16) * scale)
-    const top = Math.round((composer.top - frame.top - 44) * scale)
-    const width = Math.floor((composer.width - 32) * scale)
-    const height = Math.round(40 * scale)
-    const giftColors = new Set([0xd8343f, 0x2f9a5a, 0x3c7be0, 0xf2b632])
-    const read = () => context.getImageData(left, top, width, height).data
-    const before = read()
-    await new Promise(requestAnimationFrame)
-    const after = read()
-    const gifts: Array<{ x: number; y: number }> = []
-    // Check the solid lid on the same pixel across frames so falling gifts can settle.
-    for (let x = 0; x < width; x++) {
-      const clientX = frame.left + (left + x) / scale
-      if (gifts.some((gift) => Math.abs(gift.x - clientX) < 52)) continue
-      for (let y = 0; y < height; y++) {
-        const i = (y * width + x) * 4
-        const color = (after[i] << 16) | (after[i + 1] << 8) | after[i + 2]
-        if (
-          giftColors.has(color) &&
-          after[i + 3] === 255 &&
-          after[i] === before[i] &&
-          after[i + 1] === before[i + 1] &&
-          after[i + 2] === before[i + 2]
-        ) {
-          gifts.push({ x: clientX, y: frame.top + (top + y) / scale })
-          break
-        }
+async function waitForComposerGift(
+  page: Page,
+  openedAtX?: number
+): Promise<{ x: number; y: number }> {
+  let point: { x: number; y: number } | null = null
+  await expect.poll(async () => {
+    point = await page.getByTestId('chat-composer').evaluate(async (element, openedX) => {
+      const { left, right, top } = element.getBoundingClientRect()
+      const y = top - 12
+      const root = document.documentElement
+      const isGiftAt = (x: number) => {
+        const target = document.elementFromPoint(x, y)
+        if (!target) return false
+        target.dispatchEvent(new PointerEvent('pointermove', {
+          bubbles: true,
+          isPrimary: true,
+          pointerType: 'mouse',
+          clientX: x,
+          clientY: y
+        }))
+        return root.dataset.snowCursor === 'grab'
       }
-      if (gifts.length === 2) break
-    }
-    return gifts
-  })
+
+      const candidates: number[] = []
+      for (let x = left + 20; x < right - 20; x += 12) {
+        if (openedX !== undefined && Math.abs(x - openedX) < 52) continue
+        if (isGiftAt(x)) candidates.push(x)
+      }
+      if (candidates.length === 0) return null
+
+      // Confirm the point is still clickable after the snow scene advances a frame.
+      await new Promise(requestAnimationFrame)
+      const x = candidates.find((candidate) => isGiftAt(candidate - 6) && isGiftAt(candidate + 6))
+      return x === undefined ? null : { x, y }
+    }, openedAtX)
+    return point
+  }, { message: 'a Santa gift becomes clickable above the composer' }).not.toBeNull()
+  return point!
 }
 
 test('Christmas skin runs the snow scene with a floating control panel', async ({ page }) => {
@@ -248,30 +247,34 @@ persistedSkin('draws complete ground snowmen in front of the composer', async ({
 })
 
 persistedSkin('opens and rotates Christmas wishes when gifts are clicked', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 740 })
   await page.locator('a[href="#/workspace"]').click()
   const composer = page.getByTestId('chat-composer')
   await expect(composer).toBeVisible()
   const composerBefore = await composer.boundingBox()
   const wish = page.getByTestId('christmas-gift-wish')
   await page.getByTestId('christmas-snow-panel-toggle').click()
-  await page.getByTestId('christmas-action-santa').click()
+  const card = page.getByTestId('christmas-snow-panel-card')
+  // Gifts are the only objects with a grab cursor in this scene.
+  for (const name of ['下雪', '滚雪球', '圣诞树', '圣诞老人飞过', '自动铲雪车']) {
+    await card.getByRole('switch', { name, exact: true }).click()
+  }
+  await card.getByTestId('christmas-action-clear').click()
+  await card.getByTestId('christmas-action-santa').click()
   await page.keyboard.press('Escape')
+  await expect(card).toHaveCount(0)
   await expect(wish).toHaveCount(0)
 
-  let gifts: Awaited<ReturnType<typeof settledComposerGifts>> = []
-  await expect.poll(async () => {
-    gifts = await settledComposerGifts(page)
-    return gifts.length
-  }).toBe(2)
-
-  await page.mouse.click(gifts[0].x, gifts[0].y)
+  const firstGift = await waitForComposerGift(page)
+  await page.mouse.click(firstGift.x, firstGift.y)
   await expect(wish).toHaveText('愿你天天开心，日子里常有小惊喜！')
   await expect(page.getByRole('status').filter({ has: wish })).toHaveCount(1)
   await expect(wish).toHaveCSS('pointer-events', 'none')
   const first = (await wish.boundingBox())!
-  expect(first.y + first.height).toBeLessThan(gifts[0].y)
+  expect(first.y + first.height).toBeLessThan(firstGift.y)
 
-  await page.mouse.click(gifts[1].x, gifts[1].y)
+  const secondGift = await waitForComposerGift(page, firstGift.x)
+  await page.mouse.click(secondGift.x, secondGift.y)
   await expect(wish).toHaveText('愿你忙里有闲，累了就好好休息。')
   await expect(wish).toHaveCount(1)
   await expect(wish).toHaveCount(0)
