@@ -210,7 +210,7 @@ test.describe('Pi-Harness smoke', () => {
     await expect(page.getByTestId('workspace-draft-session')).toBeVisible()
     await expect(page.getByTestId('workspace-project-0')).toHaveCount(0)
     await expect(page.getByTestId('workspace-new-session')).toBeEnabled()
-    await expect(page.getByTestId('workspace-import-workspace')).not.toHaveAttribute(
+    await expect(page.getByTestId('workspace-import-project')).not.toHaveAttribute(
       'aria-haspopup',
       /.+/
     )
@@ -495,7 +495,7 @@ test.describe('Pi-Harness smoke', () => {
     await expect(tree.getByTestId(`session-row-${sessionB}`)).toBeVisible()
 
     await pickDirectory(projectB)
-    await page.getByTestId('workspace-import-workspace').click()
+    await page.getByTestId('workspace-import-project').click()
     await expect(page.getByTestId('workspace-project-1')).toContainText('import-b')
     await expect(tree.getByTestId(`session-row-${sessionB}`)).toBeVisible()
     await expect(tree.getByTestId(`session-row-${sessionA1}`)).toBeVisible()
@@ -534,7 +534,7 @@ test.describe('Pi-Harness smoke', () => {
       JSON.stringify({ folders: [{ path: projectD }, { path: projectE }] })
     )
     await pickDirectory(workspaceFile)
-    await page.getByTestId('workspace-import-workspace').click()
+    await page.getByTestId('workspace-import-project').click()
     await expect(tree.locator('[data-testid^="workspace-project-group-"]')).toHaveCount(5)
     await expect(page.getByTestId('workspace-project-3')).toContainText('combined')
     // A previously imported standalone project is not removed when used as a source folder.
@@ -1009,9 +1009,9 @@ test.describe('Pi-Harness smoke', () => {
     await expect(page.locator('.workspace-tabbar')).toHaveCSS('height', '44px')
     const sidebarHeader = page.getByTestId('workspace-sidebar').locator('.mission-control-header')
     await expect(sidebarHeader).toHaveCSS('min-height', '44px')
-    // New Session and all four actions stay reachable without splitting their labels.
+    // New Session and all three actions stay reachable without splitting their labels.
     const commands = page.getByTestId('workspace-command-actions')
-    await expect(commands.getByRole('button')).toHaveCount(4)
+    await expect(commands.getByRole('button')).toHaveCount(3)
     for (const button of await commands.getByRole('button').all())
       await expect(button).toBeVisible()
     const headingLines = await page
