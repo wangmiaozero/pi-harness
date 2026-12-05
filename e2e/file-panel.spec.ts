@@ -181,7 +181,7 @@ test('file panel keeps navigation and chat visible, isolates sessions, and adapt
   await expect(page.getByTestId('workspace-toggle-files')).toHaveAttribute('aria-expanded', 'true')
 })
 
-test('file panel keeps imported project files unavailable before a conversation is created', async ({
+test('file panel browses imported project files before a conversation is created', async ({
   page,
   electronApp,
   workspaceRoot
@@ -197,16 +197,38 @@ test('file panel keeps imported project files unavailable before a conversation 
   await expect(page.getByTestId('workspace-project-0')).toContainText('draft-project')
   await page.getByTestId('workspace-toggle-files').click()
   const panel = page.getByTestId('workspace-files-panel')
-  const unavailable = page.getByTestId('workspace-files-unavailable')
-  await expect(unavailable).toBeVisible()
-  await expect(page.getByTestId('workspace-file-tree')).toHaveCount(0)
-  await expect(page.getByTestId('file-code-view')).toHaveCount(0)
-  await expect(panel).not.toContainText('draft-only.ts')
+  const tree = page.getByTestId('workspace-file-tree')
+  await expect(page.getByTestId('workspace-files-unavailable')).toHaveCount(0)
+  await expect(tree).toBeVisible()
+  await expect(tree.getByRole('button', { name: 'draft-project', exact: true })).toBeVisible()
+  await expect(tree.getByRole('button', { name: 'draft-only.ts', exact: true })).toBeVisible()
+  await expect(panel).toContainText('draft-only.ts')
   await expect(page.getByTestId('chat-composer')).toBeVisible()
 
   await page.getByTestId('workspace-refresh').click()
-  await expect(unavailable).toBeVisible()
-  await expect(page.getByTestId('workspace-file-tree')).toHaveCount(0)
-  await expect(page.getByTestId('file-code-view')).toHaveCount(0)
+  await expect(tree.getByRole('button', { name: 'draft-only.ts', exact: true })).toBeVisible()
   expect(await page.evaluate(() => window.piSwitch.sessions.list(true))).toEqual([])
+
+  const filePath = path.join(project, 'draft-only.ts')
+  const fileRow = tree.getByRole('button', { name: 'draft-only.ts', exact: true })
+  await fileRow.hover()
+  await electronApp.evaluate(({ clipboard }) => {
+    clipboard.writeText = (text: string) => Reflect.set(globalThis, 'copiedFilePath', text)
+  })
+  const copyPath = page.getByTestId(`file-copy-path-${filePath}`)
+  await expect(copyPath).toBeVisible()
+  await copyPath.click()
+  await expect(copyPath).toHaveAttribute('aria-label', /路径已复制|Path copied/)
+  await expect
+    .poll(() => electronApp.evaluate(() => Reflect.get(globalThis, 'copiedFilePath')))
+    .toBe(filePath)
+
+  // The project root row copies its absolute folder path the same way.
+  await tree.getByRole('button', { name: 'draft-project', exact: true }).hover()
+  const copyFolder = page.getByTestId(`file-copy-path-${project}`)
+  await expect(copyFolder).toBeVisible()
+  await copyFolder.click()
+  await expect
+    .poll(() => electronApp.evaluate(() => Reflect.get(globalThis, 'copiedFilePath')))
+    .toBe(project)
 })

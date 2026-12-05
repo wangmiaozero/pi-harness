@@ -2,6 +2,15 @@
 
 Release notes describe user-visible additions and fixes.
 
+## Unreleased
+
+### Added
+
+#### Files
+
+- Browse the project files panel without having to select a conversation first.
+- Hover over or focus any file or folder in the files panel to copy its absolute path.
+
 ## 2.4.28 — 2026-12-06
 
 ### Added
