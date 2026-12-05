@@ -37,20 +37,25 @@ Vue Renderer → typed preload API → validated IPC → Main service → Domain
 | 纯文档 | 内容和链接正确即可 |
 | 普通代码 | `pnpm typecheck` + 相关单元测试 |
 | Main / Preload / IPC / UI 流程 | 再加相关 Electron E2E |
-| 配置、安全、安装、更新 | `pnpm lint` + `pnpm test` + `pnpm compile` + 相关 E2E |
+| 配置、安全、安装、更新 | `pnpm lint` + 全量单测 + `pnpm compile` + 相关 E2E |
+
+E2E 按受影响的 spec 路径和用例名筛选。
 
 ```bash
 pnpm typecheck
 pnpm lint
-pnpm test
+pnpm exec vitest run --maxWorkers=2
 pnpm compile
-pnpm test:e2e:only
+pnpm test:e2e:only "$E2E_SPEC" -g "$E2E_CASE"
 ```
 
 - 改了已有 UI 行为，要把受影响的旧测试断言一起改掉。
-- 禁止用 sleep、retry、skip、调大超时让测试通过；等待真实的完成信号。
+- 禁止用 sleep、retry、skip 或调大超时让测试通过。先注册事件或回调，再触发操作，等待真实的完成信号。
+- 单测隔离与断言无关的磁盘刷盘、文件锁和子进程开销。持久化、原生进程和文件通知由对应集成测试或 Electron E2E 验证。
+- 文件监听测试要区分扫描完成和事件投递就绪。以实际宿主系统和监听后端报告结果，模拟平台或轮询只验证其实际执行的路径。
+- 修复 CI 失败时先验证原失败用例和共用夹具的相关用例，再运行推送要求的本地检查。
 - 测试用隔离目录和 mock，不用真实凭证，不发真实模型请求。
-- 没跑的检查写“未运行”，不能写成通过。
+- 没跑的检查写“未运行”，没验证的平台写“未验证”。
 
 ## 5. 作者与提交（不可违反）
 - 作者只有 wangmiao `<tuziling84@gmail.com>`。
@@ -63,10 +68,10 @@ pnpm test:e2e:only
 README、CHANGELOG、GitHub Release、提交信息、界面文案只写已发布、用户能看到的新增和修复。不写内部实现、排查过程、未发布计划、本机路径或 AI/工具信息。不新建 `CONTRIBUTING.md`。
 
 ## 7. 发布
-1. 更新 `package.json` 版本和 `CHANGELOG.md`（`## X.Y.Z — YYYY-MM-DD`，只用 `### Added` / `### Fixed`）。
-2. 本地验证通过，且 `pnpm security:node --source-only --online --audit --release` 退出码 0、结果为 `PASS`。
-3. **只推 main**，报告提交 SHA 后结束本轮。以用户反馈确认该提交的 CI 结果。
-4. 用户确认该提交的 CI 全部通过并要求发布后，给该提交打注释标签 `vX.Y.Z` 并推送。报告标签后结束本轮。
+1. 先处理已知且仍影响发布候选的失败，再准备版本。更新 `package.json` 和 `CHANGELOG.md`（`## X.Y.Z — YYYY-MM-DD`，只用 `### Added` / `### Fixed`）。
+2. 对待提交的内容依次通过 `pnpm typecheck`、`pnpm lint`、`pnpm exec vitest run --maxWorkers=2`、`pnpm compile` 和受影响的 Electron E2E。发布安全检查 `pnpm security:node --source-only --online --audit --release` 须退出码 0，`overall` 和 `dependencyAudit.status` 均为 `PASS`。
+3. **只推 main**，报告版本和完整提交 SHA 后结束本轮。候选有新提交时，以新 SHA 的 CI 结果为准。
+4. 用户确认该 SHA 的 CI 全部通过并要求发布后，核对该 SHA 位于远端 `main` 的历史中，且其中的版本和变更记录与 `vX.Y.Z` 对应。给该 SHA 打注释标签并单独推送。报告标签后结束本轮。
 
 **禁止盯 CI/CD。** 推送分支或标签后，不轮询、不运行 `gh run watch`、不安排后台或定时监控。用户提供失败信息或明确要求查看某次运行时，只检查该次运行。
 
