@@ -156,7 +156,8 @@
       "minimatch@11.0.9": "11.0.10",
       "source-map-js": "1.2.2",
       "standardwebhooks@1.4.1>@stablelib/ed25519": "2.1.1",
-      "vue-tsgo>get-tsconfig": "-"
+      "vue-tsgo>get-tsconfig": "-",
+      "cross-spawn": "^7.1.0"
     },
     "packageExtensions": {
       "vue-tsgo@0.3.0": {
