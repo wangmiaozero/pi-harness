@@ -2,14 +2,14 @@
 
 Release notes describe user-visible additions and fixes.
 
-## 2.4.26 — 2026-12-05
+## 2.4.27 — 2026-12-05
 
 ### Added
 
 #### Themes
 
 - Try the Christmas Night theme with falling snow, lights, snowmen, snowplows, and clickable gifts with festive wishes.
-- The Christmas theme downloads in the background. From December 18 through 25, choose whether to switch when invited.
+- The Christmas theme downloads in the background on Pi-Harness 2.4.26 and later. From December 18 through 25, choose whether to switch when invited.
 
 #### Chat
 

@@ -4,6 +4,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import os from 'node:os'
 import http from 'node:http'
+import type { RetrySettings } from '@earendil-works/pi-coding-agent'
 import type { AgentEvent } from '@shared/types/workspace'
 import { SessionService } from '../sessions/session-service'
 
@@ -34,6 +35,21 @@ describe('Pi native execution compatibility', () => {
   let largeUsage = false
   let capEverySummary = false
   let summaryMinOutput = 0
+
+  async function writeFixtureSettings(retry: RetrySettings = { enabled: false }): Promise<void> {
+    await fs.writeFile(
+      path.join(agentDir, 'settings.json'),
+      JSON.stringify({
+        retry,
+        compaction: { enabled: false },
+        packages: [],
+        skills: [],
+        extensions: [],
+        prompts: [],
+        themes: []
+      })
+    )
+  }
 
   beforeEach(async () => {
     root = await fs.mkdtemp(path.join(os.tmpdir(), 'pi harness native-'))
@@ -135,18 +151,7 @@ describe('Pi native execution compatibility', () => {
         }
       })
     )
-    await fs.writeFile(
-      path.join(agentDir, 'settings.json'),
-      JSON.stringify({
-        retry: { enabled: false },
-        compaction: { enabled: false },
-        packages: [],
-        skills: [],
-        extensions: [],
-        prompts: [],
-        themes: []
-      })
-    )
+    await writeFixtureSettings()
     runtime = new AgentRuntimeService(
       { invalidate: () => {}, cachePath: () => {} } as unknown as SessionService,
       {
@@ -201,64 +206,83 @@ describe('Pi native execution compatibility', () => {
   async function run(sessionId: string, reply: Reply, message = 'Run fixture') {
     replies.push(reply, 'completed')
     const before = events.length
-    await runtime.prompt(sessionId, message)
-    await expect
-      .poll(() => events.slice(before).some((event) => event.type === 'prompt_done'), {
-        timeout: 15000
-      })
-      .toBe(true)
+    let finish!: () => void
+    const completed = new Promise<void>((resolve) => {
+      finish = resolve
+    })
+    const unsubscribe = runtime.subscribe(sessionId, (event: AgentEvent) => {
+      if (event.type === 'prompt_done') finish()
+    })
+    try {
+      await runtime.prompt(sessionId, message)
+      await completed
+    } finally {
+      unsubscribe()
+    }
     return events.slice(before).filter((event) => event.type === 'tool_execution_end')
   }
 
-  it.each([
-    ['read ECONNRESET', 400],
-    ['connect ETIMEDOUT', 400],
-    ['write EPIPE', 400],
-    ['Connection closed.', 400],
-    [
-      'Rate limit reached on tokens per min (TPM). Please try again in 0.1s. You can increase your rate limit by adding a payment method to your account at https://platform.openai.com/account/billing.',
-      429
-    ]
-  ])('recovers a single native retry after %s', async (error, status) => {
-    const settings = path.join(agentDir, 'settings.json')
-    const saved = JSON.parse(await fs.readFile(settings, 'utf8'))
-    await fs.writeFile(
-      settings,
-      JSON.stringify({
-        ...saved,
-        retry: { enabled: true, maxRetries: 1, baseDelayMs: 1, provider: { maxRetries: 0 } }
-      })
-    )
+  async function startRetrySession(retry: RetrySettings): Promise<string> {
+    await writeFixtureSettings(retry)
     const { sessionId } = await start()
-    await run(sessionId, { error, status })
-    expect(requests).toHaveLength(2)
-    expect(events.filter((event) => event.type === 'prompt_done')).toEqual([
-      { type: 'prompt_done', success: true }
-    ])
-  })
+    // Prepare the SDK's lazy provider module before sending the first request.
+    await import('@earendil-works/pi-ai/api/openai-completions')
+    return sessionId
+  }
 
-  it.each(['tokens per minute (TPM)', 'requests per minute (RPM)'])(
-    'honors Retry-After for a 429 on %s',
-    async (scope) => {
-      const settings = path.join(agentDir, 'settings.json')
-      const saved = JSON.parse(await fs.readFile(settings, 'utf8'))
-      await fs.writeFile(
-        settings,
-        JSON.stringify({ ...saved, retry: { enabled: false, provider: { maxRetries: 1 } } })
-      )
-      const { sessionId } = await start()
-      await run(sessionId, {
-        error: `Rate limit exceeded on ${scope}`,
-        status: 429,
-        retryAfter: '0.1'
+  describe('session retries', () => {
+    let sessionId: string
+
+    beforeEach(async () => {
+      sessionId = await startRetrySession({
+        enabled: true,
+        maxRetries: 1,
+        baseDelayMs: 1,
+        provider: { maxRetries: 0 }
       })
+    })
+
+    it.each([
+      ['read ECONNRESET', 400],
+      ['connect ETIMEDOUT', 400],
+      ['write EPIPE', 400],
+      ['Connection closed.', 400],
+      [
+        'Rate limit reached on tokens per min (TPM). Please try again in 0.1s. You can increase your rate limit by adding a payment method to your account at https://platform.openai.com/account/billing.',
+        429
+      ]
+    ])('recovers a single native retry after %s', async (error, status) => {
+      await run(sessionId, { error, status })
       expect(requests).toHaveLength(2)
-      expect(requestTimes[1]! - requestTimes[0]!).toBeGreaterThanOrEqual(95)
       expect(events.filter((event) => event.type === 'prompt_done')).toEqual([
         { type: 'prompt_done', success: true }
       ])
-    }
-  )
+    })
+  })
+
+  describe('provider retries', () => {
+    let sessionId: string
+
+    beforeEach(async () => {
+      sessionId = await startRetrySession({ enabled: false, provider: { maxRetries: 1 } })
+    })
+
+    it.each(['tokens per minute (TPM)', 'requests per minute (RPM)'])(
+      'honors Retry-After for a 429 on %s',
+      async (scope) => {
+        await run(sessionId, {
+          error: `Rate limit exceeded on ${scope}`,
+          status: 429,
+          retryAfter: '0.1'
+        })
+        expect(requests).toHaveLength(2)
+        expect(requestTimes[1]! - requestTimes[0]!).toBeGreaterThanOrEqual(95)
+        expect(events.filter((event) => event.type === 'prompt_done')).toEqual([
+          { type: 'prompt_done', success: true }
+        ])
+      }
+    )
+  })
 
   it('executes native tools and nested Codemode through workspace and policy guards', async () => {
     const wrapper = await start(['read', 'write', 'edit', 'bash', 'codemode'])
