@@ -6,7 +6,6 @@ import {
   ChevronRight,
   Folder,
   FolderOpen,
-  FolderPlus,
   Wrench,
   Gauge,
   GitBranch,
@@ -109,7 +108,6 @@ const collapsedProjectKeys = ref<string[]>([])
 const dragActive = ref(false)
 const refreshing = ref(false)
 const importingProject = ref(false)
-const importingWorkspace = ref(false)
 const editingProject = ref<SessionProjectGroup | null>(null)
 const editingName = ref('')
 const editingFolders = ref<WorkspaceFolder[]>([])
@@ -469,7 +467,7 @@ async function openAsMainProject(directories: string[]): Promise<void> {
 }
 
 async function pickProject(): Promise<boolean> {
-  if (importingProject.value || importingWorkspace.value) return false
+  if (importingProject.value) return false
   importingProject.value = true
   try {
     const dir = await callApi(() => getApi().workspace.pickDirectory())
@@ -485,18 +483,26 @@ async function pickProject(): Promise<boolean> {
   }
 }
 
-async function importWorkspace(): Promise<boolean> {
-  if (importingProject.value || importingWorkspace.value) return false
+// One dialog for both cases: a single folder opens as a project, anything else
+// (multiple folders or a .code-workspace file) opens as one multi-root project.
+async function importProjectSources(): Promise<boolean> {
+  if (importingProject.value) return false
   const focusComposer = captureComposerFocus()
-  importingWorkspace.value = true
+  importingProject.value = true
   try {
     const sources = await callApi(() => getApi().workspace.pickWorkspaceSources())
     if (!sources.length) return false
-    await sessions.refresh(true)
     const workspaceFile = sources.find((source) => source.toLowerCase().endsWith('.code-workspace'))
     const directories = sources.filter(
       (source) => !source.toLowerCase().endsWith('.code-workspace')
     )
+    if (!workspaceFile && directories.length === 1) {
+      await openAsMainProject([directories[0]!])
+      toast.success(t('workspace.projectPicked'), { description: directories[0] })
+      focusComposer()
+      return true
+    }
+    await sessions.refresh(true)
     if (workspaceFile) {
       await workspace.importDraftWorkspaceFile(workspaceFile, directories)
     } else {
@@ -516,7 +522,7 @@ async function importWorkspace(): Promise<boolean> {
     toast.error((error as { message?: string }).message ?? t('common.failed'))
     return false
   } finally {
-    importingWorkspace.value = false
+    importingProject.value = false
   }
 }
 
@@ -617,7 +623,7 @@ function onDragOver(event: DragEvent) {
 async function onDrop(event: DragEvent) {
   dragDepth = 0
   dragActive.value = false
-  if (importingProject.value || importingWorkspace.value) return
+  if (importingProject.value) return
   const directories: string[] = []
   for (const item of Array.from(event.dataTransfer?.items ?? [])) {
     const entry = item.webkitGetAsEntry?.()
@@ -833,7 +839,14 @@ function openSearch(): void {
   window.dispatchEvent(new CustomEvent('pi-harness:open-palette'))
 }
 
-defineExpose({ pickProject, addFolder, openWorkspaceFile, saveWorkspace, openRecent })
+defineExpose({
+  pickProject,
+  importProjectSources,
+  addFolder,
+  openWorkspaceFile,
+  saveWorkspace,
+  openRecent
+})
 </script>
 
 <template>
@@ -884,28 +897,15 @@ defineExpose({ pickProject, addFolder, openWorkspaceFile, saveWorkspace, openRec
           />
         </IconButton>
         <IconButton
-          :disabled="importingProject || importingWorkspace"
+          :disabled="importingProject"
           :label="$t('workspace.importProject')"
           class="!size-6 !rounded-[6px] !border-0 !bg-transparent !shadow-none"
           data-testid="workspace-import-project"
-          @click="pickProject"
+          @click="importProjectSources"
         >
           <FolderOpen
             class="size-3.5"
             :class="importingProject ? 'animate-pulse' : ''"
-            :stroke-width="1.75"
-          />
-        </IconButton>
-        <IconButton
-          :disabled="importingProject || importingWorkspace"
-          :label="$t('workspace.importWorkspace')"
-          class="!size-6 !rounded-[6px] !border-0 !bg-transparent !shadow-none"
-          data-testid="workspace-import-workspace"
-          @click="importWorkspace"
-        >
-          <FolderPlus
-            class="size-3.5"
-            :class="importingWorkspace ? 'animate-pulse' : ''"
             :stroke-width="1.75"
           />
         </IconButton>
