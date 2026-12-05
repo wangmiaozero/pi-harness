@@ -202,6 +202,15 @@ test.describe('Christmas skin', () => {
     await expect(page.locator('html')).toHaveAttribute('data-visual-skin', 'christmas-snowman')
 
     await openHistory(page, workspaceRoot)
+    const effects = page.getByTestId('christmas-snow-panel-toggle')
+    const panel = page.getByTestId('christmas-snow-panel-card')
+    await effects.click()
+    const autoPlow = panel.getByRole('switch', { name: '自动铲雪车', exact: true })
+    await autoPlow.click()
+    await expect(autoPlow).toHaveAttribute('aria-checked', 'false')
+    await page.keyboard.press('Escape')
+    await expect(panel).toBeHidden()
+
     const bubble = page.getByTestId('assistant-turn').locator('.assistant-message-body').last()
     const paragraph = bubble.getByText(/^已将用户消息放到右侧/)
     const code = bubble.locator('pre')
@@ -241,13 +250,12 @@ test.describe('Christmas skin', () => {
         })
     }
 
-    const effects = page.getByTestId('christmas-snow-panel-toggle')
     await effects.click()
-    await page.getByTestId('christmas-action-burst').click()
+    await panel.getByTestId('christmas-action-burst').click()
     await page.keyboard.press('Escape')
     await expect.poll(() => christmasDecorations(page)).toMatchObject({
       groundSnowCenter: true,
-      composerSnowCenter: true,
+      composerSnowSettled: true,
       statusAtBottom: true,
       transcriptClearance: 40,
       covered: []
@@ -255,22 +263,16 @@ test.describe('Christmas skin', () => {
     await page.screenshot({ path: testInfo.outputPath('christmas-lower-snow.png') })
 
     await effects.click()
-    await page.getByTestId('christmas-action-plow').click()
+    const plow = panel.getByTestId('christmas-action-plow')
+    await expect(plow).toBeVisible()
+    await christmasDecorations(page, true)
+    await plow.click()
     await page.keyboard.press('Escape')
-    const visiblePlows = { groundPlow: false, composerPlow: false }
-    await expect
-      .poll(async () => {
-        const frame = await christmasDecorations(page)
-        // The sweeps have different distances and can reach the sampled areas at different times.
-        visiblePlows.groundPlow ||= frame.groundPlow
-        visiblePlows.composerPlow ||= frame.composerPlow
-        return { ...visiblePlows, covered: frame.covered }
-      })
-      .toMatchObject({
-        groundPlow: true,
-        composerPlow: true,
-        covered: []
-      })
+    await expect.poll(() => christmasDecorations(page)).toMatchObject({
+      groundPlow: true,
+      composerPlow: true,
+      covered: []
+    })
     await page.screenshot({ path: testInfo.outputPath('christmas-workspace-plows.png') })
   })
 })
@@ -449,9 +451,11 @@ async function openHistory(page: Page, workspaceRoot: string) {
   ).toBeVisible()
 }
 
-async function christmasDecorations(page: Page) {
-  return page.getByTestId('christmas-snow-overlay').evaluate((element) => {
-    const canvas = element as HTMLCanvasElement
+async function christmasDecorations(page: Page, observeManualPlow = false) {
+  return page.getByTestId('christmas-snow-overlay').evaluate((element, observeManualPlow) => {
+    const canvas = element as HTMLCanvasElement & {
+      observedPlows?: { groundPlow: boolean; composerPlow: boolean }
+    }
     const context = canvas.getContext('2d')!
     const frame = canvas.getBoundingClientRect()
     const scale = canvas.width / frame.width
@@ -510,6 +514,17 @@ async function christmasDecorations(page: Page) {
     }
     const centerLeft = composer.left + composer.width * 0.25
     const centerWidth = composer.width * 0.5
+    const composerDrift = pixels(new DOMRect(centerLeft, composer.top - 5, centerWidth, 6))
+    // Settled snow has a blue gradient along the ledge. Passing flakes there are translucent.
+    const composerSnowSettled = composerDrift.some(
+      (red, i) =>
+        i % 4 === 0 &&
+        red >= 195 &&
+        composerDrift[i + 1] >= 215 &&
+        composerDrift[i + 2] >= 230 &&
+        composerDrift[i + 2] - red >= 12 &&
+        composerDrift[i + 3] >= 240
+    )
     const hasPlow = (top: number, baseline: number) => {
       const left = transcript.left + transcript.width * 0.15
       const colors = pixels(new DOMRect(left, top, transcript.width * 0.7, baseline - top))
@@ -525,6 +540,20 @@ async function christmasDecorations(page: Page) {
       // Paint, cab windows and wheels all need to be visible during the pass.
       return hasColor(217, 52, 43) && hasColor(143, 208, 255) && hasColor(30, 32, 38)
     }
+    if (observeManualPlow) {
+      const button = document.querySelector('[data-testid="christmas-action-plow"]')
+      if (!button) throw new Error('Manual plow button not found')
+      const observed = { groundPlow: false, composerPlow: false }
+      canvas.observedPlows = observed
+      const captureFrame = () => {
+        if (!canvas.isConnected) return
+        observed.groundPlow ||= hasPlow(frame.bottom - 50, frame.bottom)
+        observed.composerPlow ||= hasPlow(composer.top - 33, composer.top)
+        if (!observed.groundPlow || !observed.composerPlow) requestAnimationFrame(captureFrame)
+      }
+      // Both passes must be observed from the click, even while Playwright closes the panel.
+      button.addEventListener('click', () => requestAnimationFrame(captureFrame), { once: true })
+    }
     return {
       headerLights: [navigation, newSession, workspaceMain].every(hasHeaderLightOver),
       headerLightsFlushWithContent: [headerLights, navigation, sidebar, workspaceMain].every(
@@ -536,9 +565,8 @@ async function christmasDecorations(page: Page) {
       groundSnow: hasSnow(frame.left, frame.bottom, frame.width),
       composerSnow: hasSnow(composer.left, composer.top, composer.width),
       groundSnowCenter: hasSnow(centerLeft, frame.bottom, centerWidth),
-      composerSnowCenter: hasSnow(centerLeft, composer.top, centerWidth),
-      groundPlow: hasPlow(frame.bottom - 50, frame.bottom),
-      composerPlow: hasPlow(composer.top - 33, composer.top),
+      composerSnowSettled,
+      ...canvas.observedPlows,
       statusAtBottom: status.bottom === frame.bottom,
       transcriptClearance: Math.round(composer.top - scroller.bottom),
       tokensRaised: (() => {
@@ -566,7 +594,7 @@ async function christmasDecorations(page: Page) {
         return pixels(region).some((alpha, i) => i % 4 === 3 && alpha > 0)
       })
     }
-  })
+  }, observeManualPlow)
 }
 
 async function emitAgentEvent(electronApp: ElectronApplication, event: Record<string, unknown>) {
