@@ -390,6 +390,20 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       Boolean(sessions.currentId && sessions.current) &&
       activeSessionWorkspaceId.value === sessions.currentId
   )
+  // An open workspace (project folders synced with Main) is browsable even when
+  // no conversation is selected, so the files panel is never empty by default.
+  const canBrowseFiles = computed(
+    () => hasSessionWorkspace.value || workspaceFolders.value.length > 0
+  )
+  // An open workspace without a selected conversation has to load its tree on
+  // demand; restore paths that only rebind Main skip the file load.
+  watch(
+    canBrowseFiles,
+    (next) => {
+      if (next && !files.value.length && !filesLoading.value) void refreshContent()
+    },
+    { flush: 'post' }
+  )
   const sessionFileTabs = computed(() =>
     hasSessionWorkspace.value
       ? tabs.value.filter((tab) => tab.kind === 'file' && Boolean(folderForPath(tab.filePath)))
@@ -549,7 +563,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 
   function openFileTab(filePath: string, title: string, line?: number): boolean {
     const folder = folderForPath(filePath)
-    if (!hasSessionWorkspace.value || !folder) return false
+    if (!canBrowseFiles.value || !folder) return false
     const id = `file:${filePath}`
     const tabTitle = isMultiRoot.value && !title.includes('/') ? `${folder.name}/${title}` : title
     if (!tabs.value.some((t) => t.id === id)) {
@@ -671,8 +685,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       version === filesLoadVersion &&
       scopeVersion === fileScopeVersion &&
       sessionId === sessions.currentId &&
-      hasSessionWorkspace.value
-    if (!hasSessionWorkspace.value) {
+      canBrowseFiles.value
+    if (!canBrowseFiles.value) {
       files.value = []
       fileChildren.value = {}
       filesLoading.value = false
@@ -734,14 +748,14 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 
   async function loadDirectory(directory: string): Promise<FileTreeEntry[]> {
     const folder = folderForPath(directory)
-    if (!hasSessionWorkspace.value || !folder) return []
+    if (!canBrowseFiles.value || !folder) return []
     const version = fileScopeVersion
     const sessionId = sessions.currentId
     const listed = await callApi(() => getApi().files.list(directory))
     if (
       version !== fileScopeVersion ||
       sessionId !== sessions.currentId ||
-      !hasSessionWorkspace.value
+      !canBrowseFiles.value
     )
       return []
     const entries = listed.map((entry) => ({ ...entry, workspaceFolderId: folder?.id }))
@@ -888,7 +902,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     }
     hydrated.value = true
     if (sessions.currentId) await restoreSessionWorkspace(sessions.currentId)
-    else await replaceActiveWorkspace([], null)
+    else await restoreDraftWorkspace()
     persist()
   }
 
@@ -1422,13 +1436,13 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     scope: FileSearchScope = 'workspace',
     folderId?: string
   ): Promise<FileSearchHit[]> {
-    if (!hasSessionWorkspace.value) return []
+    if (!canBrowseFiles.value) return []
     const version = fileScopeVersion
     const sessionId = sessions.currentId
     const hits = await callApi(() => getApi().workspace.search(query, scope, folderId))
     return version === fileScopeVersion &&
       sessionId === sessions.currentId &&
-      hasSessionWorkspace.value
+      canBrowseFiles.value
       ? hits.filter((hit) => Boolean(folderForPath(hit.absolutePath)))
       : []
   }
@@ -1907,6 +1921,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     fileRevealTarget,
     revealFileInTree,
     hasSessionWorkspace,
+    canBrowseFiles,
     activeTabId,
     activeTab,
     activeDiffPreview,

@@ -147,7 +147,8 @@ test('project actions belong to the project row; chats only rename and delete', 
   await expect(session).toHaveCount(0)
   await expect(project).toContainText('skills')
   await page.getByTestId('workspace-toggle-files').click()
-  await expect(page.getByTestId('workspace-files-unavailable')).toBeVisible()
+  await expect(page.getByTestId('workspace-files-unavailable')).toHaveCount(0)
+  await expect(page.getByTestId('workspace-file-tree')).toBeVisible()
   // Git reads all workspace projects, so the project stays visible without any session.
   await openOverflowPage(page, 'git')
   await expect(page.getByTestId('git-repository-sidebar')).toContainText('skills')

@@ -131,7 +131,8 @@ for (const kind of ['folders', 'code-workspace', 'mixed'] as const) {
     await expect(page.getByTestId('workspace-project-0')).toContainText(projectName)
     await expect(page.getByTestId('workspace-new-session')).toBeEnabled()
     await page.getByTestId('workspace-toggle-files').click()
-    await expect(page.getByTestId('workspace-files-unavailable')).toBeVisible()
+    await expect(page.getByTestId('workspace-files-unavailable')).toHaveCount(0)
+    await expect(page.getByTestId('workspace-file-tree')).toBeVisible()
     // The imported project appears in the workspace-wide Git view.
     await openOverflowPage(page, 'git')
     await expect(page.getByTestId('git-repository-sidebar')).toContainText(projectName)
@@ -184,7 +185,8 @@ for (const kind of ['folders', 'code-workspace', 'mixed'] as const) {
     if (!(await page.getByTestId('workspace-files-panel').isVisible())) {
       await page.getByTestId('workspace-toggle-files').click()
     }
-    await expect(page.getByTestId('workspace-files-unavailable')).toBeVisible()
+    await expect(page.getByTestId('workspace-files-unavailable')).toHaveCount(0)
+    await expect(page.getByTestId('workspace-file-tree')).toBeVisible()
     await openOverflowPage(page, 'git')
     await expect(page.getByTestId('git-repository-sidebar')).toContainText(projectName)
     await page.locator('a[href="#/workspace"]').click()

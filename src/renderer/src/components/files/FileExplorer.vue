@@ -1,8 +1,17 @@
 <script setup lang="ts">
-import { computed, nextTick, provide, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, provide, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'
-import { ChevronDown, ChevronRight, Folder, LoaderCircle, RefreshCw, Upload } from '@lucide/vue'
+import {
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Copy,
+  Folder,
+  LoaderCircle,
+  RefreshCw,
+  Upload
+} from '@lucide/vue'
 import { useWorkspaceStore } from '@renderer/stores/workspace'
 import { useSessionStore } from '@renderer/stores/sessions'
 import { callApi, getApi } from '@renderer/composables/useApi'
@@ -23,13 +32,34 @@ const selectedDirectory = ref<string | null>(null)
 const searchQuery = ref('')
 const searchHits = ref<FileSearchHit[]>([])
 const searching = ref(false)
+const copiedPath = ref<string | null>(null)
+let copiedResetTimer: ReturnType<typeof setTimeout> | null = null
+
+async function copyPath(path: string) {
+  if (!path) return
+  try {
+    await callApi(() => getApi().system.copyText(path))
+  } catch {
+    try {
+      await navigator.clipboard.writeText(path)
+    } catch {
+      toast.error(t('workspace.copyPathFailed'))
+      return
+    }
+  }
+  copiedPath.value = path
+  if (copiedResetTimer) clearTimeout(copiedResetTimer)
+  copiedResetTimer = setTimeout(() => {
+    copiedPath.value = null
+  }, 1500)
+}
+
+onBeforeUnmount(() => {
+  if (copiedResetTimer) clearTimeout(copiedResetTimer)
+})
 
 const folders = computed(() =>
-  sessions.currentId &&
-  sessions.current &&
-  workspace.activeSessionWorkspaceId === sessions.currentId
-    ? workspace.workspaceFolders
-    : []
+  workspace.canBrowseFiles ? workspace.workspaceFolders : []
 )
 const currentDirectory = computed(
   () => selectedDirectory.value ?? workspace.listedPath ?? workspace.currentCwd
@@ -84,6 +114,10 @@ provide<FileTreeApi>(FILE_TREE_API, {
   isExpanded,
   childrenOf,
   openEntry,
+  copyPath,
+  isCopied: (path) => copiedPath.value === path,
+  copyPathLabel: t('workspace.copyPath'),
+  copiedLabel: t('workspace.copyPathDone'),
   isSelected: (path) =>
     workspace.fileRevealTarget?.sessionId === sessions.currentId &&
     workspace.fileRevealTarget.path === path
@@ -325,22 +359,39 @@ async function runSearch() {
 
   <ul v-else class="px-1 py-1">
     <li v-for="folder in folders" :key="folder.id">
-      <button
-        class="flex w-full items-center gap-1.5 rounded-[var(--radius-sm)] px-2 py-1 text-left text-[12px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
-        @click="toggleDir(folder.resolvedPath)"
+      <div
+        class="group/file flex items-center rounded-[var(--radius-sm)] hover:bg-[var(--bg-hover)] focus-within:bg-[var(--bg-hover)]"
       >
-        <ChevronDown
-          v-if="isExpanded(folder.resolvedPath)"
-          class="size-3 shrink-0"
-          :stroke-width="1.75"
-        />
-        <ChevronRight v-else class="size-3 shrink-0" :stroke-width="1.75" />
-        <Folder class="size-3.5 shrink-0" :stroke-width="1.75" />
-        <span class="min-w-0 flex-1 truncate">{{ folder.name }}</span>
-        <span class="text-[10px] text-[var(--text-tertiary)]">
-          {{ folder.exists === false ? $t('workspace.missingFolder') : '' }}
-        </span>
-      </button>
+        <button
+          class="flex min-w-0 flex-1 items-center gap-1.5 rounded-[var(--radius-sm)] px-2 py-1 text-left text-[12px] text-[var(--text-secondary)] focus-visible:outline-none"
+          :data-file-path="folder.resolvedPath"
+          :title="folder.resolvedPath"
+          @click="toggleDir(folder.resolvedPath)"
+        >
+          <ChevronDown
+            v-if="isExpanded(folder.resolvedPath)"
+            class="size-3 shrink-0"
+            :stroke-width="1.75"
+          />
+          <ChevronRight v-else class="size-3 shrink-0" :stroke-width="1.75" />
+          <Folder class="size-3.5 shrink-0" :stroke-width="1.75" />
+          <span class="min-w-0 flex-1 truncate">{{ folder.name }}</span>
+          <span class="text-[10px] text-[var(--text-tertiary)]">
+            {{ folder.exists === false ? $t('workspace.missingFolder') : '' }}
+          </span>
+        </button>
+        <button
+          type="button"
+          class="mr-1 hidden size-5 shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-[var(--text-tertiary)] hover:text-[var(--text-primary)] focus-visible:inline-flex focus-visible:shadow-[var(--focus-ring)] focus-visible:outline-none group-hover/file:inline-flex"
+          :data-testid="`file-copy-path-${folder.resolvedPath}`"
+          :title="copiedPath === folder.resolvedPath ? $t('workspace.copyPathDone') : $t('workspace.copyPath')"
+          :aria-label="copiedPath === folder.resolvedPath ? $t('workspace.copyPathDone') : $t('workspace.copyPath')"
+          @click.stop="copyPath(folder.resolvedPath)"
+        >
+          <Check v-if="copiedPath === folder.resolvedPath" class="size-3" :stroke-width="2" />
+          <Copy v-else class="size-3" :stroke-width="1.75" />
+        </button>
+      </div>
       <ul v-if="isExpanded(folder.resolvedPath) && folder.exists" class="ml-4">
         <FileTreeNode
           v-for="entry in childrenOf(folder.resolvedPath)"
