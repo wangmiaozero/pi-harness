@@ -1,0 +1,43 @@
+name: Set up native toolchain
+description: Install the pinned Node.js and pnpm versions for native jobs.
+
+runs:
+  using: composite
+  steps:
+    - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      with:
+        version: 9.12.1
+    - if: runner.os != 'macOS' || runner.arch != 'X64'
+      uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version-file: .nvmrc
+        cache: pnpm
+    - name: Install verified Node.js for Intel macOS
+      if: runner.os == 'macOS' && runner.arch == 'X64'
+      shell: bash
+      run: |
+        read -r version url checksum < <(node -e '
+          const { node } = require("./src/main/runtime/catalog.json")
+          const asset = node.assets["darwin-x64"]
+          console.log(node.version, new URL(asset.file, node.baseUrl).href, asset.sha256)
+        ')
+        test "$version" = "$(cat .nvmrc)"
+        node_dir=$(mktemp -d "$RUNNER_TEMP/pi-harness-node.XXXXXX")
+        archive="$node_dir/node.tar.gz"
+        curl --fail --location --silent --show-error --max-time 180 --output "$archive" "$url"
+        printf '%s  %s\n' "$checksum" "$archive" | shasum -a 256 --check
+        tar -xzf "$archive" --strip-components 1 -C "$node_dir"
+        test "$("$node_dir/bin/node" -p 'process.version + " " + process.arch')" = "v$version x64"
+        printf '%s\n' "$node_dir/bin" >> "$GITHUB_PATH"
+    - name: Locate the pnpm store on Intel macOS
+      if: runner.os == 'macOS' && runner.arch == 'X64'
+      id: pnpm-store
+      shell: bash
+      run: |
+        store_path=$(pnpm store path --silent)
+        printf 'path=%s\n' "$store_path" >> "$GITHUB_OUTPUT"
+    - if: runner.os == 'macOS' && runner.arch == 'X64'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.pnpm-store.outputs.path }}
+        key: node-pnpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
