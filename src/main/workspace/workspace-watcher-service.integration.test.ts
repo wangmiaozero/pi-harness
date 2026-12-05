@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdir, mkdtemp, readdir, rename, rm, symlink, unlink, writeFile } from 'node:fs/promises'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
@@ -7,9 +7,12 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { WorkspaceWatcherService } from './workspace-watcher-service'
 
-describe.each(process.platform === 'darwin' ? (['darwin', 'linux'] as const) : [process.platform])(
+const macBackends = ['darwin', 'polling'] as const
+
+describe.each(process.platform === 'darwin' ? macBackends : [process.platform])(
   'WorkspaceWatcherService (%s backend)',
-  (platform) => {
+  (backend) => {
+    const platform = backend === 'polling' ? 'linux' : backend
     let directory = ''
     let service: WorkspaceWatcherService | null = null
 
@@ -19,9 +22,19 @@ describe.each(process.platform === 'darwin' ? (['darwin', 'linux'] as const) : [
       await service.ready()
     }
 
+    beforeEach(() => {
+      // Chokidar can complete its scan before macOS starts delivering FSEvents.
+      // Exercise Chokidar with real filesystem polling when running it on macOS.
+      if (backend === 'polling') vi.stubEnv('CHOKIDAR_USEPOLLING', '1')
+    })
+
     afterEach(async () => {
-      await service?.close()
-      if (directory) await rm(directory, { recursive: true, force: true })
+      try {
+        await service?.close()
+        if (directory) await rm(directory, { recursive: true, force: true })
+      } finally {
+        vi.unstubAllEnvs()
+      }
     })
 
     it('keeps home config edits live without subscribing to app state or nested home trees', async () => {
