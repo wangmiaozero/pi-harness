@@ -20,8 +20,11 @@ import type { HarnessEventEnvelope, HarnessRun } from '@shared/types/harness'
 import type { PluginRecord } from '@shared/harness-plugins/types'
 import type { PluginProcessFactory } from './process-host'
 import { OrchestratorService } from '../orchestrator/orchestrator-service'
-import { OrchestrationStore, EMPTY_ORCHESTRATION_STORE } from '../orchestrator/orchestration-store'
-import { JsonStore } from '../../services/storage'
+import {
+  OrchestrationStore,
+  EMPTY_ORCHESTRATION_STORE,
+  type OrchestrationStoreRecord
+} from '../orchestrator/orchestration-store'
 
 let buildDir: string, worker: string, dir: string, host: HarnessPluginHost
 const children: ChildProcess[] = []
@@ -423,12 +426,15 @@ describe('Harness plugin lifecycle and real SDK process execution', () => {
     expect(listeners.size).toBe(0)
   })
   it('materializes the declarative team example through the real orchestrator without starting it or bypassing review gates', async () => {
-    const store = new OrchestrationStore(
-      new JsonStore(
-        path.join(dir, 'orchestration.json'),
-        structuredClone(EMPTY_ORCHESTRATION_STORE)
-      )
-    )
+    // Exercise team creation without waiting for a durable write for every agent and task.
+    let record = structuredClone(EMPTY_ORCHESTRATION_STORE)
+    const store = new OrchestrationStore({
+      read: async () => record,
+      write: async (next: OrchestrationStoreRecord) => {
+        record = next
+      }
+    })
+    const processFactory = vi.fn(factory)
     const startSession = vi.fn(),
       orchestrator = new OrchestratorService(store, {
         startSession,
@@ -438,7 +444,7 @@ describe('Harness plugin lifecycle and real SDK process execution', () => {
         getOrchestrationTimeline: () => []
       } as unknown as ConstructorParameters<typeof OrchestratorService>[1])
     await host.close()
-    host = new HarnessPluginHost({ ...options(), orchestrator })
+    host = new HarnessPluginHost({ ...options(), orchestrator, processFactory })
     await host.initialize()
     const id = await example('team-template')
     await host.setEnabled(id, true)
@@ -452,6 +458,7 @@ describe('Harness plugin lifecycle and real SDK process execution', () => {
     expect(startSession).not.toHaveBeenCalled()
     await host.setEnabled(id, false)
     await expect(host.applyTeam(id, 'development-review', dir)).rejects.toThrow(/inactive/)
+    expect(processFactory).not.toHaveBeenCalled()
   })
   it('isolates an active process exit and evaluator timeout without changing the core Run', async () => {
     const id = await custom(

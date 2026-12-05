@@ -128,7 +128,9 @@ function cap<T>(items: T[], max = MAX_RECORDS): T[] {
 
 /** Repository over the persisted orchestration graph. */
 export class OrchestrationStore {
-  constructor(private readonly store: JsonStore<OrchestrationStoreRecord>) {}
+  constructor(
+    private readonly store: Pick<JsonStore<OrchestrationStoreRecord>, 'read' | 'write'>
+  ) {}
 
   private async read(): Promise<OrchestrationStoreRecord> {
     const raw = await this.store.read()
