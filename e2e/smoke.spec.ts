@@ -231,8 +231,9 @@ test.describe('Pi-Harness smoke', () => {
     await workspaceSidebar.dispatchEvent('dragleave')
     await expect(page.getByTestId('project-drop-overlay')).toHaveCount(0)
     await page.getByTestId('workspace-toggle-files').click()
-    await expect(page.getByTestId('workspace-files-unavailable')).toBeVisible()
-    await expect(page.getByTestId('workspace-files-unavailable').getByRole('button')).toHaveCount(0)
+    // The managed default workspace is a real folder, so the tree lists it without a session.
+    await expect(page.getByTestId('workspace-files-unavailable')).toHaveCount(0)
+    await expect(page.getByTestId('workspace-file-tree')).toBeVisible()
     if (process.env.PI_HARNESS_DESIGN_QA_DIR) {
       await page.screenshot({
         path: path.join(process.env.PI_HARNESS_DESIGN_QA_DIR, 'workspace-default.png')
@@ -408,7 +409,8 @@ test.describe('Pi-Harness smoke', () => {
     await expect(page.getByTestId('workspace-project-0')).toContainText('explicit-project')
     await expect(page.getByTestId('workspace-draft-session')).toBeVisible()
     await page.getByTestId('workspace-toggle-files').click()
-    await expect(page.getByTestId('workspace-files-unavailable')).toBeVisible()
+    await expect(page.getByTestId('workspace-files-unavailable')).toHaveCount(0)
+    await expect(page.getByTestId('workspace-file-tree')).toBeVisible()
     // The imported project shows up in the workspace-wide Git view without a session.
     await openOverflowPage(page, 'git')
     await expect(page.getByTestId('git-repository-sidebar')).toContainText('explicit-project')

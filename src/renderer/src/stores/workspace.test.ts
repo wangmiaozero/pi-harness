@@ -259,19 +259,40 @@ describe('conversation file panel', () => {
     expect(workspace.activeFileTab).toBeNull()
   })
 
-  it('never lists or searches draft/global folders without a selected session', async () => {
+  it('lists and searches an open workspace without a selected session', async () => {
+    const workspace = useWorkspaceStore()
+    const list = vi.fn(async () => [
+      { name: 'index.ts', path: '/code/draft/index.ts', isDirectory: false }
+    ])
+    const search = vi.fn(async () => [
+      {
+        workspaceFolderName: 'draft',
+        relativePath: 'index.ts',
+        absolutePath: '/code/draft/index.ts'
+      }
+    ])
+    window.piSwitch = { files: { list }, workspace: { search } } as unknown as PiSwitchAPI
+    workspace.addProjectRoot('/code/draft')
+    await workspace.loadFiles()
+    expect(list).toHaveBeenCalledWith('/code/draft')
+    expect(await workspace.loadDirectory('/code/draft')).toHaveLength(1)
+    expect(await workspace.searchFiles('index')).toHaveLength(1)
+    workspace.openFileTab('/code/draft/index.ts', 'index.ts')
+    expect(workspace.sessionFileTabs).toEqual([])
+  })
+
+  it('lists nothing when no workspace is open and no session is selected', async () => {
     const workspace = useWorkspaceStore()
     const list = vi.fn()
     const search = vi.fn()
     window.piSwitch = { files: { list }, workspace: { search } } as unknown as PiSwitchAPI
-    workspace.addProjectRoot('/code/draft')
+    expect(workspace.canBrowseFiles).toBe(false)
     await workspace.loadFiles()
     expect(await workspace.loadDirectory('/code/draft')).toEqual([])
     expect(await workspace.searchFiles('index')).toEqual([])
     workspace.openFileTab('/code/draft/index.ts', 'index.ts')
     expect(list).not.toHaveBeenCalled()
     expect(search).not.toHaveBeenCalled()
-    expect(workspace.sessionFileTabs).toEqual([])
     expect(workspace.tabs).toEqual([])
   })
 
