@@ -96,7 +96,15 @@ export const STARTUP_PALETTES: Record<StartupVariant, StartupPalette> = {
   ropeGlm: ropePalette('#0e1218', '#7aa2ff', '#b9d0ff', '#eef3ff'),
   ropeGrok: ropePalette('#1a140c', '#e2b340', '#ffe0a0', '#fff4d8'),
   ropeKimi: ropePalette('#10141c', '#9aa4ff', '#d5d9ff', '#f3f4ff'),
-  ropeQwen: ropePalette('#0e1620', '#5b8def', '#b7d0ff', '#eaf2ff')
+  ropeQwen: ropePalette('#0e1620', '#5b8def', '#b7d0ff', '#eaf2ff'),
+  christmasSnowman: {
+    background: '#07142a',
+    text: '#fff7ec',
+    accent: '#ffd36b',
+    secondary: '#e5484d',
+    tertiary: '#4fd18b',
+    particles: ['#ffffff', '#ffd36b', '#e5484d', '#4fd18b']
+  }
 }
 
 function ropePalette(
@@ -195,6 +203,8 @@ export function particleOrigin(
       const slot = ROPE_PARTICLE_SLOT[variant] ?? 0
       return [width * (0.03 + slot * 0.095) + 7, height * (0.11 + slot * 0.055)]
     }
+    case 'christmasSnowman':
+      return [width * (0.5 + (random - 0.5) * (0.25 + t)), -height * (0.08 + t * 0.42)]
     case 'none':
     default: {
       const radius = Math.max(width, height) * (0.25 + random2 * 0.6)

@@ -19,13 +19,15 @@ export const MASCOT_STYLES = [
   'ropeGlm',
   'ropeGrok',
   'ropeKimi',
-  'ropeQwen'
+  'ropeQwen',
+  'christmasSnowman'
 ] as const
 
 export type MascotStyle = (typeof MASCOT_STYLES)[number]
 
 export const DEFAULT_MASCOT_STYLE: MascotStyle = 'none'
 export const STARSHIP_COCKPIT_MASCOT_STYLE: MascotStyle = 'starshipCockpit'
+export const CHRISTMAS_MASCOT_STYLE: MascotStyle = 'christmasSnowman'
 
 export function resolveMascotStyle(style: MascotStyle): MascotStyle {
   return style

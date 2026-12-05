@@ -16,5 +16,10 @@ describe('thinking effect palette', () => {
     const ship = thinkingEffectPalette()
     expect(ship.kind).toBe('stars')
     expect(ship.deep[2]).toBeGreaterThan(ship.deep[0])
+
+    document.documentElement.dataset.visualSkin = 'christmas-snowman'
+    const christmas = thinkingEffectPalette()
+    expect(christmas.kind).toBe('stars')
+    expect(christmas.deep[0]).toBeGreaterThan(christmas.deep[2])
   })
 })

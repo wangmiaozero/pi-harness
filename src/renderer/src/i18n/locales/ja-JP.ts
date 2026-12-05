@@ -865,6 +865,8 @@ export const jaJP: MessageTree = {
     mascotMaidWhiteHint: '銀白のロングヘア、メイド服、白ストッキング',
     mascotStarshipCockpit: 'スターシップコックピット · フロストナビゲーター',
     mascotStarshipCockpitHint: '宇宙船コックピットに立つフロストナビゲーター',
+    mascotChristmasSnowman: 'クリスマスナイト · 雪だるま',
+    mascotChristmasSnowmanHint: '雪の聖夜、輝くツリーのそばの雪だるま',
     mascotNoirScholar: 'ノワール書斎 · シルバースカラー',
     mascotNoirScholarHint: '銀髪、チャコールの仕立て、温かみのあるアンティークゴールド',
     mascotMoonlitMaid: '月明かりのサロン · シルバーメイド',

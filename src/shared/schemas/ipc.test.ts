@@ -163,7 +163,8 @@ describe('IPC schemas', () => {
     'zhangJuzhengSnow',
     'mingMoon',
     'ropeDeepseek',
-    'ropeWhale'
+    'ropeWhale',
+    'christmasSnowman'
   ])('accepts the %s skin without changing color preference', (mascotStyle) => {
     expect(appSettingsPatchSchema.parse({ mascotStyle })).toEqual({ mascotStyle })
   })

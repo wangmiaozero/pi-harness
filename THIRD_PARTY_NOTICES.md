@@ -88,6 +88,35 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+## SnowTale
+
+- Project: [zeyu-snowtale/SnowTale](https://github.com/zeyu-snowtale/SnowTale), commit `55524ebb2b6dee7c82551109753477957b56e139`; itself inspired by [yike-shi/WINTER_IS_COMING](https://github.com/yike-shi/WINTER_IS_COMING).
+- Used as: the reference and adaptation source for the Christmas skin snow scene (snowfall, snow accumulation, snowballs and snowmen, shaking snow off, Santa's sleigh and gifts, string lights, growing trees, and snowplows). The macOS application and its music files are not embedded.
+- License: MIT.
+
+MIT License
+
+Copyright (c) 2026 Shi Yike
+Copyright (c) 2026 SnowTale Contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
 ## Pi and Node.js distributions
 
 - Pi Coding Agent 1.3.0: [earendil-works/pi](https://github.com/earendil-works/pi), MIT, Copyright (c) 2025 Mario Zechner. The complete license is retained with the distributed Pi files.

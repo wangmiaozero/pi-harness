@@ -29,6 +29,7 @@ const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
   'base64'
 )
+const SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="5"/></svg>'
 
 function zipFiles(files: Array<{ name: string; data: Buffer }>): { zip: Buffer; unpackedSize: number } {
   const locals: Buffer[] = []
@@ -145,6 +146,16 @@ describe('market zip extraction', () => {
   it('rejects a symlink entry', () => {
     expect(() => assertZipEntryMode(0o120000 << 16)).toThrow(/Rejected archive entry type/)
   })
+
+  it('rejects SVG assets in pet archives', async () => {
+    const dir = await temporary()
+    const archive = packed([{ name: 'assets/scene.svg', data: Buffer.from(SVG) }])
+    const file = path.join(dir, 'pet.zip')
+    await fs.writeFile(file, archive.zip)
+    await expect(extractMarketZip(file, path.join(dir, 'out'), archive.unpackedSize)).rejects.toThrow(
+      /Rejected archive file: assets\/scene\.svg/
+    )
+  })
 })
 
 describe('market installer', () => {
@@ -175,14 +186,16 @@ describe('market installer', () => {
                 accent: '#3aa0ff',
                 frameWidth: 330,
                 frameHeight: 384,
-                portraitAsset: 'assets/portrait.png'
+                portraitAsset: 'assets/portrait.png',
+                cssImages: { '--market-fixture-scene': 'assets/scene.svg' }
               }
             ]
           })
         )
       },
       { name: 'preview.png', data: PNG },
-      { name: 'assets/portrait.png', data: PNG }
+      { name: 'assets/portrait.png', data: PNG },
+      { name: 'assets/scene.svg', data: Buffer.from(SVG) }
     ])
     let base = ''
     base = await listen((request, response) => {
@@ -205,6 +218,7 @@ describe('market installer', () => {
     })
     const result = await installer.install('@piharness/theme-deepseek')
     expect(result).toMatchObject({ packId: 'deepseek', updated: false })
+    await expect(fs.readFile(path.join(root, 'themes', 'deepseek', 'assets', 'scene.svg'), 'utf8')).resolves.toBe(SVG)
     await expect(fs.readFile(path.join(root, 'themes', 'manual', 'keep.txt'), 'utf8')).resolves.toBe('keep')
     await expect(fs.readFile(path.join(root, 'registry.json'), 'utf8')).resolves.toContain('sha512-abc')
     const again = await installer.install('@piharness/theme-deepseek')

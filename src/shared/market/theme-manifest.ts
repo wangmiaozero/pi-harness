@@ -131,3 +131,13 @@ export function validateThemePackManifest(value: unknown): ThemePackManifest {
 export function themeAssetUrl(manifest: ThemePackManifest, assetPath: string): string {
   return marketFileUrl('theme' satisfies MarketUrlKind, manifest.id, assetPath)
 }
+
+export function declaredThemeAssets(manifest: ThemePackManifest): Set<string> {
+  const files = new Set([manifest.preview])
+  for (const variant of manifest.variants) {
+    if (variant.portraitAsset) files.add(variant.portraitAsset)
+    for (const file of Object.values(variant.cssImages ?? {})) files.add(file)
+  }
+  for (const file of Object.values(manifest.startup ?? {})) files.add(file)
+  return files
+}

@@ -21,7 +21,8 @@ export const THEME_PACK_BY_STYLE: Partial<Record<MascotStyle, string>> = {
   ropeGlm: 'glm',
   ropeGrok: 'grok',
   ropeKimi: 'kimi',
-  ropeQwen: 'qwen'
+  ropeQwen: 'qwen',
+  christmasSnowman: 'christmas'
 }
 
 export function themePackForStyle(style: MascotStyle | null | undefined): string | null {

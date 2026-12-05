@@ -23,7 +23,8 @@ export const VISUAL_SKINS = {
   ropeGlm: { id: 'rope-glm', appearance: 'dark', portrait: true },
   ropeGrok: { id: 'rope-grok', appearance: 'dark', portrait: true },
   ropeKimi: { id: 'rope-kimi', appearance: 'dark', portrait: true },
-  ropeQwen: { id: 'rope-qwen', appearance: 'dark', portrait: true }
+  ropeQwen: { id: 'rope-qwen', appearance: 'dark', portrait: true },
+  christmasSnowman: { id: 'christmas-snowman', appearance: 'dark', portrait: false }
 } as const
 
 export interface VisualSkin {

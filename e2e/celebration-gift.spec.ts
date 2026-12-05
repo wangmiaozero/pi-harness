@@ -179,7 +179,8 @@ test('answers the birthday date, opens and saves a Pi-Harness gift, then retriev
   ])
   const instructions = messages.find(({ role }) => role === 'system' || role === 'developer')
   expect(instructions?.content).toContain('August 1')
-  expect(instructions?.content).toContain('short, original keepsake title and a warm note')
+  expect(instructions?.content).toContain('not a birthday wish to Pi-Harness')
+  expect(instructions?.content).toContain('warm note of one or two sentences that wishes the user well')
   await expect(fs.stat(collectibleFile)).rejects.toMatchObject({ code: 'ENOENT' })
 
   await card.getByTestId('celebration-gift-save').click()

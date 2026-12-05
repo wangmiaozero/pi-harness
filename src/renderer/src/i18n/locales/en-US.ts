@@ -871,6 +871,8 @@ export const enUS = {
     mascotMaidWhiteHint: 'Silver-white long hair, maid uniform, and white stockings',
     mascotStarshipCockpit: 'Starship Cockpit · Frost Navigator',
     mascotStarshipCockpitHint: 'Frost navigator aboard a starship cockpit',
+    mascotChristmasSnowman: 'Christmas Night · Snowman',
+    mascotChristmasSnowmanHint: 'A snowman by a glowing tree on a snowy Christmas night',
     mascotNoirScholar: 'Noir Study · Silver Scholar',
     mascotNoirScholarHint: 'Silver hair, charcoal tailoring, and warm antique gold',
     mascotMoonlitMaid: 'Moonlit Salon · Silver Maid',

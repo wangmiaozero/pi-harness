@@ -3,7 +3,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { createRequire } from 'node:module'
-import { MARKET_BARE_FILES, MARKET_FILE_EXTENSIONS, MARKET_LIMITS } from './limits'
+import { isThemeVectorFile, MARKET_BARE_FILES, MARKET_FILE_EXTENSIONS, MARKET_LIMITS } from './limits'
 
 const { Open } = createRequire(import.meta.url)('unzipper') as {
   Open: {
@@ -47,17 +47,18 @@ function assertSafeRelative(name: string): string {
   return normalized
 }
 
-function allowedFile(relative: string): boolean {
+function allowedFile(relative: string, theme: boolean): boolean {
   const base = path.posix.basename(relative).toLowerCase()
   if (MARKET_BARE_FILES.has(base)) return true
-  return MARKET_FILE_EXTENSIONS.has(path.posix.extname(base))
+  return MARKET_FILE_EXTENSIONS.has(path.posix.extname(base)) || (theme && isThemeVectorFile(relative))
 }
 
 export async function extractMarketZip(
   archive: string,
   destination: string,
   expectedUnpacked: number,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  theme = false
 ): Promise<void> {
   const zip = await Open.file(archive)
   let entries = 0
@@ -75,7 +76,7 @@ export async function extractMarketZip(
     }
     unpacked += entry.uncompressedSize
     if (unpacked > MARKET_LIMITS.maxUnpackedBytes) throw new MarketPackageError('Package unpacks beyond the size limit')
-    if (!allowedFile(relative)) throw new MarketPackageError(`Rejected archive file: ${relative}`)
+    if (!allowedFile(relative, theme)) throw new MarketPackageError(`Rejected archive file: ${relative}`)
     files.push({ relative, entry })
   }
   if (unpacked !== expectedUnpacked) throw new MarketPackageError('Package unpack size does not match the catalog')
@@ -90,14 +91,14 @@ export async function extractMarketZip(
       await fs.mkdir(path.dirname(target), { recursive: true })
       await pipeline(file.entry.stream(), createWriteStream(target, { flags: 'wx', mode: 0o644 }))
     }
-    await assertExtractedTree(destination)
+    await assertExtractedTree(destination, theme)
   } catch (error) {
     await fs.rm(destination, { recursive: true, force: true }).catch(() => undefined)
     throw error
   }
 }
 
-async function assertExtractedTree(root: string): Promise<void> {
+async function assertExtractedTree(root: string, theme: boolean): Promise<void> {
   const pending = [root]
   while (pending.length) {
     const current = pending.pop()!
@@ -111,7 +112,7 @@ async function assertExtractedTree(root: string): Promise<void> {
       }
       if (!stat.isFile()) throw new MarketPackageError(`Rejected special file: ${entry.name}`)
       const relative = path.relative(root, full).replaceAll('\\', '/')
-      if (!allowedFile(relative)) throw new MarketPackageError(`Rejected extracted file: ${relative}`)
+      if (!allowedFile(relative, theme)) throw new MarketPackageError(`Rejected extracted file: ${relative}`)
     }
   }
 }

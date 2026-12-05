@@ -57,7 +57,7 @@ defineProps<{ assistantName: string; text: string; streaming?: boolean }>()
   padding: 10px 14px 0;
 }
 .assistant-turn-content :deep(.message-part .assistant-message-body) {
-  padding: 0;
+  padding: var(--assistant-message-padding, 0);
 }
 .assistant-turn-content :deep(.activity-group-summary) {
   padding-inline: 0;

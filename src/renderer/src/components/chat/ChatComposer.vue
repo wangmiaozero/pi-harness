@@ -1518,6 +1518,7 @@ onBeforeUnmount(() => {
 <template>
   <div
     data-testid="chat-composer"
+    data-snow-surface="composer"
     class="command-console relative overflow-visible bg-[var(--bg-workspace)] px-4 py-3 transition-colors min-[1080px]:pr-[132px]"
     :class="[
       dragActive ? 'bg-[var(--accent-tint)] shadow-[inset_0_0_0_1px_var(--accent)]' : '',

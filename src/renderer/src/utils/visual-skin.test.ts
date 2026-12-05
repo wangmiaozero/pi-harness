@@ -3,6 +3,7 @@ import { applyTheme } from './theme'
 import {
   applyVisualSkin,
   getActiveVisualSkin,
+  installedThemeImage,
   isStarshipCockpitActive,
   selectedThemePackMissing,
   setInstalledThemeAssets,
@@ -133,6 +134,35 @@ describe('visual skin transitions', () => {
     applyVisualSkin({ ...activeSettings, mascotStyle: 'none', customSkinId: null })
     expect(document.documentElement.dataset.customSkin).toBeUndefined()
     expect(document.documentElement.style.getPropertyValue('--accent')).toBe('')
+  })
+})
+
+describe('christmas night visual skin', () => {
+  const christmas = { mascotStyle: 'christmasSnowman' as const, mascotUnlocked: true }
+
+  it('stays dark and needs its theme pack', () => {
+    applyVisualSkin(christmas)
+    applyTheme('light')
+    expect(document.documentElement.dataset.visualSkin).toBe('christmas-snowman')
+    expect(document.documentElement.dataset.portraitSkin).toBe('false')
+    expect(document.documentElement.dataset.appearance).toBe('dark')
+
+    setInstalledThemeAssets([])
+    expect(getActiveVisualSkin(christmas)).toBeUndefined()
+    setInstalledThemeAssets([{ packId: 'christmas', styles: ['christmasSnowman'] }])
+    expect(getActiveVisualSkin(christmas)?.id).toBe('christmas-snowman')
+  })
+
+  it('loads Christmas layers from a local pack with its own package id', () => {
+    const image = '--market-christmas-hero'
+    setInstalledThemeAssets([
+      { packId: 'winter-preview', styles: ['christmasSnowman'], cssImages: { [image]: 'assets/hero.svg' } }
+    ])
+    expect(getActiveVisualSkin(christmas)?.id).toBe('christmas-snowman')
+    expect(installedThemeImage(image)).toBe('pi-market://theme/winter-preview/assets/hero.svg')
+    setInstalledThemeAssets([])
+    expect(installedThemeImage(image)).toBeUndefined()
+    expect(document.documentElement.style.getPropertyValue(image)).toBe('')
   })
 })
 

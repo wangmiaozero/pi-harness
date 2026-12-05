@@ -255,7 +255,10 @@ const messageCopyText = computed(() => {
     </p>
 
     <template v-if="message.role === 'user'">
-      <div class="user-message-body px-3.5 py-2.5 text-[13px] text-[var(--text-primary)]">
+      <div
+        data-snow-surface
+        class="user-message-body px-3.5 py-2.5 text-[13px] text-[var(--text-primary)]"
+      >
         <div
           v-if="userSkillInvocation"
           data-testid="skill-invocation"
@@ -287,6 +290,7 @@ const messageCopyText = computed(() => {
 
     <template v-else-if="message.role === 'assistant'">
       <div
+        data-snow-surface
         class="assistant-message-body space-y-2"
         @click.capture="openMessageLink"
         @auxclick.capture="openMessageLink"

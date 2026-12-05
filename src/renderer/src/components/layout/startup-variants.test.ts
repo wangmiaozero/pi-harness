@@ -24,10 +24,10 @@ describe('startup quantum variants', () => {
         style !== 'none' &&
         resolveStartupVariant({ mascotStyle: style, mascotUnlocked: true }) === style
     )
-    expect(themed).toHaveLength(10)
-    expect(new Set(themed.map((style) => STARTUP_PALETTES[style].background)).size).toBe(10)
+    expect(themed).toHaveLength(11)
+    expect(new Set(themed.map((style) => STARTUP_PALETTES[style].background)).size).toBe(11)
     const origins = themed.map((style) => particleOrigin(style, 15, 100, 1200, 800, 0.35, 0.6))
-    expect(new Set(origins.map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`)).size).toBe(10)
+    expect(new Set(origins.map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`)).size).toBe(11)
   })
 
   it('keeps the rope startup on the DeepSeek portraits', () => {

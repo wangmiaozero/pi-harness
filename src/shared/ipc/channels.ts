@@ -318,6 +318,8 @@ export const IPC_INVOKE = {
   celebrationGiftGet: invoke('celebration-gift:get'),
   celebrationGiftGenerate: invoke('celebration-gift:generate'),
   celebrationGiftSave: invoke('celebration-gift:save'),
+  seasonalChristmasOffer: invoke('seasonal:christmas-offer'),
+  seasonalChristmasOfferAnswer: invoke('seasonal:christmas-offer-answer'),
 
   harnessGetState: invoke('harness:get-state'),
   harnessGetTools: invoke('harness:get-tools'),

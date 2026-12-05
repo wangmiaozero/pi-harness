@@ -914,6 +914,7 @@ defineExpose({ pickProject, addFolder, openWorkspaceFile, saveWorkspace, openRec
 
     <div
       data-testid="workspace-section-tabs"
+      data-snow-surface
       class="workspace-section-tabs grid shrink-0 gap-1 border-b border-[var(--border-subtle)] px-2 pb-2"
     >
       <button
@@ -939,7 +940,7 @@ defineExpose({ pickProject, addFolder, openWorkspaceFile, saveWorkspace, openRec
       </button>
     </div>
 
-    <div class="min-h-0 flex-1 overflow-y-auto">
+    <div data-snow-content class="min-h-0 flex-1 overflow-y-auto">
       <template v-if="section === 'workspace'">
         <div class="px-2 py-3" data-testid="workspace-session-tree">
           <section data-testid="workspace-chat-list">

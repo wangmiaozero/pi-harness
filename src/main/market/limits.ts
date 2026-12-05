@@ -21,3 +21,7 @@ export const MARKET_FILE_EXTENSIONS = new Set([
 ])
 
 export const MARKET_BARE_FILES = new Set(['license', 'notice', 'readme.md'])
+
+export function isThemeVectorFile(relative: string): boolean {
+  return relative.startsWith('assets/') && relative.toLowerCase().endsWith('.svg')
+}

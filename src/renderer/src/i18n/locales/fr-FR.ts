@@ -873,6 +873,8 @@ export const frFR: MessageTree = {
     mascotMaidWhiteHint: 'Longs cheveux blanc-argent, uniforme de maid et bas blancs',
     mascotStarshipCockpit: 'Cockpit de vaisseau · Navigatrice de givre',
     mascotStarshipCockpitHint: 'Navigatrice de givre à bord d\'un cockpit de vaisseau',
+    mascotChristmasSnowman: 'Nuit de Noël · Bonhomme de neige',
+    mascotChristmasSnowmanHint: "Un bonhomme de neige près d'un sapin illuminé, par une nuit de Noël enneigée",
     mascotNoirScholar: 'Étude noire · Érudit d\'argent',
     mascotNoirScholarHint: 'Cheveux argentés, tailleur anthracite et or antique chaleureux',
     mascotMoonlitMaid: 'Salon au clair de lune · Maid d\'argent',

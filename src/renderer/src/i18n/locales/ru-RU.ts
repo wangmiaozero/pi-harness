@@ -873,6 +873,8 @@ export const ruRU: MessageTree = {
     mascotMaidWhiteHint: 'Серебристо-белые длинные волосы, форма горничной и белые чулки',
     mascotStarshipCockpit: 'Кабина звездолёта · Ледяной навигатор',
     mascotStarshipCockpitHint: 'Ледяной навигатор на мостике звездолёта',
+    mascotChristmasSnowman: 'Рождественская ночь · Снеговик',
+    mascotChristmasSnowmanHint: 'Снеговик у сияющей ёлки снежной рождественской ночью',
     mascotNoirScholar: 'Нуарный кабинет · Серебряный учёный',
     mascotNoirScholarHint: 'Серебряные волосы, угольный костюм и тёплое антикварное золото',
     mascotMoonlitMaid: 'Лунный салон · Серебряная горничная',

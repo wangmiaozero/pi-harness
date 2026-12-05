@@ -844,6 +844,8 @@ export const zhTW: MessageTree = {
     mascotMaidWhiteHint: '銀白長髮、女僕裝與白色絲襪',
     mascotStarshipCockpit: '星際駕駛艙 · 霜藍導航員',
     mascotStarshipCockpitHint: '霜藍導航員與星際駕駛艙',
+    mascotChristmasSnowman: '聖誕之夜 · 雪人',
+    mascotChristmasSnowmanHint: '雪夜裡的雪人與閃亮的聖誕樹',
     mascotNoirScholar: '黑金書房 · 銀髮雅士',
     mascotNoirScholarHint: '銀髮黑衣與暖金點綴，沉靜的書房氛圍',
     mascotMoonlitMaid: '月白茶室 · 銀髮女僕',

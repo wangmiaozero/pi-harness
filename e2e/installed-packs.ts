@@ -128,6 +128,24 @@ const THEMES: ThemeFixture[] = [
   theme('qwen', [variant('ropeQwen', 'rope-qwen', 'dark', '#5b8def', 'assets/qwen.png')])
 ]
 
+const CHRISTMAS: ThemeFixture = theme('christmas', [
+  {
+    id: 'christmasSnowman',
+    skinId: 'christmas-snowman',
+    name: 'christmasSnowman',
+    appearance: 'dark',
+    portrait: false,
+    accent: '#e5484d',
+    sprite: 'assets/snowman.png',
+    images: Object.fromEntries(
+      ['sky', 'aurora', 'sleigh', 'hills', 'hero'].map((layer) => [
+        `--market-christmas-${layer}`,
+        `assets/christmas-${layer}.svg`
+      ])
+    )
+  }
+])
+
 function theme(id: string, variants: ThemeVariant[], files: string[] = []): ThemeFixture {
   return { id, variants, files }
 }
@@ -161,6 +179,9 @@ function writeAsset(file: string, bytes: Buffer): void {
 
 function bytesFor(file: string, sprites: ReadonlySet<string>): Buffer {
   if (file.endsWith('.jpg') || file.endsWith('.jpeg')) return JPEG
+  if (file.endsWith('.svg')) {
+    return Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 24"><circle cx="16" cy="12" r="8" fill="#f6c453"/></svg>')
+  }
   return sprites.has(file) ? PORTRAIT : SCENE
 }
 
@@ -197,8 +218,17 @@ function indexRecord(name: string, packId: string): IndexRecord {
 
 /** Minimal theme packs so portrait and starship surfaces can be selected in tests. */
 export function installThemeFixtures(userData: string): void {
+  writeThemes(userData, THEMES)
+}
+
+/** The Christmas skin alone, kept apart so other gallery counts stay unchanged. */
+export function installChristmasThemeFixture(userData: string): void {
+  writeThemes(userData, [CHRISTMAS])
+}
+
+function writeThemes(userData: string, packs: ThemeFixture[]): void {
   const index = readIndex(userData)
-  for (const pack of THEMES) {
+  for (const pack of packs) {
     const root = path.join(userData, 'market', 'themes', pack.id)
     const files = new Set<string>(['preview.png', ...pack.files])
     const sprites = new Set(pack.variants.map((item) => item.sprite))

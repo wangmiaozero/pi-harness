@@ -280,6 +280,53 @@ function drawThemeMotif(context: CanvasRenderingContext2D, elapsed: number): voi
     case 'deepseekPoster':
     case 'deepseekDream':
       break
+    case 'christmasSnowman': {
+      const top = cy - radius * 1.05
+      const tiers = 4
+      const outline: Array<[number, number]> = [[cx, top]]
+      for (let tier = 1; tier <= tiers; tier++) {
+        const y = top + tier * radius * 0.5
+        const half = radius * (0.2 + tier * 0.19)
+        outline.push([cx + half, y])
+        if (tier < tiers) outline.push([cx + half * 0.5, y])
+      }
+      const mirrored = outline
+        .slice(1)
+        .reverse()
+        .map(([x, y]) => [cx * 2 - x, y] as [number, number])
+      context.beginPath()
+      for (const [index, [x, y]] of [...outline, ...mirrored].entries()) {
+        if (index === 0) context.moveTo(x, y)
+        else context.lineTo(x, y)
+      }
+      context.closePath()
+      context.stroke()
+      for (let light = 0; light < 18; light++) {
+        const tier = 1 + (light % tiers)
+        const y = top + tier * radius * 0.5 - radius * 0.12
+        const spread = radius * (0.12 + tier * 0.15)
+        const x = cx + Math.sin(light * 2.3) * spread
+        context.globalAlpha = 0.25 + 0.35 * (0.5 + 0.5 * Math.sin(elapsed * 3 + light * 1.7))
+        context.fillStyle = [accent, secondary, tertiary][light % 3]
+        context.beginPath()
+        context.arc(x, y, 3, 0, Math.PI * 2)
+        context.fill()
+      }
+      context.globalAlpha = 0.6
+      context.fillStyle = accent
+      context.beginPath()
+      for (let point = 0; point < 10; point++) {
+        const angle = -Math.PI / 2 + (point * Math.PI) / 5
+        const r = point % 2 ? 6 : 15
+        const x = cx + Math.cos(angle) * r
+        const y = top - 4 + Math.sin(angle) * r
+        if (point === 0) context.moveTo(x, y)
+        else context.lineTo(x, y)
+      }
+      context.closePath()
+      context.fill()
+      break
+    }
     case 'mingMoon':
       context.strokeStyle = tertiary
       for (let ring = 0; ring < 3; ring++) {

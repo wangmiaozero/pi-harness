@@ -5,7 +5,7 @@ import { PET_MANIFESTS, PET_THEME_ORDER } from './manifests'
 
 describe('built-in pet manifests', () => {
   it('ships eighteen independent built-in themes', () => {
-    expect(Object.keys(PET_MANIFESTS)).toHaveLength(20)
+    expect(Object.keys(PET_MANIFESTS)).toHaveLength(21)
     expect(PET_THEME_ORDER).toEqual([
       'maidWhite',
       'office',
@@ -26,7 +26,8 @@ describe('built-in pet manifests', () => {
       'ropeGlm',
       'ropeGrok',
       'ropeKimi',
-      'ropeQwen'
+      'ropeQwen',
+      'christmasSnowman'
     ])
     expect(PET_MANIFESTS.maidWhite.priority).toBe(true)
     expect(PET_MANIFESTS.office.priority).toBe(true)

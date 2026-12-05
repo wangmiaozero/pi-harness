@@ -5,7 +5,11 @@ import os from 'node:os'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { redactSecretText } from '../src/main/services/logger'
-import { installPetFixtures, installThemeFixtures } from './installed-packs'
+import {
+  installChristmasThemeFixture,
+  installPetFixtures,
+  installThemeFixtures
+} from './installed-packs'
 import { IPC_INVOKE } from '../src/shared/ipc/channels'
 import type { StartupScheme } from '../src/shared/startup-selection'
 import type { AgentStateSnapshot, StartAgentSessionInput } from '../src/shared/types/workspace'
@@ -48,6 +52,7 @@ type Fixtures = {
   fakeAudio: boolean
   isolateSystemRuntime: boolean
   themePacks: boolean
+  christmasTheme: boolean
   petPacks: boolean
   startupBranch: StartupScheme
   waitForStartup: boolean
@@ -64,6 +69,7 @@ export const test = base.extend<Fixtures>({
   isolateSystemRuntime: [false, { option: true }],
   fakeAudio: [false, { option: true }],
   themePacks: [false, { option: true }],
+  christmasTheme: [false, { option: true }],
   petPacks: [false, { option: true }],
   startupBranch: ['legacy', { option: true }],
   waitForStartup: [true, { option: true }],
@@ -74,10 +80,11 @@ export const test = base.extend<Fixtures>({
     await use(workspaceRoot)
     fs.rmSync(workspaceRoot, { recursive: true, force: true })
   },
-  testUserData: async ({ themePacks, petPacks }, use) => {
+  testUserData: async ({ themePacks, christmasTheme, petPacks }, use) => {
     const userData = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'pi-harness-e2e-')))
     fs.writeFileSync(path.join(userData, 'settings.json'), JSON.stringify({ language: 'zh-CN' }))
     if (themePacks) installThemeFixtures(userData)
+    if (christmasTheme) installChristmasThemeFixture(userData)
     if (petPacks) installPetFixtures(userData)
     // Packaged builds schedule an update check during startup. Disable it before
     // launch so a slow window cannot race the test's local network fixtures.

@@ -9,7 +9,7 @@ import type { CustomSkinTokenKey } from '@shared/types/custom-skin'
 const installedPacks = new Set<string>()
 const installedPets = new Set<string>()
 let installCatalogReady = false
-const appliedImageVars = new Set<string>()
+const installedThemeImages = new Map<string, string>()
 
 /** Bumped when the installed catalog changes so settings previews re-render. */
 export const installRevision = shallowRef(0)
@@ -29,15 +29,21 @@ export function setInstalledThemeAssets(themes: InstalledThemeAsset[] | null): v
     for (const style of theme.styles) installedPacks.add(style)
   }
   const root = document.documentElement
-  for (const property of appliedImageVars) root.style.removeProperty(property)
-  appliedImageVars.clear()
+  for (const property of installedThemeImages.keys()) root.style.removeProperty(property)
+  installedThemeImages.clear()
   for (const theme of themes ?? []) {
     for (const [property, file] of Object.entries(theme.cssImages ?? {})) {
-      root.style.setProperty(property, `url("${marketFileUrl('theme', theme.packId, file)}")`)
-      appliedImageVars.add(property)
+      const url = marketFileUrl('theme', theme.packId, file)
+      root.style.setProperty(property, `url("${url}")`)
+      installedThemeImages.set(property, url)
     }
   }
   installRevision.value += 1
+}
+
+export function installedThemeImage(property: string): string | undefined {
+  void installRevision.value
+  return installedThemeImages.get(property)
 }
 
 export function themeAssetsReady(): boolean {

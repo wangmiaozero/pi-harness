@@ -1,6 +1,6 @@
 {
   "name": "pi-harness",
-  "version": "2.4.25",
+  "version": "2.4.26",
   "description": "Operational Superset Harness and Desktop Control Plane for Pi Coding Agent",
   "productName": "Pi-Harness",
   "author": {
@@ -27,6 +27,7 @@
   "packageManager": "pnpm@9.12.1",
   "scripts": {
     "dev": "electron-vite dev",
+    "dev:packs": "node scripts/dev-packs.mjs",
     "compile": "pnpm check:builtin-skills && node scripts/runtime/verify-sdk.mjs && electron-vite build",
     "build": "pnpm build:mac && pnpm build:win && pnpm build:linux",
     "build:mac": "pnpm compile && node scripts/electron-builder-mac.mjs --arm64",
@@ -152,6 +153,7 @@
   },
   "pnpm": {
     "overrides": {
+      "minimatch@11.0.9": "11.0.10",
       "source-map-js": "1.2.2",
       "standardwebhooks@1.4.1>@stablelib/ed25519": "2.1.1",
       "vue-tsgo>get-tsconfig": "-"

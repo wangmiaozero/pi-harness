@@ -22,5 +22,6 @@ export const MASCOT_IMAGES: Record<MascotStyle, string | null> = {
   ropeGlm: PET_MANIFESTS.ropeGlm?.sprite ?? null,
   ropeGrok: PET_MANIFESTS.ropeGrok?.sprite ?? null,
   ropeKimi: PET_MANIFESTS.ropeKimi?.sprite ?? null,
-  ropeQwen: PET_MANIFESTS.ropeQwen?.sprite ?? null
+  ropeQwen: PET_MANIFESTS.ropeQwen?.sprite ?? null,
+  christmasSnowman: PET_MANIFESTS.christmasSnowman?.sprite ?? null
 }

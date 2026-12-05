@@ -3,7 +3,7 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { CelebrationGiftService } from './celebration-gift-service'
+import { CelebrationGiftService, giftInstructions } from './celebration-gift-service'
 
 describe('CelebrationGiftService', () => {
   let directory: string
@@ -42,6 +42,25 @@ describe('CelebrationGiftService', () => {
     expect(saved.id).toMatch(/^PH-0801-[A-F0-9]{8}$/)
     expect(second).toEqual(saved)
     expect(await service().get('birthday')).toEqual(saved)
+  })
+
+  it('asks for Pi-Harness to bless the user on both occasions', () => {
+    const birthday = giftInstructions('birthday', 'zh-CN')
+    expect(birthday).toContain("Pi-Harness's birthday on August 1")
+    expect(birthday).toContain("blessing for the user, not a birthday wish to Pi-Harness")
+    expect(birthday).toContain("do not treat the day as the user's birthday")
+    expect(birthday).toContain('简体中文 as the fallback')
+
+    const christmas = giftInstructions('christmas', 'en-US')
+    expect(christmas).toContain('December 25')
+    expect(christmas).toContain('wish them a merry Christmas')
+    expect(christmas).not.toContain('birthday')
+
+    for (const instructions of [birthday, christmas]) {
+      expect(instructions).toContain('Write as Pi-Harness in the first person')
+      expect(instructions).toContain('warm note of one or two sentences that wishes the user well')
+      expect(instructions).toContain('Return only a JSON object')
+    }
   })
 
   it('returns no generated greeting with no model and preserves an unreadable collection', async () => {

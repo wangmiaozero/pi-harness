@@ -6,7 +6,7 @@ import { Readable } from 'node:stream'
 import { randomBytes } from 'node:crypto'
 import semver from 'semver'
 import { parseMarketPackageName } from '@shared/market/package-name'
-import { validateThemePackManifest, type ThemePackManifest } from '@shared/market/theme-manifest'
+import { declaredThemeAssets, validateThemePackManifest, type ThemePackManifest } from '@shared/market/theme-manifest'
 import type { MarketInstallResult, MarketProgress } from '@shared/market/types'
 import type { CatalogPackage } from '@shared/market/catalog'
 import { extractMarketZip, MarketPackageError, readPackageRoot } from './extract'
@@ -99,7 +99,7 @@ export class MarketInstaller {
       if (digest !== selected.sha256) throw new MarketPackageError('Package SHA-256 does not match the catalog')
       this.progress(name, 'extract', 0, null)
       const extracted = path.join(staging, 'extracted')
-      await extractMarketZip(archive, extracted, selected.unpackedSize, controller.signal)
+      await extractMarketZip(archive, extracted, selected.unpackedSize, controller.signal, parsed.kind === 'theme')
       const packageRoot = await readPackageRoot(extracted)
       await assertPackedMetadata(packageRoot, selected)
       if (selected.partOf) {
@@ -484,7 +484,7 @@ function normalizeAddons(value: unknown): Record<string, AddonRecord> {
   return addons
 }
 
-async function readClipPack(packageRoot: string): Promise<Record<string, unknown>> {
+export async function readClipPack(packageRoot: string): Promise<Record<string, unknown>> {
   let raw: { formatVersion?: unknown; clips?: unknown }
   try {
     raw = JSON.parse(await fs.readFile(path.join(packageRoot, 'clip-pack.json'), 'utf8')) as {
@@ -517,7 +517,7 @@ async function readClipPack(packageRoot: string): Promise<Record<string, unknown
   return clips
 }
 
-async function mergeClipDefinitions(petDirectory: string, clips: Record<string, unknown>): Promise<void> {
+export async function mergeClipDefinitions(petDirectory: string, clips: Record<string, unknown>): Promise<void> {
   const file = path.join(petDirectory, 'pet-pack.json')
   const manifest = JSON.parse(await fs.readFile(file, 'utf8')) as { clips?: Record<string, unknown> }
   if (!manifest.clips || typeof manifest.clips !== 'object') throw new MarketPackageError('Pet pack has no clips')
@@ -549,7 +549,7 @@ async function removeClipDefinitions(petDirectory: string, names: string[]): Pro
   await fs.writeFile(file, `${JSON.stringify(manifest, null, 2)}\n`)
 }
 
-async function mergeClipDirectory(fromRoot: string, intoRoot: string): Promise<void> {
+export async function mergeClipDirectory(fromRoot: string, intoRoot: string): Promise<void> {
   const source = path.join(fromRoot, 'clips')
   const destination = path.join(intoRoot, 'clips')
   await fs.mkdir(destination, { recursive: true })
@@ -583,13 +583,7 @@ async function assertPackedMetadata(packageRoot: string, selected: CatalogPackag
 }
 
 async function assertDeclaredAssets(root: string, manifest: ThemePackManifest): Promise<void> {
-  const files = new Set<string>([manifest.preview])
-  for (const variant of manifest.variants) {
-    if (variant.portraitAsset) files.add(variant.portraitAsset)
-    for (const file of Object.values(variant.cssImages ?? {})) files.add(file)
-  }
-  for (const file of Object.values(manifest.startup ?? {})) files.add(file)
-  for (const file of files) {
+  for (const file of declaredThemeAssets(manifest)) {
     const resolved = path.resolve(root, file)
     if (!resolved.startsWith(path.resolve(root) + path.sep)) {
       throw new MarketPackageError(`Theme asset escapes the package: ${file}`)

@@ -150,6 +150,8 @@ import type { ArchitectureViewer } from '../intelligence/viewer'
 import type { UniversalSessionService } from '../universal/service'
 import type { UniversalHandoffService } from '../universal/handoff'
 import type { CelebrationGiftService } from '../services/celebration-gift-service'
+import type { SeasonalThemeService } from '../market/seasonal-theme'
+import { registerSeasonalIpc } from './register-seasonal'
 import { z } from 'zod'
 
 export interface Services {
@@ -159,6 +161,7 @@ export interface Services {
   universal: UniversalSessionService
   universalHandoff: UniversalHandoffService
   celebrationGift: CelebrationGiftService
+  seasonal: SeasonalThemeService
   settingsStore: JsonStore<AppSettings>
   uiStateStore: JsonStore<Record<string, unknown>>
   config: PiConfigService
@@ -1178,6 +1181,7 @@ export function registerIpc(services: Services): void {
   )
 
   registerWorkspaceIpc(ipcMain, wrap, services.workspace, services.chatGpt)
+  registerSeasonalIpc(ipcMain, wrap, services.seasonal)
   registerUniversalIpc(
     ipcMain,
     wrap,

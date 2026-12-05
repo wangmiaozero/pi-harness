@@ -773,7 +773,8 @@ function duration(value: number): string {
       </span>
       <div
         v-if="stats?.tokens.input || stats?.tokens.output"
-        class="ml-auto inline-flex shrink-0 items-center gap-2 border-l border-[var(--border-subtle)] px-3 tabular-nums"
+        data-testid="chat-status-tokens"
+        class="chat-status-tokens ml-auto inline-flex shrink-0 items-center gap-2 border-l border-[var(--border-subtle)] px-3 tabular-nums"
       >
         <span v-if="stats?.tokens.input" class="inline-flex items-center gap-1">
           <ArrowUp aria-hidden="true" class="size-3" />{{ compactNumber(stats.tokens.input) }}

@@ -10,6 +10,7 @@ import ConflictDialog from '@renderer/components/common/ConflictDialog.vue'
 import ConfirmDialog from '@renderer/components/common/ConfirmDialog.vue'
 import PiMaintenanceDialog from '@renderer/components/common/PiMaintenanceDialog.vue'
 import UpdateReminderDialog from '@renderer/components/common/UpdateReminderDialog.vue'
+import ChristmasThemeOffer from '@renderer/components/common/ChristmasThemeOffer.vue'
 import AgentAuraGlow from '@renderer/components/ui/AgentAuraGlow.vue'
 import { Toaster } from 'vue-sonner'
 import { useSettingsStore } from '@renderer/stores/settings'
@@ -152,6 +153,7 @@ onBeforeUnmount(() => {
   <ConfirmDialog />
   <PiMaintenanceDialog />
   <UpdateReminderDialog />
+  <ChristmasThemeOffer />
   <Toaster
     :theme="toasterTheme"
     :position="router.currentRoute.value.name === 'images' ? 'top-right' : 'bottom-right'"

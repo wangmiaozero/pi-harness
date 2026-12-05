@@ -14,6 +14,7 @@ export default [
     name: 'pi-harness/ignores',
     ignores: [
       'out/**',
+      '.pi-harness-pack-preview-*/**',
       'src/renderer/out/**',
       'dist/**',
       'runtime/dist/**',

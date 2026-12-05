@@ -38,6 +38,7 @@ secrets.bin
 .cursor/
 .codex/
 .codex-qa/
+/.pi-harness-pack-preview-*/
 *.local
 *.suo
 *.ntvs*

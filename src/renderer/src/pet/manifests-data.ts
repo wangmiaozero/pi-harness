@@ -24,7 +24,8 @@ export const PET_THEME_ORDER: readonly PetThemeId[] = [
   'ropeGlm',
   'ropeGrok',
   'ropeKimi',
-  'ropeQwen'
+  'ropeQwen',
+  'christmasSnowman'
 ]
 
 function animations(states: readonly PetState[]): PetManifest['animations'] {
@@ -172,5 +173,16 @@ export const PET_MANIFESTS: Readonly<Record<PetThemeId, PetManifest>> = {
     ),
     frameWidth: 941,
     frameHeight: 1672
+  },
+  christmasSnowman: {
+    ...manifest(
+      'christmasSnowman',
+      'Christmas Night · Snowman',
+      sprite('christmasSnowman', 'assets/snowman.png'),
+      '#e5484d',
+      true
+    ),
+    frameWidth: 768,
+    frameHeight: 1024
   }
 }

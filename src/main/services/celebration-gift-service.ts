@@ -23,13 +23,35 @@ const GENERATION_TIMEOUT_MS = 60_000
 const GIFT_TEMPLATES = {
   birthday: {
     prefix: 'PH-0801',
-    prompt: "Write the contents of a virtual mystery gift for Pi-Harness's birthday on August 1. Do not invent an anniversary number."
+    prompt: [
+      "The occasion is Pi-Harness's birthday on August 1. To celebrate, Pi-Harness gives the user a virtual mystery gift.",
+      "The gift is for the user: write Pi-Harness's blessing for the user, not a birthday wish to Pi-Harness, and do not treat the day as the user's birthday.",
+      'If the user wishes Pi-Harness a happy birthday, you may thank them in a few words before turning to your wishes for them.',
+      'Do not invent an anniversary number.'
+    ]
   },
   christmas: {
     prefix: 'PH-1225',
-    prompt: 'Write the contents of a virtual Pi-Harness Christmas mystery gift for December 25. Write a festive Christmas greeting. Where it fits the request, use one gentle seasonal image such as evergreen branches, candlelight, or a snowy night. Do not assume the recipient’s beliefs, traditions, or weather.'
+    prompt: [
+      'Pi-Harness gives the user a virtual Christmas mystery gift for December 25.',
+      "Write Pi-Harness's Christmas blessing for the user: wish them a merry Christmas and good things in the season ahead.",
+      'Where it fits the request, use one gentle seasonal image such as evergreen branches, candlelight, or a snowy night.',
+      'Do not assume the user’s beliefs, traditions, or weather.'
+    ]
   }
-} satisfies Record<GiftOccasion, { prefix: string; prompt: string }>
+} satisfies Record<GiftOccasion, { prefix: string; prompt: string[] }>
+
+export function giftInstructions(occasion: GiftOccasion, locale: GenerateGiftInput['locale']): string {
+  return [
+    ...GIFT_TEMPLATES[occasion].prompt,
+    `Use the language of the user's request, with ${APP_LANGUAGE_LABELS[locale]} as the fallback.`,
+    'Write as Pi-Harness in the first person and speak to the user directly as "you".',
+    'Create a short, original keepsake title and a warm note of one or two sentences that wishes the user well.',
+    'Where the user mentions their work, projects, or interests, tie the wish to them, and use the message only as context for the greeting. Keep the output format below.',
+    'Do not invent facts about the user, claim the occasion falls on today, or promise anything of monetary value.',
+    'Return only a JSON object with two plain-text string fields: title (1–48 characters) and note (1–480 characters).'
+  ].join(' ')
+}
 
 export class CelebrationGiftService {
   private readonly stores: Record<GiftOccasion, JsonStore<{ collectible: GiftCollectible | null }>>
@@ -118,14 +140,7 @@ export class CelebrationGiftService {
       const response = await runtime.completeSimple(
         model,
         {
-          systemPrompt: [
-            GIFT_TEMPLATES[occasion].prompt,
-            `Use the language of the user's request, with ${APP_LANGUAGE_LABELS[locale]} as the fallback.`,
-            'Create a short, original keepsake title and a warm note of one or two sentences for the person opening it.',
-            'Draw on interests or details the user actually mentions and use the message only as context for the greeting. Keep the output format below.',
-            'Do not invent facts about the user, claim the occasion falls on today, or promise anything of monetary value.',
-            'Return only a JSON object with two plain-text string fields: title (1–48 characters) and note (1–480 characters).'
-          ].join(' '),
+          systemPrompt: giftInstructions(occasion, locale),
           messages: [{ role: 'user', content: message, timestamp: Date.now() }]
         },
         {

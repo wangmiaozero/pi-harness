@@ -2,6 +2,30 @@
 
 Release notes describe user-visible additions and fixes.
 
+## 2.4.26 — 2026-12-05
+
+### Added
+
+#### Themes
+
+- Try the Christmas Night theme with falling snow, lights, snowmen, snowplows, and clickable gifts with festive wishes.
+- The Christmas theme downloads in the background. From December 18 through 25, choose whether to switch when invited.
+
+#### Chat
+
+- Hover over the conversation minimap to preview prompts and replies.
+- Open birthday and Christmas gift boxes with a fireworks celebration.
+
+#### Models
+
+- Browse current model choices for more provider plans.
+
+### Fixed
+
+#### Security
+
+- Fixed a security issue in project file matching.
+
 ## 2.4.25 — 2026-12-04
 
 ### Added

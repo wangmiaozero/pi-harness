@@ -874,6 +874,8 @@ export const deDE: MessageTree = {
     mascotMaidWhiteHint: 'Silbrig-weißes langes Haar, Maid-Uniform und weiße Strümpfe',
     mascotStarshipCockpit: 'Raumschiff-Cockpit · Frost-Navigatorin',
     mascotStarshipCockpitHint: 'Frost-Navigatorin an Bord eines Raumschiff-Cockpits',
+    mascotChristmasSnowman: 'Weihnachtsnacht · Schneemann',
+    mascotChristmasSnowmanHint: 'Ein Schneemann neben einem leuchtenden Baum in einer verschneiten Weihnachtsnacht',
     mascotNoirScholar: 'Noir-Studierzimmer · Silbergelehrte',
     mascotNoirScholarHint: 'Silberhaar, anthrazitfarbenes Schneiderhandwerk und warmes Antikgold',
     mascotMoonlitMaid: 'Mondlicht-Salon · Silbermaid',

@@ -989,6 +989,12 @@ export interface PiSwitchAPI {
     generate(input: GenerateGiftInput): Promise<GiftGreeting | null>
     save(occasion: GiftOccasion, greeting: GiftGreeting): Promise<GiftCollectible>
   }
+  seasonal: {
+    /** True on December 25 when the Christmas theme is installed and was not offered this year. */
+    christmasOffer(): Promise<boolean>
+    /** Records that the user accepted or declined this year's Christmas theme offer. */
+    answerChristmasOffer(): Promise<void>
+  }
   agentSettings: AgentSettingsAPI
   harnessPlugins: HarnessPluginsAPI
   runtimes: {

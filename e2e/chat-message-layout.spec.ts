@@ -187,6 +187,94 @@ test('places user messages on the right and visually separates agent output', as
   expect(consoleErrors).toEqual([])
 })
 
+test.describe('Christmas skin', () => {
+  test.use({ christmasTheme: true })
+
+  test('layers Christmas lights over the header and keeps snow clear of chat text', async ({
+    page,
+    workspaceRoot
+  }, testInfo) => {
+    await page.locator('a[href="#/settings"]').click()
+    await page.getByTestId('settings-section-mascot').click()
+    await page.getByTestId('mascot-unlock-answer').fill('1024')
+    await page.getByRole('button', { name: '解锁', exact: true }).click()
+    await page.locator('[data-mascot-option="christmasSnowman"]').click()
+    await expect(page.locator('html')).toHaveAttribute('data-visual-skin', 'christmas-snowman')
+
+    await openHistory(page, workspaceRoot)
+    const bubble = page.getByTestId('assistant-turn').locator('.assistant-message-body').last()
+    const paragraph = bubble.getByText(/^已将用户消息放到右侧/)
+    const code = bubble.locator('pre')
+    const userBubble = page.locator('[data-message-role="user"] [data-snow-surface]')
+    await expect(paragraph).toBeVisible()
+    await expect(code).toBeVisible()
+
+    for (const [width, height] of [
+      [1440, 900],
+      [1024, 662]
+    ]) {
+      await page.setViewportSize({ width, height })
+      const [body, text, block] = await Promise.all([
+        bubble.boundingBox(),
+        paragraph.boundingBox(),
+        code.boundingBox()
+      ])
+      expect(text!.x - body!.x).toBeGreaterThanOrEqual(16)
+      expect(text!.y - body!.y).toBeGreaterThanOrEqual(12)
+      expect(block!.x - body!.x).toBeGreaterThanOrEqual(16)
+      expect(body!.x + body!.width - block!.x - block!.width).toBeGreaterThanOrEqual(16)
+      expect(body!.y + body!.height - block!.y - block!.height).toBeGreaterThanOrEqual(12)
+
+      await userBubble.scrollIntoViewIfNeeded()
+      await expect
+        .poll(() => christmasDecorations(page))
+        .toMatchObject({
+          headerLights: true,
+          headerLightsFlushWithContent: true,
+          composerLights: true,
+          groundSnow: true,
+          composerSnow: true,
+          statusAtBottom: true,
+          transcriptClearance: 40,
+          tokensRaised: true,
+          covered: []
+        })
+    }
+
+    const effects = page.getByTestId('christmas-snow-panel-toggle')
+    await effects.click()
+    await page.getByTestId('christmas-action-burst').click()
+    await page.keyboard.press('Escape')
+    await expect.poll(() => christmasDecorations(page)).toMatchObject({
+      groundSnowCenter: true,
+      composerSnowCenter: true,
+      statusAtBottom: true,
+      transcriptClearance: 40,
+      covered: []
+    })
+    await page.screenshot({ path: testInfo.outputPath('christmas-lower-snow.png') })
+
+    await effects.click()
+    await page.getByTestId('christmas-action-plow').click()
+    await page.keyboard.press('Escape')
+    const visiblePlows = { groundPlow: false, composerPlow: false }
+    await expect
+      .poll(async () => {
+        const frame = await christmasDecorations(page)
+        // The sweeps have different distances and can reach the sampled areas at different times.
+        visiblePlows.groundPlow ||= frame.groundPlow
+        visiblePlows.composerPlow ||= frame.composerPlow
+        return { ...visiblePlows, covered: frame.covered }
+      })
+      .toMatchObject({
+        groundPlow: true,
+        composerPlow: true,
+        covered: []
+      })
+    await page.screenshot({ path: testInfo.outputPath('christmas-workspace-plows.png') })
+  })
+})
+
 test('renders chat formulas as their closing delimiters stream in', async ({
   page,
   electronApp,
@@ -361,6 +449,126 @@ async function openHistory(page: Page, workspaceRoot: string) {
   ).toBeVisible()
 }
 
+async function christmasDecorations(page: Page) {
+  return page.getByTestId('christmas-snow-overlay').evaluate((element) => {
+    const canvas = element as HTMLCanvasElement
+    const context = canvas.getContext('2d')!
+    const frame = canvas.getBoundingClientRect()
+    const scale = canvas.width / frame.width
+    const bounds = (selector: string) => document.querySelector(selector)!.getBoundingClientRect()
+    const pixels = (region: DOMRect) => {
+      const left = Math.ceil((region.left - frame.left) * scale) + 1
+      const top = Math.ceil((region.top - frame.top) * scale) + 1
+      const right = Math.floor((region.right - frame.left) * scale) - 1
+      const bottom = Math.floor((region.bottom - frame.top) * scale) - 1
+      if (right <= left || bottom <= top) return new Uint8ClampedArray(0)
+      return context.getImageData(left, top, right - left, bottom - top).data
+    }
+    const hasLight = (region: DOMRect) => {
+      const colors = pixels(region)
+      for (let i = 0; i < colors.length; i += 4) {
+        const red = colors[i]
+        const green = colors[i + 1]
+        const blue = colors[i + 2]
+        const alpha = colors[i + 3]
+        if (alpha >= 128 && Math.max(red, green, blue) - Math.min(red, green, blue) > 70)
+          return true
+      }
+      return false
+    }
+    const composer = bounds('[data-testid="chat-composer"]')
+    const draft = bounds('[data-testid="chat-composer"] .composer-band')
+    const transcript = bounds('[data-chat-band]')
+    const status = bounds('[data-testid="chat-status-hud"]')
+    const scroller = bounds('[data-testid="chat-scroller"]')
+    const titlebar = bounds('.app-titlebar')
+    const headerLights = bounds('[data-testid="christmas-titlebar-trim"]')
+    const navigation = bounds('[data-testid="app-navigation-rail"]')
+    const sidebar = bounds('[data-testid="workspace-sidebar"]')
+    const workspaceMain = bounds('[data-testid="workspace-main"]')
+    const newSessionSelector = '[data-testid="workspace-new-session"]'
+    const newSession = bounds(newSessionSelector)
+    const hasHeaderLightOver = (rect: DOMRect) => {
+      const top = Math.max(rect.top, headerLights.top)
+      const bottom = Math.min(rect.bottom, headerLights.bottom)
+      return bottom > top && hasLight(new DOMRect(rect.left, top, rect.width, bottom - top))
+    }
+
+    const hasSnow = (left: number, baseline: number, width: number) => {
+      const colors = pixels(new DOMRect(left, baseline - 4, width, 4))
+      let snow = 0
+      for (let i = 0; i < colors.length; i += 4) {
+        if (
+          colors[i] >= 200 &&
+          colors[i + 1] >= 215 &&
+          colors[i + 2] >= 230 &&
+          colors[i + 3] >= 215
+        )
+          snow += 1
+      }
+      return snow >= 12 * scale
+    }
+    const centerLeft = composer.left + composer.width * 0.25
+    const centerWidth = composer.width * 0.5
+    const hasPlow = (top: number, baseline: number) => {
+      const left = transcript.left + transcript.width * 0.15
+      const colors = pixels(new DOMRect(left, top, transcript.width * 0.7, baseline - top))
+      const hasColor = (red: number, green: number, blue: number) =>
+        colors.some(
+          (channel, i) =>
+            i % 4 === 0 &&
+            channel === red &&
+            colors[i + 1] === green &&
+            colors[i + 2] === blue &&
+            colors[i + 3] >= 240
+        )
+      // Paint, cab windows and wheels all need to be visible during the pass.
+      return hasColor(217, 52, 43) && hasColor(143, 208, 255) && hasColor(30, 32, 38)
+    }
+    return {
+      headerLights: [navigation, newSession, workspaceMain].every(hasHeaderLightOver),
+      headerLightsFlushWithContent: [headerLights, navigation, sidebar, workspaceMain].every(
+        (rect) => Math.abs(rect.top - titlebar.bottom) < 0.5
+      ),
+      composerLights: hasLight(
+        new DOMRect(composer.left, composer.top, composer.width, draft.top - composer.top)
+      ),
+      groundSnow: hasSnow(frame.left, frame.bottom, frame.width),
+      composerSnow: hasSnow(composer.left, composer.top, composer.width),
+      groundSnowCenter: hasSnow(centerLeft, frame.bottom, centerWidth),
+      composerSnowCenter: hasSnow(centerLeft, composer.top, centerWidth),
+      groundPlow: hasPlow(frame.bottom - 50, frame.bottom),
+      composerPlow: hasPlow(composer.top - 33, composer.top),
+      statusAtBottom: status.bottom === frame.bottom,
+      transcriptClearance: Math.round(composer.top - scroller.bottom),
+      tokensRaised: (() => {
+        const tokens = bounds('[data-testid="chat-status-tokens"] > span')
+        return tokens.top + tokens.height / 2 <= status.top + status.height / 2 - 4
+      })(),
+      covered: [
+        newSessionSelector,
+        '[data-testid="workspace-section-tabs"]',
+        '[data-message-role="user"] [data-snow-surface]',
+        '[data-testid="composer-text-scroll"]'
+      ].filter((selector) => {
+        const element = document.querySelector(selector)!
+        let region = element.getBoundingClientRect()
+        if (element.closest('[data-testid="chat-scroller"]')) {
+          const top = Math.max(region.top, scroller.top)
+          const bottom = Math.min(region.bottom, scroller.bottom)
+          if (bottom - top < 3) return false
+          region = new DOMRect(region.left, top, region.width, bottom - top)
+        } else if (selector === newSessionSelector) {
+          const top = Math.max(region.top, headerLights.bottom + 10)
+          if (region.bottom - top < 3) return false
+          region = new DOMRect(region.left, top, region.width, region.bottom - top)
+        }
+        return pixels(region).some((alpha, i) => i % 4 === 3 && alpha > 0)
+      })
+    }
+  })
+}
+
 async function emitAgentEvent(electronApp: ElectronApplication, event: Record<string, unknown>) {
   await electronApp.evaluate(
     ({ BrowserWindow }, payload) => {
@@ -430,6 +638,13 @@ function seedSession(piAgentDir: string, workspaceRoot: string): void {
           model: 'gpt-5',
           provider: 'openai',
           stopReason: 'stop',
+          usage: {
+            input: 7200,
+            output: 2400,
+            cacheRead: 0,
+            cacheWrite: 0,
+            cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 }
+          },
           content: [
             {
               type: 'text',

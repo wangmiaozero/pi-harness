@@ -4,7 +4,7 @@ import tailwindcss from '@tailwindcss/vite'
 import { resolve } from 'node:path'
 import { readFileSync } from 'node:fs'
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ command, mode }) => {
   const updateFixture = mode === 'update-e2e'
   if (updateFixture && process.env.PI_HARNESS_NATIVE_UPDATE_TEST !== '1')
     throw new Error('Update fixtures require an explicit local/native test build')
@@ -25,10 +25,13 @@ export default defineConfig(({ mode }) => {
       throw new Error('The test identity must contain public keys only')
   }
   const featureDefines = { __MASCOT_ENABLED__: 'true' }
+  const packPreviewPort = command === 'serve' && process.env.PI_HARNESS_DEV_PACK_PATHS
+    ? Number(process.env.PI_HARNESS_DEV_PACKS_PORT)
+    : null
 
   return {
     main: {
-      define: featureDefines,
+      define: { ...featureDefines, __PI_HARNESS_DEV_PACKS__: JSON.stringify(command === 'serve') },
       plugins: updateFixture
         ? [
             {
@@ -104,7 +107,8 @@ export default defineConfig(({ mode }) => {
         // 31415 ≈ π (3.1415); fail if occupied so Electron does not follow a fallback port.
         open: false,
         strictPort: true,
-        port: 31415
+        host: packPreviewPort ? '127.0.0.1' : undefined,
+        port: packPreviewPort || 31415
       },
       build: {
         rollupOptions: {

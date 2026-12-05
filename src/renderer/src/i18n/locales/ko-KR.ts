@@ -865,6 +865,8 @@ export const koKR: MessageTree = {
     mascotMaidWhiteHint: '은백색 장발, 메이드 유니폼, 흰 스타킹',
     mascotStarshipCockpit: '우주선 조종석 · 서리 항해사',
     mascotStarshipCockpitHint: '우주선 조종석의 서리 항해사',
+    mascotChristmasSnowman: '크리스마스 나이트 · 눈사람',
+    mascotChristmasSnowmanHint: '눈 내리는 성탄절 밤, 반짝이는 트리 옆 눈사람',
     mascotNoirScholar: '느와르 서재 · 은발 학자',
     mascotNoirScholarHint: '은발, 차콜 테일러링, 따뜻한 앤틱 골드',
     mascotMoonlitMaid: '달빛 살롱 · 은발 메이드',

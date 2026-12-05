@@ -13,8 +13,13 @@ import StarshipCockpitBackdrop from '@renderer/components/starship/StarshipCockp
 import StarshipCockpitFrame from '@renderer/components/starship/StarshipCockpitFrame.vue'
 import StarshipCockpitInterior from '@renderer/components/starship/StarshipCockpitInterior.vue'
 import StarshipCruiser from '@renderer/components/starship/StarshipCruiser.vue'
+import ChristmasGarland from '@renderer/components/christmas/ChristmasGarland.vue'
+import ChristmasScene from '@renderer/components/christmas/ChristmasScene.vue'
+import ChristmasSnowOverlay from '@renderer/components/christmas/ChristmasSnowOverlay.vue'
+import ChristmasSnowPanel from '@renderer/components/christmas/ChristmasSnowPanel.vue'
+import { useChristmasEffects } from '@renderer/components/christmas/snow/snow-settings'
 import PetStatus from '@renderer/components/pet/PetStatus.vue'
-import { getActiveVisualSkin, isStarshipCockpitActive } from '@renderer/utils/visual-skin'
+import { getActiveVisualSkin, installRevision, isStarshipCockpitActive } from '@renderer/utils/visual-skin'
 import { isMingDynastySkin } from '@renderer/utils/skin-catalog'
 
 const route = useRoute()
@@ -23,19 +28,44 @@ const pet = usePetStore()
 const isWorkspace = computed(() => route.path.startsWith('/workspace'))
 const mascotStyle = computed(() => normalizeMascotStyle(settings.settings?.mascotStyle))
 const starshipCockpitActive = computed(() => isStarshipCockpitActive(settings.settings))
-const visualSkin = computed(() => getActiveVisualSkin(settings.settings))
+const visualSkin = computed(() => {
+  // Re-resolve when the installed theme catalog finishes loading after startup.
+  void installRevision.value
+  return getActiveVisualSkin(settings.settings)
+})
 const mingDynastyActive = computed(() => isMingDynastySkin(visualSkin.value?.id))
+const christmasActive = computed(() => visualSkin.value?.id === 'christmas-snowman')
 const pageVisible = ref(document.visibilityState === 'visible')
 const visualAnimationsEnabled = computed(
   () => (settings.settings?.petAnimations ?? true) && pageVisible.value
+)
+const motionQuery = window.matchMedia?.('(prefers-reduced-motion: reduce)') ?? null
+const reducedMotion = ref(motionQuery?.matches ?? false)
+// Stays mounted while the window is hidden so settled snow survives; it only pauses.
+const christmasEffectsEnabled = computed(
+  () => christmasActive.value && (settings.settings?.petAnimations ?? true) && !reducedMotion.value
+)
+const christmasEffects = useChristmasEffects()
+const christmasLightsVisible = computed(
+  () => christmasActive.value && (!christmasEffectsEnabled.value || christmasEffects.lights)
 )
 
 function syncVisibility(): void {
   pageVisible.value = document.visibilityState === 'visible'
 }
 
-onMounted(() => document.addEventListener('visibilitychange', syncVisibility))
-onBeforeUnmount(() => document.removeEventListener('visibilitychange', syncVisibility))
+function syncMotion(): void {
+  reducedMotion.value = motionQuery?.matches ?? false
+}
+
+onMounted(() => {
+  document.addEventListener('visibilitychange', syncVisibility)
+  motionQuery?.addEventListener('change', syncMotion)
+})
+onBeforeUnmount(() => {
+  document.removeEventListener('visibilitychange', syncVisibility)
+  motionQuery?.removeEventListener('change', syncMotion)
+})
 </script>
 
 <template>
@@ -50,6 +80,14 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', syncVisib
       :ming-dynasty="mingDynastyActive"
       :zhang-juzheng="visualSkin?.id === 'zhang-juzheng-snow'"
     />
+    <div
+      v-if="christmasLightsVisible"
+      class="christmas-titlebar-trim"
+      data-testid="christmas-titlebar-trim"
+      aria-hidden="true"
+    >
+      <ChristmasGarland v-if="!christmasEffectsEnabled" :animated="visualAnimationsEnabled" />
+    </div>
     <div class="app-body relative z-[2] flex min-h-0 flex-1">
       <Sidebar />
       <div
@@ -64,8 +102,14 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', syncVisib
           v-if="starshipCockpitActive && isWorkspace"
           :animated="visualAnimationsEnabled"
         />
+        <ChristmasScene
+          v-if="christmasActive"
+          :workspace="isWorkspace"
+          :animated="visualAnimationsEnabled"
+          :snowfall="!christmasEffectsEnabled"
+        />
         <MascotBackground
-          v-if="!isWorkspace || !visualSkin?.portrait"
+          v-if="!christmasActive && (!isWorkspace || !visualSkin?.portrait)"
           :style="mascotStyle"
           :state="pet.state"
           :enabled="Boolean(visualSkin)"
@@ -99,5 +143,7 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', syncVisib
     </div>
     <StarshipCockpitFrame v-if="starshipCockpitActive" />
     <MingShellFrame v-if="mingDynastyActive" />
+    <ChristmasSnowOverlay v-if="christmasEffectsEnabled" :animated="pageVisible" />
+    <ChristmasSnowPanel v-if="christmasEffectsEnabled" />
   </div>
 </template>

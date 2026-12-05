@@ -60,6 +60,7 @@ import { installAppMenu } from './window/app-menu'
 import { ScreenMotionOverlayController } from './window/screen-motion-overlay'
 import { PetService, userPetPacksRoot, type PetEventAgentSource } from './pet/service'
 import { MarketService } from './market/service'
+import { parseSeasonalDate, SeasonalThemeService } from './market/seasonal-theme'
 import type { AgentEvent } from '@shared/types/workspace'
 import type { AppSettings } from '@shared/ipc/api-types'
 import { APP_NAME } from '@shared/constants/index'
@@ -123,6 +124,8 @@ import {
   normalizeNoProgressTimeoutMs
 } from '@shared/workspace/no-progress-timeout'
 import { smartCompactionGate } from './agent/smart-compaction-gate'
+
+declare const __PI_HARNESS_DEV_PACKS__: boolean
 
 const DEFAULT_SETTINGS: AppSettings = {
   language: 'auto',
@@ -721,16 +724,17 @@ async function bootstrap(): Promise<void> {
   })
 
   const catalogOverride = process.env.PI_HARNESS_MARKET_CATALOG
+  const marketCatalogUrl =
+    !app.isPackaged &&
+    catalogOverride &&
+    /^http:\/\/127\.0\.0\.1:\d+\/catalog\.json$/.test(catalogOverride)
+      ? catalogOverride
+      : undefined
   const market = new MarketService({
     userData: app.getPath('userData'),
     petRoot: userPetPacksRoot(app.getPath('userData')),
     appVersion: app.getVersion(),
-    catalogUrl:
-      !app.isPackaged &&
-      catalogOverride &&
-      /^http:\/\/127\.0\.0\.1:\d+\/catalog\.json$/.test(catalogOverride)
-        ? catalogOverride
-        : undefined,
+    catalogUrl: marketCatalogUrl,
     pets: {
       install: (source) =>
         petService?.importPack(source) ??
@@ -745,10 +749,40 @@ async function bootstrap(): Promise<void> {
       }
     }
   })
+  const developmentPackPaths =
+    __PI_HARNESS_DEV_PACKS__ && !app.isPackaged ? process.env.PI_HARNESS_DEV_PACK_PATHS : undefined
+  if (developmentPackPaths) {
+    try {
+      const { loadDevelopmentPacks } = await import('./market/dev-packs')
+      const selection = await loadDevelopmentPacks(developmentPackPaths, {
+        userData: userData(),
+        pets: petService,
+        skins: customSkins
+      })
+      await settingsStore.update(selection)
+    } catch (error) {
+      log.app.error('Could not load development packs:', error)
+      app.exit(1)
+      return
+    }
+  }
   market.start()
+  const seasonalDate = app.isPackaged
+    ? null
+    : parseSeasonalDate(process.env.PI_HARNESS_SEASONAL_DATE)
+  const seasonal = new SeasonalThemeService({
+    directory: userData(),
+    market,
+    now: seasonalDate ? () => seasonalDate : undefined,
+    // Development and test runs download only from a local catalog override.
+    prefetchEnabled: app.isPackaged || Boolean(marketCatalogUrl),
+    onError: (error) => log.app.warn('Christmas theme prefetch failed:', error)
+  })
+  seasonal.start()
 
   registerIpc({
     celebrationGift: new CelebrationGiftService(userData(), config, chatGpt, freeModels),
+    seasonal,
     runtimes,
     intelligence,
     architectureViewer: new ArchitectureViewer(
@@ -828,7 +862,7 @@ async function bootstrap(): Promise<void> {
     }
   })
 
-  openMainWindow()
+  openMainWindow(developmentPackPaths ? '/workspace' : undefined)
 
   void packageManager
     .list()
@@ -871,7 +905,7 @@ async function bootstrap(): Promise<void> {
     void intelligence.cancelAll()
     screenMotion.stop()
     petService?.stop()
-    if (process.platform !== 'darwin') app.quit()
+    if (process.platform !== 'darwin' || developmentPackPaths) app.quit()
   })
 
   let quitCleanup: Promise<void> | null = null
@@ -882,6 +916,7 @@ async function bootstrap(): Promise<void> {
     if (quitCleanup) return
     screenMotion.stop()
     stopAutomaticUpdates()
+    seasonal.stop()
     unsubscribeUpdateState()
     config.stopWatcher()
     localAccounts.close()

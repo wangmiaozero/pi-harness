@@ -844,6 +844,8 @@ export const zhCN: MessageTree = {
     mascotMaidWhiteHint: '银白长发、女仆装与白色丝袜',
     mascotStarshipCockpit: '星际驾驶舱 · 霜蓝导航员',
     mascotStarshipCockpitHint: '霜蓝导航员与星际驾驶舱',
+    mascotChristmasSnowman: '圣诞之夜 · 雪人',
+    mascotChristmasSnowmanHint: '雪夜里的雪人与闪亮的圣诞树',
     mascotNoirScholar: '黑金书房 · 银发雅士',
     mascotNoirScholarHint: '银发黑衣与暖金点缀，沉静的书房氛围',
     mascotMoonlitMaid: '月白茶室 · 银发女仆',
