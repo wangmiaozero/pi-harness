@@ -39,38 +39,47 @@ async function waitForComposerGift(
   openedAtX?: number
 ): Promise<{ x: number; y: number }> {
   let point: { x: number; y: number } | null = null
-  await expect.poll(async () => {
-    point = await page.getByTestId('chat-composer').evaluate(async (element, openedX) => {
-      const { left, right, top } = element.getBoundingClientRect()
-      const y = top - 12
-      const root = document.documentElement
-      const isGiftAt = (x: number) => {
-        const target = document.elementFromPoint(x, y)
-        if (!target) return false
-        target.dispatchEvent(new PointerEvent('pointermove', {
-          bubbles: true,
-          isPrimary: true,
-          pointerType: 'mouse',
-          clientX: x,
-          clientY: y
-        }))
-        return root.dataset.snowCursor === 'grab'
-      }
+  await expect
+    .poll(
+      async () => {
+        point = await page.getByTestId('chat-composer').evaluate(async (element, openedX) => {
+          const { left, right, top } = element.getBoundingClientRect()
+          const y = top - 12
+          const root = document.documentElement
+          const isGiftAt = (x: number) => {
+            const target = document.elementFromPoint(x, y)
+            if (!target) return false
+            target.dispatchEvent(
+              new PointerEvent('pointermove', {
+                bubbles: true,
+                isPrimary: true,
+                pointerType: 'mouse',
+                clientX: x,
+                clientY: y
+              })
+            )
+            return root.dataset.snowCursor === 'grab'
+          }
 
-      const candidates: number[] = []
-      for (let x = left + 20; x < right - 20; x += 12) {
-        if (openedX !== undefined && Math.abs(x - openedX) < 52) continue
-        if (isGiftAt(x)) candidates.push(x)
-      }
-      if (candidates.length === 0) return null
+          const candidates: number[] = []
+          for (let x = left + 20; x < right - 20; x += 12) {
+            if (openedX !== undefined && Math.abs(x - openedX) < 52) continue
+            if (isGiftAt(x)) candidates.push(x)
+          }
+          if (candidates.length === 0) return null
 
-      // Confirm the point is still clickable after the snow scene advances a frame.
-      await new Promise(requestAnimationFrame)
-      const x = candidates.find((candidate) => isGiftAt(candidate - 6) && isGiftAt(candidate + 6))
-      return x === undefined ? null : { x, y }
-    }, openedAtX)
-    return point
-  }, { message: 'a Santa gift becomes clickable above the composer' }).not.toBeNull()
+          // Confirm the point is still clickable after the snow scene advances a frame.
+          await new Promise(requestAnimationFrame)
+          const x = candidates.find(
+            (candidate) => isGiftAt(candidate - 6) && isGiftAt(candidate + 6)
+          )
+          return x === undefined ? null : { x, y }
+        }, openedAtX)
+        return point
+      },
+      { message: 'a Santa gift becomes clickable above the composer' }
+    )
+    .not.toBeNull()
   return point!
 }
 
@@ -183,16 +192,13 @@ test('Christmas skin runs the snow scene with a floating control panel', async (
   await expect(overlay).toHaveCount(0)
 })
 
-persistedSkin(
-  'lights up a persisted Christmas skin right after startup',
-  async ({ page }) => {
-    await expect(page.locator('html')).toHaveAttribute('data-visual-skin', 'christmas-snowman')
-    const overlay = page.getByTestId('christmas-snow-overlay')
-    await expect(overlay).toBeVisible()
-    await expect(page.getByTestId('christmas-snow-panel-toggle')).toBeVisible()
-    await expect.poll(() => paintedPixels(page)).toBeGreaterThan(200)
-  }
-)
+persistedSkin('lights up a persisted Christmas skin right after startup', async ({ page }) => {
+  await expect(page.locator('html')).toHaveAttribute('data-visual-skin', 'christmas-snowman')
+  const overlay = page.getByTestId('christmas-snow-overlay')
+  await expect(overlay).toBeVisible()
+  await expect(page.getByTestId('christmas-snow-panel-toggle')).toBeVisible()
+  await expect.poll(() => paintedPixels(page)).toBeGreaterThan(200)
+})
 
 persistedSkin('draws complete ground snowmen in front of the composer', async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 740 })
@@ -215,34 +221,40 @@ persistedSkin('draws complete ground snowmen in front of the composer', async ({
 
   const overlay = page.getByTestId('christmas-snow-overlay')
   await expect(overlay).toHaveCSS('pointer-events', 'none')
-  await expect.poll(() => overlay.evaluate((element) => {
-    const canvas = element as HTMLCanvasElement
-    const context = canvas.getContext('2d')!
-    const frame = canvas.getBoundingClientRect()
-    const input = document.querySelector('[data-testid="chat-composer"] .composer-band')!.getBoundingClientRect()
-    const scale = canvas.width / frame.width
-    const left = Math.ceil((input.left + 4 - frame.left) * scale)
-    const right = Math.floor((input.right - 4 - frame.left) * scale)
-    const top = Math.ceil((Math.max(input.top, frame.bottom - 101) - frame.top) * scale)
-    const bottom = Math.floor((Math.min(input.bottom, frame.bottom - 88) - frame.top) * scale)
-    if (right <= left || bottom <= top) return false
+  await expect
+    .poll(() =>
+      overlay.evaluate((element) => {
+        const canvas = element as HTMLCanvasElement
+        const context = canvas.getContext('2d')!
+        const frame = canvas.getBoundingClientRect()
+        const input = document
+          .querySelector('[data-testid="chat-composer"] .composer-band')!
+          .getBoundingClientRect()
+        const scale = canvas.width / frame.width
+        const left = Math.ceil((input.left + 4 - frame.left) * scale)
+        const right = Math.floor((input.right - 4 - frame.left) * scale)
+        const top = Math.ceil((Math.max(input.top, frame.bottom - 101) - frame.top) * scale)
+        const bottom = Math.floor((Math.min(input.bottom, frame.bottom - 88) - frame.top) * scale)
+        if (right <= left || bottom <= top) return false
 
-    const width = right - left
-    const hats = context.getImageData(left, top, width, bottom - top).data
-    const snowAt = (x: number, depth: number) => {
-      const y = Math.floor((frame.height - depth) * scale)
-      const [r, g, b, alpha] = context.getImageData(x, y, 1, 1).data
-      return r >= 210 && g >= 220 && b >= 232 && alpha === 255
-    }
-    for (let i = 0; i < hats.length; i += 4) {
-      // The red hat band must be visible inside the masked composer, with both balls below it.
-      if (hats[i] !== 196 || hats[i + 1] !== 37 || hats[i + 2] !== 50 || hats[i + 3] !== 255)
-        continue
-      const x = left + ((i / 4) % width)
-      if (snowAt(x, 66) && snowAt(x, 21)) return true
-    }
-    return false
-  })).toBe(true)
+        const width = right - left
+        const hats = context.getImageData(left, top, width, bottom - top).data
+        const snowAt = (x: number, depth: number) => {
+          const y = Math.floor((frame.height - depth) * scale)
+          const [r, g, b, alpha] = context.getImageData(x, y, 1, 1).data
+          return r >= 210 && g >= 220 && b >= 232 && alpha === 255
+        }
+        for (let i = 0; i < hats.length; i += 4) {
+          // The red hat band must be visible inside the masked composer, with both balls below it.
+          if (hats[i] !== 196 || hats[i + 1] !== 37 || hats[i + 2] !== 50 || hats[i + 3] !== 255)
+            continue
+          const x = left + ((i / 4) % width)
+          if (snowAt(x, 66) && snowAt(x, 21)) return true
+        }
+        return false
+      })
+    )
+    .toBe(true)
   expect(await composer.boundingBox()).toEqual(composerBefore)
 })
 
@@ -279,4 +291,105 @@ persistedSkin('opens and rotates Christmas wishes when gifts are clicked', async
   await expect(wish).toHaveCount(1)
   await expect(wish).toHaveCount(0)
   expect(await composer.boundingBox()).toEqual(composerBefore)
+})
+
+persistedSkin('draws snow and the plow in front of sidebar controls', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 740 })
+  await page.locator('a[href="#/workspace"]').click()
+  const settingsLink = page.getByTestId('navigation-settings')
+  const newSession = page.getByTestId('workspace-new-session')
+  const workspaceTab = page.getByTestId('workspace-section-workspace')
+  const overlay = page.getByTestId('christmas-snow-overlay')
+  await expect(settingsLink).toBeVisible()
+  await expect(newSession).toBeVisible()
+  await expect(workspaceTab).toBeVisible()
+  await expect(overlay).toBeVisible()
+
+  const paintedOver = async (target: ReturnType<Page['getByTestId']>) =>
+    overlay.evaluate(
+      (element, button) => {
+        const canvas = element as HTMLCanvasElement
+        const context = canvas.getContext('2d')!
+        const frame = canvas.getBoundingClientRect()
+        const scale = canvas.width / frame.width
+        const left = Math.max(0, Math.ceil((button.x + 3 - frame.left) * scale))
+        const top = Math.max(0, Math.ceil((button.y + 3 - frame.top) * scale))
+        const right = Math.min(
+          canvas.width,
+          Math.floor((button.x + button.width - 3 - frame.left) * scale)
+        )
+        const bottom = Math.min(
+          canvas.height,
+          Math.floor((button.y + button.height - 3 - frame.top) * scale)
+        )
+        if (right <= left || bottom <= top) return 0
+        const data = context.getImageData(left, top, right - left, bottom - top).data
+        let painted = 0
+        for (let i = 3; i < data.length; i += 4) if (data[i] > 0) painted += 1
+        return painted
+      },
+      (await target.boundingBox())!
+    )
+
+  // Falling snow passes in front of these controls instead of being masked out.
+  await expect.poll(() => paintedOver(settingsLink), { timeout: 15_000 }).toBeGreaterThan(0)
+  await expect.poll(() => paintedOver(newSession)).toBeGreaterThan(0)
+  await expect.poll(() => paintedOver(workspaceTab)).toBeGreaterThan(0)
+
+  // With snowfall, trees, Santa and the auto plow off, only a plow can repaint the gear.
+  await page.getByTestId('christmas-snow-panel-toggle').click()
+  const card = page.getByTestId('christmas-snow-panel-card')
+  for (const name of ['下雪', '圣诞树', '圣诞老人飞过', '自动铲雪车']) {
+    await card.getByRole('switch', { name, exact: true }).click()
+  }
+  await card.getByTestId('christmas-action-clear').click()
+  await expect.poll(() => paintedOver(settingsLink), { timeout: 10_000 }).toBe(0)
+
+  // Santa is the top layer, so the sleigh stays visible over the masked chat.
+  await card.getByTestId('christmas-action-santa').click()
+  const chat = page.locator('.chat-scroller')
+  await expect
+    .poll(
+      async () =>
+        overlay.evaluate(
+          (element, box) => {
+            const canvas = element as HTMLCanvasElement
+            const context = canvas.getContext('2d')!
+            const frame = canvas.getBoundingClientRect()
+            const scale = canvas.width / frame.width
+            const left = Math.max(0, Math.floor((box.x - frame.left) * scale))
+            const top = Math.max(0, Math.floor((box.y - frame.top) * scale))
+            const right = Math.min(
+              canvas.width,
+              Math.ceil((box.x + box.width - frame.left) * scale)
+            )
+            const bottom = Math.min(
+              canvas.height,
+              Math.ceil((box.y + Math.min(box.height, 280) - frame.top) * scale)
+            )
+            if (right <= left || bottom <= top) return 0
+            const data = context.getImageData(left, top, right - left, bottom - top).data
+            let suit = 0
+            for (let i = 0; i < data.length; i += 4) {
+              const [r, g, b, alpha] = [data[i], data[i + 1], data[i + 2], data[i + 3]]
+              if (alpha > 200 && r > 180 && r < 235 && g < 80 && b < 90) suit += 1
+            }
+            return suit
+          },
+          (await chat.boundingBox())!
+        ),
+      { timeout: 15_000 }
+    )
+    .toBeGreaterThan(20)
+
+  await card.getByTestId('christmas-action-plow').click()
+  await page.keyboard.press('Escape')
+  await expect(card).toHaveCount(0)
+  await expect.poll(() => paintedOver(settingsLink), { timeout: 15_000 }).toBeGreaterThan(0)
+
+  // The controls still work under the snow layer.
+  await page.getByTestId('workspace-section-tools').click()
+  await expect(page.getByTestId('workspace-section-tools')).toHaveAttribute('aria-pressed', 'true')
+  await settingsLink.click()
+  await expect(page).toHaveURL(/#\/settings/)
 })

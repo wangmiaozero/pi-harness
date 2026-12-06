@@ -5,7 +5,11 @@ import { Gift } from '@lucide/vue'
 import { christmasEffectsMessages } from '@renderer/i18n/christmas-effects'
 import { SnowEngine, type SnowLayout, type SnowSurfaceRect } from './snow/snow-engine'
 import { drawSnowScene, giftOpacity, type SpriteOpacity } from './snow/snow-renderer'
-import { onChristmasAction, useChristmasEffects, type ChristmasEffectAction } from './snow/snow-settings'
+import {
+  onChristmasAction,
+  useChristmasEffects,
+  type ChristmasEffectAction
+} from './snow/snow-settings'
 import { playSleighBells } from './snow/sleigh-bells'
 
 const props = withDefaults(defineProps<{ animated?: boolean }>(), { animated: true })
@@ -18,10 +22,19 @@ const LABEL_SELECTOR = [
   '[data-testid="assistant-turn-duration"]',
   '.chat-status-hud > *'
 ].join(', ')
+const SETTINGS_CONTROL = '[data-testid="navigation-settings"]'
+// These controls stay clickable, but snow and the plow paint over them.
+const PAINT_OVER_SELECTOR = [
+  SETTINGS_CONTROL,
+  '.mission-control-header button',
+  '[data-testid="workspace-section-tabs"]'
+].join(', ')
 const TARGET_SELECTOR = [
   '[data-snow-surface]',
   '[data-snow-content]',
   '.app-titlebar',
+  // Rail controls keep a clear mask, except the settings gear.
+  // The sidebar header and section tabs are pointer masks only, so snow and the plow paint over them.
   '.app-navigation-rail :is(a, button)',
   '.mission-control-header button',
   '.message-role-badge',
@@ -112,13 +125,9 @@ const spriteOpacity: SpriteOpacity = (left, top, right, bottom, restingOn) => {
       mask.top === restingOn.topY &&
       mask.left < restingOn.minX + restingOn.width &&
       mask.right > restingOn.minX
-    ) continue
-    const gap = Math.max(
-      mask.left - right,
-      left - mask.right,
-      mask.top - bottom,
-      top - mask.bottom
     )
+      continue
+    const gap = Math.max(mask.left - right, left - mask.right, mask.top - bottom, top - mask.bottom)
     if (gap <= 0) return 0
     distance = Math.min(distance, gap)
   }
@@ -138,6 +147,7 @@ function measure(host: HTMLElement): SnowLayout {
   )
   const surfaces: SnowSurfaceRect[] = []
   contentRects = []
+  const paintRects: ContentRect[] = []
   const snowEdges: ContentRect[] = []
   for (const status of host.querySelectorAll('.chat-status-hud')) {
     if (!status.checkVisibility({ contentVisibilityAuto: true })) continue
@@ -174,12 +184,20 @@ function measure(host: HTMLElement): SnowLayout {
 
     const surface = element.getAttribute('data-snow-surface')
     const garland = surface === 'composer'
+    const paintsOver = element.matches(PAINT_OVER_SELECTOR)
     if (garland) {
-      snowEdges.push({ ...visible, top: visible.top - 38, bottom: Math.min(visible.bottom, visible.top + 32) })
+      snowEdges.push({
+        ...visible,
+        top: visible.top - 38,
+        bottom: Math.min(visible.bottom, visible.top + 32)
+      })
     } else if (element.matches(LABEL_SELECTOR)) {
-      contentRects.push(...labelRects(element, visible, rect))
+      const labels = labelRects(element, visible, rect)
+      contentRects.push(...labels)
+      if (!paintsOver) paintRects.push(...labels)
     } else {
       contentRects.push(visible)
+      if (!paintsOver) paintRects.push(visible)
     }
     if (surface !== null && r.top >= viewport.top) {
       surfaces.push({
@@ -194,7 +212,7 @@ function measure(host: HTMLElement): SnowLayout {
   }
   paintMasks = snowEdges.reduce(
     (masks, edge) => masks.flatMap((mask) => excludeSnowEdge(mask, edge)),
-    contentRects
+    paintRects
   )
   return { width: rect.width, height: rect.height, titlebarBottom, surfaces }
 }
@@ -271,7 +289,11 @@ function onPointerDown(event: PointerEvent): void {
 function onPointerMove(event: PointerEvent): void {
   if (!event.isPrimary) return
   const { x, y } = local(event)
-  if (!engine.isDragging && (coversContent(x, y) || (event.target instanceof Element && event.target.closest('[data-snow-control]')))) {
+  if (
+    !engine.isDragging &&
+    (coversContent(x, y) ||
+      (event.target instanceof Element && event.target.closest('[data-snow-control]')))
+  ) {
     onLeave()
     return
   }

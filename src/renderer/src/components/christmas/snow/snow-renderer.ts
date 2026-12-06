@@ -883,7 +883,6 @@ export function drawSnowScene(
   drawGifts(ctx, engine, opacity)
   for (const ball of balls) if (!snowmanParts.has(ball)) drawBall(ctx, ball)
   for (const sweeper of engine.sweepers) drawPlow(ctx, engine, sweeper)
-  if (engine.sleigh) drawSleigh(ctx, engine.sleigh)
   drawFlakes(ctx, engine, opacity)
   for (const particle of engine.particles) drawParticle(ctx, particle)
   ctx.globalAlpha = 1
@@ -895,4 +894,7 @@ export function drawSnowScene(
   for (const ball of balls) if (snowmanParts.has(ball)) drawSnowmanPart(ctx, ball)
   // Let the titlebar strand cross the sidebar controls without clipping its bulbs or wire.
   if (titlebarStrand) drawStrand(ctx, titlebarStrand, engine.t, settings.twinkle)
+  // Santa is the topmost sprite, including over the titlebar lights and every panel.
+  ctx.globalAlpha = 1
+  if (engine.sleigh) drawSleigh(ctx, engine.sleigh)
 }
