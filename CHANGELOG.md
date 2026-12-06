@@ -2,7 +2,7 @@
 
 Release notes describe user-visible additions and fixes.
 
-## 2.4.28 — 2026-12-06
+## 2.4.29 — 2026-12-06
 
 ### Added
 
@@ -15,12 +15,23 @@ Release notes describe user-visible additions and fixes.
 
 - Hover over the conversation minimap to preview prompts and replies.
 - Open birthday and Christmas gift boxes with a fireworks celebration.
+- Queue messages with Cmd/Ctrl+Enter and press Enter to steer the agent during an active run.
+- Browse queued messages page by page in a panel above the composer.
 
 #### Models
 
 - Browse current model choices for more provider plans.
 
+#### Workspace
+
+- Drag `.code-workspace` files and folders onto the project sidebar to open them together.
+- Import projects from the empty Workspace page. On macOS, select folders and workspace files in one picker.
+
 ### Fixed
+
+#### Workspace
+
+- See how to restore or remove a missing project folder when starting a chat, switching models, or sending a message.
 
 #### Security
 
