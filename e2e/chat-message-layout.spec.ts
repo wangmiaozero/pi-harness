@@ -212,10 +212,11 @@ test.describe('Christmas skin', () => {
     await expect(panel).toBeHidden()
 
     const bubble = page.getByTestId('assistant-turn').locator('.assistant-message-body').last()
-    const paragraph = bubble.getByText(/^已将用户消息放到右侧/)
-    const code = bubble.locator('pre')
+    const paragraph = bubble.locator('p').first()
+    const code = bubble.locator('.chat-code-block > pre')
     const userBubble = page.locator('[data-message-role="user"] [data-snow-surface]')
     await expect(paragraph).toBeVisible()
+    await expect(paragraph).toHaveText(/^已将用户消息放到右侧/)
     await expect(code).toBeVisible()
 
     for (const [width, height] of [
@@ -223,16 +224,28 @@ test.describe('Christmas skin', () => {
       [1024, 662]
     ]) {
       await page.setViewportSize({ width, height })
-      const [body, text, block] = await Promise.all([
-        bubble.boundingBox(),
-        paragraph.boundingBox(),
-        code.boundingBox()
-      ])
-      expect(text!.x - body!.x).toBeGreaterThanOrEqual(16)
-      expect(text!.y - body!.y).toBeGreaterThanOrEqual(12)
-      expect(block!.x - body!.x).toBeGreaterThanOrEqual(16)
-      expect(body!.x + body!.width - block!.x - block!.width).toBeGreaterThanOrEqual(16)
-      expect(body!.y + body!.height - block!.y - block!.height).toBeGreaterThanOrEqual(12)
+      await paragraph.scrollIntoViewIfNeeded()
+      // A resize can move the transcript between separate Playwright geometry reads.
+      const insets = await bubble.evaluate((element) => {
+        const paragraph = element.querySelector('p')
+        const code = element.querySelector('.chat-code-block > pre')
+        if (!paragraph || !code) throw new Error('Expected the assistant paragraph and code block')
+        const body = element.getBoundingClientRect()
+        const text = paragraph.getBoundingClientRect()
+        const block = code.getBoundingClientRect()
+        return {
+          textLeft: text.left - body.left,
+          textTop: text.top - body.top,
+          codeLeft: block.left - body.left,
+          codeRight: body.right - block.right,
+          codeBottom: body.bottom - block.bottom
+        }
+      })
+      expect(insets.textLeft).toBeGreaterThanOrEqual(16)
+      expect(insets.textTop).toBeGreaterThanOrEqual(12)
+      expect(insets.codeLeft).toBeGreaterThanOrEqual(16)
+      expect(insets.codeRight).toBeGreaterThanOrEqual(16)
+      expect(insets.codeBottom).toBeGreaterThanOrEqual(12)
 
       await userBubble.scrollIntoViewIfNeeded()
       await expect
