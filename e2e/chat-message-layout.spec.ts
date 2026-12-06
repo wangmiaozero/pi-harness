@@ -287,6 +287,12 @@ test.describe('Christmas skin', () => {
       covered: []
     })
     await page.screenshot({ path: testInfo.outputPath('christmas-workspace-plows.png') })
+
+    const sidebar = page.getByTestId('workspace-sidebar')
+    const sessionRows = sidebar.getByTestId(/^session-row-/)
+    const sessionCount = await sessionRows.count()
+    await sidebar.getByTestId('workspace-new-session').click()
+    await expect(sessionRows).toHaveCount(sessionCount + 1)
   })
 })
 
@@ -503,8 +509,7 @@ async function christmasDecorations(page: Page, observeManualPlow = false) {
     const navigation = bounds('[data-testid="app-navigation-rail"]')
     const sidebar = bounds('[data-testid="workspace-sidebar"]')
     const workspaceMain = bounds('[data-testid="workspace-main"]')
-    const newSessionSelector = '[data-testid="workspace-new-session"]'
-    const newSession = bounds(newSessionSelector)
+    const newSession = bounds('[data-testid="workspace-new-session"]')
     const hasHeaderLightOver = (rect: DOMRect) => {
       const top = Math.max(rect.top, headerLights.top)
       const bottom = Math.min(rect.bottom, headerLights.bottom)
@@ -586,12 +591,8 @@ async function christmasDecorations(page: Page, observeManualPlow = false) {
         const tokens = bounds('[data-testid="chat-status-tokens"] > span')
         return tokens.top + tokens.height / 2 <= status.top + status.height / 2 - 4
       })(),
-      covered: [
-        newSessionSelector,
-        '[data-testid="workspace-section-tabs"]',
-        '[data-message-role="user"] [data-snow-surface]',
-        '[data-testid="composer-text-scroll"]'
-      ].filter((selector) => {
+      // Keep snow clear of the message bubble.
+      covered: ['[data-message-role="user"] [data-snow-surface]'].filter((selector) => {
         const element = document.querySelector(selector)!
         let region = element.getBoundingClientRect()
         if (element.closest('[data-testid="chat-scroller"]')) {
@@ -599,10 +600,6 @@ async function christmasDecorations(page: Page, observeManualPlow = false) {
           const bottom = Math.min(region.bottom, scroller.bottom)
           if (bottom - top < 3) return false
           region = new DOMRect(region.left, top, region.width, bottom - top)
-        } else if (selector === newSessionSelector) {
-          const top = Math.max(region.top, headerLights.bottom + 10)
-          if (region.bottom - top < 3) return false
-          region = new DOMRect(region.left, top, region.width, region.bottom - top)
         }
         return pixels(region).some((alpha, i) => i % 4 === 3 && alpha > 0)
       })

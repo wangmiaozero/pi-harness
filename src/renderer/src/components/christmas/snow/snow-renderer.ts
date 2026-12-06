@@ -490,14 +490,22 @@ function drawTree(ctx: Ctx, engine: SnowEngine, tree: Tree, palette: readonly st
     drawGiftShape(ctx, style, 4.6)
     ctx.restore()
   })
+  ctx.restore()
+}
+
+function drawTreeStar(ctx: Ctx, engine: SnowEngine, tree: Tree): void {
+  if (tree.hidden) return
   ctx.save()
+  ctx.translate(tree.x, tree.y)
+  ctx.rotate(tree.rot + engine.treeWobble(tree))
+  ctx.scale(tree.scale, tree.scale)
   ctx.translate(0, -72)
   ctx.rotate(Math.sin(engine.t * 1.4 + tree.phase) * 0.08)
+  ctx.globalAlpha = 1
   ctx.fillStyle = '#ffd34d'
   ctx.shadowColor = 'rgba(255,214,90,0.95)'
   ctx.shadowBlur = 10
   star(ctx, 0, 0, 6.4, 2.7)
-  ctx.restore()
   ctx.restore()
 }
 
@@ -883,7 +891,6 @@ export function drawSnowScene(
   drawGifts(ctx, engine, opacity)
   for (const ball of balls) if (!snowmanParts.has(ball)) drawBall(ctx, ball)
   for (const sweeper of engine.sweepers) drawPlow(ctx, engine, sweeper)
-  if (engine.sleigh) drawSleigh(ctx, engine.sleigh)
   drawFlakes(ctx, engine, opacity)
   for (const particle of engine.particles) drawParticle(ctx, particle)
   ctx.globalAlpha = 1
@@ -891,8 +898,13 @@ export function drawSnowScene(
   for (const { left, top, right, bottom } of paintMasks) {
     ctx.clearRect(left, top, right - left, bottom - top)
   }
+  // The star rises above the foliage, so content masks must not crop it.
+  for (const tree of engine.trees) drawTreeStar(ctx, engine, tree)
   // Paint the whole snowman, including its plain base ball, in front of the content.
   for (const ball of balls) if (snowmanParts.has(ball)) drawSnowmanPart(ctx, ball)
   // Let the titlebar strand cross the sidebar controls without clipping its bulbs or wire.
   if (titlebarStrand) drawStrand(ctx, titlebarStrand, engine.t, settings.twinkle)
+  // Santa is the topmost sprite, including over the titlebar lights and every panel.
+  ctx.globalAlpha = 1
+  if (engine.sleigh) drawSleigh(ctx, engine.sleigh)
 }
