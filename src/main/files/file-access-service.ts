@@ -144,7 +144,10 @@ export class FileAccessService {
         try {
           realTarget = await realpath(target)
         } catch {
-          throw new PathDeniedError('Path does not exist or cannot be resolved', { target })
+          throw new PathDeniedError('Path does not exist or cannot be resolved', {
+            target,
+            reason: 'not-found'
+          })
         }
       }
       if (!isPathWithinRoots(realTarget ?? target, realRoots)) {
@@ -157,7 +160,10 @@ export class FileAccessService {
       try {
         realTarget = await realpath(target)
       } catch {
-        throw new PathDeniedError('Path does not exist or cannot be resolved', { target })
+        throw new PathDeniedError('Path does not exist or cannot be resolved', {
+          target,
+          reason: 'not-found'
+        })
       }
     }
     realRoots ??= await this.getRealRoots(roots)

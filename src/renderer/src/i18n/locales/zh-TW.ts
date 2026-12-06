@@ -1529,6 +1529,9 @@ export const zhTW: MessageTree = {
     queuePausedHint: '任務已終止。立即傳送某一項，或發起新訊息後佇列會繼續。',
     queueSteering: '插入目前任務',
     queueFollowUp: '稍後傳送',
+    pathNotFound: '資料夾或檔案已不存在：{path}。它可能已被移動或刪除。',
+    projectFolderMissing: '專案資料夾已不存在：{path}。請還原該資料夾，或在左側右鍵該專案將其移除。',
+    projectFolderMissingShort: '專案資料夾不存在',
     slashSource: {
       desktop: '應用程式',
       extension: 'Pi 擴充功能',

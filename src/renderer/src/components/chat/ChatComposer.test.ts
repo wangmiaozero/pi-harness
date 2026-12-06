@@ -713,3 +713,45 @@ describe('ChatComposer task queue', () => {
     expect(pending.find('button').exists()).toBe(false)
   })
 })
+
+describe('ChatComposer missing project folder', () => {
+  it('explains a session whose folder was deleted and blocks sending and model switching', async () => {
+    const missingRoots = vi.fn(async (roots: string[]) =>
+      roots.filter((root) => root === '/code/gone')
+    )
+    window.piSwitch = {
+      ...window.piSwitch,
+      workspace: { missingRoots }
+    } as unknown as PiSwitchAPI
+    const models = useModelsStore()
+    const workspace = useWorkspaceStore()
+    useProvidersStore().items = [provider()]
+    models.items = [model('vision', true)]
+    models.active = { providerKey: 'provider', modelId: 'vision' }
+    workspace.projectRoots = ['/code/gone']
+    workspace.pickedCwd = '/code/gone'
+    const sessions = useSessionStore()
+    sessions.addTransientSession('session-gone', '/code/gone', 'hello')
+    sessions.selectSession('session-gone')
+    const setModel = vi.spyOn(useAgentStore(), 'setModel')
+
+    const wrapper = mount(ChatComposer, {
+      attachTo: document.body,
+      props: { soundEnabled: false },
+      global: { plugins: [i18n] }
+    })
+    await flushPromises()
+    const editor = wrapper.get('[data-testid="composer-editor"]')
+    editor.element.textContent = 'Still there?'
+    await editor.trigger('input')
+
+    expect(missingRoots).toHaveBeenCalledWith(expect.arrayContaining(['/code/gone']))
+    expect(wrapper.get('[data-testid="composer-folder-missing"]').text()).toContain('/code/gone')
+    expect(
+      wrapper.get(`button[aria-label="${i18n.global.t('workspace.send')}"]`).attributes()
+    ).toHaveProperty('disabled')
+    await editor.trigger('keydown', { key: 'Enter', keyCode: 13 })
+    expect(wrapper.emitted('send')).toBeUndefined()
+    expect(setModel).not.toHaveBeenCalled()
+  })
+})

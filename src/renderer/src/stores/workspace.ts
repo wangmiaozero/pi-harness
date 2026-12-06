@@ -429,6 +429,44 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     }
   })
   const draftImages = computed(() => draftImageMap.value[draftKey.value] ?? [])
+  const missingRoots = ref<string[]>([])
+  let missingRootsCheck = 0
+  const knownRoots = computed(() => [
+    ...new Set(
+      [
+        ...projects.value.map((project) => project.projectRoot),
+        ...sessionProjectGroups.value.map((group) => group.projectRoot),
+        sessions.current?.cwd,
+        currentCwd.value
+      ].filter((root): root is string => Boolean(root))
+    )
+  ])
+
+  /** Project folders can be moved or deleted outside the app while they are still listed. */
+  async function refreshMissingRoots() {
+    const api = typeof window === 'undefined' ? undefined : window.piSwitch?.workspace
+    if (!api?.missingRoots) return
+    const generation = ++missingRootsCheck
+    const roots = knownRoots.value
+    try {
+      const missing = roots.length ? await callApi(() => api.missingRoots(roots)) : []
+      if (generation === missingRootsCheck) missingRoots.value = missing
+    } catch {
+      // Keep the last known state; the next focus or project change checks again.
+    }
+  }
+
+  function isRootMissing(root: string | null | undefined): boolean {
+    if (!root) return false
+    const key = projectIdentityKey(root)
+    return missingRoots.value.some((missing) => projectIdentityKey(missing) === key)
+  }
+
+  watch(
+    () => knownRoots.value.join('\n'),
+    () => void refreshMissingRoots(),
+    { immediate: true }
+  )
   const dirtyFilePaths = computed(() =>
     Object.entries(fileEditBuffers.value)
       .filter(([, buffer]) => buffer.content !== buffer.savedContent)
@@ -1106,7 +1144,11 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   }
 
   async function refreshContent(directory?: string) {
-    await Promise.all([loadFiles(directory ?? listedPath.value ?? undefined), loadGit()])
+    await Promise.all([
+      loadFiles(directory ?? listedPath.value ?? undefined),
+      loadGit(),
+      refreshMissingRoots()
+    ])
     contentRevision.value += 1
   }
 
@@ -1873,6 +1915,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     draftSkill,
     draftImages,
     draftKey,
+    isRootMissing,
+    refreshMissingRoots,
     fileEditBuffers,
     dirtyFilePaths,
     hasDirtyFiles,

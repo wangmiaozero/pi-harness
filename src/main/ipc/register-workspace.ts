@@ -1,8 +1,10 @@
+import { stat } from 'node:fs/promises'
 import { BrowserWindow, Menu, dialog, type OpenDialogOptions } from 'electron'
 import { IPC_INVOKE } from '@shared/ipc/channels'
 import { CHATGPT_PROVIDER_PREFIX } from '@shared/providers/account-management'
 import {
   allowRootSchema,
+  missingRootsSchema,
   agentCommandSchema,
   runSlashCommandSchema,
   fileListSchema,
@@ -279,6 +281,25 @@ export function registerWorkspaceIpc(
       if (!parsed.success)
         throw new ValidationError('Invalid root', { issues: parsed.error.issues })
       await access.restoreRoot(parsed.data.root)
+    })
+  )
+  ipcMain.handle(IPC_INVOKE.workspaceMissingRoots, (_e, input: unknown) =>
+    wrap(async () => {
+      const parsed = missingRootsSchema.safeParse(input)
+      if (!parsed.success)
+        throw new ValidationError('Invalid roots', { issues: parsed.error.issues })
+      const missing: string[] = []
+      for (const root of new Set(parsed.data.roots)) {
+        // Only folders the app already knows are checked, so this is not a probe for arbitrary paths.
+        if (!(await access.assertAllowed(root).then(() => true, () => false))) continue
+        const found = await stat(root).then(
+          (info) => info.isDirectory(),
+          (error: NodeJS.ErrnoException) =>
+            error.code === 'ENOENT' || error.code === 'ENOTDIR' ? false : null
+        )
+        if (found === false) missing.push(root)
+      }
+      return missing
     })
   )
   ipcMain.handle(IPC_INVOKE.workspaceProjectContextMenu, (e, input: unknown) =>

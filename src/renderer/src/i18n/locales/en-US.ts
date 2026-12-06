@@ -1564,6 +1564,9 @@ export const enUS = {
     queuePausedHint: 'Stopped. Send an item now, or start a new message to resume the queue.',
     queueSteering: 'Steering',
     queueFollowUp: 'Up next',
+    pathNotFound: 'This folder or file no longer exists: {path}. It may have been moved or deleted.',
+    projectFolderMissing: 'This project folder no longer exists: {path}. Restore the folder, or right-click the project in the sidebar to remove it.',
+    projectFolderMissingShort: 'Project folder not found',
     slashSource: {
       desktop: 'App',
       extension: 'Pi extension',

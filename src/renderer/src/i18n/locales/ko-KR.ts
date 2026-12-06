@@ -1555,6 +1555,9 @@ export const koKR: MessageTree = {
     queuePausedHint: '작업을 중단했습니다. 항목을 지금 보내거나 새 메시지를 보내면 대기열이 다시 진행됩니다.',
     queueSteering: '진행 중인 작업에 추가',
     queueFollowUp: '다음 순서',
+    pathNotFound: '폴더 또는 파일이 더 이상 없습니다: {path}. 이동되었거나 삭제되었을 수 있습니다.',
+    projectFolderMissing: '프로젝트 폴더가 더 이상 없습니다: {path}. 폴더를 복원하거나 사이드바에서 프로젝트를 마우스 오른쪽 버튼으로 클릭해 제거하세요.',
+    projectFolderMissingShort: '프로젝트 폴더를 찾을 수 없음',
     slashSource: {
       desktop: '앱',
       extension: 'Pi 확장',

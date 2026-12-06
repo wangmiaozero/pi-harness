@@ -1554,6 +1554,9 @@ export const jaJP: MessageTree = {
     queuePausedHint: 'タスクを中止しました。項目を今すぐ送信するか、新しいメッセージを送るとキューが再開します。',
     queueSteering: '実行中のタスクに追加',
     queueFollowUp: '次に送信',
+    pathNotFound: 'フォルダーまたはファイルが見つかりません：{path}。移動または削除された可能性があります。',
+    projectFolderMissing: 'プロジェクトフォルダーが見つかりません：{path}。フォルダーを元に戻すか、サイドバーでプロジェクトを右クリックして削除してください。',
+    projectFolderMissingShort: 'プロジェクトフォルダーが見つかりません',
     slashSource: {
       desktop: 'アプリ',
       extension: 'Pi 拡張機能',

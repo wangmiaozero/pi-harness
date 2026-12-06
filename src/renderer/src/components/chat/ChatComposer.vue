@@ -259,6 +259,11 @@ const permissionModeValue = computed({
 // `isBusy`, so a task running in another conversation never marks this one as
 // busy (e.g. showing 终止 on a session that is idle).
 const busy = computed(() => agent.isBusy(sessions.currentId))
+const folderMissingPath = computed(() => {
+  const cwd = sessions.current?.cwd ?? workspace.currentCwd
+  return workspace.isRootMissing(cwd) ? cwd : null
+})
+const sessionFolderMissing = computed(() => Boolean(sessions.currentId && folderMissingPath.value))
 const toolsApplying = computed(() => agent.isApplyingTools(sessions.currentId))
 const manualCompacting = computed(() => compaction.isRunning(sessions.currentId))
 const inputLocked = computed(
@@ -490,6 +495,10 @@ const modelValue = computed({
       !modelOptions.value.some((option) => option.value === value && !option.disabled)
     )
       return
+    if (sessionFolderMissing.value) {
+      toast.error(t('workspace.projectFolderMissing', { path: folderMissingPath.value }))
+      return
+    }
     if (provider === FREE_PROVIDER_KEY && !freeSnapshot.value.privacyAccepted) {
       pendingFreeModel.value = { value, sessionId: sessions.currentId }
       return
@@ -516,11 +525,7 @@ const modelValue = computed({
         chatGpt.useAccountDefault = false
       }
     } catch (cause) {
-      const message =
-        cause && typeof cause === 'object' && 'message' in cause
-          ? String(cause.message)
-          : String(cause)
-      toast.error(t('workspace.modelSwitchFailed'), { description: message })
+      toast.error(t('workspace.modelSwitchFailed'), { description: getErrorMessage(cause) })
     } finally {
       modelSwitching.value = false
     }
@@ -637,6 +642,7 @@ const hasTooManyImageSources = computed(
 const canSend = computed(
   () =>
     !inputLocked.value &&
+    !folderMissingPath.value &&
     pendingImageCount.value === 0 &&
     workspace.canChat &&
     (selectedImageModel.value
@@ -1755,6 +1761,17 @@ onBeforeUnmount(() => {
           </button>
         </div>
       </div>
+      <p
+        v-if="folderMissingPath"
+        data-testid="composer-folder-missing"
+        role="alert"
+        class="mb-2 flex items-start gap-1.5 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-[11.5px] text-[var(--danger)]"
+      >
+        <CircleOff aria-hidden="true" class="mt-px size-3.5 shrink-0" />
+        <span class="min-w-0 break-words">
+          {{ $t('workspace.projectFolderMissing', { path: folderMissingPath }) }}
+        </span>
+      </p>
       <p v-if="hasUnsupportedImages" class="mb-2 text-[11px] text-[var(--danger)]">
         {{ $t('workspace.imageUnsupported') }}
       </p>
@@ -2107,7 +2124,7 @@ onBeforeUnmount(() => {
               :default-model="recommendedDefault"
               :thinking-levels="thinkingStops"
               :thinking-labels="thinkingLabels"
-              :disabled="busy"
+              :disabled="busy || sessionFolderMissing"
               :switching="modelSwitching"
               :refresh-group="$t('providerAccounts.freeModels')"
               :refresh-label="$t('providerAccounts.freeRefresh')"

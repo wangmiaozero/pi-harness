@@ -62,7 +62,10 @@ export async function authorizeTrustedPath(
   try {
     realTarget = await realpath(target)
   } catch {
-    throw new PathDeniedError('Path does not exist or cannot be resolved', { target })
+    throw new PathDeniedError('Path does not exist or cannot be resolved', {
+      target,
+      reason: 'not-found'
+    })
   }
 
   const exact = await resolveExistingPaths(allowed.exact)

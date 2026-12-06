@@ -315,6 +315,10 @@ export const allowRootSchema = z.object({
   root: workspacePathSchema
 })
 
+export const missingRootsSchema = z.object({
+  roots: z.array(workspacePathSchema).max(500)
+})
+
 export const sessionContextMenuSchema = z.object({
   sessionId: sessionIdSchema,
   isWorktree: z.boolean().optional(),

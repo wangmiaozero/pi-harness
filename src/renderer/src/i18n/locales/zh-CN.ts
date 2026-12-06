@@ -1529,6 +1529,9 @@ export const zhCN: MessageTree = {
     queuePausedHint: '任务已终止。立即发送某一项，或发起新消息后队列会继续。',
     queueSteering: '插入当前任务',
     queueFollowUp: '稍后发送',
+    pathNotFound: '文件夹或文件已不存在：{path}。它可能已被移动或删除。',
+    projectFolderMissing: '项目文件夹已不存在：{path}。请恢复该文件夹，或在左侧右键该项目将其移除。',
+    projectFolderMissingShort: '项目文件夹不存在',
     slashSource: {
       desktop: '应用',
       extension: 'Pi 扩展',

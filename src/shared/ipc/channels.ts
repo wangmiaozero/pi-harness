@@ -273,6 +273,7 @@ export const IPC_INVOKE = {
   workspaceSaveWorkspaceFile: invoke('workspace:save-workspace-file'),
   workspaceAuthorizeDroppedRoot: invoke('workspace:authorize-dropped-root'),
   workspaceAllowRoot: invoke('workspace:allow-root'),
+  workspaceMissingRoots: invoke('workspace:missing-roots'),
   workspaceProjectContextMenu: invoke('workspace:project-context-menu'),
   workspaceSessionFolderContextMenu: invoke('workspace:session-folder-context-menu'),
   workspaceGetActive: invoke('workspace:get-active'),

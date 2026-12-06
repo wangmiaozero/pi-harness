@@ -1563,6 +1563,9 @@ export const deDE: MessageTree = {
     queuePausedHint: 'Aufgabe abgebrochen. Sende einen Eintrag sofort oder starte eine neue Nachricht, um die Warteschlange fortzusetzen.',
     queueSteering: 'An laufende Aufgabe',
     queueFollowUp: 'Als Nächstes',
+    pathNotFound: 'Dieser Ordner oder diese Datei existiert nicht mehr: {path}. Möglicherweise wurde er verschoben oder gelöscht.',
+    projectFolderMissing: 'Der Projektordner existiert nicht mehr: {path}. Stelle den Ordner wieder her oder entferne das Projekt per Rechtsklick in der Seitenleiste.',
+    projectFolderMissingShort: 'Projektordner nicht gefunden',
     slashSource: {
       desktop: 'App',
       extension: 'Pi-Erweiterung',

@@ -377,6 +377,7 @@ const api: PiSwitchAPI = {
     pickWorkspaceFile: () => invoke(IPC_INVOKE.workspacePickWorkspaceFile),
     saveWorkspaceFile: () => invoke(IPC_INVOKE.workspaceSaveWorkspaceFile),
     allowRoot: (root) => invoke(IPC_INVOKE.workspaceAllowRoot, { root }),
+    missingRoots: (roots) => invoke(IPC_INVOKE.workspaceMissingRoots, { roots }),
     projectContextMenu: (projectKey, projectRoot, isPinned, locale) =>
       invoke(IPC_INVOKE.workspaceProjectContextMenu, {
         projectKey,

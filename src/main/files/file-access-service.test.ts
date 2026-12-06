@@ -141,3 +141,20 @@ describe.skipIf(process.platform === 'win32')('FileAccessService canonical roots
     }
   })
 })
+
+describe('FileAccessService missing paths', () => {
+  it('reports a known project folder that was deleted as not found', async () => {
+    const base = await mkdtemp(path.join(tmpdir(), 'pi-harness-deleted-project-'))
+    try {
+      const project = path.join(base, 'deleted-project')
+      const access = new FileAccessService()
+      access.allowRoot(project)
+      await expect(access.assertAllowed(project, { mustExist: true })).rejects.toMatchObject({
+        code: 'PATH_DENIED',
+        details: { target: project, reason: 'not-found' }
+      })
+    } finally {
+      await rm(base, { recursive: true, force: true })
+    }
+  })
+})

@@ -1,3 +1,6 @@
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { IPC_INVOKE } from '@shared/ipc/channels'
 import { registerWorkspaceIpc, type WorkspaceServices } from './register-workspace'
@@ -195,4 +198,52 @@ describe('managed workspace identity IPC', () => {
     )
     expect(getDefaultWorkspaceRoots).toHaveBeenCalledOnce()
   })
+})
+
+it('reports only missing folders among roots the app already knows', async () => {
+  const base = await mkdtemp(path.join(tmpdir(), 'pi-harness-missing-roots-'))
+  try {
+    const present = path.join(base, 'present')
+    const deleted = path.join(base, 'deleted')
+    const file = path.join(base, 'file.txt')
+    const unknown = path.join(tmpdir(), 'pi-harness-not-a-known-root')
+    await mkdir(present)
+    await writeFile(file, 'not a folder')
+    const handlers = new Map<string, (...args: unknown[]) => Promise<unknown>>()
+    const assertAllowed = vi.fn(async (target: string) => {
+      if (!target.startsWith(base)) throw new Error('outside')
+      return target
+    })
+    registerWorkspaceIpc(
+      {
+        handle: (channel: string, handler: (...args: unknown[]) => Promise<unknown>) =>
+          handlers.set(channel, handler)
+      } as unknown as IpcHandleRegistrar,
+      async (fn) => ({ ok: true, data: await fn() }),
+      { access: { assertAllowed } } as unknown as WorkspaceServices
+    )
+    const check = handlers.get(IPC_INVOKE.workspaceMissingRoots)!
+    for (const invalid of [
+      null,
+      { roots: 'not-a-list' },
+      { roots: [''] },
+      { roots: ['/bad\0path'] },
+      { roots: Array.from({ length: 501 }, (_, index) => `/root-${index}`) }
+    ]) {
+      await expect(check(null, invalid)).rejects.toThrow('Invalid roots')
+    }
+    expect(assertAllowed).not.toHaveBeenCalled()
+
+    await expect(
+      check(null, { roots: [present, deleted, deleted, file, unknown] })
+    ).resolves.toEqual({ ok: true, data: [deleted, file] })
+    expect(assertAllowed.mock.calls.map(([target]) => target)).toEqual([
+      present,
+      deleted,
+      file,
+      unknown
+    ])
+  } finally {
+    await rm(base, { recursive: true, force: true })
+  }
 })

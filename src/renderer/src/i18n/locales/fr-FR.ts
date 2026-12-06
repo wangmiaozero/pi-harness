@@ -1562,6 +1562,9 @@ export const frFR: MessageTree = {
     queuePausedHint: 'Tâche interrompue. Envoyez un élément maintenant ou commencez un nouveau message pour reprendre la file.',
     queueSteering: 'Ajouté à la tâche en cours',
     queueFollowUp: 'À suivre',
+    pathNotFound: 'Ce dossier ou fichier n’existe plus : {path}. Il a peut-être été déplacé ou supprimé.',
+    projectFolderMissing: 'Le dossier du projet n’existe plus : {path}. Restaurez le dossier ou faites un clic droit sur le projet dans la barre latérale pour le retirer.',
+    projectFolderMissingShort: 'Dossier du projet introuvable',
     slashSource: {
       desktop: 'Application',
       extension: 'Extension Pi',

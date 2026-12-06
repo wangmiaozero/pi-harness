@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Folder,
   FolderOpen,
+  FolderX,
   Wrench,
   Gauge,
   GitBranch,
@@ -32,7 +33,7 @@ import { useSettingsStore } from '@renderer/stores/settings'
 import { useHarnessStore } from '@renderer/stores/harness'
 import HarnessContextGauge from '@renderer/features/harness/HarnessContextGauge.vue'
 import { askConfirm } from '@renderer/composables/useConfirmDialog'
-import { callApi, getApi, getErrorPayload } from '@renderer/composables/useApi'
+import { callApi, getApi, getErrorMessage } from '@renderer/composables/useApi'
 import type {
   ProjectContextAction,
   RecentWorkspace,
@@ -271,13 +272,17 @@ async function newSession() {
     await openSession(session, focusComposer)
     emit('section-change', 'workspace')
   } catch (error) {
-    toast.error(getErrorPayload(error).message)
+    toast.error(getErrorMessage(error))
   } finally {
     creatingSession.value = false
   }
 }
 
 async function newSessionFromProject(group: SessionProjectGroup) {
+  if (workspace.isRootMissing(group.projectRoot)) {
+    toast.error(t('workspace.projectFolderMissing', { path: group.projectRoot }))
+    return
+  }
   const focusComposer = captureComposerFocus()
   try {
     await workspace.startDraftFromProject(group.projectRoot)
@@ -285,7 +290,7 @@ async function newSessionFromProject(group: SessionProjectGroup) {
     workspace.ensureChatTab('new', t('workspace.newSession'))
     focusComposer()
   } catch (error) {
-    toast.error(getErrorPayload(error).message)
+    toast.error(getErrorMessage(error))
   }
 }
 
@@ -348,7 +353,7 @@ async function onProjectContextMenu(group: SessionProjectGroup, event: MouseEven
   try {
     await handleProjectContextMenu(group)
   } catch (error) {
-    toast.error(getErrorPayload(error).message)
+    toast.error(getErrorMessage(error))
   }
 }
 
@@ -438,7 +443,7 @@ async function runSidebarMenuAction(id: string) {
       await runFolderContextAction(menu.session, menu.folder, id as SessionFolderContextAction)
     }
   } catch (error) {
-    toast.error(getErrorPayload(error).message)
+    toast.error(getErrorMessage(error))
   }
 }
 
@@ -453,7 +458,7 @@ async function createProjectBranch() {
     branchingProject.value = null
     toast.success(t('workspace.worktreeCreated'), { description: result.path })
   } catch (error) {
-    toast.error(getErrorPayload(error).message)
+    toast.error(getErrorMessage(error))
   } finally {
     branchSaving.value = false
   }
@@ -722,7 +727,7 @@ async function saveRename() {
     }
     renaming.value = null
   } catch (error) {
-    toast.error(getErrorPayload(error).message)
+    toast.error(getErrorMessage(error))
   } finally {
     renameSaving.value = false
   }
@@ -836,7 +841,7 @@ async function saveEditingFolders() {
     toast.success(t('workspace.projectSettingsUpdated'))
     editingProject.value = null
   } catch (error) {
-    toast.error(getErrorPayload(error).message)
+    toast.error(getErrorMessage(error))
   } finally {
     savingSessionFolders.value = false
   }
@@ -1081,7 +1086,11 @@ defineExpose({
                 <button
                   type="button"
                   class="relative flex min-w-0 flex-1 items-center gap-2 px-1 py-1 text-left"
-                  :title="group.projectRoot"
+                  :title="
+                    workspace.isRootMissing(group.projectRoot)
+                      ? $t('workspace.projectFolderMissing', { path: group.projectRoot })
+                      : group.projectRoot
+                  "
                   :aria-expanded="
                     group.sessions.length ? !isProjectCollapsed(group.projectKey) : undefined
                   "
@@ -1099,7 +1108,14 @@ defineExpose({
                       :stroke-width="1.75"
                     />
                   </span>
-                  <Folder class="size-3.5 shrink-0" :stroke-width="1.7" />
+                  <FolderX
+                    v-if="workspace.isRootMissing(group.projectRoot)"
+                    :data-testid="`workspace-project-missing-${groupIndex}`"
+                    class="size-3.5 shrink-0 text-[var(--danger)]"
+                    :stroke-width="1.7"
+                    :aria-label="$t('workspace.projectFolderMissingShort')"
+                  />
+                  <Folder v-else class="size-3.5 shrink-0" :stroke-width="1.7" />
                   <span class="min-w-0 flex-1 truncate font-medium">
                     {{ group.name }}
                   </span>
@@ -1111,10 +1127,15 @@ defineExpose({
                 />
                 <button
                   type="button"
-                  class="flex size-6 shrink-0 items-center justify-center rounded text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-                  :title="$t('workspace.newSession')"
+                  class="flex size-6 shrink-0 items-center justify-center rounded text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
+                  :title="
+                    workspace.isRootMissing(group.projectRoot)
+                      ? $t('workspace.projectFolderMissingShort')
+                      : $t('workspace.newSession')
+                  "
                   :aria-label="`${$t('workspace.newSession')}: ${group.name}`"
                   :data-testid="`workspace-new-project-session-${groupIndex}`"
+                  :disabled="workspace.isRootMissing(group.projectRoot)"
                   @click.stop="newSessionFromProject(group)"
                 >
                   <Plus class="size-3.5" :stroke-width="1.75" />

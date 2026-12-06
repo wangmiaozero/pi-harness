@@ -1246,6 +1246,8 @@ export interface PiSwitchAPI {
     pickWorkspaceFile(): Promise<string | null>
     saveWorkspaceFile(): Promise<string | null>
     allowRoot(root: string): Promise<void>
+    /** Known project folders from `roots` that no longer exist on disk. */
+    missingRoots(roots: string[]): Promise<string[]>
     projectContextMenu(
       projectKey: string,
       projectRoot: string,

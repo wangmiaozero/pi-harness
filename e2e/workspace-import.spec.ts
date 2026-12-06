@@ -252,3 +252,43 @@ test('the empty workspace imports projects from the same entry as the sidebar', 
   await expect(empty).toHaveCount(0)
   await expect(page.getByTestId('composer-editor')).toBeVisible()
 })
+
+test('a deleted project folder is marked and explained instead of failing every action', async ({
+  page,
+  electronApp,
+  workspaceRoot
+}) => {
+  const project = path.join(workspaceRoot, 'vanished')
+  fs.mkdirSync(project)
+  await page.locator('a[href="#/workspace"]').click()
+  await page.getByTestId('workspace-section-workspace').click()
+  await electronApp.evaluate(({ dialog }, picked) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [picked] })
+  }, project)
+  await page.getByTestId('workspace-import-project').click()
+  await expect(page.getByTestId('workspace-project-0')).toContainText('vanished')
+  const composer = page.getByTestId('chat-composer')
+  const editor = composer.getByTestId('composer-editor')
+  const send = composer.getByRole('button', { name: /发送|Send/, exact: true })
+  const missing = page.getByTestId('workspace-project-missing-0')
+  const banner = composer.getByTestId('composer-folder-missing')
+  await editor.fill('Still there?')
+  await expect(send).toBeEnabled()
+  await expect(missing).toHaveCount(0)
+  await expect(banner).toHaveCount(0)
+
+  fs.rmSync(project, { recursive: true, force: true })
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(missing).toBeVisible()
+  await expect(page.getByTestId('workspace-new-project-session-0')).toBeDisabled()
+  await expect(banner).toContainText(project)
+  await expect(send).toBeDisabled()
+  await editor.press('Enter')
+  await expect(editor).toHaveText('Still there?')
+
+  fs.mkdirSync(project)
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(missing).toHaveCount(0)
+  await expect(banner).toHaveCount(0)
+  await expect(send).toBeEnabled()
+})
