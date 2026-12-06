@@ -25,41 +25,6 @@
 
 <br>
 
-## 贊助商
-
-<table>
-  <tr>
-    <td width="580" align="center" valign="middle">
-        <a href="https://infistar.cc/register?aff=S26RFM4B&ref_source=link" style="color:transparent;background-color:transparent;text-decoration:none;border:none;"><img src="docs/assets/infistar-banner.png" width="560" alt="Pi-Harness × Infistar.cc 无限星河" style="color:transparent;background-color:transparent;text-decoration:none;border:none;" /></a>
-    </td>
-    <td valign="middle">
-      Pi-Harness × Infistar.cc 无限星河｜Claude、GPT、Gemini、Grok、DeepSeek 等，一个 Key，只花官方价的零头，省 99%；低至官方 0.1 折，100% 官方纯血，每个模型都能验真；上千线路安全冗余自动切换，200+ 模型、16 个品牌，一个 Key 搞定。<br>
-      Pi-Harness 用户通过<a href="https://infistar.cc/register?aff=S26RFM4B&ref_source=link">专属链接</a>注册直接送人民币 5 元：<a href="https://infistar.cc/register?aff=S26RFM4B&ref_source=link">https://infistar.cc/register?aff=S26RFM4B&ref_source=link</a>
-    </td>
-  </tr>
-  <tr>
-    <td width="580" align="center" valign="middle">
-        <a href="https://tokenarmy.shop/r/TA-7FBJU-NUSUC" style="color:transparent;background-color:transparent;text-decoration:none;border:none;"><img src="docs/assets/tokenarmy-banner.png" width="560" alt="Pi-Harness × TokenArmy" style="color:transparent;background-color:transparent;text-decoration:none;border:none;" /></a>
-    </td>
-    <td valign="middle">
-      <strong>Pi-Harness × TokenArmy</strong><br>
-      <strong>Claude Pro 日租</strong> · 独享账号，低至 $1.34/天，不封号<br>
-      <strong>Claude API 按量计费</strong> · 低至官方价格 1.25 折，失败不扣费<br>
-      <a href="https://tokenarmy.shop/r/TA-7FBJU-NUSUC">Pi-Harness 用户专属注册链接</a><br>
-      <em>价格与服务以 TokenArmy 平台规则为准。</em>
-    </td>
-  </tr>
-  <tr>
-    <td width="580" align="center" valign="middle">
-        <a href="https://cloud.tencent.com/act/cps/redirect?redirect=6871&amp;cps_key=ece2099a1da90c2f7a4a4c437ad623f8&amp;from=console" style="color:transparent;background-color:transparent;text-decoration:none;border:none;"><img src="docs/assets/workbuddy-banner.jpg" width="560" alt="腾讯云 WorkBuddy" style="color:transparent;background-color:transparent;text-decoration:none;border:none;" /></a>
-    </td>
-    <td valign="middle">
-      【腾讯云】WorkBuddy 全场景 AI 办公工作台，团队旗舰版低至198元/月<br>
-      <a href="https://cloud.tencent.com/act/cps/redirect?redirect=6871&amp;cps_key=ece2099a1da90c2f7a4a4c437ad623f8&amp;from=console">https://cloud.tencent.com/act/cps/redirect?redirect=6871&amp;cps_key=ece2099a1da90c2f7a4a4c437ad623f8&amp;from=console</a>
-    </td>
-  </tr>
-</table>
-
 ## Pi-Harness 適合你嗎？
 
 [Pi Coding Agent](https://github.com/earendil-works/pi) 在終端機中就很好用。但在實際專案裡，你很快會需要更多：看清每次執行到底做了什麼、執行出錯時回到正常狀態，以及把較大的工作分給多個智慧體。Pi-Harness 以同一個 Pi 為基礎，把這些都放進一個桌面應用程式：
@@ -473,26 +438,57 @@ pnpm compile
   <img src="https://api.star-history.com/svg?repos=wangmiaozero/pi-harness&type=Date" width="600" alt="Star 歷史">
 </picture>
 
+## 贊助商
+
+<table>
+  <tr>
+    <td width="580" align="center" valign="middle">
+        <a href="https://infistar.cc/register?aff=S26RFM4B&ref_source=link" style="color:transparent;background-color:transparent;text-decoration:none;border:none;"><img src="docs/assets/infistar-banner.png" width="560" alt="Pi-Harness × Infistar.cc 无限星河" style="color:transparent;background-color:transparent;text-decoration:none;border:none;" /></a>
+    </td>
+    <td valign="middle">
+      Pi-Harness × Infistar.cc 无限星河｜Claude、GPT、Gemini、Grok、DeepSeek 等，一个 Key，只花官方价的零头，省 99%；低至官方 0.1 折，100% 官方纯血，每个模型都能验真；上千线路安全冗余自动切换，200+ 模型、16 个品牌，一个 Key 搞定。<br>
+      Pi-Harness 用户通过<a href="https://infistar.cc/register?aff=S26RFM4B&ref_source=link">专属链接</a>注册直接送人民币 5 元：<a href="https://infistar.cc/register?aff=S26RFM4B&ref_source=link">https://infistar.cc/register?aff=S26RFM4B&ref_source=link</a>
+    </td>
+  </tr>
+  <tr>
+    <td width="580" align="center" valign="middle">
+        <a href="https://tokenarmy.shop/r/TA-7FBJU-NUSUC" style="color:transparent;background-color:transparent;text-decoration:none;border:none;"><img src="docs/assets/tokenarmy-banner.png" width="560" alt="Pi-Harness × TokenArmy" style="color:transparent;background-color:transparent;text-decoration:none;border:none;" /></a>
+    </td>
+    <td valign="middle">
+      <strong>Pi-Harness × TokenArmy</strong><br>
+      <strong>Claude Pro 日租</strong> · 独享账号，低至 $1.34/天，不封号<br>
+      <strong>Claude API 按量计费</strong> · 低至官方价格 1.25 折，失败不扣费<br>
+      <a href="https://tokenarmy.shop/r/TA-7FBJU-NUSUC">Pi-Harness 用户专属注册链接</a><br>
+      <em>价格与服务以 TokenArmy 平台规则为准。</em>
+    </td>
+  </tr>
+  <tr>
+    <td width="580" align="center" valign="middle">
+        <a href="https://cloud.tencent.com/act/cps/redirect?redirect=6871&amp;cps_key=ece2099a1da90c2f7a4a4c437ad623f8&amp;from=console" style="color:transparent;background-color:transparent;text-decoration:none;border:none;"><img src="docs/assets/workbuddy-banner.jpg" width="560" alt="腾讯云 WorkBuddy" style="color:transparent;background-color:transparent;text-decoration:none;border:none;" /></a>
+    </td>
+    <td valign="middle">
+      【腾讯云】WorkBuddy 全场景 AI 办公工作台，团队旗舰版低至198元/月<br>
+      <a href="https://cloud.tencent.com/act/cps/redirect?redirect=6871&amp;cps_key=ece2099a1da90c2f7a4a4c437ad623f8&amp;from=console">https://cloud.tencent.com/act/cps/redirect?redirect=6871&amp;cps_key=ece2099a1da90c2f7a4a4c437ad623f8&amp;from=console</a>
+    </td>
+  </tr>
+</table>
+
 ## 致謝
 
 Pi-Harness 圍繞官方 [Pi Coding Agent 與 Pi Agent Harness](https://github.com/earendil-works/pi) 建立。由 [wangmiao](https://github.com/wangmiaozero) 建立並維護 · [tuziling84@gmail.com](mailto:tuziling84@gmail.com)。
 
 **PR 貢獻者**
 
-<table>
-  <tr>
-    <td align="center">
-      <img src="https://avatars.githubusercontent.com/u/244436357?v=4" width="64" height="64" alt="HenryArch" /><br /><a href="https://github.com/HenryArch"><b>HenryArch</b></a><br />
-      <a href="https://github.com/wangmiaozero/pi-harness/pull/8">PR #8</a>
-    </td>
-    <td align="center">
-      <img src="https://avatars.githubusercontent.com/geycha?v=4" width="64" height="64" alt="geycha" /><br /><a href="https://github.com/geycha"><b>geycha</b></a><br />
-      <a href="https://github.com/wangmiaozero/pi-harness/pull/27">PR #27</a>
-    </td>
-  </tr>
-</table>
+<p>
+  <a href="https://github.com/wangmiaozero/pi-harness/pull/8" title="HenryArch · PR #8"><img src="https://wsrv.nl/?url=avatars.githubusercontent.com/u/244436357&amp;w=128&amp;h=128&amp;fit=cover&amp;mask=circle" width="56" height="56" alt="HenryArch" /></a>
+  <a href="https://github.com/wangmiaozero/pi-harness/pull/27" title="geycha · PR #27"><img src="https://wsrv.nl/?url=avatars.githubusercontent.com/u/74646460&amp;w=128&amp;h=128&amp;fit=cover&amp;mask=circle" width="56" height="56" alt="geycha" /></a>
+</p>
 
 歡迎大家提交 PR，一起完善 Pi-Harness。感謝每一位貢獻者讓專案變得更好！
+
+## 貢獻者
+
+<a href="https://github.com/wangmiaozero/pi-harness/graphs/contributors"><img src="https://contrib.rocks/image?repo=wangmiaozero/pi-harness&amp;max=100&amp;columns=12" alt="貢獻者" /></a>
 
 ## 授權條款
 
