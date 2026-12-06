@@ -9,6 +9,11 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { i18n } from '@renderer/i18n'
 import { useAgentStore } from '@renderer/stores/agent'
+import {
+  useComposerQueueStore,
+  type QueuedComposerDraft,
+  type QueuedComposerRequest
+} from '@renderer/stores/composer-queue'
 import { useCompactionStore } from '@renderer/stores/compaction'
 import { useModelsStore } from '@renderer/stores/models'
 import { useProvidersStore } from '@renderer/stores/providers'
@@ -595,5 +600,116 @@ describe('ChatComposer image drafts', () => {
       .get(`button[aria-label="${i18n.global.t('workspace.removeImage')}"]`)
       .trigger('click')
     expect(workspace.draftImages).toHaveLength(0)
+  })
+})
+
+describe('ChatComposer task queue', () => {
+  beforeEach(() => {
+    const models = useModelsStore()
+    const workspace = useWorkspaceStore()
+    useProvidersStore().items = [provider()]
+    models.items = [model('vision', true)]
+    models.active = { providerKey: 'provider', modelId: 'vision' }
+    workspace.projectRoots = ['/code/test']
+    workspace.pickedCwd = '/code/test'
+    const sessions = useSessionStore()
+    sessions.addTransientSession('session-1', '/code/test', 'hello')
+    sessions.selectSession('session-1')
+  })
+
+  function mountComposer() {
+    return mount(ChatComposer, {
+      attachTo: document.body,
+      props: { soundEnabled: false },
+      global: { plugins: [i18n] }
+    })
+  }
+
+  async function typeDraft(wrapper: VueWrapper, text: string) {
+    const editor = wrapper.get('[data-testid="composer-editor"]')
+    editor.element.textContent = text
+    await editor.trigger('input')
+    return editor
+  }
+
+  function queueEntry(text: string): [QueuedComposerDraft, QueuedComposerRequest] {
+    return [
+      { text, skill: 'demo-skill', images: [], mode: 'plan' },
+      { runtimeText: text, displayText: text, images: [], preset: 'full' }
+    ]
+  }
+
+  it.each([
+    ['Cmd', { metaKey: true }],
+    ['Ctrl', { ctrlKey: true }]
+  ])('queues with %s+Enter while a task runs and steers with Enter', async (_label, modifier) => {
+    useAgentStore().runningIds = ['session-1']
+    const wrapper = mountComposer()
+    const editor = await typeDraft(wrapper, 'Then update the docs')
+
+    await editor.trigger('keydown', { key: 'Enter', keyCode: 13, ...modifier })
+    expect(wrapper.emitted('queue')).toEqual([['agent']])
+    expect(wrapper.emitted('send')).toBeUndefined()
+
+    await editor.trigger('keydown', { key: 'Enter', keyCode: 13 })
+    expect(wrapper.emitted('send')).toEqual([[null, 'agent']])
+    expect(wrapper.text()).toContain('+Enter')
+  })
+
+  it('sends with Cmd+Enter when nothing is running and the queue is empty', async () => {
+    const wrapper = mountComposer()
+    const editor = await typeDraft(wrapper, 'Start now')
+    await editor.trigger('keydown', { key: 'Enter', keyCode: 13, metaKey: true })
+    expect(wrapper.emitted('send')).toEqual([[null, 'agent']])
+    expect(wrapper.emitted('queue')).toBeUndefined()
+  })
+
+  it('lists queued items with send now, edit and remove actions', async () => {
+    const agent = useAgentStore()
+    const workspace = useWorkspaceStore()
+    const queue = useComposerQueueStore()
+    agent.runningIds = ['session-1']
+    const first = queue.enqueue('session-1', ...queueEntry('Write the changelog'))
+    queue.enqueue('session-1', ...queueEntry('Run the release checks'))
+    queue.enqueue('session-1', ...queueEntry('Tidy the README'))
+    const runNow = vi.spyOn(queue, 'runNow').mockResolvedValue(true)
+    const wrapper = mountComposer()
+    await flushPromises()
+
+    const items = () => wrapper.findAll('[data-testid="composer-queue-item"]')
+    expect(items().map((item) => item.text())).toEqual([
+      expect.stringContaining('Write the changelog'),
+      expect.stringContaining('Run the release checks'),
+      expect.stringContaining('Tidy the README')
+    ])
+
+    await items()[1].get('[data-testid="composer-queue-run"]').trigger('click')
+    expect(runNow).toHaveBeenCalledWith('session-1', queue.itemsFor('session-1')[1].id)
+
+    await items()[2].get('[data-testid="composer-queue-remove"]').trigger('click')
+    expect(queue.itemsFor('session-1').map((item) => item.draft.text)).toEqual([
+      'Write the changelog',
+      'Run the release checks'
+    ])
+
+    await items()[0].get('[data-testid="composer-queue-edit"]').trigger('click')
+    expect(queue.itemsFor('session-1').map((item) => item.id)).not.toContain(first.id)
+    expect(workspace.draft).toBe('Write the changelog')
+    expect(workspace.draftSkill).toBe('demo-skill')
+    expect(wrapper.get('[data-testid="composer-editor"]').element.textContent).toBe(
+      'Write the changelog'
+    )
+  })
+
+  it('shows messages already handed to Pi without item actions', async () => {
+    useAgentStore().runningIds = ['session-1']
+    const wrapper = mount(ChatComposer, {
+      attachTo: document.body,
+      props: { soundEnabled: false, pendingQueue: { steering: ['Use the new API'], followUp: [] } },
+      global: { plugins: [i18n] }
+    })
+    const pending = wrapper.get('[data-testid="composer-pending-item"]')
+    expect(pending.text()).toContain('Use the new API')
+    expect(pending.find('button').exists()).toBe(false)
   })
 })

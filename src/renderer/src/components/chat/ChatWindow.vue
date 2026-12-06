@@ -30,6 +30,7 @@ import { useModelsStore } from '@renderer/stores/models'
 import { useSettingsStore } from '@renderer/stores/settings'
 import { useHarnessStore } from '@renderer/stores/harness'
 import { useSkillsStore } from '@renderer/stores/skills'
+import { useComposerQueueStore } from '@renderer/stores/composer-queue'
 import { buildMessageFileChanges } from './message-file-changes'
 import { parseSkillInvocation, resolveSkillMention } from './skill-invocation'
 import {
@@ -65,6 +66,7 @@ const settings = useSettingsStore()
 const harness = useHarnessStore()
 const skills = useSkillsStore()
 const permission = usePermissionStore()
+const composerQueue = useComposerQueueStore()
 const permissionRequests = computed(() => permission.requestsFor(sessions.currentId))
 const scroller = ref<HTMLElement | null>(null)
 const scrollContent = ref<HTMLElement | null>(null)
@@ -107,8 +109,8 @@ function focusComposer() {
 defineExpose({ focusComposer })
 
 const stats = computed(() => agent.sessionStats)
-const followUpQueue = computed(() =>
-  harness.state?.sessionId === sessions.currentId ? harness.state?.queue.followUp : undefined
+const pendingQueue = computed(() =>
+  harness.state?.sessionId === sessions.currentId ? harness.state?.queue : undefined
 )
 const contextUsage = computed(() => agent.state?.contextUsage ?? null)
 const chatContentMaxWidth = computed(() => `${settings.settings?.chatContentMaxWidth ?? 760}px`)
@@ -287,7 +289,7 @@ async function onSend(
   }
 }
 
-async function sendDraft(
+function composeDraftRequest(
   imageModel: ComposerImageModelTarget | null,
   mode: AgentMode | undefined,
   literal: boolean
@@ -320,12 +322,49 @@ async function sendDraft(
   const displayText = skillInvocation
     ? [`@${skillInvocation.name}`, skillInvocation.prompt].filter(Boolean).join(' ')
     : text
-  const draftKey = workspace.draftKey
   const images: AgentImageAttachment[] = workspace.draftImages.map(({ data, mimeType }) => ({
     type: 'image',
     data,
     mimeType
   }))
+  return { text, skillInvocation, runtimeText, displayText, images }
+}
+
+function onQueue(mode?: AgentMode) {
+  const sessionId = sessions.currentId
+  if (!sessionId || pendingDrafts.value.has(sessionId)) return
+  const { text, runtimeText, displayText, images } = composeDraftRequest(null, mode, false)
+  if (!displayText && !images.length) return
+  const selectedMode = normalizeAgentMode(mode)
+  composerQueue.enqueue(
+    sessionId,
+    {
+      text,
+      skill: workspace.draftSkill,
+      images: [...workspace.draftImages],
+      mode: selectedMode
+    },
+    {
+      runtimeText,
+      displayText,
+      images,
+      preset: toolPresetForAgentMode(selectedMode, agent.activePreset())
+    }
+  )
+  workspace.clearDraft(sessionId)
+}
+
+async function sendDraft(
+  imageModel: ComposerImageModelTarget | null,
+  mode: AgentMode | undefined,
+  literal: boolean
+) {
+  const { text, skillInvocation, runtimeText, displayText, images } = composeDraftRequest(
+    imageModel,
+    mode,
+    literal
+  )
+  const draftKey = workspace.draftKey
   if (!displayText && !images.length) return
   stickToLatest()
   const celebration =
@@ -360,7 +399,8 @@ async function sendDraft(
         effectivePreset,
         images,
         displayText,
-        permissionMode
+        permissionMode,
+        'steer'
       )
   if (agent.error) return
   workspace.clearDraft(draftKey)
@@ -374,6 +414,7 @@ async function sendDraft(
 }
 
 async function onAbort() {
+  composerQueue.pause(sessions.currentId)
   await agent.abort(sessions.currentId)
 }
 
@@ -720,8 +761,9 @@ function duration(value: number): string {
       ref="composer"
       :sound-enabled="completionSound.enabled.value"
       :submitting="submitting"
-      :follow-up-queue="followUpQueue"
+      :pending-queue="pendingQueue"
       @send="onSend"
+      @queue="onQueue"
       @view-history="viewFullHistory"
       @abort="onAbort"
       @toggle-sound="toggleCompletionSound"

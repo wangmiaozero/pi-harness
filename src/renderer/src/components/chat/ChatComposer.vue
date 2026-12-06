@@ -25,9 +25,10 @@ import {
   composerThinkingLevels,
   resolveAvailableThinkingLevels
 } from './thinking-levels'
-import { shouldSendComposerKey } from './composer-keys'
+import { shouldQueueComposerKey, shouldSendComposerKey } from './composer-keys'
 import { useWorkspaceStore, type ChatDraftImage } from '@renderer/stores/workspace'
 import { useAgentStore } from '@renderer/stores/agent'
+import { useComposerQueueStore } from '@renderer/stores/composer-queue'
 import { useCompactionStore } from '@renderer/stores/compaction'
 import { useSessionStore } from '@renderer/stores/sessions'
 import { useChatGptAccounts } from '@renderer/stores/chatgpt-accounts'
@@ -64,12 +65,14 @@ import {
   LoaderCircle,
   Minimize2,
   MoreHorizontal,
+  Pencil,
   Plus,
   Square,
   ShieldCheck,
   ShieldAlert,
   SquareTerminal,
   Target,
+  Trash2,
   Volume2,
   VolumeX,
   Wrench,
@@ -103,7 +106,7 @@ interface ComposerImageModelTarget {
 const props = defineProps<{
   soundEnabled: boolean
   submitting?: boolean
-  followUpQueue?: readonly string[]
+  pendingQueue?: { steering: readonly string[]; followUp: readonly string[] }
 }>()
 const AGENT_MODE_LABEL_KEYS: Record<AgentMode, string> = {
   agent: 'workspace.modeAgent',
@@ -123,6 +126,7 @@ const LARGE_PASTE_THRESHOLD = 8_000
 
 const emit = defineEmits<{
   send: [imageModel: ComposerImageModelTarget | null, mode?: AgentMode, literal?: boolean]
+  queue: [mode: AgentMode]
   viewHistory: []
   abort: []
   toggleSound: []
@@ -174,16 +178,64 @@ let historyCursor: {
 let dragDepth = 0
 const permission = usePermissionStore()
 const agentMode = ref<AgentMode>(normalizeAgentMode(settings.settings?.defaultAgentMode ?? 'agent'))
-const queuePreviews = computed(() => {
+const composerQueue = useComposerQueueStore()
+const queueModifier =
+  typeof navigator !== 'undefined' && /Mac/i.test(navigator.platform) ? '⌘' : 'Ctrl'
+const queuedItems = computed(() => composerQueue.itemsFor(sessions.currentId))
+const queuePaused = computed(() => composerQueue.isPaused(sessions.currentId))
+const pendingPreviews = computed(() => {
   const directives = ADD_MENU_MODES.map(agentModeDirective)
-  return (props.followUpQueue ?? []).map((message) => {
+  const preview = (message: string) => {
     const prefix = directives.find((directive) => directive && message.startsWith(directive))
     return message
       .slice(prefix?.length ?? 0)
       .trim()
       .split('\n', 1)[0]
-  })
+  }
+  return [
+    ...(props.pendingQueue?.steering ?? []).map((message) => ({
+      kind: 'steering' as const,
+      text: preview(message)
+    })),
+    ...(props.pendingQueue?.followUp ?? []).map((message) => ({
+      kind: 'followUp' as const,
+      text: preview(message)
+    }))
+  ]
 })
+const queueCount = computed(() => pendingPreviews.value.length + queuedItems.value.length)
+
+function queuedPreview(text: string): string {
+  return text.trim().split('\n', 1)[0]
+}
+
+function runQueued(id: string) {
+  const sessionId = sessions.currentId
+  if (!sessionId || inputLocked.value) return
+  emit('unlockAudio')
+  void composerQueue.runNow(sessionId, id)
+}
+
+function removeQueued(id: string) {
+  const sessionId = sessions.currentId
+  if (sessionId) composerQueue.remove(sessionId, id)
+}
+
+function editQueued(id: string) {
+  const sessionId = sessions.currentId
+  if (!sessionId || inputLocked.value) return
+  const item = composerQueue.remove(sessionId, id)
+  if (!item) return
+  const current = workspace.draft
+  workspace.draft = current.trim() ? `${item.draft.text}\n${current}` : item.draft.text
+  if (item.draft.skill && !workspace.draftSkill) workspace.draftSkill = item.draft.skill
+  workspace.addDraftImages(item.draft.images)
+  agentMode.value = item.draft.mode
+  historyCursor = null
+  syncEditorText()
+  focus()
+  setEditorSelection(item.draft.text.length)
+}
 
 function switchComposerMode(mode: AgentMode) {
   if (busy.value || inputLocked.value) return
@@ -622,6 +674,33 @@ function emitSend(literal = false) {
     agentMode.value,
     ...(literal ? ([true] as const) : [])
   )
+}
+
+/** Cmd/Ctrl+Enter queues behind a running task; with nothing to wait for it sends right away. */
+function queueDraft() {
+  if (hasUnsupportedImages.value) {
+    warnImageUnsupported()
+    return
+  }
+  if (hasTooManyImageSources.value) {
+    toast.warning(t('workspace.imageLimit', { count: 1 }))
+    return
+  }
+  const slash = !workspace.draftSkill && parseChatSlashInput(workspace.draft)
+  const queueable =
+    Boolean(sessions.currentId) &&
+    !selectedImageModel.value &&
+    !slash &&
+    (busy.value || queuedItems.value.length > 0)
+  if (!queueable) {
+    if (canSend.value || slash) emitSend()
+    return
+  }
+  if (!canSend.value) return
+  historyCursor = null
+  slashQuery.value = null
+  unknownSlash.value = false
+  emit('queue', agentMode.value)
 }
 
 function loadSlashCommands(): Promise<void> | undefined {
@@ -1214,6 +1293,11 @@ function onKeydown(e: KeyboardEvent) {
     replaceEditorSelection('\n')
     return
   }
+  if (shouldQueueComposerKey(e)) {
+    e.preventDefault()
+    queueDraft()
+    return
+  }
   if (shouldSendComposerKey(e)) {
     e.preventDefault()
     if (hasUnsupportedImages.value) warnImageUnsupported()
@@ -1545,26 +1629,105 @@ onBeforeUnmount(() => {
         @cancel="onFileCancel"
       />
       <section
-        v-if="queuePreviews.length"
-        data-testid="composer-follow-up-queue"
+        v-if="queueCount"
+        data-testid="composer-queue"
         :aria-label="$t('workspace.harnessQueue')"
-        class="mb-2 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs"
+        class="composer-queue mb-2 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs"
       >
-        <div class="mb-1 flex items-center gap-1.5 font-medium text-[var(--text-secondary)]">
+        <div
+          class="flex items-center gap-1.5 px-3 pb-1 pt-2 font-medium text-[var(--text-secondary)]"
+        >
           <Clock3 aria-hidden="true" class="size-3.5" />
           <span>{{ $t('workspace.harnessQueue') }}</span>
-          <span class="tabular-nums text-[var(--text-tertiary)]">{{ queuePreviews.length }}</span>
+          <span class="tabular-nums text-[var(--text-tertiary)]">{{ queueCount }}</span>
+          <span
+            v-if="queuePaused"
+            data-testid="composer-queue-paused"
+            class="ml-auto inline-flex items-center gap-1 font-normal text-[var(--text-tertiary)]"
+            :title="$t('workspace.queuePausedHint')"
+          >
+            <Hand aria-hidden="true" class="size-3" />
+            {{ $t('workspace.queuePaused') }}
+          </span>
         </div>
-        <ol
-          class="max-h-24 list-inside list-decimal space-y-1 overflow-auto text-[var(--text-primary)]"
-        >
-          <li v-for="(message, index) in queuePreviews" :key="index" class="truncate">
-            {{ message || $t('workspace.harnessArtifactType.image') }}
+        <ol class="max-h-40 space-y-px overflow-auto px-1.5 pb-1.5">
+          <li
+            v-for="(item, index) in pendingPreviews"
+            :key="`pending-${index}`"
+            data-testid="composer-pending-item"
+            class="flex h-7 items-center gap-2 rounded-[var(--radius-sm)] px-1.5 text-[var(--text-secondary)]"
+          >
+            <LoaderCircle aria-hidden="true" class="size-3 shrink-0 animate-spin" />
+            <span class="min-w-0 flex-1 truncate">
+              {{ item.text || $t('workspace.harnessArtifactType.image') }}
+            </span>
+            <span class="shrink-0 text-[10.5px] text-[var(--text-tertiary)]">
+              {{ $t(item.kind === 'steering' ? 'workspace.queueSteering' : 'workspace.queueFollowUp') }}
+            </span>
+          </li>
+          <li
+            v-for="(item, index) in queuedItems"
+            :key="item.id"
+            data-testid="composer-queue-item"
+            class="group flex h-7 items-center gap-2 rounded-[var(--radius-sm)] px-1.5 hover:bg-[var(--bg-hover)]"
+          >
+            <span class="w-3 shrink-0 text-right tabular-nums text-[var(--text-tertiary)]">
+              {{ index + 1 }}
+            </span>
+            <span
+              class="min-w-0 flex-1 truncate text-[var(--text-primary)]"
+              :title="item.request.displayText"
+            >
+              {{
+                queuedPreview(item.request.displayText) ||
+                $t('workspace.harnessArtifactType.image')
+              }}
+            </span>
+            <span
+              v-if="item.draft.images.length"
+              class="inline-flex shrink-0 items-center gap-0.5 tabular-nums text-[var(--text-tertiary)]"
+            >
+              <ImagePlus aria-hidden="true" class="size-3" />
+              {{ item.draft.images.length }}
+            </span>
+            <span
+              class="flex shrink-0 items-center gap-0.5 opacity-60 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
+            >
+              <button
+                type="button"
+                data-testid="composer-queue-run"
+                class="inline-flex size-6 items-center justify-center rounded-[var(--radius-sm)] text-[var(--text-secondary)] hover:bg-[var(--bg-surface-raised)] hover:text-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-40"
+                :aria-label="$t('workspace.queueRunNow')"
+                :title="$t('workspace.queueRunNow')"
+                :disabled="inputLocked"
+                @click="runQueued(item.id)"
+              >
+                <ArrowUp aria-hidden="true" class="size-3.5" :stroke-width="2" />
+              </button>
+              <button
+                type="button"
+                data-testid="composer-queue-edit"
+                class="inline-flex size-6 items-center justify-center rounded-[var(--radius-sm)] text-[var(--text-secondary)] hover:bg-[var(--bg-surface-raised)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-40"
+                :aria-label="$t('workspace.queueEdit')"
+                :title="$t('workspace.queueEdit')"
+                :disabled="inputLocked"
+                @click="editQueued(item.id)"
+              >
+                <Pencil aria-hidden="true" class="size-3" />
+              </button>
+              <button
+                type="button"
+                data-testid="composer-queue-remove"
+                class="inline-flex size-6 items-center justify-center rounded-[var(--radius-sm)] text-[var(--text-secondary)] hover:bg-[var(--bg-surface-raised)] hover:text-[var(--danger)]"
+                :aria-label="$t('workspace.queueRemove')"
+                :title="$t('workspace.queueRemove')"
+                @click="removeQueued(item.id)"
+              >
+                <Trash2 aria-hidden="true" class="size-3" />
+              </button>
+            </span>
           </li>
         </ol>
-        <p class="mt-1 text-[var(--text-tertiary)]">
-          {{ t('workspace.queueItemActionsUnavailable') }}
-        </p>
       </section>
       <div v-if="workspace.draftImages.length" class="mb-2 flex flex-wrap gap-2">
         <div
@@ -2026,7 +2189,7 @@ onBeforeUnmount(() => {
         </div>
       </div>
       <p class="command-console-hint mt-2 px-2 text-[10.5px] text-[var(--text-tertiary)]">
-        {{ $t('workspace.sendHint') }}
+        {{ $t(busy ? 'workspace.sendHintBusy' : 'workspace.sendHint', { modifier: queueModifier }) }}
       </p>
       <div
         v-if="dragActive"

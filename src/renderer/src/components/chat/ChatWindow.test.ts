@@ -9,6 +9,7 @@ import type { PiSwitchAPI } from '@shared/ipc/api-types'
 import { useAgentStore } from '@renderer/stores/agent'
 import { useSessionStore } from '@renderer/stores/sessions'
 import { useWorkspaceStore } from '@renderer/stores/workspace'
+import { useComposerQueueStore } from '@renderer/stores/composer-queue'
 import ChatWindow from './ChatWindow.vue'
 import ChatComposer from './ChatComposer.vue'
 import MessageHistory from './MessageHistory.vue'
@@ -76,13 +77,65 @@ it.each([
         effective,
         images,
         'Inspect this project',
-        'auto'
+        'auto',
+        'steer'
       )
     } finally {
       wrapper.unmount()
     }
   }
 )
+
+it('queues the draft while a task runs and sends it after the task finishes', async () => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    }
+  )
+  Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: vi.fn() })
+  window.piSwitch = { on: vi.fn(() => () => undefined) } as unknown as PiSwitchAPI
+  setActivePinia(createPinia())
+  const agent = useAgentStore()
+  const sessions = useSessionStore()
+  const workspace = useWorkspaceStore()
+  const queue = useComposerQueueStore()
+  sessions.addTransientSession('session-1', '/project', 'Plan')
+  sessions.selectSession('session-1')
+  agent.toolPreset = 'full'
+  agent.runningIds = ['session-1']
+  workspace.draft = 'Then update the docs'
+  const send = vi.spyOn(agent, 'send').mockResolvedValue('session-1')
+  const wrapper = shallowMount(ChatWindow, { global: { plugins: [i18n] } })
+  try {
+    wrapper.getComponent<typeof ChatComposer>(ChatComposer).vm.$emit('queue', 'plan')
+    await flushPromises()
+    expect(send).not.toHaveBeenCalled()
+    expect(workspace.draft).toBe('')
+    expect(queue.itemsFor('session-1')).toEqual([
+      expect.objectContaining({
+        draft: expect.objectContaining({ text: 'Then update the docs', mode: 'plan' })
+      })
+    ])
+
+    agent.runningIds = []
+    await flushPromises()
+    expect(send).toHaveBeenCalledWith(
+      'session-1',
+      null,
+      expect.stringContaining('[Mode: plan]'),
+      'read-only',
+      [],
+      'Then update the docs',
+      'auto',
+      'followUp'
+    )
+    expect(queue.itemsFor('session-1')).toEqual([])
+  } finally {
+    wrapper.unmount()
+  }
+})
 
 it.each([
   ['message', false],

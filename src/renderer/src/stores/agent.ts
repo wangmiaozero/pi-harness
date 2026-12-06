@@ -88,7 +88,8 @@ export const useAgentStore = defineStore('agent', () => {
   async function promptQueuedOrRetry(
     sessionId: string,
     message: string,
-    images: AgentImageAttachment[]
+    images: AgentImageAttachment[],
+    busyBehavior: 'steer' | 'followUp' = 'followUp'
   ): Promise<unknown> {
     try {
       return await callApi(() =>
@@ -104,7 +105,7 @@ export const useAgentStore = defineStore('agent', () => {
         getApi().agent.prompt({
           sessionId,
           message,
-          streamingBehavior: 'followUp',
+          streamingBehavior: busyBehavior,
           ...(images.length ? { images } : {})
         })
       )
@@ -500,7 +501,8 @@ export const useAgentStore = defineStore('agent', () => {
     preset: ToolPreset,
     images: AgentImageAttachment[] = [],
     displayMessage = message,
-    permissionMode?: PermissionMode
+    permissionMode?: PermissionMode,
+    busyBehavior: 'steer' | 'followUp' = 'followUp'
   ) {
     if ((!message.trim() && !images.length) || toolUpdates.value.has(sessionId ?? '')) return
     sending.value = true
@@ -590,7 +592,7 @@ export const useAgentStore = defineStore('agent', () => {
           getApi().agent.prompt({
             sessionId,
             message,
-            streamingBehavior: 'followUp',
+            streamingBehavior: busyBehavior,
             ...(images.length ? { images } : {})
           })
         )
@@ -615,7 +617,7 @@ export const useAgentStore = defineStore('agent', () => {
               : {})
           })
         )
-        await promptQueuedOrRetry(sessionId, message, images)
+        await promptQueuedOrRetry(sessionId, message, images, busyBehavior)
       }
       return sessionId
     } catch (e) {

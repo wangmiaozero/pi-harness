@@ -273,7 +273,13 @@ for (const [withImage, precreated] of [
       }
       await expect(users).toHaveCount(2)
       const queuedText = 'Review this follow-up image'
-      const queue = composer.getByTestId('composer-follow-up-queue')
+      const laterText = 'Queue the release notes for later'
+      const nowText = 'Run this queued check now'
+      const queue = composer.getByTestId('composer-queue')
+      const pending = queue.getByTestId('composer-pending-item')
+      const queued = queue.getByTestId('composer-queue-item')
+      const lastUserMessage = (index: number) =>
+        JSON.stringify(requests[index].messages.filter((message) => message.role === 'user').at(-1))
       if (withImage) {
         await composer.getByTestId('composer-add').click()
         await expect(page.getByTestId('composer-mode-goal')).toBeDisabled()
@@ -293,30 +299,42 @@ for (const [withImage, precreated] of [
         await expect(editor).toHaveText(queuedText)
         await editor.press('Enter')
         await expect(editor).toBeEmpty()
-        await expect(queue).toContainText(queuedText)
-        await editor.fill(queuedText)
-        await editor.press('Enter')
+        await expect(pending).toContainText(queuedText)
+        await editor.fill(laterText)
+        await editor.press('ControlOrMeta+Enter')
         await expect(editor).toBeEmpty()
-        await expect(queue.getByRole('listitem')).toHaveCount(2)
+        await editor.fill(nowText)
+        await editor.press('ControlOrMeta+Enter')
+        await expect(editor).toBeEmpty()
+        await expect(queued).toHaveCount(2)
+        await expect(queued.nth(0)).toContainText(laterText)
+        await expect(queued.nth(1)).toContainText(nowText)
         expect(requests).toHaveLength(2)
       }
       finishResponse!()
       if (withImage) {
         await expect.poll(() => requests.length).toBe(3)
-        const followUp = requests[2].messages.filter((message) => message.role === 'user').at(-1)
-        expect(JSON.stringify(followUp)).toContain(queuedText)
-        expect(JSON.stringify(followUp)).toContain('data:image/png;base64,')
-        await expect(queue.getByRole('listitem')).toHaveCount(1)
+        expect(lastUserMessage(2)).toContain(queuedText)
+        expect(lastUserMessage(2)).toContain('data:image/png;base64,')
+        await expect(pending).toHaveCount(0)
+        await expect(queued).toHaveCount(2)
+        await queued.nth(1).getByTestId('composer-queue-run').click()
+        await expect(queued).toHaveCount(1)
+        await expect(pending).toContainText(nowText)
         finishResponse!()
         await expect.poll(() => requests.length).toBe(4)
-        const next = requests[3].messages.filter((message) => message.role === 'user').at(-1)
-        expect(JSON.stringify(next)).toContain(queuedText)
-        expect(JSON.stringify(next)).not.toContain('data:image/png;base64,')
+        expect(lastUserMessage(3)).toContain(nowText)
+        expect(lastUserMessage(3)).not.toContain('data:image/png;base64,')
+        await expect(pending).toHaveCount(0)
+        await expect(queued).toHaveCount(1)
+        finishResponse!()
+        await expect.poll(() => requests.length).toBe(5)
+        expect(lastUserMessage(4)).toContain(laterText)
         await expect(queue).toBeHidden()
         finishResponse!()
       }
       await expect(composer.getByRole('button', { name: /终止|Abort/, exact: true })).toHaveCount(0)
-      const messageCount = withImage ? 4 : 2
+      const messageCount = withImage ? 5 : 2
       await expect(users).toHaveCount(messageCount)
 
       await composer.getByRole('button', { name: /完整历史|Full history/ }).click()
@@ -326,7 +344,7 @@ for (const [withImage, precreated] of [
         await expect(
           dialog
             .locator('[data-message-role="user"]')
-            .nth(messageCount - 2)
+            .nth(messageCount - 3)
             .locator('img')
         ).toHaveAttribute('src', /^data:image\/png;base64,/)
       await dialog.getByRole('button', { name: /关闭|Close/ }).click()
