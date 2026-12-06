@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { once } from 'node:events'
 import { existsSync } from 'node:fs'
 import fs from 'node:fs/promises'
@@ -14,6 +14,19 @@ const binary = path.resolve(
 describe('bundled native Pi desktop extension', () => {
   let root: string | undefined
 
+  // Windows scans a freshly extracted executable this size on its first launch. Pay
+  // that once during setup so the timed check below measures only extension startup.
+  beforeAll(async () => {
+    if (!existsSync(binary)) return
+    const warmup = spawn(binary, ['--version'], {
+      stdio: 'ignore',
+      timeout: 60_000,
+      killSignal: 'SIGKILL'
+    })
+    const [code, signal] = await once(warmup, 'close')
+    expect(signal).toBeNull()
+    expect(code).toBe(0)
+  }, 70_000)
   afterEach(async () => {
     if (!root) return
     await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
