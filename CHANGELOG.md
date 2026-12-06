@@ -37,6 +37,10 @@ Release notes describe user-visible additions and fixes.
 
 - See how to restore or remove a missing project folder when starting a chat, switching models, or sending a message.
 
+#### Installation
+
+- The Windows installer continues if closing the running application stalls.
+
 #### Security
 
 - Fixed a security issue in project file matching.
