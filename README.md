@@ -25,6 +25,48 @@ and your Pi sessions, configuration, Skills and extensions keep working inside a
 
 <br>
 
+## Sponsors
+
+<table>
+  <tr>
+    <td width="580" align="center" valign="middle">
+        <a href="https://infistar.cc/register?aff=S26RFM4B&amp;ref_source=link" style="color:transparent;background-color:transparent;text-decoration:none;border:none;"><img src="docs/assets/infistar-banner-en.png" width="560" alt="Pi-Harness × Infistar.cc" style="color:transparent;background-color:transparent;text-decoration:none;border:none;" /></a>
+    </td>
+    <td valign="middle">
+      <strong>Pi-Harness × Infistar.cc | Claude, GPT, Gemini, Grok, DeepSeek &amp; more, one key, a fraction of official prices</strong><br>
+      💥 Up to 99% off: from 0.1x official pricing<br>
+      ✅ Official upstreams, 100% genuine models: no downgrades, no dilution, every model verifiable<br>
+      ⚡ 1,000+ redundant routes with automatic failover: one route stumbles, the next takes over<br>
+      🧩 200+ models from 16 brands: text, image and video with one key<br>
+      🏆 Recommended by 100+ top open-source projects, the largest with 100k+ stars<br>
+      🎯 Run Pi-Harness coding agents across Claude, GPT and Gemini with one key, at a fraction of official prices<br>
+      🎁 Pi-Harness users: sign up through the exclusive link and get CNY 5 free<br>
+      <a href="https://infistar.cc/register?aff=S26RFM4B&amp;ref_source=link">https://infistar.cc/register?aff=S26RFM4B&amp;ref_source=link</a>
+    </td>
+  </tr>
+  <tr>
+    <td width="580" align="center" valign="middle">
+        <a href="https://tokenarmy.shop/r/TA-7FBJU-NUSUC" style="color:transparent;background-color:transparent;text-decoration:none;border:none;"><img src="docs/assets/tokenarmy-banner.png" width="560" alt="Pi-Harness × TokenArmy" style="color:transparent;background-color:transparent;text-decoration:none;border:none;" /></a>
+    </td>
+    <td valign="middle">
+      <strong>Pi-Harness × TokenArmy</strong><br>
+      <strong>Claude Pro 日租</strong> · 独享账号，低至 $1.34/天，不封号<br>
+      <strong>Claude API 按量计费</strong> · 低至官方价格 1.25 折，失败不扣费<br>
+      <a href="https://tokenarmy.shop/r/TA-7FBJU-NUSUC">Pi-Harness 用户专属注册链接</a><br>
+      <em>价格与服务以 TokenArmy 平台规则为准。</em>
+    </td>
+  </tr>
+  <tr>
+    <td width="580" align="center" valign="middle">
+        <a href="https://cloud.tencent.com/act/cps/redirect?redirect=6871&amp;cps_key=ece2099a1da90c2f7a4a4c437ad623f8&amp;from=console" style="color:transparent;background-color:transparent;text-decoration:none;border:none;"><img src="docs/assets/workbuddy-banner.jpg" width="560" alt="腾讯云 WorkBuddy" style="color:transparent;background-color:transparent;text-decoration:none;border:none;" /></a>
+    </td>
+    <td valign="middle">
+      【腾讯云】WorkBuddy 全场景 AI 办公工作台，团队旗舰版低至198元/月<br>
+      <a href="https://cloud.tencent.com/act/cps/redirect?redirect=6871&amp;cps_key=ece2099a1da90c2f7a4a4c437ad623f8&amp;from=console">https://cloud.tencent.com/act/cps/redirect?redirect=6871&amp;cps_key=ece2099a1da90c2f7a4a4c437ad623f8&amp;from=console</a>
+    </td>
+  </tr>
+</table>
+
 ## Is Pi-Harness for you?
 
 [Pi Coding Agent](https://github.com/earendil-works/pi) works well in a terminal. On real projects you soon want more: to see what each run actually did, to get back to a good state when a run goes wrong, and to split a bigger job across several agents. Pi-Harness puts all of that in one desktop app, on top of the same Pi:
@@ -437,48 +479,6 @@ If Pi-Harness makes your work with Pi easier, **a ⭐ helps others find it.**
   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=wangmiaozero/pi-harness&type=Date&theme=dark">
   <img src="https://api.star-history.com/svg?repos=wangmiaozero/pi-harness&type=Date" width="600" alt="Star history">
 </picture>
-
-## Sponsors
-
-<table>
-  <tr>
-    <td width="580" align="center" valign="middle">
-        <a href="https://infistar.cc/register?aff=S26RFM4B&amp;ref_source=link" style="color:transparent;background-color:transparent;text-decoration:none;border:none;"><img src="docs/assets/infistar-banner-en.png" width="560" alt="Pi-Harness × Infistar.cc" style="color:transparent;background-color:transparent;text-decoration:none;border:none;" /></a>
-    </td>
-    <td valign="middle">
-      <strong>Pi-Harness × Infistar.cc | Claude, GPT, Gemini, Grok, DeepSeek &amp; more, one key, a fraction of official prices</strong><br>
-      💥 Up to 99% off: from 0.1x official pricing<br>
-      ✅ Official upstreams, 100% genuine models: no downgrades, no dilution, every model verifiable<br>
-      ⚡ 1,000+ redundant routes with automatic failover: one route stumbles, the next takes over<br>
-      🧩 200+ models from 16 brands: text, image and video with one key<br>
-      🏆 Recommended by 100+ top open-source projects, the largest with 100k+ stars<br>
-      🎯 Run Pi-Harness coding agents across Claude, GPT and Gemini with one key, at a fraction of official prices<br>
-      🎁 Pi-Harness users: sign up through the exclusive link and get CNY 5 free<br>
-      <a href="https://infistar.cc/register?aff=S26RFM4B&amp;ref_source=link">https://infistar.cc/register?aff=S26RFM4B&amp;ref_source=link</a>
-    </td>
-  </tr>
-  <tr>
-    <td width="580" align="center" valign="middle">
-        <a href="https://tokenarmy.shop/r/TA-7FBJU-NUSUC" style="color:transparent;background-color:transparent;text-decoration:none;border:none;"><img src="docs/assets/tokenarmy-banner.png" width="560" alt="Pi-Harness × TokenArmy" style="color:transparent;background-color:transparent;text-decoration:none;border:none;" /></a>
-    </td>
-    <td valign="middle">
-      <strong>Pi-Harness × TokenArmy</strong><br>
-      <strong>Claude Pro 日租</strong> · 独享账号，低至 $1.34/天，不封号<br>
-      <strong>Claude API 按量计费</strong> · 低至官方价格 1.25 折，失败不扣费<br>
-      <a href="https://tokenarmy.shop/r/TA-7FBJU-NUSUC">Pi-Harness 用户专属注册链接</a><br>
-      <em>价格与服务以 TokenArmy 平台规则为准。</em>
-    </td>
-  </tr>
-  <tr>
-    <td width="580" align="center" valign="middle">
-        <a href="https://cloud.tencent.com/act/cps/redirect?redirect=6871&amp;cps_key=ece2099a1da90c2f7a4a4c437ad623f8&amp;from=console" style="color:transparent;background-color:transparent;text-decoration:none;border:none;"><img src="docs/assets/workbuddy-banner.jpg" width="560" alt="腾讯云 WorkBuddy" style="color:transparent;background-color:transparent;text-decoration:none;border:none;" /></a>
-    </td>
-    <td valign="middle">
-      【腾讯云】WorkBuddy 全场景 AI 办公工作台，团队旗舰版低至198元/月<br>
-      <a href="https://cloud.tencent.com/act/cps/redirect?redirect=6871&amp;cps_key=ece2099a1da90c2f7a4a4c437ad623f8&amp;from=console">https://cloud.tencent.com/act/cps/redirect?redirect=6871&amp;cps_key=ece2099a1da90c2f7a4a4c437ad623f8&amp;from=console</a>
-    </td>
-  </tr>
-</table>
 
 ## Credits
 

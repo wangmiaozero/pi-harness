@@ -90,11 +90,16 @@ index 7d08e55f5ddf70e51ebd965803d001561bca6d71..bc36609145bb7a4061397403a9ba8ad0
 +    ${else}
 +      StrCpy $0 ""
 +    ${endIf}
-     !ifdef INSTALL_MODE_PER_ALL_USERS
-       nsExec::Exec `taskkill /IM "${_FILE}" /FI "PID ne $pid"`
-     !else
-       nsExec::Exec `"$CmdPath" /C taskkill $0 /IM "${_FILE}" /FI "PID ne $pid" /FI "USERNAME eq %USERNAME%"`
-     !endif
+-    !ifdef INSTALL_MODE_PER_ALL_USERS
+-      nsExec::Exec `taskkill /IM "${_FILE}" /FI "PID ne $pid"`
+-    !else
+-      nsExec::Exec `"$CmdPath" /C taskkill $0 /IM "${_FILE}" /FI "PID ne $pid" /FI "USERNAME eq %USERNAME%"`
+-    !endif
++    !ifdef INSTALL_MODE_PER_ALL_USERS
++      nsExec::Exec /TIMEOUT=5000 `taskkill /IM "${_FILE}" /FI "PID ne $pid"`
++    !else
++      nsExec::Exec /TIMEOUT=5000 `"$CmdPath" /C taskkill $0 /IM "${_FILE}" /FI "PID ne $pid" /FI "USERNAME eq %USERNAME%"`
++    !endif
 +    Pop $0
    ${endIf}
    Pop $0

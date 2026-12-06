@@ -2,6 +2,14 @@
 
 Release notes describe user-visible additions and fixes.
 
+## 2.4.30 — 2026-12-06
+
+### Fixed
+
+#### Themes
+
+- The Christmas tree star stays whole.
+
 ## 2.4.29 — 2026-12-06
 
 ### Added
@@ -34,9 +42,17 @@ Release notes describe user-visible additions and fixes.
 
 ### Fixed
 
+#### Themes
+
+- Snow, snowplows, and Santa stay in front of the sidebar controls.
+
 #### Workspace
 
 - See how to restore or remove a missing project folder when starting a chat, switching models, or sending a message.
+
+#### Installation
+
+- The Windows installer continues if closing the running application stalls.
 
 #### Security
 
