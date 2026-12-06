@@ -96,13 +96,13 @@ for (const kind of ['folders', 'code-workspace', 'mixed'] as const) {
     await electronApp.evaluate(({ dialog }) => {
       dialog.showOpenDialog = async () => ({ canceled: true, filePaths: [] })
     })
-    await page.getByTestId('workspace-import-workspace').click()
+    await page.getByTestId('workspace-import-project').click()
     await expect(groups).toHaveCount(0)
 
     await electronApp.evaluate(({ dialog }, selected) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: selected })
     }, sources)
-    await page.getByTestId('workspace-import-workspace').click()
+    await page.getByTestId('workspace-import-project').click()
     await expect(groups).toHaveCount(1)
     await expect(page.getByTestId('workspace-project-0')).toContainText(projectName)
     await expect(tree.getByTestId(/^session-row-/)).toHaveCount(0)
@@ -116,7 +116,7 @@ for (const kind of ['folders', 'code-workspace', 'mixed'] as const) {
       .toEqual(names)
 
     // Reimporting does not duplicate either the navigation entry or its source folders.
-    await page.getByTestId('workspace-import-workspace').click()
+    await page.getByTestId('workspace-import-project').click()
     await expect(groups).toHaveCount(1)
     if (process.env.PI_HARNESS_DESIGN_QA_DIR) {
       await page.screenshot({
@@ -191,3 +191,27 @@ for (const kind of ['folders', 'code-workspace', 'mixed'] as const) {
     expect(errors).toEqual([])
   })
 }
+
+test('one button imports a single folder as a project', async ({
+  page,
+  electronApp,
+  workspaceRoot
+}) => {
+  const project = path.join(workspaceRoot, 'solo')
+  fs.mkdirSync(project, { recursive: true })
+  await page.locator('a[href="#/workspace"]').click()
+  await page.getByTestId('workspace-section-workspace').click()
+  await electronApp.evaluate(({ dialog }, picked) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [picked] })
+  }, project)
+  await page.getByTestId('workspace-import-project').click()
+  await expect(page.getByTestId('workspace-project-0')).toContainText('solo')
+  await expect(page.getByTestId('composer-editor')).toBeVisible()
+  await expect
+    .poll(() =>
+      page.evaluate(async () =>
+        (await window.piSwitch.workspace.getActive()).folders.map((folder) => folder.role)
+      )
+    )
+    .toEqual(['main'])
+})
