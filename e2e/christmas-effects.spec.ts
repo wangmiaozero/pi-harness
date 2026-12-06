@@ -297,10 +297,12 @@ persistedSkin('draws snow and the plow in front of sidebar controls', async ({ p
   await page.setViewportSize({ width: 1024, height: 740 })
   await page.locator('a[href="#/workspace"]').click()
   const settingsLink = page.getByTestId('navigation-settings')
+  const railBesideTabs = page.locator('[data-nav-id="images"]')
   const newSession = page.getByTestId('workspace-new-session')
   const workspaceTab = page.getByTestId('workspace-section-workspace')
   const overlay = page.getByTestId('christmas-snow-overlay')
   await expect(settingsLink).toBeVisible()
+  await expect(railBesideTabs).toBeVisible()
   await expect(newSession).toBeVisible()
   await expect(workspaceTab).toBeVisible()
   await expect(overlay).toBeVisible()
@@ -333,6 +335,7 @@ persistedSkin('draws snow and the plow in front of sidebar controls', async ({ p
 
   // Falling snow passes in front of these controls instead of being masked out.
   await expect.poll(() => paintedOver(settingsLink), { timeout: 15_000 }).toBeGreaterThan(0)
+  await expect.poll(() => paintedOver(railBesideTabs)).toBeGreaterThan(0)
   await expect.poll(() => paintedOver(newSession)).toBeGreaterThan(0)
   await expect.poll(() => paintedOver(workspaceTab)).toBeGreaterThan(0)
 

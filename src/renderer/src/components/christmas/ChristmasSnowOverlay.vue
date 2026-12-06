@@ -22,10 +22,9 @@ const LABEL_SELECTOR = [
   '[data-testid="assistant-turn-duration"]',
   '.chat-status-hud > *'
 ].join(', ')
-const SETTINGS_CONTROL = '[data-testid="navigation-settings"]'
 // These controls stay clickable, but snow and the plow paint over them.
 const PAINT_OVER_SELECTOR = [
-  SETTINGS_CONTROL,
+  '.app-navigation-rail :is(a, button)',
   '.mission-control-header button',
   '[data-testid="workspace-section-tabs"]'
 ].join(', ')
@@ -33,8 +32,7 @@ const TARGET_SELECTOR = [
   '[data-snow-surface]',
   '[data-snow-content]',
   '.app-titlebar',
-  // Rail controls keep a clear mask, except the settings gear.
-  // The sidebar header and section tabs are pointer masks only, so snow and the plow paint over them.
+  // Rail icons, the sidebar header and the section tabs are pointer masks only.
   '.app-navigation-rail :is(a, button)',
   '.mission-control-header button',
   '.message-role-badge',

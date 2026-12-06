@@ -29,6 +29,10 @@ Release notes describe user-visible additions and fixes.
 
 ### Fixed
 
+#### Themes
+
+- Snow, snowplows, and Santa stay in front of the sidebar controls.
+
 #### Workspace
 
 - See how to restore or remove a missing project folder when starting a chat, switching models, or sending a message.
