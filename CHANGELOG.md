@@ -2,6 +2,14 @@
 
 Release notes describe user-visible additions and fixes.
 
+## 2.4.30 — 2026-12-06
+
+### Fixed
+
+#### Themes
+
+- The Christmas tree star stays whole.
+
 ## 2.4.29 — 2026-12-06
 
 ### Added
