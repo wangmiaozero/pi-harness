@@ -57,6 +57,8 @@ import {
   BookOpen,
   Boxes,
   Check,
+  ChevronDown,
+  ChevronUp,
   Clock3,
   CircleOff,
   Hand,
@@ -107,6 +109,8 @@ const props = defineProps<{
   soundEnabled: boolean
   submitting?: boolean
   pendingQueue?: { steering: readonly string[]; followUp: readonly string[] }
+  /** Where the queue panel floats; without one it renders above the input band. */
+  queueTarget?: HTMLElement | null
 }>()
 const AGENT_MODE_LABEL_KEYS: Record<AgentMode, string> = {
   agent: 'workspace.modeAgent',
@@ -204,7 +208,48 @@ const pendingPreviews = computed(() => {
   ]
 })
 const queueCount = computed(() => pendingPreviews.value.length + queuedItems.value.length)
+const QUEUE_PAGE_SIZE = 2
+const queuePage = ref(0)
+const queueRows = computed(() => [
+  ...pendingPreviews.value.map((preview, index) => ({
+    type: 'pending' as const,
+    key: `pending-${index}`,
+    ...preview
+  })),
+  ...queuedItems.value.map((item, index) => ({
+    type: 'queued' as const,
+    key: item.id,
+    number: index + 1,
+    item
+  }))
+])
+const queuePageCount = computed(() =>
+  Math.max(1, Math.ceil(queueRows.value.length / QUEUE_PAGE_SIZE))
+)
+const currentQueuePage = computed(() => Math.min(queuePage.value, queuePageCount.value - 1))
+const visibleQueueRows = computed(() => {
+  const start = currentQueuePage.value * QUEUE_PAGE_SIZE
+  return queueRows.value.slice(start, start + QUEUE_PAGE_SIZE)
+})
 
+function flipQueuePage(step: 1 | -1) {
+  queuePage.value = Math.min(Math.max(currentQueuePage.value + step, 0), queuePageCount.value - 1)
+}
+
+watch(
+  () => queuedItems.value.length,
+  (next, previous) => {
+    // Show the page holding a message the user just queued.
+    if (next > previous) queuePage.value = queuePageCount.value - 1
+    else queuePage.value = currentQueuePage.value
+  }
+)
+watch(
+  () => sessions.currentId,
+  () => {
+    queuePage.value = 0
+  }
+)
 function queuedPreview(text: string): string {
   return text.trim().split('\n', 1)[0]
 }
@@ -1619,6 +1664,150 @@ onBeforeUnmount(() => {
     @dragleave="onDragLeave"
     @drop="onDrop"
   >
+    <Teleport :to="queueTarget ?? 'body'" :disabled="!queueTarget">
+      <section
+        v-if="queueCount"
+        data-testid="composer-queue"
+        :aria-label="$t('workspace.harnessQueue')"
+        class="composer-queue pointer-events-auto mb-2 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface-raised)] text-xs shadow-[var(--shadow-popover)]"
+      >
+        <div
+          class="flex items-center gap-1.5 px-3 pb-1 pt-2 font-medium text-[var(--text-secondary)]"
+        >
+          <Clock3 aria-hidden="true" class="size-3.5" />
+          <span>{{ $t('workspace.harnessQueue') }}</span>
+          <span class="tabular-nums text-[var(--text-tertiary)]">{{ queueCount }}</span>
+          <span class="ml-auto flex items-center gap-2">
+            <span
+              v-if="queuePaused"
+              data-testid="composer-queue-paused"
+              class="inline-flex items-center gap-1 font-normal text-[var(--text-tertiary)]"
+              :title="$t('workspace.queuePausedHint')"
+            >
+              <Hand aria-hidden="true" class="size-3" />
+              {{ $t('workspace.queuePaused') }}
+            </span>
+            <span
+              v-if="queuePageCount > 1"
+              data-testid="composer-queue-pager"
+              class="inline-flex items-center gap-0.5 font-normal text-[var(--text-tertiary)]"
+            >
+              <span data-testid="composer-queue-page" class="mr-0.5 tabular-nums">
+                {{ currentQueuePage + 1 }}/{{ queuePageCount }}
+              </span>
+              <button
+                type="button"
+                data-testid="composer-queue-prev"
+                class="inline-flex size-5 items-center justify-center rounded-[var(--radius-sm)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-40"
+                :aria-label="$t('workspace.queuePrevPage')"
+                :title="$t('workspace.queuePrevPage')"
+                :disabled="currentQueuePage === 0"
+                @click="flipQueuePage(-1)"
+              >
+                <ChevronUp aria-hidden="true" class="size-3.5" />
+              </button>
+              <button
+                type="button"
+                data-testid="composer-queue-next"
+                class="inline-flex size-5 items-center justify-center rounded-[var(--radius-sm)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-40"
+                :aria-label="$t('workspace.queueNextPage')"
+                :title="$t('workspace.queueNextPage')"
+                :disabled="currentQueuePage >= queuePageCount - 1"
+                @click="flipQueuePage(1)"
+              >
+                <ChevronDown aria-hidden="true" class="size-3.5" />
+              </button>
+            </span>
+          </span>
+        </div>
+        <ol
+          data-testid="composer-queue-list"
+          class="space-y-px px-1.5 pb-1.5"
+          :class="{ 'composer-queue-list--paged': queuePageCount > 1 }"
+        >
+          <template v-for="row in visibleQueueRows" :key="row.key">
+            <li
+              v-if="row.type === 'pending'"
+              data-testid="composer-pending-item"
+              class="flex h-7 items-center gap-2 rounded-[var(--radius-sm)] px-1.5 text-[var(--text-secondary)]"
+            >
+              <LoaderCircle aria-hidden="true" class="size-3 shrink-0 animate-spin" />
+              <span class="min-w-0 flex-1 truncate">
+                {{ row.text || $t('workspace.harnessArtifactType.image') }}
+              </span>
+              <span class="shrink-0 text-[10.5px] text-[var(--text-tertiary)]">
+                {{
+                  $t(
+                    row.kind === 'steering' ? 'workspace.queueSteering' : 'workspace.queueFollowUp'
+                  )
+                }}
+              </span>
+            </li>
+            <li
+              v-else
+              data-testid="composer-queue-item"
+              class="group flex h-7 items-center gap-2 rounded-[var(--radius-sm)] px-1.5 hover:bg-[var(--bg-hover)]"
+            >
+              <span class="w-3 shrink-0 text-right tabular-nums text-[var(--text-tertiary)]">
+                {{ row.number }}
+              </span>
+              <span
+                class="min-w-0 flex-1 truncate text-[var(--text-primary)]"
+                :title="row.item.request.displayText"
+              >
+                {{
+                  queuedPreview(row.item.request.displayText) ||
+                  $t('workspace.harnessArtifactType.image')
+                }}
+              </span>
+              <span
+                v-if="row.item.draft.images.length"
+                class="inline-flex shrink-0 items-center gap-0.5 tabular-nums text-[var(--text-tertiary)]"
+              >
+                <ImagePlus aria-hidden="true" class="size-3" />
+                {{ row.item.draft.images.length }}
+              </span>
+              <span
+                class="flex shrink-0 items-center gap-0.5 opacity-60 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
+              >
+                <button
+                  type="button"
+                  data-testid="composer-queue-run"
+                  class="inline-flex size-6 items-center justify-center rounded-[var(--radius-sm)] text-[var(--text-secondary)] hover:bg-[var(--bg-surface-raised)] hover:text-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-40"
+                  :aria-label="$t('workspace.queueRunNow')"
+                  :title="$t('workspace.queueRunNow')"
+                  :disabled="inputLocked"
+                  @click="runQueued(row.item.id)"
+                >
+                  <ArrowUp aria-hidden="true" class="size-3.5" :stroke-width="2" />
+                </button>
+                <button
+                  type="button"
+                  data-testid="composer-queue-edit"
+                  class="inline-flex size-6 items-center justify-center rounded-[var(--radius-sm)] text-[var(--text-secondary)] hover:bg-[var(--bg-surface-raised)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-40"
+                  :aria-label="$t('workspace.queueEdit')"
+                  :title="$t('workspace.queueEdit')"
+                  :disabled="inputLocked"
+                  @click="editQueued(row.item.id)"
+                >
+                  <Pencil aria-hidden="true" class="size-3" />
+                </button>
+                <button
+                  type="button"
+                  data-testid="composer-queue-remove"
+                  class="inline-flex size-6 items-center justify-center rounded-[var(--radius-sm)] text-[var(--text-secondary)] hover:bg-[var(--bg-surface-raised)] hover:text-[var(--danger)]"
+                  :aria-label="$t('workspace.queueRemove')"
+                  :title="$t('workspace.queueRemove')"
+                  @click="removeQueued(row.item.id)"
+                >
+                  <Trash2 aria-hidden="true" class="size-3" />
+                </button>
+              </span>
+            </li>
+          </template>
+        </ol>
+      </section>
+    </Teleport>
     <div class="composer-band">
       <div
         class="cockpit-only command-console-label mb-1 font-[family-name:var(--font-mono)] text-[8px] font-semibold tracking-[0.2em] text-[var(--accent)]"
@@ -1634,107 +1823,6 @@ onBeforeUnmount(() => {
         @change="onFileChange"
         @cancel="onFileCancel"
       />
-      <section
-        v-if="queueCount"
-        data-testid="composer-queue"
-        :aria-label="$t('workspace.harnessQueue')"
-        class="composer-queue mb-2 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs"
-      >
-        <div
-          class="flex items-center gap-1.5 px-3 pb-1 pt-2 font-medium text-[var(--text-secondary)]"
-        >
-          <Clock3 aria-hidden="true" class="size-3.5" />
-          <span>{{ $t('workspace.harnessQueue') }}</span>
-          <span class="tabular-nums text-[var(--text-tertiary)]">{{ queueCount }}</span>
-          <span
-            v-if="queuePaused"
-            data-testid="composer-queue-paused"
-            class="ml-auto inline-flex items-center gap-1 font-normal text-[var(--text-tertiary)]"
-            :title="$t('workspace.queuePausedHint')"
-          >
-            <Hand aria-hidden="true" class="size-3" />
-            {{ $t('workspace.queuePaused') }}
-          </span>
-        </div>
-        <ol class="max-h-40 space-y-px overflow-auto px-1.5 pb-1.5">
-          <li
-            v-for="(item, index) in pendingPreviews"
-            :key="`pending-${index}`"
-            data-testid="composer-pending-item"
-            class="flex h-7 items-center gap-2 rounded-[var(--radius-sm)] px-1.5 text-[var(--text-secondary)]"
-          >
-            <LoaderCircle aria-hidden="true" class="size-3 shrink-0 animate-spin" />
-            <span class="min-w-0 flex-1 truncate">
-              {{ item.text || $t('workspace.harnessArtifactType.image') }}
-            </span>
-            <span class="shrink-0 text-[10.5px] text-[var(--text-tertiary)]">
-              {{ $t(item.kind === 'steering' ? 'workspace.queueSteering' : 'workspace.queueFollowUp') }}
-            </span>
-          </li>
-          <li
-            v-for="(item, index) in queuedItems"
-            :key="item.id"
-            data-testid="composer-queue-item"
-            class="group flex h-7 items-center gap-2 rounded-[var(--radius-sm)] px-1.5 hover:bg-[var(--bg-hover)]"
-          >
-            <span class="w-3 shrink-0 text-right tabular-nums text-[var(--text-tertiary)]">
-              {{ index + 1 }}
-            </span>
-            <span
-              class="min-w-0 flex-1 truncate text-[var(--text-primary)]"
-              :title="item.request.displayText"
-            >
-              {{
-                queuedPreview(item.request.displayText) ||
-                $t('workspace.harnessArtifactType.image')
-              }}
-            </span>
-            <span
-              v-if="item.draft.images.length"
-              class="inline-flex shrink-0 items-center gap-0.5 tabular-nums text-[var(--text-tertiary)]"
-            >
-              <ImagePlus aria-hidden="true" class="size-3" />
-              {{ item.draft.images.length }}
-            </span>
-            <span
-              class="flex shrink-0 items-center gap-0.5 opacity-60 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
-            >
-              <button
-                type="button"
-                data-testid="composer-queue-run"
-                class="inline-flex size-6 items-center justify-center rounded-[var(--radius-sm)] text-[var(--text-secondary)] hover:bg-[var(--bg-surface-raised)] hover:text-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-40"
-                :aria-label="$t('workspace.queueRunNow')"
-                :title="$t('workspace.queueRunNow')"
-                :disabled="inputLocked"
-                @click="runQueued(item.id)"
-              >
-                <ArrowUp aria-hidden="true" class="size-3.5" :stroke-width="2" />
-              </button>
-              <button
-                type="button"
-                data-testid="composer-queue-edit"
-                class="inline-flex size-6 items-center justify-center rounded-[var(--radius-sm)] text-[var(--text-secondary)] hover:bg-[var(--bg-surface-raised)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-40"
-                :aria-label="$t('workspace.queueEdit')"
-                :title="$t('workspace.queueEdit')"
-                :disabled="inputLocked"
-                @click="editQueued(item.id)"
-              >
-                <Pencil aria-hidden="true" class="size-3" />
-              </button>
-              <button
-                type="button"
-                data-testid="composer-queue-remove"
-                class="inline-flex size-6 items-center justify-center rounded-[var(--radius-sm)] text-[var(--text-secondary)] hover:bg-[var(--bg-surface-raised)] hover:text-[var(--danger)]"
-                :aria-label="$t('workspace.queueRemove')"
-                :title="$t('workspace.queueRemove')"
-                @click="removeQueued(item.id)"
-              >
-                <Trash2 aria-hidden="true" class="size-3" />
-              </button>
-            </span>
-          </li>
-        </ol>
-      </section>
       <div v-if="workspace.draftImages.length" class="mb-2 flex flex-wrap gap-2">
         <div
           v-for="image in workspace.draftImages"
@@ -2206,7 +2294,9 @@ onBeforeUnmount(() => {
         </div>
       </div>
       <p class="command-console-hint mt-2 px-2 text-[10.5px] text-[var(--text-tertiary)]">
-        {{ $t(busy ? 'workspace.sendHintBusy' : 'workspace.sendHint', { modifier: queueModifier }) }}
+        {{
+          $t(busy ? 'workspace.sendHintBusy' : 'workspace.sendHint', { modifier: queueModifier })
+        }}
       </p>
       <div
         v-if="dragActive"
@@ -2286,6 +2376,16 @@ onBeforeUnmount(() => {
   /* Enable container queries so the control row can degrade to icon-only
    * buttons based on the composer band's own width, not the window's. */
   container-type: inline-size;
+}
+
+.composer-queue {
+  width: min(100%, var(--chat-composer-max-width, var(--chat-content-max-width, 760px)));
+  margin-inline: auto;
+}
+
+/* Keeps a full page's height (two 28px rows, their gap and bottom padding) on a shorter last page. */
+.composer-queue-list--paged {
+  min-height: calc(2 * 1.75rem + 1px + 0.375rem);
 }
 
 .command-console--ultra {

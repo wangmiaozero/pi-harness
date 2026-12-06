@@ -1560,6 +1560,8 @@ export const enUS = {
     queueRunNow: 'Send now',
     queueEdit: 'Edit',
     queueRemove: 'Remove',
+    queuePrevPage: 'Previous page',
+    queueNextPage: 'Next page',
     queuePaused: 'Paused',
     queuePausedHint: 'Stopped. Send an item now, or start a new message to resume the queue.',
     queueSteering: 'Steering',

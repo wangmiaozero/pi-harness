@@ -71,6 +71,8 @@ const permissionRequests = computed(() => permission.requestsFor(sessions.curren
 const scroller = ref<HTMLElement | null>(null)
 const scrollContent = ref<HTMLElement | null>(null)
 const composer = ref<InstanceType<typeof ChatComposer> | null>(null)
+const queueHost = ref<HTMLElement | null>(null)
+const queueOverlay = ref(0)
 const statsOpen = ref(false)
 const fullHistoryOpen = ref(false)
 const fullHistoryLoading = ref(false)
@@ -220,6 +222,25 @@ onBeforeUnmount(() => {
   unbindChatScroll()
 })
 
+// The composer's queue floats over the bottom of the transcript. Reserve the same space
+// below the last message, and lift the scroll buttons, so neither ends up under it.
+let queueHostObserver: ResizeObserver | null = null
+watch(
+  queueHost,
+  (host) => {
+    queueHostObserver?.disconnect()
+    queueHostObserver = null
+    queueOverlay.value = 0
+    if (!host || typeof ResizeObserver === 'undefined') return
+    queueHostObserver = new ResizeObserver(() => {
+      queueOverlay.value = host.offsetHeight
+    })
+    queueHostObserver.observe(host)
+  },
+  { flush: 'post' }
+)
+onBeforeUnmount(() => queueHostObserver?.disconnect())
+
 watch(
   () => agent.completionCount,
   (next, previous) => {
@@ -368,7 +389,9 @@ async function sendDraft(
   if (!displayText && !images.length) return
   stickToLatest()
   const celebration =
-    !imageModel && !skillInvocation && !images.length && !literal ? celebrationChatIntent(text) : null
+    !imageModel && !skillInvocation && !images.length && !literal
+      ? celebrationChatIntent(text)
+      : null
   if (celebration) {
     celebrationReply.value = {
       turn: ++celebrationTurn,
@@ -568,6 +591,12 @@ function duration(value: number): string {
               }}
             </p>
           </div>
+          <div
+            v-if="queueOverlay"
+            aria-hidden="true"
+            data-testid="chat-queue-spacer"
+            :style="{ height: `${queueOverlay}px` }"
+          />
         </div>
       </div>
       <ConversationMinimap
@@ -581,6 +610,7 @@ function duration(value: number): string {
         v-if="hasScrollOverflow"
         data-testid="chat-scroll-controls"
         class="absolute bottom-3 right-4 z-20 flex flex-col gap-1 min-[1080px]:right-[120px]"
+        :style="queueOverlay ? { bottom: `calc(0.75rem + ${queueOverlay}px)` } : undefined"
       >
         <button
           v-if="!atScrollTop"
@@ -605,6 +635,11 @@ function duration(value: number): string {
           <ArrowDown aria-hidden="true" class="size-3.5" :stroke-width="1.9" />
         </button>
       </div>
+      <div
+        ref="queueHost"
+        data-testid="chat-queue-host"
+        class="pointer-events-none absolute inset-x-0 bottom-0 z-20 px-4 min-[1080px]:pr-[132px]"
+      />
       <Transition name="session-hud">
         <section
           v-if="statsOpen"
@@ -762,6 +797,7 @@ function duration(value: number): string {
       :sound-enabled="completionSound.enabled.value"
       :submitting="submitting"
       :pending-queue="pendingQueue"
+      :queue-target="queueHost"
       @send="onSend"
       @queue="onQueue"
       @view-history="viewFullHistory"

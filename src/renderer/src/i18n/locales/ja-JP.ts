@@ -1550,6 +1550,8 @@ export const jaJP: MessageTree = {
     queueRunNow: '今すぐ送信',
     queueEdit: '編集',
     queueRemove: '削除',
+    queuePrevPage: '前のページ',
+    queueNextPage: '次のページ',
     queuePaused: '一時停止中',
     queuePausedHint: 'タスクを中止しました。項目を今すぐ送信するか、新しいメッセージを送るとキューが再開します。',
     queueSteering: '実行中のタスクに追加',

@@ -1558,6 +1558,8 @@ export const frFR: MessageTree = {
     queueRunNow: 'Envoyer maintenant',
     queueEdit: 'Modifier',
     queueRemove: 'Retirer',
+    queuePrevPage: 'Page précédente',
+    queueNextPage: 'Page suivante',
     queuePaused: 'En pause',
     queuePausedHint: 'Tâche interrompue. Envoyez un élément maintenant ou commencez un nouveau message pour reprendre la file.',
     queueSteering: 'Ajouté à la tâche en cours',

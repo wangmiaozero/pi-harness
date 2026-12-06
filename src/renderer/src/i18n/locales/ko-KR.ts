@@ -1551,6 +1551,8 @@ export const koKR: MessageTree = {
     queueRunNow: '지금 보내기',
     queueEdit: '편집',
     queueRemove: '제거',
+    queuePrevPage: '이전 페이지',
+    queueNextPage: '다음 페이지',
     queuePaused: '일시 중지됨',
     queuePausedHint: '작업을 중단했습니다. 항목을 지금 보내거나 새 메시지를 보내면 대기열이 다시 진행됩니다.',
     queueSteering: '진행 중인 작업에 추가',

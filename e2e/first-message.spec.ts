@@ -275,7 +275,8 @@ for (const [withImage, precreated] of [
       const queuedText = 'Review this follow-up image'
       const laterText = 'Queue the release notes for later'
       const nowText = 'Run this queued check now'
-      const queue = composer.getByTestId('composer-queue')
+      const queue = page.getByTestId('composer-queue')
+      let queuedComposerHeight = 0
       const pending = queue.getByTestId('composer-pending-item')
       const queued = queue.getByTestId('composer-queue-item')
       const lastUserMessage = (index: number) =>
@@ -306,10 +307,43 @@ for (const [withImage, precreated] of [
         await editor.fill(nowText)
         await editor.press('ControlOrMeta+Enter')
         await expect(editor).toBeEmpty()
-        await expect(queued).toHaveCount(2)
-        await expect(queued.nth(0)).toContainText(laterText)
-        await expect(queued.nth(1)).toContainText(nowText)
         expect(requests).toHaveLength(2)
+        const pageLabel = queue.getByTestId('composer-queue-page')
+        await expect(pageLabel).toHaveText('2/2')
+        await expect(pending).toHaveCount(0)
+        await expect(queued).toHaveCount(1)
+        await expect(queued.nth(0)).toContainText(nowText)
+        await expect(queue.getByTestId('composer-queue-next')).toBeDisabled()
+        const lastPageHeight = (await queue.boundingBox())!.height
+        await queue.getByTestId('composer-queue-prev').click()
+        await expect(pageLabel).toHaveText('1/2')
+        await expect(pending).toContainText(queuedText)
+        await expect(queued).toHaveCount(1)
+        await expect(queued.nth(0)).toContainText(laterText)
+        await expect(queue.getByTestId('composer-queue-prev')).toBeDisabled()
+        expect((await queue.boundingBox())!.height).toBe(lastPageHeight)
+        const queueBox = (await queue.boundingBox())!
+        const composerBox = (await composer.boundingBox())!
+        expect(queueBox.y + queueBox.height).toBeLessThanOrEqual(composerBox.y)
+        const queueOnTop = await queue.evaluate((element) => {
+          const box = element.getBoundingClientRect()
+          return element.contains(document.elementFromPoint(box.x + 12, box.y + box.height / 2))
+        })
+        expect(queueOnTop).toBe(true)
+        await expect
+          .poll(() =>
+            page.evaluate(() => {
+              const spacer = document.querySelector('[data-testid="chat-queue-spacer"]')
+              const panel = document.querySelector('[data-testid="composer-queue"]')
+              const transcript = spacer?.previousElementSibling
+              if (!transcript || !panel) return false
+              return (
+                transcript.getBoundingClientRect().bottom <= panel.getBoundingClientRect().top + 0.5
+              )
+            })
+          )
+          .toBe(true)
+        queuedComposerHeight = composerBox.height
       }
       finishResponse!()
       if (withImage) {
@@ -317,7 +351,10 @@ for (const [withImage, precreated] of [
         expect(lastUserMessage(2)).toContain(queuedText)
         expect(lastUserMessage(2)).toContain('data:image/png;base64,')
         await expect(pending).toHaveCount(0)
+        await expect(queue.getByTestId('composer-queue-pager')).toHaveCount(0)
         await expect(queued).toHaveCount(2)
+        await expect(queued.nth(0)).toContainText(laterText)
+        await expect(queued.nth(1)).toContainText(nowText)
         await queued.nth(1).getByTestId('composer-queue-run').click()
         await expect(queued).toHaveCount(1)
         await expect(pending).toContainText(nowText)
@@ -331,6 +368,7 @@ for (const [withImage, precreated] of [
         await expect.poll(() => requests.length).toBe(5)
         expect(lastUserMessage(4)).toContain(laterText)
         await expect(queue).toBeHidden()
+        expect((await composer.boundingBox())!.height).toBe(queuedComposerHeight)
         finishResponse!()
       }
       await expect(composer.getByRole('button', { name: /终止|Abort/, exact: true })).toHaveCount(0)

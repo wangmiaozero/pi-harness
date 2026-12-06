@@ -1525,6 +1525,8 @@ export const zhTW: MessageTree = {
     queueRunNow: '立即傳送',
     queueEdit: '編輯',
     queueRemove: '移除',
+    queuePrevPage: '上一頁',
+    queueNextPage: '下一頁',
     queuePaused: '已暫停',
     queuePausedHint: '任務已終止。立即傳送某一項，或發起新訊息後佇列會繼續。',
     queueSteering: '插入目前任務',

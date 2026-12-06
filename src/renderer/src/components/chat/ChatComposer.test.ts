@@ -664,7 +664,7 @@ describe('ChatComposer task queue', () => {
     expect(wrapper.emitted('queue')).toBeUndefined()
   })
 
-  it('lists queued items with send now, edit and remove actions', async () => {
+  it('pages queued items two at a time with send now, edit and remove actions', async () => {
     const agent = useAgentStore()
     const workspace = useWorkspaceStore()
     const queue = useComposerQueueStore()
@@ -677,21 +677,38 @@ describe('ChatComposer task queue', () => {
     await flushPromises()
 
     const items = () => wrapper.findAll('[data-testid="composer-queue-item"]')
+    const page = () => wrapper.find('[data-testid="composer-queue-page"]')
+    expect(page().text()).toBe('1/2')
+    expect(wrapper.get('[data-testid="composer-queue-prev"]').attributes('disabled')).toBeDefined()
     expect(items().map((item) => item.text())).toEqual([
       expect.stringContaining('Write the changelog'),
-      expect.stringContaining('Run the release checks'),
-      expect.stringContaining('Tidy the README')
+      expect.stringContaining('Run the release checks')
     ])
 
     await items()[1].get('[data-testid="composer-queue-run"]').trigger('click')
     expect(runNow).toHaveBeenCalledWith('session-1', queue.itemsFor('session-1')[1].id)
 
-    await items()[2].get('[data-testid="composer-queue-remove"]').trigger('click')
+    await wrapper.get('[data-testid="composer-queue-next"]').trigger('click')
+    expect(page().text()).toBe('2/2')
+    expect(wrapper.get('[data-testid="composer-queue-next"]').attributes('disabled')).toBeDefined()
+    expect(items()).toHaveLength(1)
+    expect(items()[0].text()).toContain('3')
+    expect(items()[0].text()).toContain('Tidy the README')
+
+    await items()[0].get('[data-testid="composer-queue-remove"]').trigger('click')
     expect(queue.itemsFor('session-1').map((item) => item.draft.text)).toEqual([
       'Write the changelog',
       'Run the release checks'
     ])
+    expect(page().exists()).toBe(false)
+    expect(items()).toHaveLength(2)
 
+    queue.enqueue('session-1', ...queueEntry('Ship the build'))
+    await flushPromises()
+    expect(page().text()).toBe('2/2')
+    expect(items().map((item) => item.text())).toEqual([expect.stringContaining('Ship the build')])
+
+    await wrapper.get('[data-testid="composer-queue-prev"]').trigger('click')
     await items()[0].get('[data-testid="composer-queue-edit"]').trigger('click')
     expect(queue.itemsFor('session-1').map((item) => item.id)).not.toContain(first.id)
     expect(workspace.draft).toBe('Write the changelog')
@@ -700,7 +717,6 @@ describe('ChatComposer task queue', () => {
       'Write the changelog'
     )
   })
-
   it('shows messages already handed to Pi without item actions', async () => {
     useAgentStore().runningIds = ['session-1']
     const wrapper = mount(ChatComposer, {

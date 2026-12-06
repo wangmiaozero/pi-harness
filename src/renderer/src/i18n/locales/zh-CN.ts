@@ -1525,6 +1525,8 @@ export const zhCN: MessageTree = {
     queueRunNow: '立即发送',
     queueEdit: '编辑',
     queueRemove: '移除',
+    queuePrevPage: '上一页',
+    queueNextPage: '下一页',
     queuePaused: '已暂停',
     queuePausedHint: '任务已终止。立即发送某一项，或发起新消息后队列会继续。',
     queueSteering: '插入当前任务',

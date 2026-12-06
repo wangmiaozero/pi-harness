@@ -1558,6 +1558,8 @@ export const ruRU: MessageTree = {
     queueRunNow: 'Отправить сейчас',
     queueEdit: 'Изменить',
     queueRemove: 'Удалить',
+    queuePrevPage: 'Предыдущая страница',
+    queueNextPage: 'Следующая страница',
     queuePaused: 'Пауза',
     queuePausedHint: 'Задача остановлена. Отправьте элемент сейчас или начните новое сообщение, чтобы продолжить очередь.',
     queueSteering: 'В текущую задачу',

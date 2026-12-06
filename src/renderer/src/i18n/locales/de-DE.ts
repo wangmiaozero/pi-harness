@@ -1559,6 +1559,8 @@ export const deDE: MessageTree = {
     queueRunNow: 'Jetzt senden',
     queueEdit: 'Bearbeiten',
     queueRemove: 'Entfernen',
+    queuePrevPage: 'Vorherige Seite',
+    queueNextPage: 'Nächste Seite',
     queuePaused: 'Pausiert',
     queuePausedHint: 'Aufgabe abgebrochen. Sende einen Eintrag sofort oder starte eine neue Nachricht, um die Warteschlange fortzusetzen.',
     queueSteering: 'An laufende Aufgabe',
