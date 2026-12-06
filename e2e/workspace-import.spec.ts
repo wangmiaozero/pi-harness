@@ -215,3 +215,40 @@ test('one button imports a single folder as a project', async ({
     )
     .toEqual(['main'])
 })
+
+test('the empty workspace imports projects from the same entry as the sidebar', async ({
+  page,
+  electronApp,
+  workspaceRoot
+}) => {
+  const project = path.join(workspaceRoot, 'empty-start')
+  fs.mkdirSync(project)
+  // Without a default workspace folder the workspace view asks for a project first.
+  await electronApp.evaluate(({ ipcMain }, channel) => {
+    const original = (ipcMain as any)._invokeHandlers.get(channel)
+    ipcMain.removeHandler(channel)
+    ipcMain.handle(channel, async (...args: any[]) => {
+      const result = await original(...args)
+      return result.ok ? { ...result, data: { ...result.data, folders: [] } } : result
+    })
+  }, IPC_INVOKE.workspaceEnsureDefault)
+  await page.locator('a[href="#/workspace"]').click()
+  const empty = page.getByTestId('workspace-project-required')
+  await expect(empty).toBeVisible()
+  const importButton = empty.getByTestId('workspace-empty-import')
+  const label = (await importButton.textContent())?.trim()
+  expect(label).toBeTruthy()
+  await expect(page.getByTestId('workspace-import-project')).toHaveAttribute('aria-label', label!)
+  // macOS picks folders and workspace files in one dialog; Windows and Linux keep a file entry.
+  await expect(empty.getByTestId('workspace-empty-open-workspace')).toHaveCount(
+    process.platform === 'darwin' ? 0 : 1
+  )
+
+  await electronApp.evaluate(({ dialog }, picked) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [picked] })
+  }, project)
+  await importButton.click()
+  await expect(page.getByTestId('workspace-project-0')).toContainText('empty-start')
+  await expect(empty).toHaveCount(0)
+  await expect(page.getByTestId('composer-editor')).toBeVisible()
+})

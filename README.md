@@ -492,6 +492,10 @@ Pi-Harness is built around the official [Pi Coding Agent and Pi Agent Harness](h
       <img src="https://avatars.githubusercontent.com/u/244436357?v=4" width="64" height="64" alt="HenryArch" /><br /><a href="https://github.com/HenryArch"><b>HenryArch</b></a><br />
       <a href="https://github.com/wangmiaozero/pi-harness/pull/8">PR #8</a>
     </td>
+    <td align="center">
+      <img src="https://avatars.githubusercontent.com/geycha?v=4" width="64" height="64" alt="geycha" /><br /><a href="https://github.com/geycha"><b>geycha</b></a><br />
+      <a href="https://github.com/wangmiaozero/pi-harness/pull/27">PR #27</a>
+    </td>
   </tr>
 </table>
 

@@ -6,6 +6,7 @@
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron'
 import { IPC_EVENT, IPC_INVOKE } from '../shared/ipc/channels'
 import { readChatGptConnectProgress } from '../shared/providers/connect-progress'
+import { isCodeWorkspacePath } from '../shared/workspace/project-sources'
 import type { PiSwitchAPI, IpcEventListener } from '../shared/ipc/api-types'
 import type { AppErrorPayload } from '../shared/types/errors'
 import type { HarnessTool } from '../shared/types/harness'
@@ -387,7 +388,9 @@ const api: PiSwitchAPI = {
       invoke(IPC_INVOKE.workspaceSessionFolderContextMenu, { locale }),
     getPathForFile: async (file) => {
       const root = webUtils.getPathForFile(file as never)
-      if (root) await invoke(IPC_INVOKE.workspaceAuthorizeDroppedRoot, { root })
+      // A dropped workspace file is opened through workspace:open-file, which reads its folders.
+      if (root && !isCodeWorkspacePath(root))
+        await invoke(IPC_INVOKE.workspaceAuthorizeDroppedRoot, { root })
       return root
     },
     getActive: () => invoke(IPC_INVOKE.workspaceGetActive),

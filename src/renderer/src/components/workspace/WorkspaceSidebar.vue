@@ -57,6 +57,11 @@ import {
 import { getActiveVisualSkin } from '@renderer/utils/visual-skin'
 import { isMingDynastySkin } from '@renderer/utils/skin-catalog'
 import { rendererPlatformHint } from '@renderer/utils/provider-credentials'
+import {
+  canPickFoldersAndFilesTogether,
+  droppedProjectSourceKind,
+  splitProjectSources
+} from '@shared/workspace/project-sources'
 
 type WorkspaceSection = 'workspace' | 'tools'
 type SidebarMenuEntry =
@@ -163,6 +168,11 @@ const menuPlatform = computed(
     rendererPlatformHint(
       typeof navigator === 'undefined' ? undefined : navigator.platform
     ) as NodeJS.Platform
+)
+const importProjectLabel = computed(() =>
+  canPickFoldersAndFilesTogether(menuPlatform.value)
+    ? t('workspace.importProject')
+    : t('workspace.importProjectFolders')
 )
 const sidebarMenuLabel = computed(() => {
   const menu = sidebarMenu.value
@@ -449,8 +459,10 @@ async function createProjectBranch() {
   }
 }
 
-async function openAsMainProject(directories: string[]): Promise<void> {
-  const focusComposer = captureComposerFocus()
+async function openAsMainProject(
+  directories: string[],
+  focusComposer = captureComposerFocus()
+): Promise<void> {
   await sessions.refresh(true)
   if (directories.length === 1) {
     await workspace.resetDraftWorkspace(directories[0])
@@ -483,6 +495,22 @@ async function pickProject(): Promise<boolean> {
   }
 }
 
+async function openProjectSources(
+  sources: string[],
+  focusComposer = captureComposerFocus()
+): Promise<void> {
+  const { workspaceFile, directories } = splitProjectSources(sources)
+  if (!workspaceFile) return openAsMainProject(directories, focusComposer)
+  await sessions.refresh(true)
+  await workspace.importDraftWorkspaceFile(workspaceFile, directories)
+  workspace.rememberDraftProject()
+  sessions.selectSession(null)
+  workspace.ensureChatTab('new', t('workspace.newSession'))
+  emit('section-change', 'workspace')
+  await Promise.all([workspace.loadFiles(), workspace.loadGit()])
+  focusComposer()
+}
+
 // One dialog for both cases: a single folder opens as a project, anything else
 // (multiple folders or a .code-workspace file) opens as one multi-root project.
 async function importProjectSources(): Promise<boolean> {
@@ -492,31 +520,14 @@ async function importProjectSources(): Promise<boolean> {
   try {
     const sources = await callApi(() => getApi().workspace.pickWorkspaceSources())
     if (!sources.length) return false
-    const workspaceFile = sources.find((source) => source.toLowerCase().endsWith('.code-workspace'))
-    const directories = sources.filter(
-      (source) => !source.toLowerCase().endsWith('.code-workspace')
-    )
-    if (!workspaceFile && directories.length === 1) {
-      await openAsMainProject([directories[0]!])
+    const { workspaceFile, directories } = splitProjectSources(sources)
+    await openProjectSources(sources, focusComposer)
+    if (!workspaceFile && directories.length === 1)
       toast.success(t('workspace.projectPicked'), { description: directories[0] })
-      focusComposer()
-      return true
-    }
-    await sessions.refresh(true)
-    if (workspaceFile) {
-      await workspace.importDraftWorkspaceFile(workspaceFile, directories)
-    } else {
-      await workspace.resetDraftWorkspaceRoots(directories)
-    }
-    workspace.rememberDraftProject()
-    sessions.selectSession(null)
-    workspace.ensureChatTab('new', t('workspace.newSession'))
-    emit('section-change', 'workspace')
-    await Promise.all([workspace.loadFiles(), workspace.loadGit()])
-    toast.success(t('workspace.workspaceOpened'), {
-      description: workspaceFile ?? directories[0]
-    })
-    focusComposer()
+    else
+      toast.success(t('workspace.workspaceOpened'), {
+        description: workspaceFile ?? directories[0]
+      })
     return true
   } catch (error) {
     toast.error((error as { message?: string }).message ?? t('common.failed'))
@@ -624,27 +635,37 @@ async function onDrop(event: DragEvent) {
   dragDepth = 0
   dragActive.value = false
   if (importingProject.value) return
-  const directories: string[] = []
+  // Drag data is only readable while the drop event is dispatching, so collect files first.
+  const files: File[] = []
   for (const item of Array.from(event.dataTransfer?.items ?? [])) {
-    const entry = item.webkitGetAsEntry?.()
-    if (item.kind !== 'file' || !entry?.isDirectory) continue
+    if (item.kind !== 'file' || !droppedProjectSourceKind(item.webkitGetAsEntry?.())) continue
     const file = item.getAsFile()
-    if (!file) continue
-    const path = await getApi().workspace.getPathForFile(file)
-    if (path) directories.push(path)
+    if (file) files.push(file)
   }
-  if (!directories.length) {
+  if (!files.length) {
     toast.error(t('workspace.dropFolderOnly'))
     return
   }
   importingProject.value = true
   try {
-    await openAsMainProject(directories)
-    toast.success(
-      directories.length === 1
-        ? t('workspace.projectDropped')
-        : t('workspace.projectsDropped', { count: directories.length })
-    )
+    const sources: string[] = []
+    for (const file of files) {
+      const path = await getApi().workspace.getPathForFile(file)
+      if (path) sources.push(path)
+    }
+    if (!sources.length) {
+      toast.error(t('workspace.dropFolderOnly'))
+      return
+    }
+    const { workspaceFile, directories } = splitProjectSources(sources)
+    await openProjectSources(sources)
+    if (workspaceFile) toast.success(t('workspace.workspaceOpened'), { description: workspaceFile })
+    else
+      toast.success(
+        directories.length === 1
+          ? t('workspace.projectDropped')
+          : t('workspace.projectsDropped', { count: directories.length })
+      )
   } catch (error) {
     toast.error((error as { message?: string }).message ?? t('common.failed'))
   } finally {
@@ -898,7 +919,7 @@ defineExpose({
         </IconButton>
         <IconButton
           :disabled="importingProject"
-          :label="$t('workspace.importProject')"
+          :label="importProjectLabel"
           class="!size-6 !rounded-[6px] !border-0 !bg-transparent !shadow-none"
           data-testid="workspace-import-project"
           @click="importProjectSources"

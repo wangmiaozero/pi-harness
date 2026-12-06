@@ -35,6 +35,8 @@ import { useWorkspaceSidebarState } from '@renderer/composables/useWorkspaceSide
 import type { RecentWorkspace } from '@shared/types/workspace'
 import { getActiveVisualSkin } from '@renderer/utils/visual-skin'
 import { isMingDynastySkin } from '@renderer/utils/skin-catalog'
+import { rendererPlatformHint } from '@renderer/utils/provider-credentials'
+import { canPickFoldersAndFilesTogether } from '@shared/workspace/project-sources'
 
 const ProjectIntelligencePanel = defineAsyncComponent(
   () => import('@renderer/components/workspace/ProjectIntelligencePanel.vue')
@@ -295,6 +297,14 @@ async function startNewSession() {
 
 function openProject() {
   void workspaceSidebar.value?.pickProject()
+}
+
+const combinedProjectPicker = canPickFoldersAndFilesTogether(
+  rendererPlatformHint(typeof navigator === 'undefined' ? undefined : navigator.platform)
+)
+
+function importProjectSources() {
+  void workspaceSidebar.value?.importProjectSources()
 }
 
 function openWorkspace() {
@@ -708,13 +718,20 @@ watch(
               >
                 <button
                   type="button"
+                  data-testid="workspace-empty-import"
                   class="mt-3 rounded-[var(--radius-sm)] border border-[var(--accent-border)] bg-[var(--accent-tint)] px-3 py-1.5 text-[12px] font-medium text-[var(--accent)] transition-colors hover:bg-[var(--accent-tint-strong)] focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)] active:bg-[var(--bg-selected)]"
-                  @click="openProject"
+                  @click="importProjectSources"
                 >
-                  {{ $t('workspace.openProject') }}
+                  {{
+                    combinedProjectPicker
+                      ? $t('workspace.importProject')
+                      : $t('workspace.importProjectFolders')
+                  }}
                 </button>
                 <button
+                  v-if="!combinedProjectPicker"
                   type="button"
+                  data-testid="workspace-empty-open-workspace"
                   class="mt-2 rounded-[var(--radius-sm)] border border-[var(--border-default)] px-3 py-1.5 text-[12px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]"
                   @click="openWorkspace"
                 >
