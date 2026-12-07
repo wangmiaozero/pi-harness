@@ -1,29 +1,118 @@
+import fs from 'node:fs'
+import path from 'node:path'
 import { test, expect } from './fixtures'
 
-test('mentions installed Skills from the workspace composer', async ({ page }) => {
+function seedSession(agentDir: string, cwd: string, id: string, prompt: string, timestamp: string) {
+  const sessionDir = path.join(
+    agentDir,
+    'sessions',
+    `--${path
+      .resolve(cwd)
+      .replace(/^[/\\]/, '')
+      .replace(/[/\\:]/g, '-')}--`
+  )
+  fs.mkdirSync(sessionDir, { recursive: true })
+  fs.writeFileSync(
+    path.join(sessionDir, `${timestamp.replace(/[:.]/g, '-')}_${id}.jsonl`),
+    [
+      JSON.stringify({ type: 'session', version: 3, id, timestamp, cwd }),
+      JSON.stringify({
+        type: 'message',
+        id: 'user-1',
+        parentId: null,
+        timestamp,
+        message: { role: 'user', content: prompt, timestamp: Date.parse(timestamp) }
+      })
+    ].join('\n') + '\n'
+  )
+}
+
+test('browses folders and files and references earlier chats from the composer', async ({
+  page,
+  workspaceRoot,
+  piAgentDir
+}) => {
+  const project = path.join(workspaceRoot, 'reference-project')
+  const openSession = '01a026a4-0796-73ff-990a-a2be21983601'
+  const olderSession = '01a026a4-0796-73ff-990a-a2be21983602'
+  fs.mkdirSync(path.join(project, 'src'), { recursive: true })
+  fs.writeFileSync(path.join(project, 'app.ts'), "export const app = 'demo'\n")
+  fs.writeFileSync(path.join(project, 'src', 'main.ts'), "export const main = 'demo'\n")
+  seedSession(piAgentDir, project, olderSession, 'Parser design', '2026-08-30T05:00:00.000Z')
+  seedSession(piAgentDir, project, openSession, 'Composer polish', '2026-09-01T05:00:00.000Z')
+
   await page.locator('a[href="#/workspace"]').click()
+  await page.getByTestId('workspace-refresh').click()
+  await page
+    .getByTestId(`session-row-${openSession}`)
+    .getByRole('button', { name: 'Composer polish', exact: true })
+    .click()
+
   const composer = page.getByTestId('chat-composer')
   const input = composer.getByTestId('composer-editor')
+  const menu = page.getByTestId('composer-reference-menu')
 
   await input.click()
-  await expect
-    .poll(() => input.evaluate((element) => getComputedStyle(element).boxShadow))
-    .toBe('none')
-  await input.pressSequentially('Use @demo')
-  const menu = page.getByTestId('composer-skill-menu')
+  await input.pressSequentially('Use @')
   await expect(menu).toBeVisible()
-  await expect(menu).toContainText('demo-skill')
-  const menuBox = await menu.boundingBox()
-  expect(menuBox?.width).toBeLessThanOrEqual(560)
+  await expect(menu).toContainText('src/')
+  await expect(menu).toContainText('app.ts')
+  await expect(menu).toContainText('Parser design')
+  await expect(menu).not.toContainText('Composer polish')
+  await expect(menu).not.toContainText('main.ts')
 
-  await input.press('Enter')
-  await expect(input).toHaveText('Use')
-  const chip = composer.getByTestId('composer-skill-chip')
-  await expect(chip).toContainText('@demo-skill')
+  // The jump button at the end of a folder row opens the next level.
+  await menu.getByRole('option', { name: /src\// }).getByTestId('composer-reference-open').click()
+  await expect(input).toHaveText('Use @src/')
+  await expect(menu).toContainText('main.ts')
+  await expect(menu).not.toContainText('app.ts')
+
+  await page.keyboard.press('Escape')
   await expect(menu).toHaveCount(0)
+  // Typing a path that ends with a slash lists the same next level.
+  await page.keyboard.press('Backspace')
+  await expect(menu).toBeVisible()
+  await input.pressSequentially('/')
+  await expect(menu).toContainText('main.ts')
+  await menu.getByRole('option', { name: /main\.ts/ }).click()
+  await expect(menu).toHaveCount(0)
+  await expect(input).toHaveText('Use @src/main.ts')
+
+  await input.pressSequentially(' @')
+  await expect(menu).toBeVisible()
+  await menu.getByRole('option', { name: /Parser design/ }).click()
+  await expect(menu).toHaveCount(0)
+  const chip = composer.getByTestId('composer-chat-reference')
+  await expect(chip).toContainText('@Parser design')
+  await expect(input).toHaveText('Use @src/main.ts')
 
   await chip.getByRole('button').click()
   await expect(chip).toHaveCount(0)
+})
+
+test('opens the reference menu from the add menu at the caret', async ({ page }) => {
+  await page.locator('a[href="#/workspace"]').click()
+  const composer = page.getByTestId('chat-composer')
+  const input = composer.getByTestId('composer-editor')
+  await input.click()
+  await input.pressSequentially('Review')
+  await composer.getByTestId('composer-add').click()
+  await page.getByTestId('composer-reference-trigger').click()
+  await expect(input).toHaveText('Review @')
+  await expect(page.getByTestId('composer-reference-menu')).toBeVisible()
+})
+
+test('lists installed Skills under the slash shortcut', async ({ page }) => {
+  await page.locator('a[href="#/workspace"]').click()
+  const editor = page.getByTestId('composer-editor')
+  const menu = page.getByTestId('composer-slash-menu')
+  await editor.fill('/demo')
+  await expect(menu).toBeVisible()
+  await expect(menu).toContainText('/demo-skill')
+  await editor.fill('/skill:demo')
+  await expect(menu).toContainText('/demo-skill')
+  await editor.press('Escape')
+  await expect(menu).toBeHidden()
 })
 
 test('keeps the native caret visible in an empty focused composer', async ({ page }) => {
@@ -57,7 +146,10 @@ test('keeps unavailable commands, file paths and composition in the editor', asy
   const editor = page.getByTestId('composer-editor')
   const menu = page.getByTestId('composer-slash-menu')
   await editor.fill('/name')
-  await expect(menu.getByRole('option')).toHaveAttribute('aria-disabled', 'true')
+  await expect(menu.getByRole('option', { name: /^\/name/ })).toHaveAttribute(
+    'aria-disabled',
+    'true'
+  )
   await editor.press('Enter')
   await expect(editor).toHaveText('/name')
   await editor.fill('/Users/fixture/project')

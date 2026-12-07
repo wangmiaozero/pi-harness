@@ -29,10 +29,10 @@ import { useWorkspaceStore } from '@renderer/stores/workspace'
 import { useModelsStore } from '@renderer/stores/models'
 import { useSettingsStore } from '@renderer/stores/settings'
 import { useHarnessStore } from '@renderer/stores/harness'
-import { useSkillsStore } from '@renderer/stores/skills'
 import { useComposerQueueStore } from '@renderer/stores/composer-queue'
 import { buildMessageFileChanges } from './message-file-changes'
-import { parseSkillInvocation, resolveSkillMention } from './skill-invocation'
+import { parseSkillInvocation } from './skill-invocation'
+import { chatReferenceLabel, chatReferencePrompt } from '@shared/workspace/chat-reference'
 import {
   agentModeDirective,
   normalizeAgentMode,
@@ -64,7 +64,6 @@ const workspace = useWorkspaceStore()
 const models = useModelsStore()
 const settings = useSettingsStore()
 const harness = useHarnessStore()
-const skills = useSkillsStore()
 const permission = usePermissionStore()
 const composerQueue = useComposerQueueStore()
 const permissionRequests = computed(() => permission.requestsFor(sessions.currentId))
@@ -319,6 +318,7 @@ function composeDraftRequest(
 ) {
   const text = promptOverride ?? workspace.draft.trim()
   const selectedSkillName = imageModel ? null : workspace.draftSkill
+  const chatReference = imageModel || literal ? null : workspace.draftChatRef
   const skillInvocation =
     imageModel || literal
       ? null
@@ -330,21 +330,25 @@ function composeDraftRequest(
               ? `/skill:${selectedSkillName} ${text}`
               : `/skill:${selectedSkillName}`
           }
-        : ((text.startsWith('/skill:') ? parseSkillInvocation(text) : null) ??
-          resolveSkillMention(
-            text,
-            skills.skills.filter((skill) => skill.isValid).map((skill) => skill.name)
-          ))
+        : (text.startsWith('/skill:') ? parseSkillInvocation(text) : null)
   const directive = agentModeDirective(normalizeAgentMode(mode))
-  const prompt = [directive, skillInvocation?.prompt ?? text].filter(Boolean).join('\n\n')
+  const reference = chatReference ? chatReferencePrompt(chatReference) : null
+  const prompt = [directive, skillInvocation?.prompt ?? text, reference]
+    .filter(Boolean)
+    .join('\n\n')
   const runtimeText = skillInvocation
     ? [`/skill:${skillInvocation.name}`, prompt].filter(Boolean).join(' ')
     : literal && prompt.startsWith('/')
       ? ` ${prompt}`
       : prompt
-  const displayText = skillInvocation
-    ? [`@${skillInvocation.name}`, skillInvocation.prompt].filter(Boolean).join(' ')
-    : text
+  const displayText = [
+    chatReference ? chatReferenceLabel(chatReference) : null,
+    skillInvocation
+      ? [`@${skillInvocation.name}`, skillInvocation.prompt].filter(Boolean).join(' ')
+      : text
+  ]
+    .filter(Boolean)
+    .join(' ')
   const images: AgentImageAttachment[] = workspace.draftImages.map(({ data, mimeType }) => ({
     type: 'image',
     data,
@@ -364,6 +368,7 @@ function onQueue(mode?: AgentMode) {
     {
       text,
       skill: workspace.draftSkill,
+      chatRef: workspace.draftChatRef,
       images: [...workspace.draftImages],
       mode: selectedMode
     },
@@ -393,7 +398,7 @@ async function sendDraft(
   if (!displayText && !images.length) return
   stickToLatest()
   const celebration =
-    !imageModel && !skillInvocation && !images.length && !literal
+    !imageModel && !skillInvocation && !images.length && !workspace.draftChatRef && !literal
       ? celebrationChatIntent(text)
       : null
   if (celebration) {

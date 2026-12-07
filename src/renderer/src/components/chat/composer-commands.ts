@@ -8,6 +8,8 @@ export const desktopChatCommands = [
 
 export type ChatCommandOption = Omit<NativeSlashCommand, 'source'> & {
   source: NativeSlashCommand['source'] | 'desktop'
+  /** Shown after the slash when it differs from the name sent to Pi, e.g. `skill:name`. */
+  label?: string
   aliases?: readonly string[]
   disabled?: boolean
 }
@@ -16,18 +18,25 @@ export function findChatCommand(commands: readonly ChatCommandOption[], name: st
   return commands.find((command) => command.name === name || command.aliases?.includes(name))
 }
 
+function searchableWords(command: ChatCommandOption): string[] {
+  return [
+    command.label ?? command.name,
+    command.name,
+    ...(command.aliases ?? []),
+    command.description ?? ''
+  ]
+}
+
 export function matchChatCommands(commands: readonly ChatCommandOption[], query: string) {
   const needle = query.toLowerCase()
   if (!needle) return commands
   return commands
-    .filter(({ name, aliases, description }) =>
-      [name, ...(aliases ?? []), description ?? ''].some((word) =>
-        word.toLowerCase().includes(needle)
-      )
+    .filter((command) =>
+      searchableWords(command).some((word) => word.toLowerCase().includes(needle))
     )
     .sort(
       (a, b) =>
-        Number(b.name.toLowerCase().startsWith(needle)) -
-        Number(a.name.toLowerCase().startsWith(needle))
+        Number((b.label ?? b.name).toLowerCase().startsWith(needle)) -
+        Number((a.label ?? a.name).toLowerCase().startsWith(needle))
     )
 }

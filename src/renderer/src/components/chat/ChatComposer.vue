@@ -45,6 +45,7 @@ import { useProvidersStore } from '@renderer/stores/providers'
 import { useSettingsStore } from '@renderer/stores/settings'
 import { useSkillsStore } from '@renderer/stores/skills'
 import type { SkillInfo } from '@shared/ipc/api-types'
+import type { FileTreeEntry } from '@shared/types/workspace'
 import { isToolPreset } from '@shared/workspace/tool-presets'
 import {
   isBase64ImageWithinLimits,
@@ -61,10 +62,13 @@ import {
   ChevronUp,
   Clock3,
   CircleOff,
+  FileText,
+  Folder,
   Hand,
   ImagePlus,
   ListChecks,
   LoaderCircle,
+  MessageSquare,
   Minimize2,
   MoreHorizontal,
   Pencil,
@@ -96,10 +100,22 @@ import {
   type ChatCommandOption
 } from './composer-commands'
 import {
-  findActiveSkillMention,
-  removeSkillMention,
-  type ActiveSkillMention
-} from './skill-invocation'
+  enterReferenceDirectory,
+  findActiveReferenceMention,
+  joinReferencePath,
+  normalizeReferenceDirectory,
+  referenceChatOptions,
+  referenceMatchOptions,
+  referencePathOptions,
+  removeReferenceMention,
+  replaceReferenceMention,
+  splitReferenceQuery,
+  REFERENCE_SEARCH_MIN_LENGTH,
+  type ActiveReferenceMention,
+  type ReferenceOption,
+  type ReferencePathOption
+} from './composer-references'
+import type { ChatReference } from '@shared/workspace/chat-reference'
 interface ComposerImageModelTarget {
   providerKey: string
   modelId: string
@@ -168,9 +184,16 @@ const pendingImageCount = computed(() => pendingImageReads.get(workspace.draftKe
 let closingAddMenuForImagePicker = false
 const modelSwitching = ref(false)
 const imageModelValue = ref<string | null>(null)
-const skillMention = ref<ActiveSkillMention | null>(null)
-const activeSkillIndex = ref(0)
-const skillMenuStyle = ref<Record<string, string>>({})
+const referenceMention = ref<ActiveReferenceMention | null>(null)
+const referenceIndex = ref(0)
+const referenceEntries = ref<FileTreeEntry[]>([])
+const referenceEntriesPath = ref<string | null>(null)
+const referenceMatches = ref<ReferencePathOption[]>([])
+const referenceLoading = ref(false)
+const menuStyle = ref<Record<string, string>>({})
+let referenceEntryToken = 0
+let referenceSearchToken = 0
+let referenceSearchTimer: ReturnType<typeof setTimeout> | undefined
 const slashQuery = ref<string | null>(null)
 const unknownSlash = ref(false)
 const slashIndex = ref(0)
@@ -281,6 +304,7 @@ function editQueued(id: string) {
   const current = workspace.draft
   workspace.draft = current.trim() ? `${item.draft.text}\n${current}` : item.draft.text
   if (item.draft.skill && !workspace.draftSkill) workspace.draftSkill = item.draft.skill
+  if (item.draft.chatRef && !workspace.draftChatRef) workspace.draftChatRef = item.draft.chatRef
   workspace.addDraftImages(item.draft.images)
   agentMode.value = item.draft.mode
   historyCursor = null
@@ -342,7 +366,7 @@ function compactContext() {
 function onEditorFocus() {
   editorFocused.value = true
   ensureEditorTextNode()
-  updateSkillMention()
+  updateReferenceMention()
 }
 
 function onEditorMouseDown(event: MouseEvent) {
@@ -360,7 +384,7 @@ function onEditorMouseDown(event: MouseEvent) {
 
 function onEditorBlur() {
   editorFocused.value = false
-  skillMention.value = null
+  referenceMention.value = null
   slashQuery.value = null
   unknownSlash.value = false
 }
@@ -611,7 +635,7 @@ const selectedChatGptModel = computed(
       .flatMap((account) => account.models.map((model) => ({ account, model })))
       .find(({ account, model }) => `${account.id}/${model.id}` === modelValue.value)?.model
 )
-const mentionSkills = computed(() => {
+const composerSkills = computed(() => {
   const byName = new Map<string, SkillInfo>()
   for (const skill of skills.skills.filter((item) => item.isValid)) {
     const existing = byName.get(skill.name)
@@ -619,31 +643,60 @@ const mentionSkills = computed(() => {
       byName.set(skill.name, skill)
     }
   }
-  return [...byName.values()]
+  return [...byName.values()].sort(
+    (a, b) => skillScopeRank(a) - skillScopeRank(b) || a.name.localeCompare(b.name)
+  )
 })
-const filteredMentionSkills = computed(() => {
-  const query = skillMention.value?.query.trim().toLowerCase() ?? ''
-  return mentionSkills.value
-    .filter(
-      (skill) =>
-        !query ||
-        skill.name.toLowerCase().includes(query) ||
-        skill.description.toLowerCase().includes(query)
-    )
-    .sort((a, b) => {
-      const aPrefix = query && a.name.toLowerCase().startsWith(query) ? 0 : 1
-      const bPrefix = query && b.name.toLowerCase().startsWith(query) ? 0 : 1
-      return (
-        aPrefix - bPrefix || skillScopeRank(a) - skillScopeRank(b) || a.name.localeCompare(b.name)
-      )
-    })
-    .slice(0, 6)
-})
-const skillMenuOpen = computed(
-  () => active.value && Boolean(skillMention.value) && !selectedImageModel.value
+const referenceQuery = computed(() => referenceMention.value?.query ?? '')
+/** Workspace root the picker browses; falls back to the session's working directory. */
+const referenceRoot = computed(
+  () => workspace.mainFolder?.resolvedPath ?? workspace.currentCwd ?? null
 )
-const activeMentionSkill = computed(
-  () => filteredMentionSkills.value[activeSkillIndex.value] ?? null
+const referenceLevel = computed(() => {
+  const root = referenceRoot.value
+  const { dirPart, leaf } = splitReferenceQuery(referenceQuery.value)
+  const directory = normalizeReferenceDirectory(dirPart)
+  return {
+    leaf,
+    relativeDirectory: directory,
+    path: root ? joinReferencePath(root, directory) : null
+  }
+})
+const referenceLevelOptions = computed<ReferencePathOption[]>(() => {
+  const root = referenceRoot.value
+  const path = referenceLevel.value.path
+  if (!root || !path || path !== referenceEntriesPath.value) return []
+  return referencePathOptions(referenceEntries.value, {
+    base: root,
+    leaf: referenceLevel.value.leaf
+  })
+})
+const referenceChatChoices = computed(() =>
+  referenceChatOptions(sessions.items, referenceQuery.value, sessions.currentId)
+)
+const referenceGroups = computed(() => {
+  const groups: Array<{
+    title: string
+    options: Array<{ option: ReferenceOption; index: number }>
+  }> = []
+  let index = 0
+  const push = (title: string, options: ReferenceOption[]) => {
+    if (!options.length) return
+    groups.push({ title, options: options.map((option) => ({ option, index: index++ })) })
+  }
+  push(t('workspace.referenceFiles'), referenceLevelOptions.value)
+  push(t('workspace.referenceMatches'), referenceMatches.value)
+  push(t('workspace.referenceChats'), referenceChatChoices.value)
+  return groups
+})
+const referenceOptions = computed<ReferenceOption[]>(() =>
+  referenceGroups.value.flatMap((group) => group.options.map((entry) => entry.option))
+)
+const referenceMenuOpen = computed(
+  () => active.value && Boolean(referenceMention.value) && !selectedImageModel.value
+)
+const activeReference = computed(
+  () => referenceGroups.value.flatMap((group) => group.options)[referenceIndex.value]?.option ?? null
 )
 const slashMenuOpen = computed(
   () =>
@@ -663,15 +716,23 @@ const slashCommands = computed<ChatCommandOption[]>(() => {
   }))
   for (const command of nativeCommands.value) {
     if (findChatCommand(commands, command.name)) continue
+    const skillName = command.source === 'skill' ? command.name.replace(/^skill:/, '') : null
     commands.push({
       ...command,
+      ...(skillName ? { label: skillName, aliases: [skillName] } : {}),
       disabled: command.source !== 'skill' && (busy.value || agentMode.value !== 'agent')
     })
   }
-  for (const skill of mentionSkills.value) {
+  for (const skill of composerSkills.value) {
     const name = `skill:${skill.name}`
     if (!findChatCommand(commands, name))
-      commands.push({ name, description: skill.description, source: 'skill' })
+      commands.push({
+        name,
+        label: skill.name,
+        aliases: [skill.name],
+        description: skill.description,
+        source: 'skill'
+      })
   }
   return commands
 })
@@ -697,6 +758,7 @@ const continuesHistory = computed(
   () =>
     draftEmpty.value &&
     !workspace.draftSkill &&
+    !workspace.draftChatRef &&
     workspace.draftImages.length === 0 &&
     !selectedImageModel.value &&
     agent.messages.length > 0
@@ -712,6 +774,7 @@ const canSend = computed(
       : Boolean(
           workspace.draft.trim() ||
           workspace.draftSkill ||
+          workspace.draftChatRef ||
           workspace.draftImages.length ||
           continuesHistory.value
         )) &&
@@ -805,10 +868,10 @@ function selectSlashCommand(command: ChatCommandOption) {
     toast.warning(t('workspace.slashUnavailable'))
     return
   }
-  workspace.draft = `/${command.name} `
+  workspace.draft = `/${command.label ?? command.name} `
   slashQuery.value = null
   unknownSlash.value = false
-  skillMention.value = null
+  referenceMention.value = null
   syncEditorText()
   focus()
 }
@@ -827,14 +890,26 @@ async function submitSlashCommand() {
   }
   if (!command) {
     unknownSlash.value = true
-    syncSkillMenu()
+    syncMenuPosition()
     return
   }
   if (command.disabled) {
     toast.warning(t('workspace.slashUnavailable'))
     return
   }
-  if (command.source === 'skill' || command.source === 'prompt') {
+  if (command.source === 'skill') {
+    if (!canSend.value) return
+    historyCursor = null
+    // Pi expands `/skill:name` itself, so keep the visible `/name` shorthand out of the prompt.
+    const skillName = command.name.slice('skill:'.length)
+    workspace.draft = [`/skill:${skillName}`, parsed.args].filter(Boolean).join(' ')
+    slashQuery.value = null
+    unknownSlash.value = false
+    syncEditorText()
+    emit('send', null, agentMode.value)
+    return
+  }
+  if (command.source === 'prompt') {
     if (!canSend.value) return
     historyCursor = null
     slashQuery.value = null
@@ -889,12 +964,7 @@ function skillScopeRank(skill: SkillInfo): number {
   return 3
 }
 
-function skillScopeLabel(skill: SkillInfo): string {
-  if (skill.scope === 'project') return t('skills.packageScopeProject')
-  return ''
-}
-
-function syncSkillMenu() {
+function syncMenuPosition() {
   const element = inputBox.value
   if (!element) return
   const rect = element.getBoundingClientRect()
@@ -905,16 +975,77 @@ function syncSkillMenu() {
     Math.max(gutter, Math.round(rect.left)),
     Math.max(gutter, window.innerWidth - width - gutter)
   )
-  skillMenuStyle.value = {
+  menuStyle.value = {
     bottom: `${Math.max(gutter, Math.round(window.innerHeight - rect.top + gutter))}px`,
     left: `${left}px`,
     width: `${width}px`
   }
 }
 
-function updateSkillMention(value = workspace.draft, cursor = editorSelection()?.end ?? null) {
+/** Loads one level of the workspace; the file panel's cache serves repeat visits. */
+async function loadReferenceEntries(path: string | null) {
+  if (!path) {
+    referenceEntries.value = []
+    referenceEntriesPath.value = null
+    return
+  }
+  if (path === referenceEntriesPath.value) return
+  referenceEntriesPath.value = path
+  const cached = workspace.fileChildren[path]
+  referenceEntries.value = cached ?? []
+  if (cached) return
+  const token = ++referenceEntryToken
+  referenceLoading.value = true
+  try {
+    const entries = await workspace.loadDirectory(path)
+    if (token === referenceEntryToken) referenceEntries.value = entries
+  } catch {
+    if (token === referenceEntryToken) {
+      referenceEntries.value = []
+      referenceEntriesPath.value = null
+    }
+  } finally {
+    if (token === referenceEntryToken) referenceLoading.value = false
+  }
+}
+
+function loadReferenceMatches(query: string) {
+  const root = referenceRoot.value
+  const leaf = splitReferenceQuery(query).leaf.trim()
+  if (referenceSearchTimer) clearTimeout(referenceSearchTimer)
+  referenceSearchTimer = undefined
+  const token = ++referenceSearchToken
+  if (!root || leaf.length < REFERENCE_SEARCH_MIN_LENGTH) {
+    referenceMatches.value = []
+    return
+  }
+  // Search walks the workspace, so wait for typing to settle before asking Main.
+  referenceSearchTimer = setTimeout(() => {
+    referenceSearchTimer = undefined
+    void workspace
+      .searchFiles(leaf)
+      .then((hits) => {
+        if (token !== referenceSearchToken) return
+        referenceMatches.value = referenceMatchOptions(hits, {
+          base: root,
+          leaf,
+          shown: referenceEntries.value.map((entry) => entry.path)
+        })
+      })
+      .catch(() => {
+        if (token === referenceSearchToken) referenceMatches.value = []
+      })
+  }, 150)
+}
+
+function loadReferenceList(query: string) {
+  void loadReferenceEntries(referenceLevel.value.path)
+  loadReferenceMatches(query)
+}
+
+function updateReferenceMention(value = workspace.draft, cursor = editorSelection()?.end ?? null) {
   if (selectedImageModel.value) {
-    skillMention.value = null
+    referenceMention.value = null
     slashQuery.value = null
     return
   }
@@ -925,13 +1056,13 @@ function updateSkillMention(value = workspace.draft, cursor = editorSelection()?
   const opening = slashQuery.value === null && query !== undefined
   slashQuery.value = query ?? null
   if (query !== undefined) {
-    skillMention.value = null
-    syncSkillMenu()
+    referenceMention.value = null
+    syncMenuPosition()
     if (opening) void loadSlashCommands()
     return
   }
-  skillMention.value = findActiveSkillMention(value, cursor)
-  if (skillMention.value) syncSkillMenu()
+  referenceMention.value = findActiveReferenceMention(value, cursor)
+  if (referenceMention.value) syncMenuPosition()
 }
 
 function editorTextValue(): string {
@@ -1028,7 +1159,7 @@ function replaceEditorSelection(text: string) {
   syncEditorText()
   const cursor = selection.start + text.length
   setEditorSelection(cursor)
-  updateSkillMention(workspace.draft, cursor)
+  updateReferenceMention(workspace.draft, cursor)
 }
 
 function onComposerInput(event?: Event) {
@@ -1037,11 +1168,11 @@ function onComposerInput(event?: Event) {
   unknownSlash.value = false
   workspace.draft = editorTextValue()
   if (event instanceof InputEvent && event.isComposing) {
-    skillMention.value = null
+    referenceMention.value = null
     slashQuery.value = null
     return
   }
-  updateSkillMention(workspace.draft, editorSelection()?.end ?? workspace.draft.length)
+  updateReferenceMention(workspace.draft, editorSelection()?.end ?? workspace.draft.length)
 }
 
 function inFirstEditorLine(offset: number): boolean {
@@ -1087,13 +1218,42 @@ function navigateInputHistory(direction: -1 | 1, offset: number): boolean {
   return true
 }
 
-function selectSkill(skill: SkillInfo) {
-  const mention = skillMention.value
+function enterReferenceLevel(option: ReferencePathOption) {
+  const mention = referenceMention.value
   if (!mention) return
-  const replacement = removeSkillMention(workspace.draft, mention)
+  const next = enterReferenceDirectory(workspace.draft, mention, option.reference)
+  workspace.draft = next.text
+  void nextTick(() => {
+    syncEditorText()
+    editor.value?.focus({ preventScroll: true })
+    setEditorSelection(next.cursor)
+    updateReferenceMention(workspace.draft, next.cursor)
+  })
+}
+
+function selectReference(option: ReferenceOption) {
+  const mention = referenceMention.value
+  if (!mention) return
+  if (option.kind === 'chat') {
+    const reference: ChatReference = { id: option.id, title: option.label, path: option.path }
+    const replacement = removeReferenceMention(workspace.draft, mention)
+    workspace.draft = replacement.text
+    workspace.draftChatRef = reference
+    referenceMention.value = null
+    void nextTick(() => {
+      syncEditorText()
+      editor.value?.focus({ preventScroll: true })
+      setEditorSelection(replacement.cursor)
+    })
+    return
+  }
+  if (option.kind === 'directory') {
+    enterReferenceLevel(option)
+    return
+  }
+  const replacement = replaceReferenceMention(workspace.draft, mention, option.reference)
   workspace.draft = replacement.text
-  workspace.draftSkill = skill.name
-  skillMention.value = null
+  referenceMention.value = null
   void nextTick(() => {
     syncEditorText()
     editor.value?.focus({ preventScroll: true })
@@ -1101,22 +1261,22 @@ function selectSkill(skill: SkillInfo) {
   })
 }
 
-function removeSelectedSkill() {
+function removeChatReference() {
   if (inputLocked.value) return
-  workspace.draftSkill = null
+  workspace.draftChatRef = null
   void nextTick(() => {
     editor.value?.focus({ preventScroll: true })
     setEditorSelection(0)
   })
 }
 
-function openSkillMention() {
+function openReferenceMention() {
   emit('unlockAudio')
   const element = editor.value
   if (!element) return
-  if (skillMention.value) {
+  if (referenceMention.value) {
     element.focus({ preventScroll: true })
-    syncSkillMenu()
+    syncMenuPosition()
     return
   }
 
@@ -1131,7 +1291,7 @@ function openSkillMention() {
     syncEditorText()
     element.focus({ preventScroll: true })
     setEditorSelection(cursor)
-    updateSkillMention(workspace.draft, cursor)
+    updateReferenceMention(workspace.draft, cursor)
   })
 }
 
@@ -1312,34 +1472,34 @@ function onKeydown(e: KeyboardEvent) {
       }
     }
   }
-  if (skillMenuOpen.value && !e.isComposing && e.keyCode !== 229) {
+  if (referenceMenuOpen.value && !e.isComposing && e.keyCode !== 229) {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault()
-      const count = filteredMentionSkills.value.length
+      const count = referenceOptions.value.length
       if (count) {
-        activeSkillIndex.value =
+        referenceIndex.value =
           e.key === 'ArrowDown'
-            ? (activeSkillIndex.value + 1) % count
-            : (activeSkillIndex.value - 1 + count) % count
+            ? (referenceIndex.value + 1) % count
+            : (referenceIndex.value - 1 + count) % count
       }
       return
     }
-    if ((e.key === 'Enter' || e.key === 'Tab') && activeMentionSkill.value) {
+    if ((e.key === 'Enter' || e.key === 'Tab') && activeReference.value) {
       e.preventDefault()
-      selectSkill(activeMentionSkill.value)
+      selectReference(activeReference.value)
       return
     }
     if (e.key === 'Escape') {
       e.preventDefault()
       e.stopPropagation()
-      skillMention.value = null
+      referenceMention.value = null
       return
     }
   }
   const selection = editorSelection()
   if (
     !slashMenuOpen.value &&
-    !skillMenuOpen.value &&
+    !referenceMenuOpen.value &&
     !e.shiftKey &&
     !e.altKey &&
     !e.ctrlKey &&
@@ -1354,12 +1514,12 @@ function onKeydown(e: KeyboardEvent) {
   }
   if (
     e.key === 'Backspace' &&
-    workspace.draftSkill &&
+    workspace.draftChatRef &&
     selection?.start === 0 &&
     selection.end === 0
   ) {
     e.preventDefault()
-    removeSelectedSkill()
+    removeChatReference()
     return
   }
   if (e.key === 'Enter' && e.shiftKey && !e.isComposing && e.keyCode !== 229) {
@@ -1383,7 +1543,7 @@ function onKeydown(e: KeyboardEvent) {
     emit('abort')
   }
   if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) {
-    void nextTick(() => updateSkillMention())
+    void nextTick(() => updateReferenceMention())
   }
 }
 
@@ -1607,14 +1767,37 @@ watch(
 )
 
 watch(
-  () => skillMention.value?.query,
-  () => {
-    activeSkillIndex.value = 0
+  () => referenceMention.value?.query,
+  (query) => {
+    referenceIndex.value = 0
+    if (query !== undefined) loadReferenceList(query)
   }
 )
 
-watch(skillMenuOpen, (open) => {
-  if (open) void nextTick(syncSkillMenu)
+watch(referenceMenuOpen, (open) => {
+  if (open) void nextTick(syncMenuPosition)
+})
+
+watch(referenceRoot, () => {
+  referenceEntryToken++
+  referenceEntries.value = []
+  referenceEntriesPath.value = null
+  referenceMatches.value = []
+})
+
+watch(
+  () => referenceOptions.value.length,
+  (count) => {
+    if (referenceIndex.value >= count) referenceIndex.value = 0
+  }
+)
+
+watch(referenceIndex, (index) => {
+  void nextTick(() =>
+    document
+      .getElementById(`composer-reference-${index}`)
+      ?.scrollIntoView?.({ block: 'nearest' })
+  )
 })
 
 watch(slashQuery, () => {
@@ -1641,16 +1824,17 @@ watch(
 
 watch(selectedImageModel, (selected) => {
   if (selected) {
-    skillMention.value = null
+    referenceMention.value = null
     slashQuery.value = null
     unknownSlash.value = false
     workspace.draftSkill = null
+    workspace.draftChatRef = null
   }
 })
 
 watch(active, (visible) => {
   if (visible) return
-  skillMention.value = null
+  referenceMention.value = null
   slashQuery.value = null
   unknownSlash.value = false
   historyCursor = null
@@ -1663,13 +1847,14 @@ watch(active, (visible) => {
 onMounted(() => {
   void chatGpt.load().catch(() => {})
   syncEditorText()
-  window.addEventListener('resize', syncSkillMenu)
-  window.addEventListener('scroll', syncSkillMenu, true)
+  window.addEventListener('resize', syncMenuPosition)
+  window.addEventListener('scroll', syncMenuPosition, true)
 })
 
 onBeforeUnmount(() => {
-  window.removeEventListener('resize', syncSkillMenu)
-  window.removeEventListener('scroll', syncSkillMenu, true)
+  if (referenceSearchTimer) clearTimeout(referenceSearchTimer)
+  window.removeEventListener('resize', syncMenuPosition)
+  window.removeEventListener('scroll', syncMenuPosition, true)
 })
 </script>
 
@@ -1904,21 +2089,22 @@ onBeforeUnmount(() => {
           data-testid="composer-text-scroll"
         >
           <span
-            v-if="workspace.draftSkill"
-            data-testid="composer-skill-chip"
+            v-if="workspace.draftChatRef"
+            data-testid="composer-chat-reference"
             contenteditable="false"
+            :title="workspace.draftChatRef.path"
             class="mr-1 inline-flex h-6 max-w-[70%] translate-y-[1px] items-center gap-1 rounded-full border border-[var(--accent-border)] bg-[var(--accent-tint)] pl-2 pr-1 align-baseline font-[family-name:var(--font-mono)] text-[11px] font-medium leading-none text-[var(--accent)]"
           >
-            <span class="truncate">@{{ workspace.draftSkill }}</span>
+            <span class="truncate">@{{ workspace.draftChatRef.title }}</span>
             <button
               type="button"
               tabindex="-1"
               class="inline-flex size-4 shrink-0 items-center justify-center rounded-full hover:bg-[var(--bg-hover)]"
-              :title="`${$t('common.delete')} @${workspace.draftSkill}`"
-              :aria-label="`${$t('common.delete')} @${workspace.draftSkill}`"
+              :title="`${$t('common.delete')} @${workspace.draftChatRef.title}`"
+              :aria-label="`${$t('common.delete')} @${workspace.draftChatRef.title}`"
               :disabled="inputLocked"
               @mousedown.prevent
-              @click.stop="removeSelectedSkill"
+              @click.stop="removeChatReference"
             >
               <X aria-hidden="true" class="size-2.5" :stroke-width="2" />
             </button>
@@ -1926,19 +2112,19 @@ onBeforeUnmount(() => {
           <div
             ref="editor"
             data-testid="composer-editor"
-            :role="slashMenuOpen || skillMenuOpen ? 'combobox' : 'textbox'"
+            :role="slashMenuOpen || referenceMenuOpen ? 'combobox' : 'textbox'"
             :contenteditable="inputLocked ? 'false' : 'plaintext-only'"
             :aria-disabled="Boolean(inputLocked)"
             :aria-busy="Boolean(inputLocked)"
             :tabindex="inputLocked ? -1 : 0"
-            :aria-multiline="slashMenuOpen || skillMenuOpen ? undefined : 'true'"
+            :aria-multiline="slashMenuOpen || referenceMenuOpen ? undefined : 'true'"
             :aria-label="$t('workspace.composerPlaceholder')"
-            :aria-expanded="slashMenuOpen || skillMenuOpen ? 'true' : undefined"
+            :aria-expanded="slashMenuOpen || referenceMenuOpen ? 'true' : undefined"
             :aria-controls="
               slashMenuOpen
                 ? 'composer-slash-listbox'
-                : skillMenuOpen
-                  ? 'composer-skill-listbox'
+                : referenceMenuOpen
+                  ? 'composer-reference-listbox'
                   : undefined
             "
             :aria-activedescendant="
@@ -1946,20 +2132,22 @@ onBeforeUnmount(() => {
                 ? 'composer-slash-literal'
                 : slashMenuOpen && matchingSlashCommands[slashIndex]
                   ? `composer-slash-${slashIndex}`
-                  : skillMenuOpen && activeMentionSkill
-                    ? `composer-skill-${activeSkillIndex}`
+                  : referenceMenuOpen && activeReference
+                    ? `composer-reference-${referenceIndex}`
                     : undefined
             "
             aria-autocomplete="list"
             :data-placeholder="$t('workspace.composerPlaceholder')"
-            :data-empty="!workspace.draft && !workspace.draftSkill ? 'true' : 'false'"
+            :data-empty="
+              !workspace.draft && !workspace.draftSkill && !workspace.draftChatRef ? 'true' : 'false'
+            "
             class="composer-editor min-w-[1px] whitespace-pre-wrap break-words outline-none"
             @focus="onEditorFocus"
             @blur="onEditorBlur"
             @keydown="onKeydown"
             @input="onComposerInput"
             @compositionend="onComposerInput"
-            @click="updateSkillMention()"
+            @click="updateReferenceMention()"
             @paste="onPaste"
           ></div>
         </div>
@@ -1971,7 +2159,7 @@ onBeforeUnmount(() => {
             role="listbox"
             :aria-label="t('workspace.slashCommands')"
             class="fixed z-[125] max-h-[224px] overflow-y-auto rounded-[var(--radius-sm)] border border-[var(--border-default)] bg-[var(--bg-surface-raised)]/95 p-1 shadow-[var(--shadow-popover)] backdrop-blur-xl"
-            :style="skillMenuStyle"
+            :style="menuStyle"
             @mousedown.prevent
           >
             <template v-if="unknownSlash">
@@ -2007,7 +2195,7 @@ onBeforeUnmount(() => {
                 @click="selectSlashCommand(command)"
               >
                 <span class="min-w-0 flex-1 truncate">
-                  <span class="font-medium">/{{ command.name }}</span>
+                  <span class="font-medium">/{{ command.label ?? command.name }}</span>
                   <span v-if="command.description" class="ml-2 text-[var(--text-secondary)]">{{
                     command.description
                   }}</span>
@@ -2026,62 +2214,84 @@ onBeforeUnmount(() => {
             </template>
           </div>
           <div
-            v-else-if="skillMenuOpen"
-            id="composer-skill-listbox"
-            data-testid="composer-skill-menu"
+            v-else-if="referenceMenuOpen"
+            id="composer-reference-listbox"
+            data-testid="composer-reference-menu"
             role="listbox"
-            class="fixed z-[125] max-h-[224px] overflow-y-auto rounded-[var(--radius-sm)] border border-[var(--border-default)] bg-[var(--bg-surface-raised)]/95 p-1 shadow-[var(--shadow-popover)] backdrop-blur-xl"
-            :style="skillMenuStyle"
+            :aria-label="t('workspace.mentionContext')"
+            class="fixed z-[125] max-h-[320px] overflow-y-auto rounded-[var(--radius-sm)] border border-[var(--border-default)] bg-[var(--bg-surface-raised)]/95 p-1 shadow-[var(--shadow-popover)] backdrop-blur-xl"
+            :style="menuStyle"
             @mousedown.prevent
           >
+            <template v-for="group in referenceGroups" :key="group.title">
+              <p
+                class="px-2.5 pb-0.5 pt-1.5 text-[10px] font-medium uppercase tracking-wide text-[var(--text-tertiary)]"
+              >
+                {{ group.title }}
+              </p>
+              <div
+                v-for="entry in group.options"
+                :id="`composer-reference-${entry.index}`"
+                :key="`${entry.option.kind}:${entry.option.id}`"
+                role="option"
+                tabindex="-1"
+                :aria-selected="entry.index === referenceIndex"
+                class="flex h-9 w-full cursor-pointer items-center gap-2 rounded-[var(--radius-xs)] px-2 text-left outline-none"
+                :class="
+                  entry.index === referenceIndex
+                    ? 'bg-[var(--accent-tint)] text-[var(--accent)]'
+                    : 'text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
+                "
+                :title="entry.option.detail"
+                @mouseenter="referenceIndex = entry.index"
+                @mousedown.prevent="selectReference(entry.option)"
+              >
+                <Folder
+                  v-if="entry.option.kind === 'directory'"
+                  aria-hidden="true"
+                  class="size-3.5 shrink-0"
+                />
+                <FileText
+                  v-else-if="entry.option.kind === 'file'"
+                  aria-hidden="true"
+                  class="size-3.5 shrink-0"
+                />
+                <MessageSquare v-else aria-hidden="true" class="size-3.5 shrink-0" />
+                <span class="max-w-[52%] shrink-0 truncate text-[11.5px] font-medium">
+                  {{ entry.option.label }}
+                </span>
+                <span class="min-w-0 flex-1 truncate text-[10.5px] text-[var(--text-secondary)]">
+                  {{ entry.option.detail }}
+                </span>
+                <button
+                  v-if="entry.option.kind === 'directory'"
+                  type="button"
+                  tabindex="-1"
+                  data-testid="composer-reference-open"
+                  class="inline-flex size-5 shrink-0 items-center justify-center rounded-[var(--radius-xs)] opacity-70 hover:bg-[var(--bg-hover)] hover:text-[var(--accent)] hover:opacity-100 focus-visible:text-[var(--accent)] focus-visible:opacity-100"
+                  :aria-label="$t('common.open')"
+                  :title="$t('common.open')"
+                  @mousedown.stop.prevent
+                  @click.stop="enterReferenceLevel(entry.option)"
+                >
+                  <ChevronRight aria-hidden="true" class="size-3.5" />
+                </button>
+              </div>
+            </template>
             <p
-              v-if="skills.skillsLoading"
+              v-if="referenceLoading && !referenceLevelOptions.length && !referenceMatches.length"
+              role="status"
               class="px-2.5 py-2 text-[11.5px] text-[var(--text-tertiary)]"
             >
               {{ $t('common.loading') }}
             </p>
             <p
-              v-else-if="!filteredMentionSkills.length"
+              v-else-if="!referenceOptions.length"
+              role="status"
               class="px-2.5 py-2 text-[11.5px] text-[var(--text-tertiary)]"
             >
-              {{ $t('workspace.noMatchingSkills') }}
+              {{ $t('workspace.referenceNoMatches') }}
             </p>
-            <template v-else>
-              <button
-                v-for="(skill, index) in filteredMentionSkills"
-                :id="`composer-skill-${index}`"
-                :key="skill.name"
-                type="button"
-                role="option"
-                :aria-selected="index === activeSkillIndex"
-                class="flex h-9 w-full items-center gap-2 rounded-[var(--radius-xs)] px-2 text-left outline-none"
-                :class="
-                  index === activeSkillIndex
-                    ? 'bg-[var(--accent-tint)] text-[var(--accent)]'
-                    : 'text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
-                "
-                @mouseenter="activeSkillIndex = index"
-                @mousedown.prevent="selectSkill(skill)"
-              >
-                <span
-                  class="max-w-[48%] shrink-0 truncate font-[family-name:var(--font-mono)] text-[11.5px] font-medium"
-                >
-                  @{{ skill.name }}
-                </span>
-                <span
-                  v-if="skill.description"
-                  class="min-w-0 flex-1 truncate text-[10.5px] text-[var(--text-secondary)]"
-                >
-                  {{ skill.description }}
-                </span>
-                <span
-                  v-if="skillScopeLabel(skill)"
-                  class="shrink-0 rounded bg-[var(--bg-hover)] px-1.5 py-0.5 text-[9px] text-[var(--text-tertiary)]"
-                >
-                  {{ skillScopeLabel(skill) }}
-                </span>
-              </button>
-            </template>
           </div>
         </Teleport>
         <div class="command-console-controls flex min-w-0 flex-nowrap items-center gap-2">
@@ -2118,13 +2328,13 @@ onBeforeUnmount(() => {
                     {{ $t('workspace.attachImage') }}
                   </DropdownMenuItem>
                   <DropdownMenuItem
-                    data-testid="composer-skill-trigger"
+                    data-testid="composer-reference-trigger"
                     class="composer-add-item"
                     :disabled="Boolean(selectedImageModel || inputLocked)"
-                    @select="openSkillMention"
+                    @select="openReferenceMention"
                   >
                     <AtSign aria-hidden="true" class="size-4 shrink-0" />
-                    {{ $t('workspace.mentionSkill') }}
+                    {{ $t('workspace.mentionContext') }}
                   </DropdownMenuItem>
                   <DropdownMenuItem
                     data-testid="composer-compact"
