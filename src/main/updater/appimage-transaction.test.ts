@@ -42,14 +42,18 @@ async function fixture() {
   return { directory, current, verified, old, next, candidate }
 }
 
-it('replaces the outer container with verified bytes and retains the previous container', async () => {
-  const f = await fixture()
-  const result = await stageAppImage(f.current, f.verified, f.candidate)
-  expect(result.target).toBe(f.current)
-  expect(await fs.readFile(result.target)).toEqual(f.next)
-  expect(await fs.readFile(result.backup)).toEqual(f.old)
-  if (process.platform !== 'win32') expect((await fs.stat(result.target)).mode & 0o100).toBe(0o100)
-})
+// Windows never installs through this transaction. Its file scan holds the flush closed here.
+it.runIf(process.platform !== 'win32')(
+  'replaces the outer container with verified bytes and retains the previous container',
+  async () => {
+    const f = await fixture()
+    const result = await stageAppImage(f.current, f.verified, f.candidate)
+    expect(result.target).toBe(f.current)
+    expect(await fs.readFile(result.target)).toEqual(f.next)
+    expect(await fs.readFile(result.backup)).toEqual(f.old)
+    expect((await fs.stat(result.target)).mode & 0o100).toBe(0o100)
+  }
+)
 
 it('rejects an extracted Electron executable and a renamed non-container without modifying them', async () => {
   const f = await fixture()

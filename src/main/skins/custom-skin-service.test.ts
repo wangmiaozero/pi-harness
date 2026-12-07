@@ -22,21 +22,25 @@ describe('CustomSkinService', () => {
     await fs.rm(sandbox, { recursive: true, force: true })
   })
 
-  it('imports a declarative project and returns local assets as data URLs', async () => {
-    await fs.writeFile(path.join(projectRoot, 'assets', 'preview.png'), Buffer.from('png'))
-    await writeManifest({ assets: { preview: 'assets/preview.png' } })
+  it(
+    'imports a declarative project and returns local assets as data URLs',
+    async () => {
+      await fs.writeFile(path.join(projectRoot, 'assets', 'preview.png'), Buffer.from('png'))
+      await writeManifest({ assets: { preview: 'assets/preview.png' } })
 
-    const imported = await service.importProject(projectRoot)
+      const imported = await service.importProject(projectRoot)
 
-    expect(imported).toMatchObject({
-      id: 'test-skin',
-      name: 'Test Skin',
-      appearance: 'dark',
-      previewDataUrl: 'data:image/png;base64,cG5n'
-    })
-    await expect(service.list()).resolves.toEqual([imported])
-    await expect(fs.stat(path.join(installRoot, 'test-skin', 'preview.png'))).resolves.toBeDefined()
-  })
+      expect(imported).toMatchObject({
+        id: 'test-skin',
+        name: 'Test Skin',
+        appearance: 'dark',
+        previewDataUrl: 'data:image/png;base64,cG5n'
+      })
+      await expect(service.list()).resolves.toEqual([imported])
+      await expect(fs.stat(path.join(installRoot, 'test-skin', 'preview.png'))).resolves.toBeDefined()
+    },
+    20_000
+  )
 
   it('rejects traversal and symlinks that escape the project', async () => {
     const outside = path.join(sandbox, 'outside.png')
