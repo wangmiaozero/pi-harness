@@ -60,7 +60,9 @@ export const useVideoStudio = defineStore('video-studio', () => {
   /** The timeline shows one media session at a time. */
   const visibleEntries = computed(() => {
     const activeId = mediaSessions.active.video ?? null
-    if (!activeId) return entries.value
+    // No active session shows nothing: turns of a deleted session must not
+    // reappear just because the session list is empty.
+    if (!activeId) return []
     return entries.value.filter(
       (entry) => mediaSessions.ownerOf('video', entry.sessionId) === activeId
     )

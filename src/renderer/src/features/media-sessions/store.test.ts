@@ -26,7 +26,7 @@ describe('media sessions', () => {
     expect(sessions.active.video).toBe(video.id)
   })
 
-  it('attributes items of a deleted session to the oldest remaining one', () => {
+  it('keeps a deleted session\'s items out of the remaining sessions', () => {
     const sessions = useMediaSessions()
     const first = sessions.create('video')
     const second = sessions.create('video')
@@ -34,8 +34,23 @@ describe('media sessions', () => {
 
     sessions.remove(second.id)
     expect(sessions.list('video').map((session) => session.id)).toEqual([first.id])
-    expect(sessions.ownerOf('video', second.id)).toBe(first.id)
+    // Deleting a session must not move its turns into another session.
+    expect(sessions.ownerOf('video', second.id)).toBeNull()
+    // Records written before sessions existed still belong to the oldest one.
     expect(sessions.ownerOf('video', undefined)).toBe(first.id)
+    expect(sessions.ownerOf('video', null)).toBe(first.id)
+    expect(sessions.ownerOf('video', '')).toBe(first.id)
+  })
+
+  it('does not carry a deleted session into a session created after it', () => {
+    const sessions = useMediaSessions()
+    const old = sessions.create('image')
+    const fresh = sessions.create('image')
+    expect(sessions.active.image).toBe(fresh.id)
+
+    sessions.remove(old.id)
+    expect(sessions.list('image').map((session) => session.id)).toEqual([fresh.id])
+    expect(sessions.ownerOf('image', old.id)).toBeNull()
   })
 
   it('renames a session and ignores an empty name', () => {

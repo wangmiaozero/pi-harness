@@ -4,10 +4,11 @@
  *
  * A media session groups the files generated in one working context. The list
  * is Pi-Harness UI state, so it lives in localStorage like the workspace
- * snapshot; generated files and task records stay where they are. Items whose
- * session no longer exists (a deleted session, or a record written before
- * sessions existed) belong to the oldest remaining session of their kind, so
- * nothing becomes unreachable.
+ * snapshot; generated files and task records stay where they are. Records
+ * written before sessions existed belong to the oldest session of their kind,
+ * so nothing becomes unreachable. Items of a deleted session belong to no
+ * session: they stay on disk but are not shown under another session's gallery
+ * or timeline.
  */
 
 import { ref } from 'vue'
@@ -106,8 +107,8 @@ export const useMediaSessions = defineStore('media-sessions', () => {
       createdAt: Date.now()
     }
     const kindSessions = [...list(kind), session]
-    // Keep the list bounded; dropping the oldest moves its items to the next
-    // remaining session through `ownerOf`.
+    // Keep the list bounded; dropping the oldest also hides its items, since
+    // `ownerOf` only maps items to a session that still exists.
     const dropped = kindSessions.slice(0, Math.max(0, kindSessions.length - MAX_SESSIONS_PER_KIND))
     const droppedIds = new Set(dropped.map((entry) => entry.id))
     sessions.value = [
@@ -163,12 +164,17 @@ export const useMediaSessions = defineStore('media-sessions', () => {
     persist()
   }
 
-  /** Items whose session was deleted or never recorded belong to the oldest session. */
+  /**
+   * Resolves the session an item is shown under. A record with no session was
+   * written before sessions existed and belongs to the oldest one; a record
+   * whose session was deleted belongs to no session, so deleting a session
+   * never moves its items into the new session created before or after it.
+   */
   function ownerOf(kind: MediaSessionKind, sessionId: string | null | undefined): string | null {
     const kindSessions = list(kind)
     if (!kindSessions.length) return null
-    if (sessionId && kindSessions.some((session) => session.id === sessionId)) return sessionId
-    return kindSessions[0]!.id
+    if (!sessionId) return kindSessions[0]!.id
+    return kindSessions.some((session) => session.id === sessionId) ? sessionId : null
   }
 
   return { sessions, active, list, create, ensure, select, rename, remove, ownerOf }

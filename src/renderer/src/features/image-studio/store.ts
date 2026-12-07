@@ -48,7 +48,9 @@ export const useImageStudio = defineStore('image-studio', () => {
   /** The gallery shows one media session; the library keeps every image. */
   const galleryImages = computed(() => {
     const activeId = mediaSessions.active.image ?? null
-    if (!activeId) return images.value
+    // No active session shows nothing: items of a deleted session must not
+    // reappear just because the session list is empty.
+    if (!activeId) return []
     return images.value.filter(
       (work) => mediaSessions.ownerOf('image', work.sessionId) === activeId
     )

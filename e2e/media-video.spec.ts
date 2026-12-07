@@ -188,6 +188,13 @@ test('generates a video once per fingerprint and plays it from the media protoco
     await expect(thread.getByTestId('video-studio-video')).toHaveCount(0)
     await sessionRows.first().click()
     await expect(thread.getByTestId('video-studio-video')).toHaveCount(2)
+    // Deleting the old session must not carry its turns into the session that
+    // was created before it was removed.
+    await sessionRows.last().click()
+    await sidebar.locator('[data-testid^="media-session-delete-"]').first().click()
+    await expect(sessionRows).toHaveCount(1)
+    await expect(sessionRows.first()).toHaveAttribute('aria-pressed', 'true')
+    await expect(thread.getByTestId('video-studio-video')).toHaveCount(0)
 
     // Uploading a still turns the same composer into image-to-video, which this
     // text-to-video-only model must refuse instead of silently paying for it.
