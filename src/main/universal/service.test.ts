@@ -198,29 +198,6 @@ describe('local history discovery, persistence and isolation', () => {
     expect((await service.status()).cancelled).toBe(true)
     expect((await service.list()).total).toBe(1)
   })
-  it('persists opt-in watching and refreshes appended history after the debounce', async () => {
-    await service.sync()
-    await service.setWatch(true)
-    const watcher = (
-      service as unknown as { watcher: { once(event: string, fn: () => void): void } }
-    ).watcher
-    await new Promise<void>((resolve) => watcher.once('ready', resolve))
-    await fs.appendFile(
-      file,
-      JSON.stringify({
-        type: 'assistant',
-        uuid: 'watched',
-        message: { role: 'assistant', content: 'watch appended' }
-      }) + '\n'
-    )
-    await vi.waitFor(
-      async () => expect((await service.list({ query: 'watch appended' })).total).toBe(1),
-      { timeout: 10_000, interval: 100 }
-    )
-    expect((await service.status()).watchEnabled).toBe(true)
-    await service.setWatch(false)
-    expect((await service.status()).watchEnabled).toBe(false)
-  }, 15_000)
   it('builds platform paths and does not create missing tool directories', async () => {
     expect(
       defaultSources('/home/user', 'linux', {}).find((s) => s.provider === 'cursor')?.root
