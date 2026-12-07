@@ -13,6 +13,28 @@ const manualConfigDir = computed({
     draft.value.manualConfigDir = v.trim() || null
   }
 })
+
+const videoFolder = computed({
+  get: () => draft.value.media?.videoFolder ?? '',
+  set: (v: string) => {
+    draft.value.media = {
+      imageFolder: '',
+      ...draft.value.media,
+      videoFolder: v.trim()
+    }
+  }
+})
+
+const imageFolder = computed({
+  get: () => draft.value.media?.imageFolder ?? '',
+  set: (v: string) => {
+    draft.value.media = {
+      videoFolder: '',
+      ...draft.value.media,
+      imageFolder: v.trim()
+    }
+  }
+})
 </script>
 
 <template>
@@ -28,6 +50,24 @@ const manualConfigDir = computed({
         placeholder="~/.pi/agent"
         layout="row"
         mono
+      />
+      <Input
+        v-model="videoFolder"
+        :label="$t('settings.videoFolder')"
+        :hint="$t('settings.videoFolderHint')"
+        placeholder="generate/video"
+        layout="row"
+        mono
+        data-testid="settings-video-folder"
+      />
+      <Input
+        v-model="imageFolder"
+        :label="$t('settings.imageFolder')"
+        :hint="$t('settings.imageFolderHint')"
+        placeholder="generate/image"
+        layout="row"
+        mono
+        data-testid="settings-image-folder"
       />
     </div>
   </InspectorSection>

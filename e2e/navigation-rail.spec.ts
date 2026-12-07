@@ -14,7 +14,7 @@ test('overflow navigation accepts an already open menu and waits for selection t
   await expect(page).toHaveURL(/#\/ai-sessions$/)
 })
 
-test('Home, Images and Models stay above More while Settings stays at the bottom', async ({
+test('Home, Media and Models stay above More while Settings stays at the bottom', async ({
   page
 }, testInfo) => {
   await page.setViewportSize({ width: 1200, height: 780 })
@@ -25,7 +25,7 @@ test('Home, Images and Models stay above More while Settings stays at the bottom
   await expect(rail.locator('nav a')).toHaveCount(3)
   await expect(rail.locator('nav a').first()).toHaveAttribute('href', '#/workspace')
   await expect(rail.locator('nav a').first()).toHaveAttribute('aria-label', '首页')
-  await expect(rail.locator('nav a').nth(1)).toHaveAttribute('href', '#/images')
+  await expect(rail.locator('nav a').nth(1)).toHaveAttribute('href', '#/media')
   await expect(rail.locator('nav a').nth(2)).toHaveAttribute('href', '#/models')
   await expect(rail.locator('nav a').first()).toHaveText('')
   expect((await rail.boundingBox())!.width).toBe(52)
@@ -43,7 +43,7 @@ test('Home, Images and Models stay above More while Settings stays at the bottom
   await expect(page.getByRole('tooltip')).toHaveCount(0)
   await page.keyboard.press('Tab')
   await expect(rail.locator('nav a').nth(1)).toBeFocused()
-  await expect(page.getByRole('tooltip')).toHaveText('图像')
+  await expect(page.getByRole('tooltip')).toHaveText('媒体')
   await page.keyboard.press('Escape')
   await expect(page.getByRole('tooltip')).toHaveCount(0)
   await page.keyboard.press('Shift+Tab')

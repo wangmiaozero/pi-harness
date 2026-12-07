@@ -15,6 +15,7 @@ import {
   Cpu,
   Circle,
   Zap,
+  Video as VideoIcon,
   Image as ImageIcon,
   Sparkles,
   EyeOff
@@ -22,7 +23,20 @@ import {
 import { toast } from 'vue-sonner'
 import type { ModelDefinition, ConnectionTestResult, ProviderProfile } from '@shared/ipc/api-types'
 import type { ModelForm, ProviderForm } from '@shared/schemas/domain'
+import { videoCustomJsonSchema } from '@shared/schemas/video'
+import { toIpcModelMedia } from '@renderer/utils/model-media-patch'
 import { PROTOCOLS } from '@shared/constants/protocols'
+import { VIDEO_PROTOCOL_IDS, VIDEO_PARAMETER_FORMATS, VIDEO_PARAMETER_NAMES } from '@shared/video/types'
+import type {
+  VideoModelMedia,
+  VideoParameterDefaults,
+  VideoParameterFormat,
+  VideoParameterMode,
+  VideoParameterName,
+  VideoParameterOverrides,
+  VideoParameterValue,
+  VideoProtocolId
+} from '@shared/video/types'
 import {
   findProviderPreset,
   resolveModelDefaults,
@@ -46,6 +60,7 @@ import { useProvidersStore } from '@renderer/stores/providers'
 import { formatRelativeTime } from '@renderer/utils/format'
 import { chooseModelCreateProvider } from '@renderer/utils/model-provider-selection'
 import { isImageGenerationModel } from '@shared/models/image-model'
+import { isVideoStudioModel } from '@shared/models/video-model'
 import { latestModelIds, pickNewestModel } from '@shared/providers/latest-models'
 
 const props = withDefaults(
@@ -97,10 +112,119 @@ const defaultForm = (): ModelForm => ({
   streaming: true,
   contextWindow: null,
   maxOutputTokens: null,
-  thinkingLevels: undefined
+  thinkingLevels: undefined,
+  media: { image: false, video: null, protocol: null, parameterFormat: null }
 })
 
 const form = ref<ModelForm>(defaultForm())
+const videoProtocolOptions = VIDEO_PROTOCOL_IDS.map((id) => ({ value: id, label: id }))
+const videoFormatOptions = VIDEO_PARAMETER_FORMATS.map((id) => ({ value: id, label: id }))
+const videoCapability = computed(() => form.value.media?.video ?? null)
+const imageCapability = computed(() => form.value.media?.image === true)
+const videoProtocol = ref('')
+const videoFormat = ref('')
+const videoCustomJson = ref('')
+
+interface VideoParamDraft {
+  /** Model-level default, as typed; empty means "no default". */
+  fallback: string
+  mode: VideoParameterMode
+  /** Only read when `mode` is `override`. */
+  override: string
+}
+
+function emptyVideoParams(): Record<VideoParameterName, VideoParamDraft> {
+  return Object.fromEntries(
+    VIDEO_PARAMETER_NAMES.map((name) => [name, { fallback: '', mode: 'inherit', override: '' }])
+  ) as Record<VideoParameterName, VideoParamDraft>
+}
+
+const videoParams = ref<Record<VideoParameterName, VideoParamDraft>>(emptyVideoParams())
+
+/**
+ * The form keeps every value as text; only `duration`/`seed` are numbers and
+ * only `generateAudio` is a boolean. An unparsable value is reported by name
+ * instead of being silently dropped into the request.
+ */
+function parseVideoParamValue(name: VideoParameterName, raw: string): VideoParameterValue | undefined {
+  const text = raw.trim()
+  if (!text) return undefined
+  if (name === 'generateAudio') {
+    if (text === 'true') return true
+    if (text === 'false') return false
+    throw new Error(name)
+  }
+  if (name === 'duration' || name === 'seed') {
+    const parsed = Number(text)
+    if (!Number.isInteger(parsed)) throw new Error(name)
+    return parsed
+  }
+  return text
+}
+
+function buildVideoParameters(): {
+  generationDefaults: VideoParameterDefaults | null
+  overrides: VideoParameterOverrides | null
+} {
+  const generationDefaults: VideoParameterDefaults = {}
+  const overrides: VideoParameterOverrides = {}
+  for (const name of VIDEO_PARAMETER_NAMES) {
+    const draft = videoParams.value[name]
+    const fallback = parseVideoParamValue(name, draft.fallback)
+    if (fallback !== undefined) generationDefaults[name] = fallback
+    if (draft.mode === 'omit') {
+      overrides[name] = { mode: 'omit' }
+      continue
+    }
+    if (draft.mode === 'override') {
+      const value = parseVideoParamValue(name, draft.override)
+      if (value === undefined) throw new Error(name)
+      overrides[name] = { mode: 'override', value }
+    }
+  }
+  return {
+    generationDefaults: Object.keys(generationDefaults).length ? generationDefaults : null,
+    overrides: Object.keys(overrides).length ? overrides : null
+  }
+}
+
+function loadVideoParameters(media: VideoModelMedia | undefined): void {
+  videoParams.value = emptyVideoParams()
+  for (const name of VIDEO_PARAMETER_NAMES) {
+    const fallback = media?.generationDefaults?.[name]
+    const override = media?.overrides?.[name]
+    videoParams.value[name] = {
+      fallback: fallback === undefined ? '' : String(fallback),
+      mode: override?.mode ?? 'inherit',
+      override: override?.value === undefined ? '' : String(override.value)
+    }
+  }
+}
+
+const videoParamModeOptions = computed(() =>
+  (['inherit', 'override', 'omit'] as const).map((mode) => ({
+    value: mode,
+    label: t(`models.videoParamMode_${mode}`)
+  }))
+)
+
+function patchMedia(patch: Partial<NonNullable<ModelForm['media']>>): void {
+  form.value = { ...form.value, media: { ...(form.value.media ?? {}), ...patch } }
+}
+
+function toggleImageCapability(): void {
+  patchMedia({ image: !imageCapability.value })
+}
+
+function toggleVideoCapability(): void {
+  patchMedia({ video: videoCapability.value ? null : { t2v: true, i2v: false } })
+}
+
+function toggleVideoMode(mode: 't2v' | 'i2v'): void {
+  const current = videoCapability.value
+  if (!current) return
+  patchMedia({ video: { ...current, [mode]: !current[mode] } })
+}
 const contextWindowStr = ref('')
 const maxOutputStr = ref('')
 const thinkingMap = ref<Record<PiThinkingLevel, string>>(
@@ -218,7 +342,9 @@ function providerToForm(p: ProviderProfile, key: string): ProviderForm {
     enabled: p.enabled,
     protocol: p.protocol,
     baseUrl: p.baseUrl,
-    apiKey: p.apiKey,
+    // Shallow snapshot: the provider profile is reactive and its nested
+    // `apiKey` object is a proxy that IPC cannot structured-clone.
+    apiKey: p.apiKey ? { ...p.apiKey } : null,
     headers: { ...p.headers },
     authHeader: p.authHeader,
     timeout: p.timeout,
@@ -364,6 +490,10 @@ function openCreate() {
   previousDefaults = undefined
   editingId.value = null
   form.value = defaultForm()
+  videoProtocol.value = ''
+  videoFormat.value = ''
+  videoCustomJson.value = ''
+  videoParams.value = emptyVideoParams()
   contextWindowStr.value = ''
   maxOutputStr.value = ''
   useProviderProtocol.value = true
@@ -389,8 +519,22 @@ function openEdit(model: ModelDefinition) {
     streaming: model.streaming,
     contextWindow: model.contextWindow,
     maxOutputTokens: model.maxOutputTokens,
-    thinkingLevels: model.thinkingLevels as ModelForm['thinkingLevels']
+    thinkingLevels: model.thinkingLevels as ModelForm['thinkingLevels'],
+    media: {
+      image: model.capabilities.image === true,
+      video: model.capabilities.video
+        ? { t2v: model.capabilities.video.t2v, i2v: model.capabilities.video.i2v }
+        : null,
+      protocol: (model.metadata.media as VideoModelMedia | undefined)?.protocol ?? null,
+      parameterFormat:
+        (model.metadata.media as VideoModelMedia | undefined)?.parameterFormat ?? null
+    }
   }
+  const media = model.metadata.media as VideoModelMedia | undefined
+  videoProtocol.value = media?.protocol ?? ''
+  videoFormat.value = media?.parameterFormat ?? ''
+  videoCustomJson.value = media?.customJson ? JSON.stringify(media.customJson, null, 2) : ''
+  loadVideoParameters(media)
   contextWindowStr.value = model.contextWindow != null ? String(model.contextWindow) : ''
   maxOutputStr.value = model.maxOutputTokens != null ? String(model.maxOutputTokens) : ''
   providerKeyDraft.value = provider?.key ?? model.providerId
@@ -440,8 +584,40 @@ async function save() {
     if (useProviderProtocol.value && provider) {
       form.value.protocol = provider.protocol
     }
+    const media = form.value.media
+    let customJson: VideoModelMedia['customJson'] | null
+    if (media && videoProtocol.value === 'custom-json') {
+      try {
+        customJson = videoCustomJsonSchema.parse(JSON.parse(videoCustomJson.value))
+      } catch {
+        toast.error(t('models.videoCustomJsonInvalid'))
+        return
+      }
+    } else {
+      customJson = null
+    }
+    let videoParameters: ReturnType<typeof buildVideoParameters>
+    try {
+      videoParameters = buildVideoParameters()
+    } catch (error) {
+      toast.error(t('models.videoParamInvalid', { name: (error as Error).message }))
+      return
+    }
     const payload: ModelForm = {
       ...form.value,
+      ...(media
+        ? {
+            // Electron IPC cannot structured-clone Vue reactive proxies, so the
+            // media block is rebuilt as a plain snapshot.
+            media: toIpcModelMedia(media, {
+              protocol: (videoProtocol.value || null) as VideoProtocolId | null,
+              parameterFormat: (videoFormat.value || null) as VideoParameterFormat | null,
+              customJson: customJson ?? null,
+              generationDefaults: videoParameters.generationDefaults,
+              overrides: videoParameters.overrides
+            })
+          }
+        : {}),
       providerId,
       contextWindow: parseOptionalInt(contextWindowStr.value),
       maxOutputTokens: parseOptionalInt(maxOutputStr.value),
@@ -515,7 +691,7 @@ function openTest(model: ModelDefinition) {
 }
 
 function openImageModel(model: ModelDefinition) {
-  void router.push({ name: 'images', query: { model: model.id } })
+  void router.push({ name: 'media-image', query: { model: model.id } })
 }
 
 async function runTest() {
@@ -864,6 +1040,14 @@ onMounted(async () => {
                 <Brain class="size-3" :stroke-width="1.75" />
               </span>
               <span
+                v-if="isVideoStudioModel(model)"
+                data-testid="model-flag-video"
+                class="inline-flex size-[18px] shrink-0 items-center justify-center rounded-[4px] bg-[var(--tone-video-bg)] text-[var(--tone-video-text)]"
+                :title="$t('models.flagVideo')"
+              >
+                <VideoIcon class="size-3" :stroke-width="1.75" />
+              </span>
+              <span
                 v-if="model.streaming"
                 class="inline-flex size-[18px] shrink-0 items-center justify-center rounded-[4px] bg-[var(--tone-streaming-bg)] text-[var(--tone-streaming-text)]"
                 :title="$t('models.flagStreaming')"
@@ -871,7 +1055,13 @@ onMounted(async () => {
                 <Radio class="size-3" :stroke-width="1.75" />
               </span>
               <span
-                v-if="!model.vision && !model.tools && !model.reasoning && !model.streaming"
+                v-if="
+                  !model.vision &&
+                  !model.tools &&
+                  !model.reasoning &&
+                  !model.streaming &&
+                  !isVideoStudioModel(model)
+                "
                 class="text-[10.5px] text-[var(--text-disabled)]"
               >
                 —
@@ -1051,6 +1241,128 @@ onMounted(async () => {
               <input v-model="form[opt.key]" type="checkbox" class="sr-only" />
               {{ opt.label }}
             </label>
+            <label
+              class="inline-flex cursor-pointer items-center gap-1.5 h-[26px] rounded-[var(--radius-sm)] border px-2.5 text-[11.5px] transition-colors duration-[var(--motion-fast)] ease-[var(--ease-out)]"
+              :class="
+                imageCapability
+                  ? 'border-[var(--accent-border)] bg-[var(--accent-tint)] text-[var(--accent)]'
+                  : 'border-[var(--border-default)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]'
+              "
+            >
+              <input
+                type="checkbox"
+                class="sr-only"
+                :checked="imageCapability"
+                data-testid="model-media-image"
+                @change="toggleImageCapability"
+              />
+              {{ $t('models.flagImage') }}
+            </label>
+            <label
+              class="inline-flex cursor-pointer items-center gap-1.5 h-[26px] rounded-[var(--radius-sm)] border px-2.5 text-[11.5px] transition-colors duration-[var(--motion-fast)] ease-[var(--ease-out)]"
+              :class="
+                videoCapability
+                  ? 'border-[var(--accent-border)] bg-[var(--accent-tint)] text-[var(--accent)]'
+                  : 'border-[var(--border-default)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]'
+              "
+            >
+              <input
+                type="checkbox"
+                class="sr-only"
+                :checked="!!videoCapability"
+                data-testid="model-media-video"
+                @change="toggleVideoCapability"
+              />
+              {{ $t('models.flagVideo') }}
+            </label>
+          </div>
+
+          <div v-if="videoCapability" class="space-y-2 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
+            <p class="text-[10.5px] text-[var(--text-tertiary)]">{{ $t('models.videoHint') }}</p>
+            <div class="flex flex-wrap gap-1.5">
+              <label
+                v-for="mode in ['t2v', 'i2v'] as const"
+                :key="mode"
+                class="inline-flex cursor-pointer items-center gap-1.5 h-[26px] rounded-[var(--radius-sm)] border px-2.5 text-[11.5px] transition-colors duration-[var(--motion-fast)] ease-[var(--ease-out)]"
+                :class="
+                  videoCapability[mode]
+                    ? 'border-[var(--accent-border)] bg-[var(--accent-tint)] text-[var(--accent)]'
+                    : 'border-[var(--border-default)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]'
+                "
+              >
+                <input
+                  type="checkbox"
+                  class="sr-only"
+                  :checked="videoCapability[mode]"
+                  :data-testid="'model-video-' + mode"
+                  @change="toggleVideoMode(mode)"
+                />
+                {{ $t(`models.videoMode_${mode}`) }}
+              </label>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <Select
+                v-model="videoProtocol"
+                :label="$t('models.videoProtocol')"
+                :options="videoProtocolOptions"
+                :hint="$t('models.videoProtocolHint')"
+                size="sm"
+              />
+              <Select
+                v-model="videoFormat"
+                :label="$t('models.videoFormat')"
+                :options="videoFormatOptions"
+                size="sm"
+              />
+            </div>
+            <label v-if="videoProtocol === 'custom-json'" class="block space-y-1">
+              <span class="text-[11.5px] text-[var(--text-secondary)]">
+                {{ $t('models.videoCustomJson') }}
+              </span>
+              <textarea
+                v-model="videoCustomJson"
+                rows="8"
+                spellcheck="false"
+                data-testid="model-video-custom-json"
+                class="w-full rounded-[var(--radius-sm)] border border-[var(--border-default)] bg-[var(--bg-surface)] p-2 font-[family-name:var(--font-mono)] text-[11px] text-[var(--text-primary)]"
+                :placeholder="'{ &quot;createPath&quot;: &quot;/task&quot;, &quot;queryPath&quot;: &quot;/task/{taskId}&quot;, &quot;response&quot;: { &quot;taskId&quot;: &quot;data.id&quot; } }'"
+              />
+              <span class="block text-[10.5px] text-[var(--text-tertiary)]">
+                {{ $t('models.videoCustomJsonHint') }}
+              </span>
+            </label>
+            <div class="space-y-1.5 border-t border-[var(--border-subtle)] pt-2">
+              <p class="text-[10.5px] text-[var(--text-tertiary)]">
+                {{ $t('models.videoParamsHint') }}
+              </p>
+              <div
+                v-for="name in VIDEO_PARAMETER_NAMES"
+                :key="name"
+                class="grid grid-cols-[minmax(0,1fr)_132px_minmax(0,1fr)] items-end gap-2"
+              >
+                <Input
+                  v-model="videoParams[name].fallback"
+                  :label="$t(`models.videoParam_${name}`)"
+                  :placeholder="$t('models.videoParamDefault')"
+                  :data-testid="'model-video-default-' + name"
+                  mono
+                />
+                <Select
+                  v-model="videoParams[name].mode"
+                  :label="$t('models.videoParamMode')"
+                  :options="videoParamModeOptions"
+                  :data-testid="'model-video-mode-' + name"
+                  size="sm"
+                />
+                <Input
+                  v-if="videoParams[name].mode === 'override'"
+                  v-model="videoParams[name].override"
+                  :label="$t('models.videoParamValue')"
+                  :data-testid="'model-video-override-' + name"
+                  mono
+                />
+              </div>
+            </div>
           </div>
         </div>
 

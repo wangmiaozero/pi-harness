@@ -170,6 +170,9 @@ for (const kind of ['folders', 'code-workspace', 'mixed'] as const) {
     await editor.getByRole('button', { name: /取消|Cancel/, exact: true }).click()
 
     await page.getByTestId('workspace-new-project-session-0').click()
+    await expect(page.getByTestId('workspace-project-draft-session-0')).toHaveText(
+      /新建会话|New session/
+    )
     await expect
       .poll(() =>
         page.evaluate(async () =>

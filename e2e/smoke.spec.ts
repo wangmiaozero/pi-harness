@@ -682,6 +682,10 @@ test.describe('Pi-Harness smoke', () => {
     await expect(
       page.getByTestId('workspace-session-tree').getByTestId(/^workspace-project-group-/)
     ).toHaveCount(1)
+    await expect(page.getByTestId('workspace-project-draft-session-0')).toBeVisible()
+    // Opening another conversation drops an untouched new conversation from the list.
+    await sessionRow.click()
+    await expect(page.getByTestId('workspace-project-draft-session-0')).toHaveCount(0)
 
     await electronApp.evaluate(({ Menu }) => {
       Menu.buildFromTemplate = ((template: Electron.MenuItemConstructorOptions[]) =>

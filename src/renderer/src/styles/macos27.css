@@ -66,6 +66,8 @@
   --tone-reasoning-text: #dc9bff;
   --tone-streaming-bg: rgb(255 255 255 / 0.08);
   --tone-streaming-text: var(--text-secondary);
+  --tone-video-bg: rgb(255 150 100 / 0.16);
+  --tone-video-text: #ffbf9e;
 
   --editor-active-line: rgb(255 255 255 / 0.055);
   --syntax-comment: rgb(255 255 255 / 0.42);
@@ -149,6 +151,8 @@
   --tone-reasoning-text: #7535a0;
   --tone-streaming-bg: rgb(20 18 42 / 0.06);
   --tone-streaming-text: var(--text-secondary);
+  --tone-video-bg: rgb(200 95 40 / 0.1);
+  --tone-video-text: #a84d1c;
 
   --editor-active-line: rgb(20 18 42 / 0.045);
   --syntax-comment: rgb(20 18 42 / 0.42);

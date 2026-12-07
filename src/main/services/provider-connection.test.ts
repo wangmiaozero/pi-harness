@@ -23,6 +23,47 @@ function service(native: Partial<PiProviderConfig> = {}) {
     { read: async () => ({ providers: { fixture: { enabled: true } }, models: {} }) } as never
   )
 }
+
+/** A provider whose declared video model answers through the video router. */
+function videoService(probe: {
+  respond: () => Response
+}): ProviderService {
+  const provider = new ProviderService(
+    {
+      read: async () => ({
+        models: {
+          providers: {
+            fixture: {
+              api: 'openai-completions',
+              baseUrl: 'https://fixture.invalid',
+              models: [{ id: 'MiniMax-H3' }]
+            }
+          }
+        },
+        settings: {}
+      })
+    } as never,
+    {
+      read: async () => ({
+        providers: { fixture: { enabled: true } },
+        models: {
+          'fixture::MiniMax-H3': { capabilities: { video: { t2v: true, i2v: true } } }
+        }
+      })
+    } as never
+  )
+  provider.useVideoProbe({
+    test: async () => {
+      const response = probe.respond()
+      return {
+        rejection: response.status === 404 ? 'rejected' : 'unreadable',
+        httpStatus: response.status,
+        endpoint: 'https://fixture.invalid/videos/probe'
+      }
+    }
+  })
+  return provider
+}
 it.each([
   [401, 'auth_error'],
   [403, 'forbidden'],
@@ -277,6 +318,28 @@ it('reports a recognized response in a different API shape as a protocol mismatc
     httpStatus: 200,
     network: { proxyMode: 'auto', transport: 'node_fetch' }
   })
+})
+
+it('probes a video model through the task API instead of Chat Completions', async () => {
+  const fetcher = vi.fn<typeof fetch>(async () => new Response('{}', { status: 404 }))
+  vi.stubGlobal('fetch', fetcher)
+  const provider = videoService({ respond: () => new Response('{}', { status: 404 }) })
+  await expect(
+    provider.testConnection({ providerKey: 'fixture', modelId: 'MiniMax-H3' })
+  ).resolves.toMatchObject({
+    ok: true,
+    status: 'success',
+    httpStatus: 404,
+    endpoint: 'https://fixture.invalid/videos/probe'
+  })
+  expect(fetcher).not.toHaveBeenCalled()
+})
+
+it('reports a video endpoint that answers with an unusable body as invalid', async () => {
+  const provider = videoService({ respond: () => Response.json({ id: 'not-a-task' }) })
+  await expect(
+    provider.testConnection({ providerKey: 'fixture', modelId: 'MiniMax-H3' })
+  ).resolves.toMatchObject({ ok: false, status: 'invalid_response', httpStatus: 200 })
 })
 
 it.each([

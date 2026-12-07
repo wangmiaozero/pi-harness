@@ -1,4 +1,11 @@
 import { registerImageRequests } from './register-image-requests'
+import { registerMediaOutputRequests } from './register-media-output'
+import { registerVideoRequests } from './register-video-requests'
+import { registerPromptStudioRequests } from './register-prompt-studio'
+import type { VideoService } from '../services/video/video-service'
+import type { ImageOutputService } from '../services/media/image-output-service'
+import type { MediaProjectService } from '../services/media/media-project-service'
+import type { PromptStudioService } from '../services/prompt-studio/prompt-studio-service'
 import { registerProviderConnection } from './register-provider-connection'
 import { registerProviderGatewaySwitch } from './register-provider-gateway-switch'
 import { registerModelPreferences } from './register-model-preferences'
@@ -7,6 +14,8 @@ import { registerAgentSettingsIpc } from './register-agent-settings'
 import type { HarnessPluginHost } from '../harness/plugins/plugin-host'
 import { registerHarnessPluginsIpc } from './register-harness-plugins'
 import fs from 'node:fs/promises'
+import path from 'node:path'
+import { homedir } from 'node:os'
 import type { RuntimeManager } from '../runtime/runtime-manager'
 import {
   piMaintenanceTargetSchema,
@@ -173,6 +182,11 @@ export interface Services {
   providerQuota?: ProviderQuota
   freeModels?: import('../services/free-models/free-model-service').FreeModelService
   models: ModelService
+  video: VideoService
+  imageOutput: ImageOutputService
+  /** Media-only project folders; never merged with Home's imported projects. */
+  mediaProjects: MediaProjectService
+  promptStudio: PromptStudioService
   backup: BackupService
   skills: SkillsService
   capabilities: CapabilityService
@@ -240,6 +254,7 @@ export function registerIpc(services: Services): void {
     config,
     providers,
     models,
+    video,
     backup,
     skills,
     capabilities,
@@ -595,6 +610,9 @@ export function registerIpc(services: Services): void {
   )
   ipcMain.handle(IPC_INVOKE.modelGetActive, () => wrap(() => models.getActive()))
   registerImageRequests(ipcMain, wrap, providers)
+  registerMediaOutputRequests(ipcMain, wrap, services.imageOutput, services.mediaProjects)
+  registerVideoRequests(ipcMain, wrap, video)
+  registerPromptStudioRequests(ipcMain, wrap, services.promptStudio)
 
   // ---- config ----
   ipcMain.handle(IPC_INVOKE.configRead, () =>
@@ -944,6 +962,25 @@ export function registerIpc(services: Services): void {
       settings.mascotStyle = normalizeMascotStyle(settings.mascotStyle)
       settings.navOrder = normalizeNavOrder(settings.navOrder)
       await settingsStore.write(settings)
+      // Media output is the app's own folder or an absolute folder the user
+      // typed here: create it and grant write access instead of failing at save
+      // time. An empty value means the app profile folder, which needs no grant.
+      for (const mediaFolder of [
+        (settings.media?.videoFolder ?? '').trim(),
+        (settings.media?.imageFolder ?? '').trim()
+      ]) {
+        if (!mediaFolder) continue
+        const expanded = mediaFolder.startsWith('~')
+          ? path.join(homedir(), mediaFolder.slice(1))
+          : mediaFolder
+        if (!path.isAbsolute(expanded)) continue
+        try {
+          await fs.mkdir(expanded, { recursive: true })
+          await services.workspace.access.allowMediaRoot(expanded)
+        } catch {
+          throw new ValidationError('The media folder could not be opened for writing')
+        }
+      }
       nativeTheme.themeSource = themeAppearance(settings.theme)
       services.setAppIcon(settings)
       services.setDesktopPetSettings(settings.desktopPet, settings.language)

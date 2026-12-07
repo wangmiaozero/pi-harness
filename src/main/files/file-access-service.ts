@@ -19,6 +19,7 @@ export interface AuthorizedRootsState {
 
 export class FileAccessService {
   private additionalRoots = new Set<string>()
+  private mediaRoots = new Set<string>()
   private activeRoot: string | null = null
   private workspaceFolders: Array<Pick<WorkspaceFolder, 'resolvedPath' | 'readonly' | 'exists'>> =
     []
@@ -43,6 +44,16 @@ export class FileAccessService {
       this.cache.roots.add(normalized)
       this.cache.realRoots = null
     }
+  }
+
+  /**
+   * An app-owned destination (the generated-media folders and a folder the user
+   * named in Settings > Paths) is writable for its own services and is not a
+   * grant the renderer can reuse for arbitrary file access.
+   */
+  allowMediaRoot(root: string): void {
+    if (!root) return
+    this.mediaRoots.add(toSlashPath(root))
   }
 
   setWorkspaceFolders(
@@ -176,6 +187,39 @@ export class FileAccessService {
   async assertWritable(target: string, options: { mustExist?: boolean } = {}): Promise<string> {
     const allowed = await this.assertAllowed(target, options)
     return this.assertWritableInFolders(target, this.workspaceFolders, allowed)
+  }
+
+  /**
+   * Generated media is written by Main into a destination it resolved itself:
+   * a registered media project or a folder registered as a media root. The
+   * caller never supplies the path, so this is not a general write grant.
+   */
+  async assertMediaWritable(target: string): Promise<string> {
+    const roots = [...(await this.mediaRootCandidates())]
+    if (!isPathWithinRoots(target, roots))
+      throw new PathDeniedError('Generated media may only be written into a media folder', {
+        target
+      })
+    const canonical = await resolveWithMissingParents(target)
+    // Compare against both the lexical and the resolved root: a media root may
+    // not exist yet, and a real path may differ by case, separators or a link.
+    const comparable = new Set(roots.map((root) => toSlashPath(root)))
+    for (const root of roots) {
+      const real = await resolveWithMissingParents(root).catch(() => null)
+      if (real) comparable.add(toSlashPath(real))
+    }
+    if (!isPathWithinRoots(toSlashPath(canonical), comparable))
+      throw new PathDeniedError('The media destination escapes its media folder', { target })
+    return canonical
+  }
+
+  /** Media roots, media projects, workspace folders and explicit grants. */
+  private async mediaRootCandidates(): Promise<Set<string>> {
+    const roots = new Set(this.mediaRoots)
+    for (const folder of this.workspaceFolders)
+      if (folder.resolvedPath) roots.add(toSlashPath(folder.resolvedPath))
+    for (const root of await this.getAllowedRoots()) roots.add(root)
+    return roots
   }
 
   /**

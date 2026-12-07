@@ -1,8 +1,11 @@
 import { defineStore } from 'pinia'
-import { ref, shallowRef } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 import type { ImageModelRequest } from '@shared/ipc/api-types'
 import { callApi, getApi, getErrorMessage } from '@renderer/composables/useApi'
+import { useMediaOutput } from '@renderer/features/media-output/use-media-output'
+import { useMediaSessions } from '@renderer/features/media-sessions/store'
 import { rasterizeSvgImageResult } from '@renderer/utils/svg-rasterize'
+import { blobToBase64 } from './image-files'
 import { readImageLibrary, removeStudioImage, writeStudioImage, type StudioImage } from './library'
 
 function isImageCancelled(failure: unknown): boolean {
@@ -20,11 +23,22 @@ export const useImageStudio = defineStore('image-studio', () => {
   const model = ref('')
   const quality = ref<NonNullable<ImageModelRequest['quality']>>('auto')
   const source = shallowRef<ImageModelRequest['sourceImage']>()
-  const section = ref<'featured' | 'templates' | 'library'>('featured')
   const running = ref(false)
   const loadingLibrary = ref(false)
   const libraryError = ref(false)
   const error = ref('')
+  /** The destination is chosen in the media sidebar, not here. */
+  const output = useMediaOutput()
+  const mediaSessions = useMediaSessions()
+  const lastSavedPath = ref('')
+  /** The gallery shows one media session; the library keeps every image. */
+  const galleryImages = computed(() => {
+    const activeId = mediaSessions.active.image ?? null
+    if (!activeId) return images.value
+    return images.value.filter(
+      (work) => mediaSessions.ownerOf('image', work.sessionId) === activeId
+    )
+  })
   let load: Promise<void> | undefined
   let activeRequestId: string | null = null
 
@@ -52,7 +66,6 @@ export const useImageStudio = defineStore('image-studio', () => {
     activeRequestId = requestId
     running.value = true
     error.value = ''
-    section.value = 'library'
     try {
       await loadLibrary()
       const output = await callApi(() => getApi().models.invokeImage({ ...input, requestId }))
@@ -63,6 +76,7 @@ export const useImageStudio = defineStore('image-studio', () => {
         prompt: input.prompt,
         modelId: input.modelId,
         createdAt: Date.now(),
+        sessionId: mediaSessions.ensure('image'),
         image: new Blob(
           [Uint8Array.from(atob(result.base64), (character) => character.charCodeAt(0))],
           { type: result.mimeType }
@@ -75,6 +89,8 @@ export const useImageStudio = defineStore('image-studio', () => {
         libraryError.value = true
       }
       images.value = [work, ...images.value]
+      // The library keeps the gallery; the disk copy is what the user picked.
+      await saveToDisk(work)
     } catch (failure) {
       if (activeRequestId === requestId && !isImageCancelled(failure)) {
         error.value = getErrorMessage(failure)
@@ -84,6 +100,27 @@ export const useImageStudio = defineStore('image-studio', () => {
         activeRequestId = null
         running.value = false
       }
+    }
+  }
+
+  async function saveToDisk(work: StudioImage): Promise<void> {
+    try {
+      const base64 = await blobToBase64(work.image)
+      const saved = await callApi(() =>
+        getApi().models.saveImage({
+          scope: output.scope.value,
+          ...(output.scope.value === 'project' && output.projectRoot.value
+            ? { projectRoot: output.projectRoot.value }
+            : {}),
+          mimeType: work.image.type,
+          base64,
+          name: work.modelId.replace(/[^\w.-]+/g, '-').slice(0, 60)
+        })
+      )
+      lastSavedPath.value = saved.path
+    } catch (failure) {
+      // A failed disk write must not lose the image that was already generated.
+      error.value = getErrorMessage(failure)
     }
   }
 
@@ -107,16 +144,17 @@ export const useImageStudio = defineStore('image-studio', () => {
 
   return {
     images,
+    galleryImages,
     prompt,
     model,
     quality,
     source,
-    section,
     running,
     error,
     stop,
     loadingLibrary,
     libraryError,
+    lastSavedPath,
     loadLibrary,
     run,
     remove

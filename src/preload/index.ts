@@ -257,7 +257,23 @@ const api: PiSwitchAPI = {
     fastMode: () => invoke(IPC_INVOKE.modelFastMode),
     setFastMode: (enabled) => invoke(IPC_INVOKE.modelSetFastMode, enabled),
     invokeImage: (input) => invoke(IPC_INVOKE.modelInvokeImage, input),
-    cancelImage: (requestId) => invoke(IPC_INVOKE.modelCancelImage, requestId)
+    cancelImage: (requestId) => invoke(IPC_INVOKE.modelCancelImage, requestId),
+    saveImage: (input) => invoke(IPC_INVOKE.mediaSaveImage, input)
+  },
+  media: {
+    listProjects: () => invoke(IPC_INVOKE.mediaListProjects),
+    addProject: (root) => invoke(IPC_INVOKE.mediaAddProject, { root }),
+    removeProject: (root) => invoke(IPC_INVOKE.mediaRemoveProject, { root })
+  },
+  video: {
+    generate: (input) => invoke(IPC_INVOKE.videoGenerate, input),
+    query: (operationId) => invoke(IPC_INVOKE.videoQuery, { operationId }),
+    list: (limit) => invoke(IPC_INVOKE.videoList, limit === undefined ? {} : { limit }),
+    cancel: (requestId) => invoke(IPC_INVOKE.videoCancel, requestId)
+  },
+  promptStudio: {
+    generate: (input) => invoke(IPC_INVOKE.promptStudioGenerate, input),
+    adjust: (input) => invoke(IPC_INVOKE.promptStudioAdjust, input)
   },
   config: {
     read: () => invoke(IPC_INVOKE.configRead),

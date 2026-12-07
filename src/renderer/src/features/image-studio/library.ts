@@ -5,6 +5,8 @@ export interface StudioImage {
   createdAt: number
   image: Blob
   fallbackModelId?: string
+  /** Media session that owns the image; absent on items from older builds. */
+  sessionId?: string
 }
 
 async function openLibrary(): Promise<IDBDatabase> {

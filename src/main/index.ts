@@ -51,6 +51,12 @@ import { BackupService } from './backup/backup-service'
 import { PiConfigService } from './pi/config-service'
 import { createMetadataStore } from './services/metadata-store'
 import { ProviderService } from './services/provider-service'
+import { VideoService } from './services/video/video-service'
+import { PromptStudioService } from './services/prompt-studio/prompt-studio-service'
+import { VideoTaskStore } from './services/video/video-task-store'
+import { ImageOutputService } from './services/media/image-output-service'
+import { MediaProjectService, createProjectRootReader } from './services/media/media-project-service'
+import { registerMediaProtocolHandler, registerMediaProtocolScheme } from './media/protocol'
 import { ModelService } from './services/model-service'
 import { SkillsService } from './services/skills-service'
 import { DiagnosticsService } from './services/diagnostics-service'
@@ -161,7 +167,8 @@ const DEFAULT_SETTINGS: AppSettings = {
   screenMotionEnabled: false,
   composerFireEnabled: false,
   desktopPet: defaultDesktopPetSettings(),
-  navOrder: [...DEFAULT_NAV_ORDER]
+  navOrder: [...DEFAULT_NAV_ORDER],
+  media: { videoFolder: '', imageFolder: '' }
 }
 
 app.setName(APP_NAME)
@@ -195,6 +202,7 @@ if (!gotLock) {
 
 async function bootstrap(): Promise<void> {
   PetService.registerScheme()
+  registerMediaProtocolScheme()
   initAppPaths(app)
 
   if (process.platform === 'win32') {
@@ -397,6 +405,7 @@ async function bootstrap(): Promise<void> {
   const files = new FileService(access)
   const git = new GitService(access)
   const gitCommitMessages = new GitCommitMessageService(config)
+  const promptStudio = new PromptStudioService(config)
   const workspaceState = new WorkspaceService(
     access,
     workspaceStateStore,
@@ -408,6 +417,43 @@ async function bootstrap(): Promise<void> {
   workspaceState.onFilesChanged((roots) => {
     if (!mainWindow || mainWindow.isDestroyed() || mainWindow.webContents.isDestroyed()) return
     mainWindow.webContents.send(IPC_EVENT.workspaceChanged, { roots })
+  })
+  const videoTasks = new VideoTaskStore(path.join(userData(), 'video-tasks'))
+  await videoTasks.init().catch((error) => log.app.warn('video task store init failed:', error))
+  // Generated media may be written into Home's imported projects and into the
+  // folders the media pages added themselves. Importing a project once is enough
+  // for chat, images and videos alike.
+  const mediaProjects = new MediaProjectService(
+    new JsonStore<{ roots: string[] }>(path.join(userData(), 'media-projects.json'), {
+      roots: []
+    }),
+    access,
+    createProjectRootReader({
+      grantsFile: appAuthorizedRootsPath(),
+      readGrants: () => authorizedRootsStore.read(),
+      defaultWorkspaceRoots: () => workspaceState.getDefaultWorkspaceRoots()
+    })
+  )
+  await mediaProjects.load().catch((error) => log.app.warn('media projects load failed:', error))
+  // A plain media session writes into the app's own profile, never into the
+  // folder Home has open.
+  access.allowMediaRoot(userData())
+  const video = new VideoService({
+    providers,
+    metadata,
+    store: videoTasks,
+    settings: settingsStore,
+    access,
+    projects: mediaProjects,
+    userData: userData()
+  })
+  registerMediaProtocolHandler(video)
+  providers.useVideoProbe(video)
+  const imageOutput = new ImageOutputService({
+    settings: settingsStore,
+    access,
+    projects: mediaProjects,
+    userData: userData()
   })
   const sessionExport = new SessionExportService(sessions)
   const sessionCleanup = new SessionCleanupService({
@@ -805,6 +851,10 @@ async function bootstrap(): Promise<void> {
     providerQuota,
     freeModels,
     models,
+    video,
+    imageOutput,
+    mediaProjects,
+    promptStudio,
     backup,
     skills,
     capabilities,

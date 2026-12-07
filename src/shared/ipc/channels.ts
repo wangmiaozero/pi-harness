@@ -164,6 +164,23 @@ export const IPC_INVOKE = {
   modelInvokeImage: invoke('models:invoke-image'),
   modelCancelImage: invoke('models:cancel-image'),
 
+  // generated media output (image scope/project folder resolution)
+  mediaSaveImage: invoke('media:save-image'),
+  // media-only project folders (separate from Home's imported projects)
+  mediaListProjects: invoke('media:list-projects'),
+  mediaAddProject: invoke('media:add-project'),
+  mediaRemoveProject: invoke('media:remove-project'),
+
+  // video generation (async tasks; create POST is never retried)
+  videoGenerate: invoke('video:generate'),
+  videoQuery: invoke('video:query'),
+  videoList: invoke('video:list'),
+  videoCancel: invoke('video:cancel'),
+
+  // prompt studio (one paid chat completion per request)
+  promptStudioGenerate: invoke('prompt-studio:generate'),
+  promptStudioAdjust: invoke('prompt-studio:adjust'),
+
   // config (Pi native config service)
   configRead: invoke('config:read'),
   configReadRaw: invoke('config:read-raw'),

@@ -1,0 +1,181 @@
+import fs from 'node:fs'
+import http from 'node:http'
+import path from 'node:path'
+import { expect, test } from './fixtures'
+
+const portrait = path.join(import.meta.dirname, 'fixtures', 'portrait.png')
+
+test('media tabs put Prompt before Images and list every model family', async ({ page }) => {
+  const links = page.getByTestId('app-navigation-rail').locator('nav a')
+  await links.nth(1).click()
+  await expect(page).toHaveURL(/#\/media\/image$/)
+  await expect(page.getByTestId('media-tab-image')).toHaveClass(/is-active/)
+
+  const tabs = page.locator('[role="tablist"] a')
+  await expect(tabs.nth(0)).toHaveAttribute('href', '#/media/prompt')
+  await expect(tabs.nth(1)).toHaveAttribute('href', '#/media/image')
+  await expect(tabs.nth(2)).toHaveAttribute('href', '#/media/video')
+
+  await page.getByTestId('media-tab-prompt').click()
+  await expect(page).toHaveURL(/#\/media\/prompt$/)
+  await expect(page.getByTestId('media-tab-prompt')).toHaveClass(/is-active/)
+
+  // Prompt Studio shares the media left panel, but not Home's sessions or
+  // projects: it only lists generated prompts.
+  const sidebar = page.getByTestId('media-sidebar')
+  await expect(sidebar).toBeVisible()
+  await expect(sidebar.getByTestId('media-history-section')).toBeVisible()
+  await expect(sidebar.getByTestId('media-project-section')).toHaveCount(0)
+  await expect(sidebar.getByTestId('media-new-session')).toHaveCount(0)
+
+  const studio = page.getByTestId('prompt-studio')
+  await expect(studio).toBeVisible()
+  await expect(studio.getByTestId('prompt-studio-empty')).toBeVisible()
+  await expect(studio.getByTestId('prompt-studio-generate')).toBeDisabled()
+  await expect(studio.getByTestId('prompt-studio-adjust')).toHaveCount(0)
+
+  // The writer picker lists the configured chat models with one preselected.
+  const writer = studio.getByTestId('prompt-studio-writer-model')
+  await expect(writer.getByRole('button')).toContainText('GPT-4o')
+
+  // The picker is grouped by media type and covers image and video models.
+  const model = studio.getByTestId('prompt-studio-model').getByRole('button')
+  await expect(model).toContainText('Generic')
+  await model.click()
+  await expect(page.getByRole('option', { name: 'Midjourney' })).toBeVisible()
+  await expect(page.getByRole('option', { name: 'Veo' })).toBeVisible()
+  await page.getByRole('option', { name: 'Veo' }).click()
+  await expect(studio.getByTestId('prompt-studio-spec-style')).toContainText('film prompt')
+
+  await studio.getByTestId('prompt-studio-description').fill('一只猫在窗台上看雨')
+  await expect(studio.getByTestId('prompt-studio-generate')).toBeEnabled()
+  await studio.getByTestId('prompt-studio-generate').click()
+  // The fixture has no active chat model, so the request stops before any provider call.
+  await expect(studio.getByTestId('prompt-studio-error')).toBeVisible()
+
+  // The draft survives a media tab switch.
+  await page.getByTestId('media-tab-image').click()
+  await expect(page.getByTestId('image-studio')).toBeVisible()
+  await page.getByTestId('media-tab-prompt').click()
+  await expect(studio.getByTestId('prompt-studio-description')).toHaveValue('一只猫在窗台上看雨')
+})
+
+test('writes the prompt with the LLM picked in the writer list', async ({ page, piAgentDir }) => {
+  const requests: Array<{ model: string }> = []
+  const server = http.createServer(async (request, response) => {
+    let body = ''
+    for await (const chunk of request) body += chunk
+    requests.push(JSON.parse(body))
+    const text = JSON.stringify({
+      prompt: 'a cat on a windowsill watching the rain',
+      translation: '窗台上看雨的猫',
+      negative: '',
+      params: '',
+      note: ''
+    })
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' })
+    for (const choice of [
+      { delta: { role: 'assistant', content: text }, finish_reason: null },
+      { delta: {}, finish_reason: 'stop' }
+    ]) {
+      response.write(
+        `data: ${JSON.stringify({
+          id: 'prompt-writer',
+          object: 'chat.completion.chunk',
+          created: 1,
+          model: 'writer-b',
+          choices: [{ index: 0, ...choice }]
+        })}\n\n`
+      )
+    }
+    response.end('data: [DONE]\n\n')
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+
+  try {
+    const { port } = server.address() as { port: number }
+    const modelEntry = (id: string, name: string) => ({
+      id,
+      name,
+      input: ['text'],
+      reasoning: false,
+      contextWindow: 16_000,
+      maxTokens: 4_096
+    })
+    fs.writeFileSync(
+      path.join(piAgentDir, 'models.json'),
+      JSON.stringify({
+        providers: {
+          'studio-writer': {
+            api: 'openai-completions',
+            apiKey: 'local-fixture-placeholder',
+            baseUrl: `http://127.0.0.1:${port}/v1`,
+            models: [modelEntry('writer-a', 'Writer A'), modelEntry('writer-b', 'Writer B')]
+          }
+        }
+      })
+    )
+    fs.writeFileSync(
+      path.join(piAgentDir, 'settings.json'),
+      JSON.stringify({ defaultProvider: 'studio-writer', defaultModel: 'writer-a' })
+    )
+
+    const links = page.getByTestId('app-navigation-rail').locator('nav a')
+    await links.nth(1).click()
+    await page.getByTestId('media-tab-prompt').click()
+    const studio = page.getByTestId('prompt-studio')
+    await expect(studio).toBeVisible()
+
+    // The first configured model is preselected; another one can be picked instead.
+    const writer = studio.getByTestId('prompt-studio-writer-model')
+    await expect(writer.getByRole('button')).toContainText('Writer A')
+    await writer.getByRole('button').click()
+    await page.getByRole('option', { name: 'Writer B' }).click()
+    await expect(writer.getByRole('button')).toContainText('Writer B')
+
+    await studio.getByTestId('prompt-studio-description').fill('一只猫在窗台上看雨')
+    await studio.getByTestId('prompt-studio-generate').click()
+
+    await expect(studio.getByTestId('prompt-studio-field-prompt')).toContainText(
+      'a cat on a windowsill watching the rain'
+    )
+    await expect(studio.getByTestId('prompt-studio-meta')).toContainText('studio-writer / writer-b')
+    expect(requests[0]?.model).toBe('writer-b')
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()))
+  }
+})
+
+test('attaches several reference images and refuses unsupported files', async ({ page }, testInfo) => {
+  const links = page.getByTestId('app-navigation-rail').locator('nav a')
+  await links.nth(1).click()
+  await page.getByTestId('media-tab-prompt').click()
+  const studio = page.getByTestId('prompt-studio')
+  await expect(studio).toBeVisible()
+
+  const input = studio.getByTestId('prompt-studio-image-input')
+  const attach = studio.getByTestId('prompt-studio-attach')
+  await expect(attach).toHaveAttribute('aria-label', '添加参考图片')
+  await input.setInputFiles([portrait, portrait])
+  await expect(studio.locator('figure img')).toHaveCount(2)
+  await expect(attach).toHaveAttribute('aria-label', '添加参考图片')
+  await expect(studio.locator('.prompt-studio__hint')).toContainText('最多 6 张')
+
+  // A file the provider cannot read is refused in the renderer, before any request.
+  await input.setInputFiles({
+    name: 'notes.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('not an image')
+  })
+  await expect(studio.getByTestId('prompt-studio-image-error')).toContainText('只支持 PNG、JPEG、WebP')
+  await expect(studio.locator('figure img')).toHaveCount(2)
+
+  await studio.getByTestId('prompt-studio-image-remove-0').click()
+  await expect(studio.locator('figure img')).toHaveCount(1)
+  await page.screenshot({ path: testInfo.outputPath('prompt-studio-images.png') })
+
+  // Clearing the draft also drops the attachments.
+  await studio.getByTestId('prompt-studio-clear').click()
+  await expect(studio.locator('figure img')).toHaveCount(0)
+  await expect(attach).toBeVisible()
+})

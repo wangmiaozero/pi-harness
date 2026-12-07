@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { PiProviderConfig } from '@shared/types/pi'
 import type { AppMetadata } from './metadata-store'
-import { ModelService } from './model-service'
+import { ModelService, mergeMediaMeta } from './model-service'
 
 describe('current model defaults and saved overrides', () => {
   it('preserves explicit limits and capabilities, unknown config, and an explicit thinking map', async () => {
@@ -188,4 +188,104 @@ it('fills preset thinking levels only for imported models that never declared re
   patchModels.mockClear()
   expect(await service.fillPresetReasoning()).toBe(0)
   expect(patchModels).not.toHaveBeenCalled()
+})
+
+describe('media metadata merge', () => {
+  const form = (media?: Record<string, unknown>) =>
+    ({
+      providerId: 'acme',
+      modelId: 'sora-2',
+      displayName: 'Sora',
+      protocol: 'openai-completions',
+      enabled: true,
+      reasoning: false,
+      vision: false,
+      tools: false,
+      streaming: true,
+      contextWindow: null,
+      maxOutputTokens: null,
+      ...(media ? { media } : {})
+    }) as never
+
+  it('keeps media flags and unknown capability keys the form does not control', () => {
+    const merged = mergeMediaMeta(
+      {
+        capabilities: {
+          text: true,
+          image: true,
+          audio: true,
+          video: { t2v: true, i2v: false }
+        },
+        media: { protocol: 'google', parameterFormat: 'standard' }
+      },
+      form()
+    )
+    expect(merged.capabilities).toMatchObject({
+      image: true,
+      audio: true,
+      video: { t2v: true, i2v: false }
+    })
+    expect(merged.media).toEqual({ protocol: 'google', parameterFormat: 'standard' })
+  })
+
+  it('applies explicit media changes and keeps routing fields left undefined', () => {
+    const merged = mergeMediaMeta(
+      { capabilities: { image: true }, media: { protocol: 'dashscope', customJson: { createPath: '/x' } as never } },
+      form({ image: false, video: { t2v: false, i2v: true }, protocol: null })
+    )
+    expect(merged.capabilities?.image).toBe(false)
+    expect(merged.capabilities?.video).toEqual({ t2v: false, i2v: true })
+    expect(merged.media?.protocol).toBeUndefined()
+    expect(merged.media?.customJson).toEqual({ createPath: '/x' })
+
+    const cleared = mergeMediaMeta(
+      { media: { customJson: { createPath: '/x' } as never } },
+      form({ customJson: null })
+    )
+    expect(cleared.media?.customJson).toBeUndefined()
+  })
+
+  it('applies explicit parameter defaults and overrides, and clears them on null', () => {
+    const merged = mergeMediaMeta(
+      {
+        media: {
+          protocol: 'openai-videos',
+          generationDefaults: { duration: 5 },
+          overrides: { size: { mode: 'omit' } }
+        }
+      },
+      form({
+        generationDefaults: { duration: 10, resolution: '720p' },
+        overrides: { seed: { mode: 'override', value: 7 } }
+      })
+    )
+    expect(merged.media?.generationDefaults).toEqual({ duration: 10, resolution: '720p' })
+    expect(merged.media?.overrides).toEqual({ seed: { mode: 'override', value: 7 } })
+
+    const cleared = mergeMediaMeta(
+      {
+        media: {
+          generationDefaults: { duration: 5 },
+          overrides: { size: { mode: 'omit' } }
+        }
+      },
+      form({ generationDefaults: null, overrides: null })
+    )
+    expect(cleared.media?.generationDefaults).toBeUndefined()
+    expect(cleared.media?.overrides).toBeUndefined()
+  })
+
+  it('keeps parameter defaults and overrides the form left undefined', () => {
+    const merged = mergeMediaMeta(
+      {
+        media: {
+          generationDefaults: { duration: 5 },
+          overrides: { size: { mode: 'omit' } }
+        }
+      },
+      form({ image: true })
+    )
+    expect(merged.media?.generationDefaults).toEqual({ duration: 5 })
+    expect(merged.media?.overrides).toEqual({ size: { mode: 'omit' } })
+  })
 })

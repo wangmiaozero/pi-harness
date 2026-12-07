@@ -64,6 +64,7 @@ import {
 } from '@shared/models/image-model'
 import { isProtocolId } from '@shared/constants/protocols'
 import type { ProtocolId } from '@shared/constants/protocols'
+import { isVideoStudioModel } from '@shared/models/video-model'
 import {
   findModelPreset,
   findProviderPreset,
@@ -87,22 +88,44 @@ import {
 
 const OPENAI_API_ORIGIN = 'https://api.openai.com'
 
+/** What the provider connection test needs from the video router. */
+export interface ProviderServiceVideoProbe {
+  test(
+    input: { providerKey?: string; modelId?: string },
+    cancellation?: AbortSignal
+  ): Promise<{ rejection: 'rejected' | 'unreadable'; httpStatus: number; endpoint: string }>
+}
+
 export class ProviderService {
   private readonly queues = new Map<string, ProviderRequestQueue>()
   private readonly chatRoutes = new Map<string, ChatGatewayRoute>()
   private imageAccountToken:
     | ((providerKey: string, modelId: string) => Promise<string | null>)
     | null = null
+  /** Video models answer a task API, so their connection test is routed there. */
+  private videoProbe: ProviderServiceVideoProbe | null = null
   constructor(
     private readonly config: PiConfigService,
     private readonly metadata: JsonStore<AppMetadata>
   ) {}
+
+  useVideoProbe(probe: ProviderServiceVideoProbe): void {
+    this.videoProbe = probe
+  }
 
   /** ChatGPT accounts are not models.json providers; their token is resolved here. */
   useImageAccountToken(
     resolve: (providerKey: string, modelId: string) => Promise<string | null>
   ): void {
     this.imageAccountToken = resolve
+  }
+
+  /**
+   * Resolve a provider credential for non-chat media endpoints (video tasks).
+   * The secret stays inside Main; callers only ever use it to sign a request.
+   */
+  async resolveProviderCredential(provider: ProviderProfile): Promise<string | null> {
+    return resolveCredentialForTest(provider)
   }
 
   async list(): Promise<ProviderProfile[]> {
@@ -1356,6 +1379,28 @@ export class ProviderService {
     root.search = ''
     root.hash = ''
     const baseUrl = normalizeProviderBaseUrl(root.href).url
+
+    // A video model speaks an async task API, not Chat Completions. Probing it
+    // through the chat path reports a false `model_not_found`, so the video
+    // router answers instead — read-only, using the same route it generates with.
+    const videoMeta = metadata.models[`${providerKey}::${modelId}`]
+    if (
+      !input.draft &&
+      this.videoProbe &&
+      isVideoStudioModel({ modelId, capabilities: videoMeta?.capabilities })
+    ) {
+      const deadline = AbortSignal.timeout(Math.min(provider.timeout ?? 30_000, 120_000))
+      const signal = cancellation ? AbortSignal.any([cancellation, deadline]) : deadline
+      try {
+        const probe = await this.videoProbe.test({ providerKey, modelId }, signal)
+        httpStatus = probe.httpStatus
+        endpoint = probe.endpoint
+        network.transport = 'node_fetch'
+        return result(probe.rejection === 'rejected' ? 'success' : 'invalid_response')
+      } catch (error) {
+        return result(classifyConnectionError(error, signal, deadline).status)
+      }
+    }
     const savedChatCompatibility = [
       nativeProvider?.modelOverrides?.[modelId]?.compat?.maxTokensField,
       nativeProvider?.models?.find((model) => model.id === modelId)?.compat?.maxTokensField,

@@ -9,20 +9,10 @@ import { z } from 'zod'
 import { IMAGE_MODEL_SIZES, IMAGE_QUALITIES } from '../models/image-model'
 import { providerAdvancedSchema } from '../providers/advanced-settings'
 import { piApiTypeSchema, piInputTypeSchema, piThinkingLevelSchema } from './pi'
+import { providerKeySchema } from './common'
+import { modelMediaFormSchema } from './video'
 
-/**
- * Provider key = models.json object key.
- * Must stay a single path segment (no / \\), but otherwise match real-world
- * ids: mixed case, digits, `_-.+` (e.g. `nvapi-4SasPSHM0Ilo`, `OpenAI`, `stepfun`).
- * Do NOT force lowercase — vendors use casing in ids and api-key-shaped tokens.
- */
-const providerKeyRegex = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$/
-
-export const providerKeySchema = z
-  .string()
-  .min(1)
-  .max(128)
-  .regex(providerKeyRegex, 'letters, digits, . _ + - ; must start with a letter or digit')
+export { providerKeySchema }
 
 export const protocolIdSchema = piApiTypeSchema
 
@@ -98,7 +88,9 @@ export const modelFormSchema = z.object({
   contextWindow: z.number().int().positive().nullable(),
   maxOutputTokens: z.number().int().positive().nullable(),
   input: z.array(piInputTypeSchema).optional(),
-  thinkingLevels: z.partialRecord(piThinkingLevelSchema, z.union([z.string(), z.null()])).optional()
+  thinkingLevels: z.partialRecord(piThinkingLevelSchema, z.union([z.string(), z.null()])).optional(),
+  /** Pi-Harness-only media capabilities; never written into Pi models.json. */
+  media: modelMediaFormSchema.optional()
 })
 
 export const setActiveModelSchema = z.object({

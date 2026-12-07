@@ -159,4 +159,41 @@ test.describe('Models', () => {
     expect(pageErrors).toEqual([])
     expect(consoleErrors).toEqual([])
   })
+
+  test('saves the video capability from the model dialog', async ({ page }) => {
+    const pageErrors: string[] = []
+    page.on('pageerror', (error) => pageErrors.push(error.stack ?? error.message))
+    page.on('console', (message) => {
+      if (message.type() === 'error') pageErrors.push(message.text())
+    })
+
+    await expect(page.getByText('Pi-Harness').first()).toBeVisible({ timeout: 30_000 })
+    await page.locator('a[href="#/models"]').click()
+    await page.getByTestId('provider-tab-models').click()
+    await page
+      .getByTestId('model-action-cell')
+      .first()
+      .getByRole('button', { name: /编辑|Edit/ })
+      .click()
+
+    const dialog = page.getByRole('dialog')
+    const modelId = await dialog.getByLabel(/模型 ID|Model ID/).inputValue()
+    await dialog.getByTestId('model-media-video').click({ force: true })
+    await expect(dialog.getByTestId('model-media-video')).toBeChecked()
+    await expect(dialog.getByTestId('model-video-t2v')).toBeChecked()
+
+    await dialog.getByRole('button', { name: /保存|Save/ }).click()
+    await expect(dialog).toHaveCount(0)
+    await expect(
+      page.locator('[data-sonner-toast]').filter({ hasText: /模型已更新|Model updated/ })
+    ).toBeVisible()
+    await expect(page.getByTestId('model-flag-video')).toHaveCount(1)
+
+    const saved = await page.evaluate(
+      async (id) => (await window.piSwitch.models.list()).find((model) => model.modelId === id),
+      modelId
+    )
+    expect(saved?.capabilities.video).toEqual({ t2v: true, i2v: false })
+    expect(pageErrors).toEqual([])
+  })
 })

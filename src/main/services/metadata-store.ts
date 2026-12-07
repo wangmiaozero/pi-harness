@@ -34,7 +34,13 @@ export interface ModelMeta {
     tools?: boolean
     reasoning?: boolean
     streaming?: boolean
+    audio?: boolean
+    image?: boolean
+    /** Pi-Harness-only; never serialised into Pi models.json. */
+    video?: { t2v?: boolean; i2v?: boolean }
   }
+  /** Video routing and parameter defaults; Pi-Harness-only. */
+  media?: import('@shared/video/types').VideoModelMedia
   createdAt?: number
   updatedAt?: number
 }
