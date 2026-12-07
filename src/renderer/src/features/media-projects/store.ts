@@ -1,9 +1,10 @@
 /**
  * Media project folders — the folders images and videos may be written into.
  *
- * Main resolves the list: the projects Home has open (importing a project there
- * is enough) plus folders added on the media pages. The renderer keeps only a
- * display cache, so removing a row here never removes a Home project.
+ * This list is separate from Home's imported projects: chat models and media
+ * generation have different folder needs, so a folder imported for chat never
+ * becomes a media destination and removing a row here never touches Home.
+ * The renderer keeps only a display cache; Main owns the allowlist.
  */
 
 import { computed, ref } from 'vue'
@@ -68,8 +69,8 @@ export const useMediaProjects = defineStore('media-projects', () => {
   }
 
   /**
-   * Picks up a project Home imported since the last refresh: Main reports a new
-   * revision, the panel re-reads the list once instead of polling.
+   * Picks up a folder added on another media page since the last refresh: Main
+   * reports a new revision, so the panel re-reads once instead of polling.
    */
   async function sync(): Promise<void> {
     try {

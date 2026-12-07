@@ -15,7 +15,6 @@ import type {
   VideoMode,
   VideoNextAction,
   VideoOutputTarget,
-  VideoParameterFormat,
   VideoProtocolId,
   VideoTaskStatus,
   VideoUpstreamStatus,
@@ -34,7 +33,6 @@ export interface VideoTaskRecord {
   /** Route shape needed to poll again after a restart. */
   route: {
     protocol: VideoProtocolId
-    parameterFormat: VideoParameterFormat
     customJson?: VideoCustomJsonConfig
   }
   taskId: string | null

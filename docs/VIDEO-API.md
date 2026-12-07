@@ -1,274 +1,356 @@
-# 视频生成接口总结（dsh-media-gen v0.2.2）
+# 视频生成协议与请求体
 
-> 本文档汇总插件对外暴露的**视频能力接口**：4 个工具、5 种供应商协议、参数解析规则、任务状态机与持久化。
-> 源码依据：`lib/video-core.js`、`lib/video-protocol.js`、`lib/video-model-config.js`、`lib/video-task-engine.js`、`lib/video-task-store.js`、`lib/media-config.js`。
-
----
-
-## 1. 接口总览
-
-| 工具 | 作用 | 是否产生费用 | 超时 |
-|---|---|---|---|
-| `generate_video` | 文生视频（t2v）。提交 → 等待 → 下载 → 落盘 → 返回 | 是 | `waitTimeoutMs + 60000`（默认 660s） |
-| `animate_image` | 图生视频（i2v），源图来自工作区或对话附件 | 是 | 同上 |
-| `query_video_task` | 列出已登记任务 / 查询进度 / 恢复下载；**永不新建任务** | 否 | 300s |
-| `manage_video_models` | 目录查询、无费用请求预览、模型增改删、设默认 | 否 | 默认 |
-
-两个生成工具的差异仅在 `animate` 分支：`animate_image` 额外要求源图并额外接收 `source_path` / `source_attachment_id` 参数。
+> 本文档描述 Pi-Harness 视频生成的**实际**实现：12 种协议、请求体形状、状态归一化、付费去重与任务恢复。
+> 源码依据：`src/shared/video/types.ts`、`src/main/services/video/video-protocols.ts`、`video-parameters.ts`、`video-service.ts`、`video-task-store.ts`。
 
 ---
 
-## 2. `generate_video` / `animate_image`
+## 1. 分层
 
-### 2.1 共享参数
-
-| 参数 | 类型 | 必填 | 说明 |
-|---|---|---|---|
-| `prompt` | string | ✅ | t2v 为完整视觉描述；i2v 为期望运动、运镜、场景变化 |
-| `provider` | string | | 供应商 ID；省略用默认供应商 |
-| `model` | string | | 该供应商目录内的模型 ID；省略用其默认模型（可用 `manage_video_models action=list` 查询） |
-| `size` | string | | 旧版尺寸或宽高比；省略则继承模型配置 |
-| `duration` | integer | | 秒；省略则继承（协议层限制 **2–30**） |
-| `resolution` | string | | 如 `720p` / `1080p`（大小写不敏感，统一转小写） |
-| `aspect_ratio` | string | | 如 `16:9`，或 `adaptive` |
-| `generate_audio` | boolean | | 是否生成音频；省略则继承 |
-| `resubmit` | boolean | | 默认 `false`。**仅在用户明确要求重新付费生成时才置 true** |
-
-### 2.2 `animate_image` 额外参数
-
-| 参数 | 类型 | 说明 |
-|---|---|---|
-| `source_path` | string | 精确的工作区图片路径，必须位于会话工作区内 |
-| `source_attachment_id` | string | 对话内图片附件 ID；与 `source_path` **互斥** |
-
-两者都不给时，自动取**对话中最新一张图**。源图限制（`lib/video-reference-image.js`）：
-
-- 允许格式：PNG / JPEG / WebP / GIF
-- 大小上限：`DEFAULT_MAX_VIDEO_BYTES`（200 MB）
-- 解析后做 realpath 校验，必须仍落在工作区内，否则报错
-
-源图会被编码为 `data:<mime>;base64,...`，同时对字节做 SHA-256 生成 `sourceIdentity`，用于任务去重指纹。
-
-### 2.3 执行流程（非 Google 协议）
-
-```
-resolveVideoEntry → 校验 t2v/i2v 能力 → resolveModelParameters → (i2v 解析源图)
-  → engine.generate()（提交，最多一次付费 POST）
-  → waitForVideo()（轮询同一 operationId）
-  → 完成：下载 → 缓存 → 写工作区 → 记录 marker
-  → 返回 { status:'completed', videoId, route, savedTo, attachment, ... }
+```text
+provider   → 端点 + 凭据 + 固定请求头
+model      → model id + 媒体能力（t2v / i2v）
+protocol   → 这条 model 的上游异步任务 API 家族（显式选择，可从端点推断）
 ```
 
-超时 / 中止 / 等待到期时不新建任务，返回 `status: 'pending'` + `operationId` + `nextAction: 'query_video_task'`。
+协议是**独立的显式选择**，因为同一个 provider 可能同时托管聊天模型和说不同异步任务 API 的视频模型。视频路由只存在于 Pi-Harness 元数据中，**不会写入 Pi 的 `models.json`**，因此 Pi 的 agent loop 不可能被指向视频端点。
 
-### 2.4 输出结构 `VIDEO_OUTPUT_SCHEMA`
+**协议就是请求形状**：没有第二层「请求格式」需要配置，协议自身决定发什么字段。唯一的例外是 `custom-json`，它需要用户自己声明映射。
 
-| 字段 | 说明 |
-|---|---|
-| `provider` / `model` | 实际使用的供应商与模型 |
-| `status` | `pending` / `submission_unknown` / `download_pending` / `failed` / `cancelled` / `completed` |
-| `operationId` | 本地操作 ID（UUID v4），恢复的首选键 |
-| `taskId` | 上游任务 ID |
-| `lastKnownStatus` / `progress` / `observedAt` | 上游原始状态、0–100 进度、观测时间 |
-| `failedStage` | `submit` / `poll` / `download` |
-| `message` / `error` | 人读说明与脱敏错误 |
-| `nextAction` | `query_video_task` / `check_usage_logs` / `none` / `query_from_original_workspace` |
-| `videoId` / `mediaType` / `route` | 内存缓存键、MIME、`/plugins/dsh-video-gen/video?id=...` |
-| `sourceUrl` | 结果源地址（如中转回退 URL） |
-| `savedTo` / `bytes` / `attachment` / `saveError` | 落盘路径、字节数、附件描述、保存失败原因 |
-
-结果渲染：`status === 'completed'` 且带 `route` 时输出一句话 + 卡片；否则输出 JSON 原文。
+协议解析顺序：模型显式设置 `media.protocol` → 按 `provider.baseUrl` 推断 → 回退 `openai-videos`。
 
 ---
 
-## 3. `query_video_task`
+## 2. 协议一览
 
-| 参数 | 枚举 / 类型 | 说明 |
-|---|---|---|
-| `action` | `list` \| `get` | 必填 |
-| `operation_id` | string | `get` 首选；与 `task_id` 二者只取其一 |
-| `task_id` | string | 上游任务 ID；必须唯一，否则报“歧义” |
-
-- `list`：返回最近 50 条摘要（`operationId`、`status`、`taskId`、`progress`、`stage` 等）。
-- `get`：读取记录 → 若已完成/失败/取消则直接返回 → 否则按需发起 GET 查询（**只读，不提交**）。
-- 跨工作区保护：记录带 `originWorkspace`，在其他工作区查询时**不返回** `savedTo` / `attachment` / `videoId`，`nextAction: 'query_from_original_workspace'`。
-
----
-
-## 4. `manage_video_models`
-
-| 参数 | 说明 |
-|---|---|
-| `action` | `list` \| `preview` \| `upsert` \| `remove` \| `set_default` |
-| `provider` | 供应商 ID（`preview` 时也接受完整 provider 对象） |
-| `model` | `preview`：模型 ID；`upsert`：JSON 字符串，字段仅限 `id` `name` `protocol` `parameterFormat` `overrides` `capabilities` |
-| `model_id` | `remove` / `set_default` 用 |
-| `expected_revision` | 写操作必填，取自 `list` 返回值 |
-| `make_provider_default` | `set_default` 时同时设为全局默认供应商 |
-
-- `preview` 生成**脱敏请求预览**，不发网络请求、不产生费用。
-- `upsert` 递归拒绝任何形如 `apiKey` / `authorization` / `token` / `secret` 的字段。
-- revision 不匹配即报错：`Video configuration changed; read the catalog and retry with its revision`。
-
----
-
-## 5. 供应商协议（`lib/video-protocol.js`）
-
-### 5.1 五种 protocol
-
-| protocol | 创建端点 | 查询端点 | 认证 | 图生视频 |
+| protocol | 创建请求 | 状态查询 | 认证 | 图生视频 |
 |---|---|---|---|---|
-| `openai-compatible` | `POST /videos` | `GET /videos/{taskId}` | Bearer | 取决于 `parameterFormat` |
-| `dashscope` | `POST /services/aigc/video-generation/video-synthesis` | `GET /tasks/{taskId}` | Bearer + `X-DashScope-Async: enable` | ✅ |
-| `volcengine` | `POST /contents/generations/tasks` | `GET /contents/generations/tasks/{taskId}` | Bearer | ✅ |
-| `google` | 同步 Interactions 接口（既有适配器） | — | `x-goog-api-key` | ✅ |
-| `custom-json` | 用户自定义 `createPath` | `queryPath`（必须含 `{taskId}`） | bearer / header / query | 需显式声明 |
+| `openai-videos` | `POST /videos` | `GET /videos/{taskId}` | `Authorization: Bearer` | ✅ 源图走 multipart 文件字段 |
+| `dashscope` | `POST /services/aigc/video-generation/video-synthesis` | `GET /tasks/{taskId}` | Bearer + `X-DashScope-Async: enable` | ✅ `input.media[]` |
+| `volcengine` | `POST /contents/generations/tasks` | `GET /contents/generations/tasks/{taskId}` | Bearer | ✅ `content[]` 图片项 |
+| `google` | `POST /models/{model}:predictLongRunning` | `GET /operations/{taskId}` | `x-goog-api-key` | ✅ `instances[].image` |
+| `minimax` | `POST /video_generation` | `GET /query/video_generation/{taskId}` | Bearer | ✅ `content[]` + `role: first_frame` |
+| `vidu` | `POST /ent/v2/text2video`（图生走 `/ent/v2/img2video`） | `GET /ent/v2/tasks/{taskId}/creations` | `Authorization: Token` | ✅ `images[]` |
+| `runway` | `POST /text_to_video`（图生走 `/image_to_video`） | `GET /tasks/{taskId}` | Bearer + `X-Runway-Version` | ✅ `promptImage` |
+| `luma` | `POST /generations` | `GET /generations/{taskId}` | Bearer | ✅ `keyframes.frame0` |
+| `zhipu` | `POST /video/generations` | `GET /async-result/{taskId}` | Bearer | ✅ `image_url` |
+| `siliconflow` | `POST /video/submit` | **`POST /video/status`**（body 带 `requestId`） | Bearer | ✅ `image` |
+| `stability` | `POST /image-to-video`（multipart 上传首帧） | `GET /image-to-video/result/{taskId}`（`Accept: video/*`） | Bearer | ✅ 只支持图生视频 |
+| `custom-json` | 用户声明 `createPath` | 用户声明 `queryPath`（必须含 `{taskId}`，固定 GET） | bearer / header / query | 需显式声明 `sourceImage` 字段 |
 
-### 5.2 兼容格式 `parameterFormat`
-
-| 格式 | 关键字段 | i2v |
-|---|---|---|
-| `standard` | `model`、`prompt`、`seconds`、`size`、`seed`、`input_reference` | ✅（`input_reference`） |
-| `wan` | `model`、`prompt`、`seconds`、`size`（比率或分辨率，分辨率自动大写），**不支持音频** | ❌ 明确拒绝 |
-| `seedance` | `model`、`prompt`、`duration`、`size`（必须是分辨率）、`metadata.ratio` / `metadata.generate_audio` | 不接收本地图片 |
-
-其他协议约束：
-- DashScope：非 `wan3` 模型只支持 `size` / `duration`，其余参数必须显式 omit，否则报错；`wan3` 支持 `resolution` / `ratio` / `audio` / `seed`。
-- Volcengine：`size` 为比率写 `ratio`，为分辨率写 `resolution`；`seedance 2.5` 不支持 `4k`。
-- `size` 与 `resolution` / `aspect_ratio` 互斥。
-
-### 5.3 自定义 JSON 协议校验要点
-
-- 路径必须是**同源相对路径**，禁止 `?` `#` 反斜杠、协议前缀、`..`、编码绕过
-- 固定头禁止承载凭据（`authorization` / `cookie` / `x-api-key` 等）
-- `fixedBody` 禁止密钥字段，且禁止固化标准输入参数（须走 `parameters` 默认值）
-- `fields` 只允许 `model` `prompt` `duration` `resolution` `aspectRatio` `generateAudio` `seed` `size` `sourceUrl`
-- 字段路径不可互相前缀冲突；`response` 的 `taskId` / `status` 必填
-- `states` 中 `completed` / `failed` 必填，值不得重复
-
-### 5.4 状态映射
-
-内部统一 5 态：`queued` / `running→in_progress` / `completed` / `failed` / `cancelled`，`unknown` 表示未识别。
-
-| 协议 | queued | running | completed | failed | cancelled |
-|---|---|---|---|---|---|
-| 通用 | queued, pending | running, in_progress, processing | completed, succeeded | failed, error | cancelled, canceled |
-| dashscope | PENDING | RUNNING | SUCCEEDED | FAILED | CANCELED, CANCELLED |
-
-`progress` 仅在 0–100 有限数时保留；结果 URL 必须是 http(s) 且不含凭据。
+所有路径都拼在 provider 的 `baseUrl` 之后，`baseUrl` 尾部斜杠会被裁掉。
 
 ---
 
-## 6. 参数解析优先级（`resolveModelParameters`）
+## 3. 各协议的请求体形状
 
-```
-provider.generationDefaults ← model.overrides ← 调用参数
+只有 DashScope 会附加 `X-DashScope-Async: enable`；其余协议按需补 `Content-Type: application/json` 与 `Accept: application/json`。
+
+### 3.1 `openai-videos`（Sora 2 等）
+
+文生视频是 JSON：
+
+```json
+{ "model": "sora-2", "prompt": "…", "seconds": "8", "size": "1280x720", "seed": 42 }
 ```
 
-- `overrides.<param>.mode`：`inherit` / `override`（必须带 `value`）/ `omit`
-- 调参优先级最高，但**不能覆盖 `omit`**，否则报错
-- 返回值附带 `sources`（每个参数来源）与 `omitted` 列表，便于预览与排错
+图生视频**改为 `multipart/form-data`**。`/v1/videos` 的 `input_reference` 是上传的文件分片（而非 JSON 里的字符串），因此整个 body 变成 multipart，并且必须**删除** `Content-Type`，让运行时自己写入带 boundary 的值：
 
-能力解析：`{ t2v: true, i2v: 原生三家默认 true, ...provider.capabilityDefaults, ...model.capabilities }`。
-
----
-
-## 7. 任务状态机与恢复
-
-### 7.1 状态
-
-| 状态 | 含义 | 后续动作 |
-|---|---|---|
-| `pending` | 已创建，未完成 | 查原操作 |
-| `submission_unknown` | 提交结果不明（POST 失败/无 taskId/响应非法） | 核对使用日志，**禁止自动重提** |
-| `download_pending` | 生成完成但未成功保存 | 查原操作恢复下载 |
-| `failed` / `cancelled` | 上游明确终态 | `nextAction: none` |
-| `completed` | 已交付 | — |
-
-### 7.2 幂等与去重
-
-- 指纹 = SHA256(provider, endpoint, protocol, model, operation, 实际参数, prompt 哈希, 源图哈希)
-- `createIfAbsent(fingerprint)` **原子占位**：只有 `created: true` 才允许一次付费 POST
-- 同指纹再次调用 → 直接 `query` 旧操作，不新建
-- 进程内 `inflight` Map 合并并发相同请求
-- `resubmit: true` 才会绕过指纹新建（用户明确要求时）
-
-### 7.3 重试纪律
-
-| 请求 | 重试策略 |
-|---|---|
-| 创建 POST | **从不重试**（可能已计费）；无论 HTTP 错误与否一律记 `submission_unknown` |
-| 查询 GET | 网络错误与 429/5xx 指数退避 **60s → 120s**，最多 2 次 |
-| 等待轮询 | 正常间隔 `pollIntervalMs`（默认 12s，下限 10s）；出错后 60s 起指数退避，封顶 240s |
-| 下载 | 手动跟随重定向（≤5 次），跨域不转发凭据，query 型凭据在重定向时剥除 |
-
-### 7.4 持久化（`VideoTaskStore`）
-
-- 位置：`$DSH_PROFILE_DIR/data/dsh-media-gen/tasks`（默认 `~/.dsh/...`），目录权限 0700，文件 0600
-- 每条 `{operationId}.json`，schemaVersion 1，写入走 `.write-lock` 目录锁 + 临时文件 + `rename` 原子替换
-- 落盘前做敏感字段扫描：拒绝 `apiKey` / `Authorization` / `token` / `prompt` / `base64` / `data:` / `Bearer xxx` / `sk-xxx`，URL 不得含凭据/query/fragment
-- 崩溃遗留的 `.write-lock` **需人工恢复**；损坏记录保留原文件并抛 `ERR_VIDEO_TASK_CORRUPT`
-
----
-
-## 8. 产物与画廊
-
-- 保存目录：临时会话 `{userData}/generate/video`（Windows 即 `%APPDATA%\Pi-Harness\generate\video`），项目会话 `{project}/generate/video`（`videoFolder` 可配，绝对路径按原样使用，相对路径基于 userData）
-- 文件名随机，先写 `.tmp` 再 `rename`，防止半截文件
-- 内存字节缓存 + 工作区 marker 索引，重启后仍可通过 `/plugins/dsh-video-gen/video?id=<videoId>` 回放
-- 保存失败不视为生成失败：返回 `saveError` 且状态退回 `download_pending`，保留原任务以便重启后重新下载
-
----
-
-## 9. 全局配置项（`lib/media-config.js`）
-
-| 字段 | 默认 | 说明 |
-|---|---|---|
-| `videoEnabled` | `true` | 关掉后生成工具直接拒绝 |
-| `videoConfigVersion` | `1` | v2 起支持空模型目录语义 |
-| `videoProviders` | `[]` | 供应商目录（含 `models`、`protocolDefaults`、`generationDefaults`、`capabilityDefaults`、`apiKeyEnv`） |
-| `videoProviderId` | `''` | 默认供应商 |
-| `pollIntervalMs` | `12000` | 轮询间隔 |
-| `waitTimeoutMs` | `600000` | 等待上限 |
-| `saveToWorkspace` | `true` | 是否落盘 |
-| `videoFolder` | `generate/video` | 落盘子目录 |
-
-凭据只保存**引用名**（如 `DASHSCOPE_API_KEY`），真实密钥在 DSH 凭据服务；任务记录只存引用。
-
----
-
-## 10. 快速示例
-
+```text
+model=sora-2
+prompt=…
+seconds=8
+input_reference=<二进制文件，文件名 reference.png，类型 image/png>
 ```
-# 文生视频，用默认供应商默认模型
-generate_video { prompt: "赛博朋克城市雨夜，镜头缓慢推进，霓虹反射在积水里" }
 
-# 指定供应商与模型，1080p、8 秒、带音频
-generate_video {
-  prompt: "...", provider: "my-relay", model: "sora-2",
-  resolution: "1080p", duration: 8, aspect_ratio: "16:9", generate_audio: true
+`seconds` / `size` / `seed` 在 multipart 里都是字符串字段。`size` 由 `size` 参数直出，或从 `resolution` + `aspectRatio` 查表得到（720p / 1080p × 16:9 / 9:16 / 1:1）。
+
+### 3.2 `dashscope`（万相 / 可灵 / Vidu）
+
+统一异步规范，Header 带 `X-DashScope-Async: enable`：
+
+```json
+{
+  "model": "wan3.0-i2v",
+  "input": { "prompt": "…", "media": [{ "type": "first_frame", "url": "data:image/png;base64,…" }] },
+  "parameters": { "size": "1280x720", "duration": 5, "seed": 42 }
 }
-
-# 图生视频（用对话里最新一张图）
-animate_image { prompt: "镜头缓慢环绕，海浪拍打礁石" }
-
-# 图生视频（指定工作区文件）
-animate_image { prompt: "...", source_path: "generate/image/abc123.png" }
-
-# 恢复被中断的任务
-query_video_task { action: "get", operation_id: "<uuid>" }
-
-# 看目录 revision 并预览请求（不花钱）
-manage_video_models { action: "list" }
-manage_video_models { action: "preview", provider: "my-relay", model: "sora-2" }
 ```
+
+图生视频的图片位置**按模型区分**：
+
+| model id 特征 | 图片字段 |
+|---|---|
+| `wanx` / `wan2` 系列（旧） | `input.img_url` |
+| 其余（万相 3.0、可灵、Vidu） | `input.media[]`，`type` 为 `first_frame` |
+
+`parameters` 里只出现调用方（或模型配置）真正设置过的字段：`size`、`resolution`、`ratio`（来自 `aspectRatio`）、`duration`、`audio`、`seed`。协议不做「格式门禁」，模型接不接受这些参数由上游决定；需要抑制某个参数时用 `overrides.<param>.omit`。
+
+### 3.3 `volcengine`（Seedance）
+
+参数被折进 prompt 的 CLI 风格 flag 中，`content` 是数组：
+
+```json
+{
+  "model": "doubao-seedance-…",
+  "content": [
+    { "type": "text", "text": "…\n--ratio 16:9 --resolution 1080p --dur 8 --audio true" },
+    { "type": "image_url", "image_url": { "url": "data:image/png;base64,…" } }
+  ]
+}
+```
+
+支持的 flag：`--ratio`（来自 `aspectRatio`）、`--rs <像素尺寸>`（来自 `1280x720` 形式的 `size`）、`--resolution`、`--dur`、`--seed`、`--audio`。像素尺寸**不会**被折进 `--ratio`——那正是上游会拒绝的写法。
+
+### 3.4 `google`（Veo）
+
+```json
+{
+  "instances": [{ "prompt": "…", "image": { "mimeType": "image/png", "bytesBase64Encoded": "…" } }],
+  "parameters": { "durationSeconds": 8, "aspectRatio": "16:9", "resolution": "1080p" }
+}
+```
+
+返回 operation，`done: true` 即完成；结果 URL 取自 `response.generateVideoResponse.generatedSamples.0.video.uri` 或 `response.generatedVideos.0.video.uri`。
+
+### 3.5 `minimax`（H3 系列）
+
+`content[]` 多模态数组，恰好一个文本项；源图以 `first_frame` 角色加入：
+
+```json
+{
+  "model": "…",
+  "content": [
+    { "type": "text", "text": "…" },
+    { "type": "image_url", "image_url": { "url": "data:image/png;base64,…" }, "role": "first_frame" }
+  ],
+  "resolution": "768P",
+  "duration": 6,
+  "ratio": "16:9"
+}
+```
+
+`resolution` / `duration` / `ratio` 是必填项，模型未声明时路由器填入 `768P` / `6` / `16:9`（最小可用档位）。图生视频的 `ratio` 一律为 `adaptive`（比例取自首帧）。有 `generate_audio` 布尔开关。
+
+### 3.6 `vidu`
+
+```json
+{ "model": "viduq1", "prompt": "…" }
+```
+
+图生视频换成 `POST /ent/v2/img2video`，源图进 `images[]`；`duration` 与 `seed` 按 Vidu 要求以**字符串**发送，文本模式额外带 `aspect_ratio` 与 `resolution`。认证头是 `Authorization: Token <key>`（不是 Bearer）。
+
+状态查询 `GET /ent/v2/tasks/{taskId}/creations`：`state` 为 `created` / `queueing` / `processing` / `success` / `failed`，结果取 `creations[0].url`。
+
+### 3.7 `runway`
+
+```json
+{ "model": "gen4_turbo", "promptText": "…", "ratio": "1280:720", "duration": 10 }
+```
+
+图生视频走 `/image_to_video`，源图进 `promptImage`（data URI）。所有请求都带固定版本头 `X-Runway-Version: 2024-11-06`（provider 自己配了同名头则以 provider 为准）。
+
+Runway 的 `ratio` 是**像素比例**，所以路由会把宽高比翻译成像素比：`16:9→1280:720`、`9:16→720:1280`、`1:1→960:960`、`4:3→1104:832`、`3:4→832:1104`、`21:9→1584:672`；`size` 本身是 `1280x720` 形式时直接用 `1280:720`，否则默认 `1280:720`。
+
+状态查询 `GET /tasks/{taskId}`：`status` 为 `PENDING` / `RUNNING` / `SUCCEEDED` / `FAILED`，结果取 `output[0]`。
+
+### 3.8 `luma`
+
+```json
+{ "model": "ray-2", "prompt": "…", "resolution": "720p", "duration": "5s", "aspect_ratio": "16:9" }
+```
+
+`duration` 是带 `s` 后缀的字符串。图生视频用 `keyframes.frame0 = { "type": "image", "url": "data:…" }`。
+
+状态查询 `GET /generations/{taskId}`：`state` 为 `pending` / `dreaming`（按 running 处理）/ `completed` / `failed` / `deleted`（按 cancelled 处理），结果取 `assets.video`，错误取 `failure_reason`。
+
+### 3.9 `zhipu`（CogVideoX）
+
+```json
+{ "model": "cogvideox", "prompt": "…", "image_url": "data:…", "with_audio": false, "size": "1280x720" }
+```
+
+`size` 只在能推出像素尺寸时发送（`size` 本身是像素尺寸，或 `resolution` 已是像素写法）。
+
+状态查询 `GET /async-result/{taskId}`：`task_status` 为 `PROCESSING` / `SUCCESS` / `FAIL`，结果取 `video_result[0].url`。
+
+### 3.10 `siliconflow`
+
+```json
+{ "model": "Wan-AI/Wan2.1-I2V-14B-720P", "prompt": "…", "image_size": "1280x720", "seed": 42, "image": "data:…" }
+```
+
+图生视频靠 `image` 字段触发，与文生视频共用一个 `/video/submit`。
+
+状态查询是 **POST**：`POST /video/status`，body `{ "requestId": "…" }`；`status` 为 `Pending` / `Processing` / `Succeed` / `Failed`，结果取 `results.videos[0].url`，原因取 `reason`。
+
+### 3.11 `stability`
+
+只支持图生视频。创建请求是 multipart：`image` 是首帧文件分片，可选 `seed`；`Content-Type` 必须留空由运行时写入 boundary。
+
+状态查询 `GET /image-to-video/result/{taskId}` 且 `Accept: video/*`：
+
+| HTTP | 含义 |
+|---|---|
+| `202` | 仍在渲染，body 是 `{ "status": "IN_PROGRESS" }` |
+| `200` | 渲染完成，**body 就是视频字节** |
+
+因为 200 返回的是产物而不是状态文档，这条查询标记为 `binaryResult`，路由器只读 HTTP 状态、不解析 body；结果为 `completed` 时把该 URL 当作需要凭据的结果地址，下载时再带 `Authorization` 与 `Accept: video/*` 取回字节。
+
+### 3.12 `custom-json`
+
+声明式映射，**不执行 JS**，只有路径和字面量：
+
+```json
+{
+  "createPath": "/v1/videos/generations",
+  "queryPath": "/v1/videos/generations/{taskId}",
+  "auth": "bearer",
+  "fixedHeaders": { "X-Foo": "bar" },
+  "fixedBody": { "seed_mode": "fixed" },
+  "fields": { "prompt": "prompt", "model": "model", "sourceImage": "image.url" },
+  "response": { "taskId": "request_id", "status": "status", "resultUrl": "data.0.url" },
+  "states": { "completed": ["SUCCESS"], "failed": ["FAILURE"] }
+}
+```
+
+`fields` 可写的键：`model`、`prompt`、`duration`、`resolution`、`aspectRatio`、`generateAudio`、`seed`、`size`、`sourceImage`。
+
+校验要点：
+
+- `createPath` / `queryPath` 必须是**同源相对路径**（以 `/` 开头），禁止 `#`、反斜杠、协议前缀、`..`、编码分隔符（`%2e` `%2f` `%5c`）；query 段走白名单正则。
+- `fixedHeaders` / `fixedBody` 禁止任何形如 `apiKey` / `authorization` / `token` / `secret` 的键。
+- `fixedBody` 不得固化路由器负责的输入（`model`、`prompt`、`duration`、`resolution`、`ratio`、`seed`、`image` 等），否则报"不得冻结参数"。
+- `fields` 的路径不可互相前缀；`response.taskId` 必填。
+- `response` / `progress` / `error` 路径可含数组下标（`data.results.videos.0.url`）；`fields` 的写路径不可含下标。
 
 ---
 
-## 11. 已知边界
+## 4. 参数与优先级
 
-- `Google` 走同步 Interactions 接口，**没有可恢复任务 ID**；失败后仅记录 `submission_unknown` 并要求核对日志，不会假装可续查。
-- 自定义 JSON 不执行 JS，不支持自定义 HMAC/OAuth、多步骤素材上传、WebSocket。
-- 仅接受**本地文件 / 对话附件**作为参考图；不能直接使用仅接受公网 URL 的参考素材接口。
-- `wan` 兼容格式无 i2v；`seedance` 兼容格式不接受本地图片/Base64。
-- 能力开关不能绕过接口限制：勾选 i2v 但协议不支持时仍会报错。
+路由器只认 6 个参数：`size`、`resolution`、`aspectRatio`、`duration`、`generateAudio`、`seed`。
+
+```text
+model media.generationDefaults  ←  model media.overrides  ←  调用参数
+```
+
+- `overrides.<param>.mode`：`inherit` / `override`（必须带 `value`）/ `omit`。
+- 调用参数的优先级最高，但**不能推翻 `omit`**：命中即报 `<param> is disabled for this model`，而不是静默发出一个会被上游拒绝的参数。
+- `size` 与 `resolution` / `aspectRatio` 互斥。
+- 生成结果里的 `resolved.sources` 记录每个参数来源（`default` / `model` / `call`），`resolved.omitted` 记录被关闭的参数——用于预览和排错。
+
+协议级硬约束（能力开关无法绕过）：
+
+| protocol | 约束 |
+|---|---|
+| `stability` | 只接受图生视频；文生视频直接报错 |
+
+其余参数约束由两处统一处理：`resolveVideoParameters` 负责值形状与 `size` / `resolution` 互斥，`overrides.<param>.omit` 负责「这个模型永远不发这个参数」。能力解析（`resolveVideoCapabilities`）：显式 `capabilities.video` 优先；未声明时按 model id 模式（`sora` / `veo` / `kling` / `seedance` / `wanx` / `vidu` / `runway` 等）判定；都不命中即"不是视频模型"。
+
+---
+
+## 5. 状态归一化
+
+内部统一 6 态：`queued` / `running` / `completed` / `failed` / `cancelled` / `unknown`。匹配大小写不敏感。
+
+| 协议 | 补充映射 |
+|---|---|
+| 通用 | queued←`queued,pending,submitted,created,queueing`；running←`running,in_progress,processing,in-progress,generating`；completed←`completed,succeeded,success,succeed,done,finished`；failed←`failed,failure,fail,error,rejected`；cancelled←`cancelled,canceled,cancelled_by_user` |
+| `dashscope` | 读 `output.task_status`（`PENDING`/`RUNNING`/`SUCCEEDED`/`FAILED`） |
+| `google` | 以 `done` 布尔为准；有 `error.message` 即 `failed` |
+| `minimax` | 字段在 `task` 下（`response_format=flat` 时在顶层） |
+| `luma` | `dreaming` 视为 running；`deleted` 视为 cancelled |
+| `zhipu` | 读 `task_status`：`PROCESSING` / `SUCCESS` / `FAIL` |
+| `stability` | 不看 body：`202` 为 running，`200` 为 completed |
+
+`progress` 仅在 0–100 的有限数时保留（容忍 `"45%"`）。结果 URL 必须是 `http(s)` 且**不含用户名/密码**。永不由未知响应推断"已完成"。
+
+---
+
+## 6. 付费纪律与任务恢复
+
+### 6.1 指纹与去重
+
+```text
+fingerprint = SHA256(providerKey, baseUrl, protocol, modelId,
+                     mode, 实际参数, prompt, 源图哈希, resubmit)
+```
+
+- `createIfAbsent(fingerprint)` 原子占位；**只有 `created: true` 的那一次才允许发出唯一一次付费 POST**。
+- 同指纹再次调用直接查询旧任务，不新建。
+- 只有 `resubmit: true` 才绕过指纹（用户明确要求再付一次）。`sessionId` 不参与指纹。
+- 协议从「协议 + 请求格式」简化为「协议」后，指纹不再包含格式字段，旧版本记录的指纹与新记录不会匹配。已提交的任务仍能按记录里的 protocol 查询 / 重试下载（不会重复付费），但用同样的参数重新点一次生成会视为新任务。
+
+### 6.2 重试纪律
+
+| 请求 | 策略 |
+|---|---|
+| 创建 POST | **从不重试**。失败 / 无 taskId / 响应非法一律记 `submission_unknown` + `nextAction: check_usage_logs`，绝不自动重提 |
+| 状态查询 | 只读，可重试 |
+| 下载 | 手动跟随重定向 ≤5 次；重定向跨域不转发凭据 |
+
+### 6.3 任务状态
+
+| 状态 | 含义 | nextAction |
+|---|---|---|
+| `pending` | 已提交、未到终态 | `query_video_task` |
+| `submission_unknown` | 提交结果不明 | `check_usage_logs` |
+| `download_pending` | 上游已完成但落盘失败 | `retry_download` |
+| `failed` / `cancelled` | 上游明确终态 | `none` |
+| `completed` | 已交付 | `none` |
+
+`download_pending` 的恢复**只重新查询 + 重新下载，永不重新生成**（签名 URL 可能已过期，所以先重读上游拿新 URL）。
+
+轮询间隔默认 12s（下限 10s），等待窗口默认 600s。
+
+### 6.4 连接测试
+
+`video.test()` 只发一次**只读**状态查询，task id 固定为账号不可能拥有的 `pi-harness-connection-probe`，因此测试永远不会产生费用。可接受答案只有两种：
+
+- `rejected`：401 / 403 / 404（MiniMax 额外认 400 / 422），或 200 但 body 级 code 表示“无此任务”。
+- `unreadable`：其他一切。
+
+请求未携带凭据（且不是本地免鉴权端点）时，404 不证明密钥有效，直接判 `unreadable`。
+
+---
+
+## 7. 产物落盘
+
+- 项目会话：`{projectRoot}/generate/video`。只允许写入媒体页**已登记**的项目目录，且 App 配置目录不能当项目目录用——构造出来的 IPC 载荷无法把生成变成任意写文件。
+- 临时会话：`{userData}/generate/video`（Windows 即 `%APPDATA%\Pi-Harness\generate\video`）。
+- `settings.media.videoFolder` 可覆盖：绝对路径原样使用，`~` 展开到 home，相对路径基于 userData。
+- 先写 `.tmp` 再 `rename`，避免半截文件。保存失败不算生成失败，状态退回 `download_pending`。
+- 渲染进程通过 `pi-media://video/<operationId>` 回放；Main 只按 operation id 查记录，从不接受调用方给的路径。
+
+上限：prompt 8000 字符、源图 200MB（PNG / JPEG / WebP / GIF）、下载 512MB、duration 2–30 秒。
+
+---
+
+## 8. 常见厂商对照
+
+| 模型 / 平台 | 建议协议 | 说明 |
+|---|---|---|
+| Sora 2 | `openai-videos` | 文生 JSON；图生 multipart 上传 `input_reference` |
+| Veo 3.1 | `google` | `instances[].image` 传 base64 + mimeType；轮询 `done` |
+| 万相 3.0 / 可灵 | `dashscope` | 一套 `X-DashScope-Async` + `task_id` 轮询即可切换 |
+| 万相 2.x（wanx/wan2） | `dashscope` | 按 model id 自动用 `input.img_url` 传首帧 |
+| Seedance | `volcengine` | 参数折进 prompt flag |
+| Vidu | `vidu` | `Authorization: Token`；结果在 `creations[0]` |
+| Runway Gen-4 | `runway` | `promptText` / `promptImage`，像素比例 + 版本头 |
+| Luma Ray | `luma` | `duration` 带 `s`；结果在 `assets.video` |
+| 智谱 CogVideoX | `zhipu` | `video_result[0].url` |
+| SiliconFlow | `siliconflow` | 状态查询是 POST + `requestId` |
+| Stability | `stability` | 只有图生视频；结果就是视频字节 |
+| Grok Imagine | `custom-json` | 返回 `request_id`，用 `response.taskId = "request_id"` 映射 |
+| MiniMax H3 | `minimax` | `content[]` + 必填 `resolution`/`duration`/`ratio` |
+| PixVerse | — | 上游暂无可用接口文档，本版未接入；需要时用 `custom-json` |
+
+---
+
+## 9. 已知边界
+
+- `custom-json` 不支持自定义 HMAC / OAuth、多步骤素材上传、WebSocket，也不支持非 GET 的状态查询和值模板（例如 `"5s"` 这类需要单位后缀的字段、`Token ` 这类需要值前缀的认证）——这些情形需要专用协议。
+- 只接受**本地文件 / 对话附件**作为参考图；不能直接使用仅接受公网 URL 的参考素材接口（`openai-videos` 的 data URL 会被转成上传文件，其他协议直接把 data URL 传给上游）。
+- 一次生成只支持**一张**参考图，因此 DashScope 的 `last_frame` / `reference_image` 与 Veo 的 `referenceImages[]`（最多 3 张）暂未开放。
+- `stability` 只支持图生视频；`custom-json` 的状态查询固定 GET。
+- 能力勾选不能绕过接口限制：勾了 i2v 但协议不支持时仍然报错（例如 `stability` + t2v）。

@@ -8,8 +8,8 @@ const portrait = path.join(import.meta.dirname, 'fixtures', 'portrait.png')
 test('media tabs put Prompt before Images and list every model family', async ({ page }) => {
   const links = page.getByTestId('app-navigation-rail').locator('nav a')
   await links.nth(1).click()
-  await expect(page).toHaveURL(/#\/media\/image$/)
-  await expect(page.getByTestId('media-tab-image')).toHaveClass(/is-active/)
+  await expect(page).toHaveURL(/#\/media\/prompt$/)
+  await expect(page.getByTestId('media-tab-prompt')).toHaveClass(/is-active/)
 
   const tabs = page.locator('[role="tablist"] a')
   await expect(tabs.nth(0)).toHaveAttribute('href', '#/media/prompt')
@@ -141,6 +141,14 @@ test('writes the prompt with the LLM picked in the writer list', async ({ page, 
     )
     await expect(studio.getByTestId('prompt-studio-meta')).toContainText('studio-writer / writer-b')
     expect(requests[0]?.model).toBe('writer-b')
+
+    // The copy button must acknowledge the click. The desktop clipboard itself
+    // is covered by PromptStudioView.test.ts: Electron denies
+    // navigator.clipboard here and the OS clipboard is unavailable in CI.
+    const copy = studio.getByTestId('prompt-studio-field-prompt').getByRole('button')
+    await expect(copy).toHaveAttribute('aria-label', '复制')
+    await copy.click()
+    await expect(copy).toHaveAttribute('aria-label', '已复制')
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()))
   }

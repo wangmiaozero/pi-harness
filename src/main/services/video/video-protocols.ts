@@ -11,7 +11,6 @@
 
 import type {
   VideoCustomJsonConfig,
-  VideoParameterFormat,
   VideoParameterName,
   VideoParameterValue,
   VideoProtocolId,
@@ -20,7 +19,6 @@ import type {
 
 export interface VideoRoute {
   protocol: VideoProtocolId
-  parameterFormat: VideoParameterFormat
   /** API version root, no trailing slash. */
   baseUrl: string
   modelId: string
@@ -44,7 +42,13 @@ export interface VideoRequestPlan {
   url: string
   method: 'POST' | 'GET'
   headers: Record<string, string>
-  body?: string
+  /** Multipart vendors (Sora 2 image-to-video, Stability) need a `FormData` body. */
+  body?: string | FormData
+  /**
+   * The response body is the artifact itself (Stability), so it must not be
+   * parsed as a status document; only the HTTP status is meaningful.
+   */
+  binaryResult?: boolean
 }
 
 export interface VideoSubmitOutcome {
@@ -63,11 +67,24 @@ export interface VideoQueryOutcome {
 
 const CREATED: VideoUpstreamStatus = 'queued'
 
+/** Runway rejects a request that does not pin an API version. */
+const RUNWAY_API_VERSION = '2024-11-06'
+
+/**
+ * Only Vidu names its own scheme: it takes `Authorization: Token <key>` while
+ * every other protocol here takes a bearer token.
+ */
+const AUTH_SCHEMES: Partial<Record<VideoProtocolId, string>> = { vidu: 'Token' }
+
+export function authorizationHeader(route: VideoRoute): Record<string, string> {
+  if (!route.apiKey || !route.authHeader) return {}
+  const scheme = AUTH_SCHEMES[route.protocol] ?? 'Bearer'
+  return { Authorization: `${scheme} ${route.apiKey}` }
+}
+
 function authHeaders(route: VideoRoute): Record<string, string> {
   const headers: Record<string, string> = { ...route.headers }
-  if (route.apiKey && route.authHeader && !hasHeader(headers, 'authorization')) {
-    headers.Authorization = `Bearer ${route.apiKey}`
-  }
+  if (!hasHeader(headers, 'authorization')) Object.assign(headers, authorizationHeader(route))
   return headers
 }
 
@@ -115,25 +132,16 @@ export function writePath(target: Record<string, unknown>, path: string, value: 
   cursor[segments[segments.length - 1]!] = value
 }
 
-/**
- * SiliconFlow reports `Queued` / `InProgress` / `Succeed` / `Failed`. Matching is
- * case-insensitive, so only the spellings the generic table lacks are listed.
- */
-const SILICONFLOW_STATES: NonNullable<VideoCustomJsonConfig['states']> = {
-  running: ['inprogress'],
-  completed: ['succeed']
-}
-
 /** MiniMax H3 requires all three; these are the cheapest values every H3 model accepts. */
 const MINIMAX_DEFAULT_RESOLUTION = '768P'
 const MINIMAX_DEFAULT_DURATION = 6
 const MINIMAX_DEFAULT_RATIO = '16:9'
 
 const GENERIC_STATES: Record<Exclude<VideoUpstreamStatus, 'unknown'>, readonly string[]> = {
-  queued: ['queued', 'pending', 'submitted', 'created'],
+  queued: ['queued', 'pending', 'submitted', 'created', 'queueing'],
   running: ['running', 'in_progress', 'processing', 'in-progress', 'generating'],
-  completed: ['completed', 'succeeded', 'success', 'done', 'finished'],
-  failed: ['failed', 'failure', 'error', 'rejected'],
+  completed: ['completed', 'succeeded', 'success', 'succeed', 'done', 'finished'],
+  failed: ['failed', 'failure', 'fail', 'error', 'rejected'],
   cancelled: ['cancelled', 'canceled', 'cancelled_by_user']
 }
 
@@ -185,6 +193,30 @@ export function safeResultUrl(value: unknown): string | null {
   return url.toString()
 }
 
+/**
+ * Decode a `data:<mime>;base64,<payload>` URL into bytes a multipart part can
+ * carry. Returns null for anything else, so a plain URL is never uploaded.
+ */
+function splitDataUrl(
+  value: string
+): { mimeType: string; bytes: Uint8Array<ArrayBuffer>; fileName: string } | null {
+  const match = /^data:([^;,]+);base64,(.*)$/s.exec(value)
+  if (!match) return null
+  const mimeType = match[1]!.trim()
+  const bytes = Uint8Array.from(Buffer.from(match[2]!, 'base64'))
+  if (!bytes.byteLength) return null
+  const extension = mimeType.split('/')[1]?.replace(/[^a-z0-9]/gi, '') || 'png'
+  return { mimeType, bytes, fileName: `reference.${extension}` }
+}
+
+/**
+ * wan2.x and earlier take one image as `input.img_url`. wan3, Kling and Vidu
+ * take the DashScope multimodal `input.media[]` list with a frame role.
+ */
+function dashscopeLegacyImage(modelId: string): boolean {
+  return /wanx|wan2/i.test(modelId)
+}
+
 function sizeForOpenAi(
   parameters: Partial<Record<VideoParameterName, VideoParameterValue>>
 ): string | undefined {
@@ -200,6 +232,58 @@ function sizeForOpenAi(
     return table[resolution.toLowerCase()]?.[ratio]
   if (typeof ratio === 'string' && table['1080p']![ratio]) return table['1080p']![ratio]
   return undefined
+}
+
+function ratioOf(
+  parameters: Partial<Record<VideoParameterName, VideoParameterValue>>
+): string | undefined {
+  if (typeof parameters.aspectRatio === 'string') return parameters.aspectRatio
+  if (typeof parameters.size === 'string' && /^\d{1,2}:\d{1,2}$/.test(parameters.size))
+    return parameters.size
+  return undefined
+}
+
+/** A `1280x720` size, or a resolution that is already written as pixels. */
+function dimensionOf(
+  parameters: Partial<Record<VideoParameterName, VideoParameterValue>>
+): string | undefined {
+  if (typeof parameters.size === 'string' && /^\d{2,5}x\d{2,5}$/.test(parameters.size))
+    return parameters.size
+  if (typeof parameters.resolution === 'string' && /^\d{3,4}x\d{3,4}$/.test(parameters.resolution))
+    return parameters.resolution
+  return undefined
+}
+
+/**
+ * Runway's `ratio` is a pixel ratio, not an aspect ratio, so a width:height
+ * hint has to be translated before it can be sent.
+ */
+const RUNWAY_RATIOS: Record<string, string> = {
+  '16:9': '1280:720',
+  '9:16': '720:1280',
+  '1:1': '960:960',
+  '4:3': '1104:832',
+  '3:4': '832:1104',
+  '21:9': '1584:672'
+}
+
+function runwayRatio(
+  parameters: Partial<Record<VideoParameterName, VideoParameterValue>>
+): string {
+  const size = typeof parameters.size === 'string' ? parameters.size : undefined
+  if (size && /^\d{2,5}x\d{2,5}$/.test(size)) return size.replace('x', ':')
+  const ratio = ratioOf(parameters)
+  if (ratio && RUNWAY_RATIOS[ratio]) return RUNWAY_RATIOS[ratio]!
+  return '1280:720'
+}
+
+/** Headers for a multipart body: the runtime must own the boundary. */
+function withoutContentType(headers: Record<string, string>): Record<string, string> {
+  const next = { ...headers }
+  for (const name of Object.keys(next)) {
+    if (name.toLowerCase() === 'content-type') delete next[name]
+  }
+  return next
 }
 
 function customAuthApply(route: VideoRoute, plan: VideoRequestPlan): VideoRequestPlan {
@@ -232,36 +316,59 @@ export function buildVideoSubmit(route: VideoRoute, input: VideoSubmitInput): Vi
   switch (route.protocol) {
     case 'openai-videos': {
       const size = sizeForOpenAi(p)
-      const body: Record<string, unknown> = {
+      const fields: Record<string, string> = {
         model: route.modelId,
         prompt: input.prompt
       }
-      if (typeof p.duration === 'number') body.seconds = String(p.duration)
-      if (size) body.size = size
-      if (typeof p.seed === 'number') body.seed = p.seed
-      if (input.sourceImageDataUrl) body.input_reference = input.sourceImageDataUrl
-      return { url: root(route, '/videos'), method: 'POST', headers, body: JSON.stringify(body) }
+      if (typeof p.duration === 'number') fields.seconds = String(p.duration)
+      if (size) fields.size = size
+      if (typeof p.seed === 'number') fields.seed = String(p.seed)
+      const reference = input.sourceImageDataUrl ? splitDataUrl(input.sourceImageDataUrl) : null
+      // A local frame cannot be a JSON string here: `/v1/videos` takes
+      // `input_reference` as an uploaded file part, so the whole body becomes
+      // multipart and the boundary-carrying Content-Type must stay unset.
+      if (reference) {
+        const form = new FormData()
+        for (const [name, value] of Object.entries(fields)) form.set(name, value)
+        form.set(
+          'input_reference',
+          new Blob([reference.bytes], { type: reference.mimeType }),
+          reference.fileName
+        )
+        const uploadHeaders = { ...headers }
+        for (const name of Object.keys(uploadHeaders)) {
+          if (name.toLowerCase() === 'content-type') delete uploadHeaders[name]
+        }
+        return { url: root(route, '/videos'), method: 'POST', headers: uploadHeaders, body: form }
+      }
+      if (input.sourceImageDataUrl) fields.input_reference = input.sourceImageDataUrl
+      return {
+        url: root(route, '/videos'),
+        method: 'POST',
+        headers,
+        body: JSON.stringify(fields)
+      }
     }
 
     case 'dashscope': {
+      // One async task family covers wan, kling and the hosted Vidu models, so
+      // every parameter the caller set is forwarded and the model decides which
+      // of them it accepts. Nothing here is inferred from a request format.
       const parameters: Record<string, unknown> = {}
-      if (route.parameterFormat === 'wan') {
-        if (p.size !== undefined) parameters.size = p.size
-        if (p.duration !== undefined) parameters.duration = p.duration
-      } else {
-        if (p.size !== undefined) parameters.size = p.size
-        if (p.resolution !== undefined) parameters.resolution = p.resolution
-        if (p.aspectRatio !== undefined) parameters.ratio = p.aspectRatio
-        if (p.duration !== undefined) parameters.duration = p.duration
-        if (p.generateAudio !== undefined) parameters.audio = p.generateAudio
-        if (p.seed !== undefined) parameters.seed = p.seed
-      }
+      if (p.size !== undefined) parameters.size = p.size
+      if (p.resolution !== undefined) parameters.resolution = p.resolution
+      if (p.aspectRatio !== undefined) parameters.ratio = p.aspectRatio
+      if (p.duration !== undefined) parameters.duration = p.duration
+      if (p.generateAudio !== undefined) parameters.audio = p.generateAudio
+      if (p.seed !== undefined) parameters.seed = p.seed
+      const media = input.sourceImageDataUrl
+        ? dashscopeLegacyImage(route.modelId)
+          ? { img_url: input.sourceImageDataUrl }
+          : { media: [{ type: 'first_frame', url: input.sourceImageDataUrl }] }
+        : {}
       const body = {
         model: route.modelId,
-        input: {
-          prompt: input.prompt,
-          ...(input.sourceImageDataUrl ? { img_url: input.sourceImageDataUrl } : {})
-        },
+        input: { prompt: input.prompt, ...media },
         parameters
       }
       const submitHeaders = { ...headers, 'X-DashScope-Async': 'enable' }
@@ -274,6 +381,7 @@ export function buildVideoSubmit(route: VideoRoute, input: VideoSubmitInput): Vi
     }
 
     case 'volcengine': {
+      // The vendor folds its options into the prompt text as CLI-style flags.
       const flags: string[] = []
       const ratio = typeof p.aspectRatio === 'string' ? p.aspectRatio : undefined
       const resolution =
@@ -284,14 +392,11 @@ export function buildVideoSubmit(route: VideoRoute, input: VideoSubmitInput): Vi
             : undefined
       const dimensionSize =
         typeof p.size === 'string' && /^\d{2,5}x\d{2,5}$/.test(p.size) ? p.size : undefined
-      if (route.parameterFormat === 'seedance') {
-        if (ratio) flags.push(`--ratio ${ratio}`)
-        if (resolution) flags.push(`--resolution ${resolution.toLowerCase()}`)
-        if (dimensionSize) flags.push(`--rs ${dimensionSize}`)
-      } else {
-        if (ratio || dimensionSize) flags.push(`--ratio ${ratio ?? dimensionSize}`)
-        if (resolution) flags.push(`--resolution ${resolution.toLowerCase()}`)
-      }
+      if (ratio) flags.push(`--ratio ${ratio}`)
+      // A pixel size has its own flag; folding it into --ratio is what the
+      // vendor rejects, so it is never used as a ratio fallback.
+      if (dimensionSize) flags.push(`--rs ${dimensionSize}`)
+      if (resolution) flags.push(`--resolution ${resolution.toLowerCase()}`)
       if (p.duration !== undefined) flags.push(`--dur ${p.duration}`)
       if (p.seed !== undefined) flags.push(`--seed ${p.seed}`)
       if (p.generateAudio !== undefined) flags.push(`--audio ${p.generateAudio ? 'true' : 'false'}`)
@@ -333,32 +438,6 @@ export function buildVideoSubmit(route: VideoRoute, input: VideoSubmitInput): Vi
       }
     }
 
-    case 'siliconflow': {
-      // Flat body: duration, resolution ("768p") and ratio ("16:9"). A local
-      // source image travels as a data URL; this API has no audio switch.
-      const body: Record<string, unknown> = { model: route.modelId, prompt: input.prompt }
-      if (typeof p.duration === 'number') body.duration = p.duration
-      const dimensionSize =
-        typeof p.size === 'string' && /^\d{2,5}x\d{2,5}$/.test(p.size) ? p.size : undefined
-      const resolution = typeof p.resolution === 'string' ? p.resolution : dimensionSize
-      if (resolution) body.resolution = resolution
-      const ratio =
-        typeof p.aspectRatio === 'string'
-          ? p.aspectRatio
-          : typeof p.size === 'string' && /^\d{1,2}:\d{1,2}$/.test(p.size)
-            ? p.size
-            : undefined
-      if (ratio) body.ratio = ratio
-      if (typeof p.seed === 'number') body.seed = p.seed
-      if (input.sourceImageDataUrl) body.image = input.sourceImageDataUrl
-      return {
-        url: root(route, '/video/submit'),
-        method: 'POST',
-        headers,
-        body: JSON.stringify(body)
-      }
-    }
-
     case 'minimax': {
       // Multimodal `content` array: exactly one text item is required, and a
       // local source image joins it as a first_frame data URI. `resolution`,
@@ -394,6 +473,116 @@ export function buildVideoSubmit(route: VideoRoute, input: VideoSubmitInput): Vi
         method: 'POST',
         headers,
         body: JSON.stringify(body)
+      }
+    }
+
+    case 'vidu': {
+      // Vidu V2 takes a plain JSON task body; the source image is an array.
+      const body: Record<string, unknown> = {
+        model: route.modelId,
+        prompt: input.prompt
+      }
+      if (typeof p.duration === 'number') body.duration = String(p.duration)
+      if (typeof p.seed === 'number') body.seed = String(p.seed)
+      if (typeof p.resolution === 'string') body.resolution = p.resolution
+      if (input.sourceImageDataUrl) {
+        body.images = [input.sourceImageDataUrl]
+      } else {
+        const ratio = ratioOf(p)
+        if (ratio) body.aspect_ratio = ratio
+      }
+      return {
+        url: root(route, input.sourceImageDataUrl ? '/ent/v2/img2video' : '/ent/v2/text2video'),
+        method: 'POST',
+        headers,
+        body: JSON.stringify(body)
+      }
+    }
+
+    case 'runway': {
+      // gen4_turbo splits text-to-video and image-to-video into two endpoints
+      // and pins an API version header.
+      const submitHeaders = { ...headers }
+      if (!hasHeader(submitHeaders, 'x-runway-version'))
+        submitHeaders['X-Runway-Version'] = RUNWAY_API_VERSION
+      const body: Record<string, unknown> = {
+        model: route.modelId,
+        ratio: runwayRatio(p),
+        ...(typeof p.duration === 'number' ? { duration: p.duration } : {})
+      }
+      if (input.sourceImageDataUrl) {
+        body.promptImage = input.sourceImageDataUrl
+        body.promptText = input.prompt
+      } else body.promptText = input.prompt
+      return {
+        url: root(route, input.sourceImageDataUrl ? '/image_to_video' : '/text_to_video'),
+        method: 'POST',
+        headers: submitHeaders,
+        body: JSON.stringify(body)
+      }
+    }
+
+    case 'luma': {
+      // Luma takes keyframes for image-to-video and a `5s` duration string.
+      const body: Record<string, unknown> = { model: route.modelId, prompt: input.prompt }
+      if (typeof p.resolution === 'string') body.resolution = p.resolution
+      if (typeof p.duration === 'number') body.duration = `${p.duration}s`
+      const ratio = ratioOf(p)
+      if (ratio) body.aspect_ratio = ratio
+      if (input.sourceImageDataUrl) {
+        body.keyframes = { frame0: { type: 'image', url: input.sourceImageDataUrl } }
+      }
+      return {
+        url: root(route, '/generations'),
+        method: 'POST',
+        headers,
+        body: JSON.stringify(body)
+      }
+    }
+
+    case 'zhipu': {
+      // CogVideoX: one generation endpoint, async result read by id.
+      const body: Record<string, unknown> = { model: route.modelId, prompt: input.prompt }
+      if (input.sourceImageDataUrl) body.image_url = input.sourceImageDataUrl
+      if (typeof p.generateAudio === 'boolean') body.with_audio = p.generateAudio
+      const size = dimensionOf(p)
+      if (size) body.size = size
+      return {
+        url: root(route, '/video/generations'),
+        method: 'POST',
+        headers,
+        body: JSON.stringify(body)
+      }
+    }
+
+    case 'siliconflow': {
+      // One submit endpoint for both modes; the source image turns it into i2v.
+      const body: Record<string, unknown> = { model: route.modelId, prompt: input.prompt }
+      const size = dimensionOf(p)
+      if (size) body.image_size = size
+      if (typeof p.seed === 'number') body.seed = p.seed
+      if (input.sourceImageDataUrl) body.image = input.sourceImageDataUrl
+      return {
+        url: root(route, '/video/submit'),
+        method: 'POST',
+        headers,
+        body: JSON.stringify(body)
+      }
+    }
+
+    case 'stability': {
+      // The frame is uploaded as a file part, so the body is multipart and the
+      // boundary-carrying Content-Type must stay unset.
+      const reference = input.sourceImageDataUrl ? splitDataUrl(input.sourceImageDataUrl) : null
+      if (!reference) throw new Error('The Stability video API needs a source image')
+      const form = new FormData()
+      form.set('image', new Blob([reference.bytes], { type: reference.mimeType }), reference.fileName)
+      if (typeof p.seed === 'number') form.set('seed', String(p.seed))
+      return {
+        url: root(route, '/image-to-video'),
+        method: 'POST',
+        headers: withoutContentType(headers),
+        body: form
       }
     }
 
@@ -471,16 +660,7 @@ export function parseVideoProbeResponse(
       readPath(payload, 'status_code') ??
       (config?.response.error ? readPath(payload, config.response.error) : undefined)
   )
-  if (!code) {
-    // SiliconFlow answers an unknown request id with a failed status plus a
-    // reason, so a body-level failure is this vendor's "no such task".
-    if (
-      route.protocol === 'siliconflow' &&
-      normalizeVideoStatus(readPath(payload, 'status'), SILICONFLOW_STATES) === 'failed'
-    )
-      return 'rejected'
-    return 'unreadable'
-  }
+  if (!code) return 'unreadable'
   const declared = config?.states?.failed ?? []
   const rejections = [...GENERIC_STATES.failed, 'not_found', 'task_not_found', 'invalid_task_id', ...declared]
   return rejections.some((entry) => entry.toLowerCase() === code.toLowerCase())
@@ -514,20 +694,62 @@ export function buildVideoQuery(route: VideoRoute, taskId: string): VideoRequest
         googleHeaders['x-goog-api-key'] = route.apiKey
       return { url: root(route, `/${name}`), method: 'GET', headers: googleHeaders }
     }
-    case 'siliconflow':
-      // The task id travels in the body; the URL is fixed and read-only.
-      return {
-        url: root(route, '/video/status'),
-        method: 'POST',
-        headers: jsonHeaders(route),
-        body: JSON.stringify({ requestId: taskId })
-      }
     case 'minimax':
       return {
         url: root(route, `/query/video_generation/${encodeURIComponent(taskId)}`),
         method: 'GET',
         headers
       }
+    case 'vidu':
+      // Vidu answers with the creation list, not a single result object.
+      return {
+        url: root(route, `/ent/v2/tasks/${encodeURIComponent(taskId)}/creations`),
+        method: 'GET',
+        headers
+      }
+    case 'runway': {
+      const runwayHeaders = { ...headers }
+      if (!hasHeader(runwayHeaders, 'x-runway-version'))
+        runwayHeaders['X-Runway-Version'] = RUNWAY_API_VERSION
+      return {
+        url: root(route, `/tasks/${encodeURIComponent(taskId)}`),
+        method: 'GET',
+        headers: runwayHeaders
+      }
+    }
+    case 'luma':
+      return {
+        url: root(route, `/generations/${encodeURIComponent(taskId)}`),
+        method: 'GET',
+        headers
+      }
+    case 'zhipu':
+      return {
+        url: root(route, `/async-result/${encodeURIComponent(taskId)}`),
+        method: 'GET',
+        headers
+      }
+    case 'siliconflow': {
+      // SiliconFlow reads a task with a POST body, never a path segment.
+      const statusHeaders = jsonHeaders(route)
+      return {
+        url: root(route, '/video/status'),
+        method: 'POST',
+        headers: statusHeaders,
+        body: JSON.stringify({ requestId: taskId })
+      }
+    }
+    case 'stability': {
+      // 202 means "still rendering", 200 returns the video itself, so the body
+      // must never be parsed as JSON.
+      const resultHeaders = { ...headers, Accept: 'video/*' }
+      return {
+        url: root(route, `/image-to-video/result/${encodeURIComponent(taskId)}`),
+        method: 'GET',
+        headers: resultHeaders,
+        binaryResult: true
+      }
+    }
     case 'custom-json': {
       const config = route.customJson
       if (!config) throw new Error('custom-json protocol requires a mapping')
@@ -561,11 +783,6 @@ export function parseVideoSubmit(route: VideoRoute, payload: unknown): VideoSubm
       }
     case 'google':
       return { taskId: asString(readPath(payload, 'name')), status: CREATED }
-    case 'siliconflow':
-      return {
-        taskId: asString(readPath(payload, 'requestId')),
-        status: normalizeVideoStatus(readPath(payload, 'status'), SILICONFLOW_STATES)
-      }
     case 'minimax':
       // The create answer carries the task id only; the first status read
       // reports the real state.
@@ -575,6 +792,32 @@ export function parseVideoSubmit(route: VideoRoute, payload: unknown): VideoSubm
         ),
         status: CREATED
       }
+    case 'vidu':
+      return {
+        taskId: asString(readPath(payload, 'task_id') ?? readPath(payload, 'id')),
+        status: normalizeVideoStatus(readPath(payload, 'state') ?? readPath(payload, 'status'))
+      }
+    case 'runway':
+      return {
+        taskId: asString(readPath(payload, 'id')),
+        status: normalizeVideoStatus(readPath(payload, 'status'))
+      }
+    case 'luma':
+      return {
+        taskId: asString(readPath(payload, 'id')),
+        status: normalizeVideoStatus(readPath(payload, 'state'))
+      }
+    case 'zhipu':
+      return {
+        taskId: asString(readPath(payload, 'id')),
+        status: normalizeVideoStatus(readPath(payload, 'task_status'))
+      }
+    case 'siliconflow':
+      // The submit answer carries the request id only.
+      return { taskId: asString(readPath(payload, 'requestId') ?? readPath(payload, 'id')), status: CREATED }
+    case 'stability':
+      // Creating a generation returns a plain id; the status read decides.
+      return { taskId: asString(readPath(payload, 'id')), status: CREATED }
     case 'custom-json': {
       const config = route.customJson
       if (!config) throw new Error('custom-json protocol requires a mapping')
@@ -587,8 +830,18 @@ export function parseVideoSubmit(route: VideoRoute, payload: unknown): VideoSubm
   }
 }
 
+/** Extra transport facts a status read needs; both are absent for custom-json. */
+export interface VideoQueryContext {
+  httpStatus?: number
+  taskId?: string
+}
+
 /** Parse a status response; never invents a completed status. */
-export function parseVideoQuery(route: VideoRoute, payload: unknown): VideoQueryOutcome {
+export function parseVideoQuery(
+  route: VideoRoute,
+  payload: unknown,
+  context: VideoQueryContext = {}
+): VideoQueryOutcome {
   const none = {
     progress: null,
     resultUrl: null,
@@ -653,16 +906,6 @@ export function parseVideoQuery(route: VideoRoute, payload: unknown): VideoQuery
         error
       }
     }
-    case 'siliconflow': {
-      const status = normalizeVideoStatus(readPath(payload, 'status'), SILICONFLOW_STATES)
-      return {
-        ...none,
-        status,
-        progress: progressOf(readPath(payload, 'progress')),
-        resultUrl: safeResultUrl(readPath(payload, 'results.videos.0.url')),
-        error: asString(readPath(payload, 'reason') ?? readPath(payload, 'message'))
-      }
-    }
     case 'minimax': {
       // Task fields sit under `task` unless the task was created with
       // response_format=flat.
@@ -673,6 +916,84 @@ export function parseVideoQuery(route: VideoRoute, payload: unknown): VideoQuery
         status,
         resultUrl: safeResultUrl(readPath(task, 'content.url')),
         error: asString(readPath(task, 'error.message') ?? readPath(task, 'error.code'))
+      }
+    }
+    case 'vidu': {
+      // `state` is the task state; the finished asset is the first creation.
+      const status = normalizeVideoStatus(readPath(payload, 'state'))
+      return {
+        ...none,
+        status,
+        resultUrl: safeResultUrl(readPath(payload, 'creations.0.url')),
+        error: asString(readPath(payload, 'err_code') ?? readPath(payload, 'message'))
+      }
+    }
+    case 'runway': {
+      const status = normalizeVideoStatus(readPath(payload, 'status'))
+      return {
+        ...none,
+        status,
+        // Runway reports the artifact as a list of output URLs.
+        resultUrl: safeResultUrl(readPath(payload, 'output.0')),
+        error: asString(readPath(payload, 'failure') ?? readPath(payload, 'error'))
+      }
+    }
+    case 'luma': {
+      // Luma calls a running task `dreaming` and a deleted one terminal.
+      const raw = readPath(payload, 'state')
+      const normalized = normalizeVideoStatus(raw)
+      const status: VideoUpstreamStatus =
+        typeof raw === 'string' && raw.toLowerCase() === 'dreaming'
+          ? 'running'
+          : typeof raw === 'string' && raw.toLowerCase() === 'deleted'
+            ? 'cancelled'
+            : normalized
+      return {
+        ...none,
+        status,
+        resultUrl: safeResultUrl(readPath(payload, 'assets.video')),
+        error: asString(readPath(payload, 'failure_reason'))
+      }
+    }
+    case 'zhipu': {
+      // CogVideoX reports PROCESSING / SUCCESS / FAIL and a result list.
+      const status = normalizeVideoStatus(readPath(payload, 'task_status'))
+      return {
+        ...none,
+        status,
+        resultUrl: safeResultUrl(readPath(payload, 'video_result.0.url')),
+        error: asString(readPath(payload, 'error.message') ?? readPath(payload, 'error.code'))
+      }
+    }
+    case 'siliconflow': {
+      const status = normalizeVideoStatus(readPath(payload, 'status'))
+      return {
+        ...none,
+        status,
+        resultUrl: safeResultUrl(readPath(payload, 'results.videos.0.url')),
+        error: asString(readPath(payload, 'reason') ?? readPath(payload, 'message'))
+      }
+    }
+    case 'stability': {
+      // 202 carries a status document; 200 returns the video bytes at this URL.
+      if (context.httpStatus === 200) {
+        return {
+          ...none,
+          status: 'completed',
+          resultUrl: context.taskId
+            ? root(route, `/image-to-video/result/${encodeURIComponent(context.taskId)}`)
+            : null,
+          resultRequiresAuth: Boolean(context.taskId)
+        }
+      }
+      if (context.httpStatus === 202 || context.httpStatus === undefined) {
+        const declared = normalizeVideoStatus(readPath(payload, 'status'))
+        return { ...none, status: declared === 'unknown' ? 'running' : declared }
+      }
+      return {
+        ...none,
+        status: 'failed',
+        error: asString(readPath(payload, 'errors.0') ?? readPath(payload, 'name'))
       }
     }
     case 'custom-json': {

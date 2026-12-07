@@ -155,6 +155,30 @@ test('project actions belong to the project row; chats only rename and delete', 
   await page.locator('a[href="#/workspace"]').click()
 })
 
+test('a chat without its first turn only offers delete in the home menu', async ({
+  page,
+  electronApp
+}) => {
+  const sessionId = await page.evaluate(async () => {
+    const session = await window.piSwitch.sessions.create()
+    return session.id
+  })
+  await page.locator('a[href="#/workspace"]').click()
+  await page.getByTestId('workspace-section-workspace').click()
+  await page.getByTestId('workspace-refresh').click()
+  const row = page.getByTestId(`session-row-${sessionId}`)
+  await expect(row).toContainText(/新建会话|New session/i)
+
+  await chooseAction(electronApp, 'delete')
+  await row.click({ button: 'right' })
+  expect(await menuItems(electronApp)).toEqual(['delete'])
+  await page
+    .getByRole('dialog', { name: /删除会话|Delete session/ })
+    .getByRole('button', { name: /删除|Delete/, exact: true })
+    .click()
+  await expect(row).toHaveCount(0)
+})
+
 test('project menu pin, rename, open, reveal, export, archive and remove are scoped', async ({
   page,
   electronApp,

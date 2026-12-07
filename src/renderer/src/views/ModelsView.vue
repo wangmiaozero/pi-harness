@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRouter } from 'vue-router'
 import {
   Plus,
   Pencil,
@@ -18,19 +17,19 @@ import {
   Video as VideoIcon,
   Image as ImageIcon,
   Sparkles,
-  EyeOff
+  EyeOff,
+  Layers
 } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import type { ModelDefinition, ConnectionTestResult, ProviderProfile } from '@shared/ipc/api-types'
-import type { ModelForm, ProviderForm } from '@shared/schemas/domain'
+import type { ModelForm, ModelCapabilitiesPatch, ProviderForm } from '@shared/schemas/domain'
 import { videoCustomJsonSchema } from '@shared/schemas/video'
 import { toIpcModelMedia } from '@renderer/utils/model-media-patch'
 import { PROTOCOLS } from '@shared/constants/protocols'
-import { VIDEO_PROTOCOL_IDS, VIDEO_PARAMETER_FORMATS, VIDEO_PARAMETER_NAMES } from '@shared/video/types'
+import { VIDEO_PROTOCOL_IDS, VIDEO_PARAMETER_NAMES } from '@shared/video/types'
 import type {
   VideoModelMedia,
   VideoParameterDefaults,
-  VideoParameterFormat,
   VideoParameterMode,
   VideoParameterName,
   VideoParameterOverrides,
@@ -52,6 +51,7 @@ import Combobox from '@renderer/components/ui/Combobox.vue'
 import Dialog from '@renderer/components/ui/Dialog.vue'
 import Badge from '@renderer/components/ui/Badge.vue'
 import Switch from '@renderer/components/ui/Switch.vue'
+import Checkbox from '@renderer/components/ui/Checkbox.vue'
 import EmptyState from '@renderer/components/ui/EmptyState.vue'
 import IconButton from '@renderer/components/ui/IconButton.vue'
 import SearchField from '@renderer/components/ui/SearchField.vue'
@@ -74,7 +74,6 @@ const props = withDefaults(
 const emit = defineEmits<{ addProvider: [] }>()
 
 const { t, locale } = useI18n()
-const router = useRouter()
 const modelsStore = useModelsStore()
 const providersStore = useProvidersStore()
 
@@ -94,11 +93,22 @@ const providerKeyDraft = ref('')
 
 const listGrid = {
   gridTemplateColumns:
-    '20px minmax(8rem, 1.2fr) minmax(6rem, 1fr) max-content max-content 4.75rem max-content 21.5rem'
+    '28px 34px minmax(8rem, 1.2fr) minmax(6rem, 1fr) max-content max-content 4.75rem max-content 21.5rem'
 } as const
 const actionGrid = {
   gridTemplateColumns: '2.75rem 6rem 3.5rem 3.5rem 3.5rem'
 } as const
+
+/** One capability the batch dialog can set; `undefined` means "leave as is". */
+type BatchCapabilityKey = 'vision' | 'tools' | 'reasoning' | 'streaming' | 'image' | 'video'
+const BATCH_CAPABILITIES: Array<{ key: BatchCapabilityKey; label: string }> = [
+  { key: 'video', label: 'models.flagVideo' },
+  { key: 'image', label: 'models.flagImage' },
+  { key: 'vision', label: 'models.flagVision' },
+  { key: 'tools', label: 'models.flagTools' },
+  { key: 'reasoning', label: 'models.flagReasoning' },
+  { key: 'streaming', label: 'models.flagStreaming' }
+]
 
 const defaultForm = (): ModelForm => ({
   providerId: '',
@@ -113,16 +123,14 @@ const defaultForm = (): ModelForm => ({
   contextWindow: null,
   maxOutputTokens: null,
   thinkingLevels: undefined,
-  media: { image: false, video: null, protocol: null, parameterFormat: null }
+  media: { image: false, video: null, protocol: null }
 })
 
 const form = ref<ModelForm>(defaultForm())
 const videoProtocolOptions = VIDEO_PROTOCOL_IDS.map((id) => ({ value: id, label: id }))
-const videoFormatOptions = VIDEO_PARAMETER_FORMATS.map((id) => ({ value: id, label: id }))
 const videoCapability = computed(() => form.value.media?.video ?? null)
 const imageCapability = computed(() => form.value.media?.image === true)
 const videoProtocol = ref('')
-const videoFormat = ref('')
 const videoCustomJson = ref('')
 
 interface VideoParamDraft {
@@ -469,6 +477,107 @@ function protocolLabel(protocol: string): string {
   return PROTOCOLS.find((p) => p.id === protocol)?.label ?? protocol
 }
 
+// ---- Batch capability editing -------------------------------------------
+const batchOpen = ref(false)
+const batchSaving = ref(false)
+const selectedIds = ref<string[]>([])
+/** `null` keeps the current value; the dialog starts with nothing changed. */
+const batchDraft = ref<Record<BatchCapabilityKey, boolean | null>>({
+  vision: null,
+  tools: null,
+  reasoning: null,
+  streaming: null,
+  image: null,
+  video: null
+})
+/** Video routing is applied to every selected model; empty string keeps it. */
+const batchVideoProtocol = ref<VideoProtocolId | ''>('')
+const batchProtocolOptions = computed(() => [
+  { value: '', label: t('models.batchKeep') },
+  ...VIDEO_PROTOCOL_IDS.map((id) => ({ value: id, label: id }))
+])
+
+const selectedSet = computed(() => new Set(selectedIds.value))
+const allVisibleSelected = computed(
+  () =>
+    filteredModels.value.length > 0 &&
+    filteredModels.value.every((model) => selectedSet.value.has(model.id))
+)
+
+function isSelected(model: ModelDefinition): boolean {
+  return selectedSet.value.has(model.id)
+}
+
+function toggleSelected(model: ModelDefinition): void {
+  selectedIds.value = isSelected(model)
+    ? selectedIds.value.filter((id) => id !== model.id)
+    : [...selectedIds.value, model.id]
+}
+
+function toggleSelectAll(): void {
+  selectedIds.value = allVisibleSelected.value ? [] : filteredModels.value.map((m) => m.id)
+}
+
+function openBatchCapabilities(): void {
+  if (!selectedIds.value.length) {
+    toast.info(t('models.batchCapabilitiesEmpty'))
+    return
+  }
+  batchDraft.value = {
+    vision: null,
+    tools: null,
+    reasoning: null,
+    streaming: null,
+    image: null,
+    video: null
+  }
+  batchVideoProtocol.value = ''
+  batchOpen.value = true
+}
+
+/** Cycles a capability: keep → on → off → keep, so "leave alone" stays reachable. */
+function cycleBatchCapability(key: BatchCapabilityKey): void {
+  const current = batchDraft.value[key]
+  batchDraft.value = {
+    ...batchDraft.value,
+    [key]: current === null ? true : current ? false : null
+  }
+}
+
+/** Routing only makes sense on models the batch marks as video-capable. */
+const batchVideoRoutingVisible = computed(() => batchDraft.value.video === true)
+
+const batchChangedCount = computed(
+  () =>
+    Object.values(batchDraft.value).filter((value) => value !== null).length +
+    (batchVideoRoutingVisible.value && batchVideoProtocol.value ? 1 : 0)
+)
+
+async function applyBatchCapabilities(): Promise<void> {
+  if (!batchChangedCount.value || batchSaving.value) return
+  const patch: ModelCapabilitiesPatch = {}
+  for (const { key } of BATCH_CAPABILITIES) {
+    const value = batchDraft.value[key]
+    if (value === null) continue
+    if (key === 'video') patch.video = value ? { t2v: true } : null
+    else patch[key] = value
+  }
+  if (batchVideoRoutingVisible.value) {
+    if (batchVideoProtocol.value) patch.videoProtocol = batchVideoProtocol.value
+  }
+  batchSaving.value = true
+  try {
+    const ids = [...selectedIds.value]
+    await modelsStore.setCapabilities(ids, patch)
+    toast.success(t('models.batchCapabilitiesDone', { count: ids.length }))
+    batchOpen.value = false
+  } catch (e) {
+    toast.error((e as { message?: string }).message ?? t('common.failed'))
+  } finally {
+    batchSaving.value = false
+  }
+}
+
 function resetThinkingMap(src?: ModelDefinition['thinkingLevels']) {
   thinkingMap.value = Object.fromEntries(
     PI_THINKING_LEVELS.map((l) => [l, src?.[l] ?? ''])
@@ -491,7 +600,6 @@ function openCreate() {
   editingId.value = null
   form.value = defaultForm()
   videoProtocol.value = ''
-  videoFormat.value = ''
   videoCustomJson.value = ''
   videoParams.value = emptyVideoParams()
   contextWindowStr.value = ''
@@ -525,14 +633,14 @@ function openEdit(model: ModelDefinition) {
       video: model.capabilities.video
         ? { t2v: model.capabilities.video.t2v, i2v: model.capabilities.video.i2v }
         : null,
-      protocol: (model.metadata.media as VideoModelMedia | undefined)?.protocol ?? null,
-      parameterFormat:
-        (model.metadata.media as VideoModelMedia | undefined)?.parameterFormat ?? null
+      protocol: (model.metadata.media as VideoModelMedia | undefined)?.protocol ?? null
     }
   }
   const media = model.metadata.media as VideoModelMedia | undefined
-  videoProtocol.value = media?.protocol ?? ''
-  videoFormat.value = media?.parameterFormat ?? ''
+  // A protocol this build no longer ships is treated as "not set" so the select
+  // starts empty instead of holding a value the save-time schema would reject.
+  videoProtocol.value =
+    media?.protocol && VIDEO_PROTOCOL_IDS.includes(media.protocol) ? media.protocol : ''
   videoCustomJson.value = media?.customJson ? JSON.stringify(media.customJson, null, 2) : ''
   loadVideoParameters(media)
   contextWindowStr.value = model.contextWindow != null ? String(model.contextWindow) : ''
@@ -611,7 +719,6 @@ async function save() {
             // media block is rebuilt as a plain snapshot.
             media: toIpcModelMedia(media, {
               protocol: (videoProtocol.value || null) as VideoProtocolId | null,
-              parameterFormat: (videoFormat.value || null) as VideoParameterFormat | null,
               customJson: customJson ?? null,
               generationDefaults: videoParameters.generationDefaults,
               overrides: videoParameters.overrides
@@ -688,10 +795,6 @@ function openTest(model: ModelDefinition) {
   testingModel.value = model
   testResult.value = null
   testOpen.value = true
-}
-
-function openImageModel(model: ModelDefinition) {
-  void router.push({ name: 'media-image', query: { model: model.id } })
 }
 
 async function runTest() {
@@ -803,6 +906,28 @@ onMounted(async () => {
         />
         <Button
           size="sm"
+          data-testid="models-batch-capabilities"
+          :aria-label="$t('models.batchCapabilities')"
+          :title="
+            selectedIds.length
+              ? $t('models.batchCapabilitiesHint')
+              : $t('models.batchCapabilitiesEmpty')
+          "
+          :disabled="modelsStore.items.length === 0 || savingVisibility"
+          @click="openBatchCapabilities"
+        >
+          <Layers class="size-3.5" :stroke-width="1.75" />
+          <span class="hidden min-[1080px]:inline">{{ $t('models.batchCapabilities') }}</span>
+          <span
+            v-if="selectedIds.length"
+            class="rounded-full bg-[var(--accent-tint-strong)] px-1 text-[10px] font-medium tabular-nums text-[var(--accent)]"
+            data-testid="models-selected-count"
+          >
+            {{ selectedIds.length }}
+          </span>
+        </Button>
+        <Button
+          size="sm"
           data-testid="models-show-latest"
           :title="$t('models.showLatestHint')"
           :disabled="modelsStore.items.length === 0 || savingVisibility"
@@ -867,6 +992,34 @@ onMounted(async () => {
         </button>
       </div>
 
+      <!-- A checked row brings its actions forward instead of hiding them in the header. -->
+      <div
+        v-if="modelsStore.items.length > 0 && selectedIds.length"
+        data-testid="models-selection-bar"
+        class="flex flex-wrap items-center gap-2 rounded-[var(--radius-md)] border border-[var(--accent-border)] bg-[var(--accent-tint)] px-3 py-1.5"
+      >
+        <span class="text-[12px] text-[var(--text-primary)]">
+          {{ $t('models.batchSelection', { count: selectedIds.length }) }}
+        </span>
+        <Button
+          size="sm"
+          variant="primary"
+          data-testid="models-selection-batch"
+          @click="openBatchCapabilities"
+        >
+          <Layers class="size-3.5" :stroke-width="1.75" />
+          {{ $t('models.batchCapabilities') }}
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          data-testid="models-selection-clear"
+          @click="selectedIds = []"
+        >
+          {{ $t('models.batchClear') }}
+        </Button>
+      </div>
+
       <div
         v-if="modelsStore.loading || providersStore.loading"
         class="py-12 text-center text-[11.5px] text-[var(--text-tertiary)]"
@@ -921,6 +1074,14 @@ onMounted(async () => {
             class="col-span-full grid h-[30px] grid-cols-subgrid items-center border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] pl-3 text-[10.5px] font-medium uppercase tracking-[0.06em] text-[var(--text-tertiary)]"
           >
             <span />
+            <span class="flex items-center justify-center">
+              <Checkbox
+                data-testid="models-select-all"
+                :model-value="allVisibleSelected"
+                :label="$t('models.batchSelectAll')"
+                @update:model-value="toggleSelectAll"
+              />
+            </span>
             <span class="min-w-0 truncate">{{ $t('models.colModel') }}</span>
             <span class="min-w-0 truncate">{{ $t('models.fieldModelId') }}</span>
             <span class="min-w-0 truncate">{{ $t('models.colProvider') }}</span>
@@ -967,6 +1128,15 @@ onMounted(async () => {
               />
             </div>
 
+            <div class="flex shrink-0 items-center justify-center">
+              <Checkbox
+                :data-testid="`model-select-${model.id}`"
+                :model-value="isSelected(model)"
+                :label="model.displayName"
+                @update:model-value="toggleSelected(model)"
+              />
+            </div>
+
             <div class="flex min-w-0 items-center gap-1.5 overflow-hidden">
               <span
                 class="min-w-0 truncate whitespace-nowrap text-[13px] font-medium"
@@ -993,6 +1163,15 @@ onMounted(async () => {
                 :title="$t('models.imageModelHint')"
               >
                 {{ $t('models.imageModelBadge') }}
+              </Badge>
+              <Badge
+                v-if="isVideoStudioModel(model)"
+                data-testid="model-video-badge"
+                tone="success"
+                class="shrink-0"
+                :title="$t('models.videoModelHint')"
+              >
+                {{ $t('models.videoModelBadge') }}
               </Badge>
             </div>
 
@@ -1040,6 +1219,14 @@ onMounted(async () => {
                 <Brain class="size-3" :stroke-width="1.75" />
               </span>
               <span
+                v-if="isImageGenerationModel(model)"
+                data-testid="model-flag-image"
+                class="inline-flex size-[18px] shrink-0 items-center justify-center rounded-[4px] bg-[var(--tone-image-bg)] text-[var(--tone-image-text)]"
+                :title="$t('models.flagImage')"
+              >
+                <ImageIcon class="size-3" :stroke-width="1.75" />
+              </span>
+              <span
                 v-if="isVideoStudioModel(model)"
                 data-testid="model-flag-video"
                 class="inline-flex size-[18px] shrink-0 items-center justify-center rounded-[4px] bg-[var(--tone-video-bg)] text-[var(--tone-video-text)]"
@@ -1060,6 +1247,7 @@ onMounted(async () => {
                   !model.tools &&
                   !model.reasoning &&
                   !model.streaming &&
+                  !isImageGenerationModel(model) &&
                   !isVideoStudioModel(model)
                 "
                 class="text-[10.5px] text-[var(--text-disabled)]"
@@ -1091,17 +1279,7 @@ onMounted(async () => {
               </div>
               <div class="flex min-w-0 items-center justify-center">
                 <IconButton
-                  v-if="isImageGenerationModel(model)"
-                  show-label
-                  class="w-full"
-                  :label="$t('models.imageUse')"
-                  :disabled="!model.enabled"
-                  @click="openImageModel(model)"
-                >
-                  <ImageIcon class="size-3.5 shrink-0" :stroke-width="1.75" />
-                </IconButton>
-                <IconButton
-                  v-else-if="!modelsStore.isActive(model, providerKeyFor(model))"
+                  v-if="!isImageGenerationModel(model) && !modelsStore.isActive(model, providerKeyFor(model))"
                   show-label
                   class="w-full"
                   :label="$t('models.setActive')"
@@ -1113,7 +1291,8 @@ onMounted(async () => {
               </div>
               <div class="flex min-w-0 items-center justify-center">
                 <IconButton
-                  v-if="!isImageGenerationModel(model)"
+                  v-if="!isImageGenerationModel(model) && !isVideoStudioModel(model)"
+                  data-testid="model-test-action"
                   show-label
                   class="w-full"
                   :label="$t('common.test')"
@@ -1300,21 +1479,13 @@ onMounted(async () => {
                 {{ $t(`models.videoMode_${mode}`) }}
               </label>
             </div>
-            <div class="grid grid-cols-2 gap-3">
-              <Select
-                v-model="videoProtocol"
-                :label="$t('models.videoProtocol')"
-                :options="videoProtocolOptions"
-                :hint="$t('models.videoProtocolHint')"
-                size="sm"
-              />
-              <Select
-                v-model="videoFormat"
-                :label="$t('models.videoFormat')"
-                :options="videoFormatOptions"
-                size="sm"
-              />
-            </div>
+            <Select
+              v-model="videoProtocol"
+              :label="$t('models.videoProtocol')"
+              :options="videoProtocolOptions"
+              :hint="$t('models.videoProtocolHint')"
+              size="sm"
+            />
             <label v-if="videoProtocol === 'custom-json'" class="block space-y-1">
               <span class="text-[11.5px] text-[var(--text-secondary)]">
                 {{ $t('models.videoCustomJson') }}
@@ -1399,6 +1570,72 @@ onMounted(async () => {
           {{ $t('common.cancel') }}
         </Button>
         <Button variant="primary" :disabled="modelIdConflict" :loading="saving" @click="save">
+          {{ $t('common.save') }}
+        </Button>
+      </template>
+    </Dialog>
+
+    <Dialog
+      v-model:open="batchOpen"
+      :title="$t('models.batchCapabilities')"
+      :description="$t('models.batchCapabilitiesHint')"
+    >
+      <div class="space-y-3">
+        <p class="text-[12px] text-[var(--text-secondary)]" data-testid="models-batch-count">
+          {{ $t('models.batchSelection', { count: selectedIds.length }) }}
+        </p>
+        <div class="flex flex-wrap gap-1.5">
+          <button
+            v-for="capability in BATCH_CAPABILITIES"
+            :key="capability.key"
+            type="button"
+            class="inline-flex h-[26px] items-center gap-1.5 rounded-[var(--radius-sm)] border px-2.5 text-[11.5px] transition-colors duration-[var(--motion-fast)] ease-[var(--ease-out)]"
+            :class="
+              batchDraft[capability.key] === true
+                ? 'border-[var(--accent-border)] bg-[var(--accent-tint)] text-[var(--accent)]'
+                : batchDraft[capability.key] === false
+                  ? 'border-[var(--border-strong)] bg-[var(--bg-hover)] text-[var(--text-primary)] line-through'
+                  : 'border-[var(--border-default)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]'
+            "
+            :data-testid="`models-batch-${capability.key}`"
+            :aria-label="$t(capability.label)"
+            :aria-pressed="batchDraft[capability.key] === true"
+            @click="cycleBatchCapability(capability.key)"
+          >
+            {{ $t(capability.label) }}
+            <span
+              v-if="batchDraft[capability.key] !== null"
+              class="text-[10.5px] tabular-nums opacity-70"
+            >
+              {{ batchDraft[capability.key] ? $t('models.batchOn') : $t('models.batchOff') }}
+            </span>
+          </button>
+        </div>
+        <p class="text-[10.5px] text-[var(--text-tertiary)]">
+          {{ $t('models.batchCycleHint') }}
+        </p>
+        <div v-if="batchVideoRoutingVisible" class="grid gap-3">
+          <Select
+            v-model="batchVideoProtocol"
+            :label="$t('models.videoProtocol')"
+            :options="batchProtocolOptions"
+            :hint="$t('models.videoProtocolHint')"
+            size="sm"
+            data-testid="models-batch-video-protocol"
+          />
+        </div>
+      </div>
+      <template #footer>
+        <Button variant="ghost" @click="batchOpen = false">
+          {{ $t('common.cancel') }}
+        </Button>
+        <Button
+          variant="primary"
+          data-testid="models-batch-apply"
+          :disabled="!batchChangedCount"
+          :loading="batchSaving"
+          @click="applyBatchCapabilities"
+        >
           {{ $t('common.save') }}
         </Button>
       </template>

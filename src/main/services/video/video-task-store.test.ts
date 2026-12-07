@@ -20,7 +20,7 @@ function draft(fingerprint: string, overrides: Record<string, unknown> = {}) {
     providerKey: 'relay',
     modelId: 'sora-2',
     mode: 't2v' as const,
-    route: { protocol: 'openai-videos' as const, parameterFormat: 'standard' as const },
+    route: { protocol: 'openai-videos' as const },
     taskId: null,
     submitted: false,
     status: 'pending' as const,

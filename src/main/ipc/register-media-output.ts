@@ -16,17 +16,17 @@ export function registerMediaOutputRequests(
   ipc: IpcHandleRegistrar,
   wrap: <T>(run: () => Promise<T>) => Promise<unknown>,
   images: Pick<ImageOutputService, 'save'>,
-  projects: Pick<MediaProjectService, 'listProjectRoots' | 'peekHomeRevision' | 'add' | 'remove'>
+  projects: Pick<MediaProjectService, 'listProjectRoots' | 'listRevision' | 'add' | 'remove'>
 ) {
   ipc.handle(IPC_INVOKE.mediaSaveImage, (_event, input: unknown) =>
     wrap(() => images.save(input))
   )
-  // The revision changes when Home imports a project, so the media panel can
-  // tell a changed destination list from an unchanged one.
+  // Media projects are their own list, separate from Home's imported projects,
+  // so the revision moves only when a folder is added or removed here.
   ipc.handle(IPC_INVOKE.mediaListProjects, () =>
     wrap(async () => ({
       roots: projects.listProjectRoots(),
-      revision: projects.peekHomeRevision()
+      revision: projects.listRevision()
     }))
   )
   ipc.handle(IPC_INVOKE.mediaAddProject, (_event, input: unknown) =>

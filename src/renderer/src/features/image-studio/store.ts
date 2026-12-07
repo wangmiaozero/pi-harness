@@ -17,6 +17,19 @@ function isImageCancelled(failure: unknown): boolean {
   )
 }
 
+/**
+ * A generation that failed before an image existed. The request stays in the
+ * thread with the error under it, the way a chat turn does, so the prompt is
+ * never lost when the provider refuses it.
+ */
+export interface FailedImageTurn {
+  prompt: string
+  modelId: string
+  sessionId: string
+  error: string
+  createdAt: number
+}
+
 export const useImageStudio = defineStore('image-studio', () => {
   const images = shallowRef<StudioImage[]>([])
   const prompt = ref('')
@@ -27,6 +40,7 @@ export const useImageStudio = defineStore('image-studio', () => {
   const loadingLibrary = ref(false)
   const libraryError = ref(false)
   const error = ref('')
+  const failedTurn = shallowRef<FailedImageTurn | null>(null)
   /** The destination is chosen in the media sidebar, not here. */
   const output = useMediaOutput()
   const mediaSessions = useMediaSessions()
@@ -66,6 +80,7 @@ export const useImageStudio = defineStore('image-studio', () => {
     activeRequestId = requestId
     running.value = true
     error.value = ''
+    failedTurn.value = null
     try {
       await loadLibrary()
       const output = await callApi(() => getApi().models.invokeImage({ ...input, requestId }))
@@ -93,7 +108,15 @@ export const useImageStudio = defineStore('image-studio', () => {
       await saveToDisk(work)
     } catch (failure) {
       if (activeRequestId === requestId && !isImageCancelled(failure)) {
-        error.value = getErrorMessage(failure)
+        // The failure belongs to the turn, not to the composer: the composer
+        // keeps the prompt so it can be sent again.
+        failedTurn.value = {
+          prompt: input.prompt,
+          modelId: input.modelId,
+          sessionId: mediaSessions.ensure('image'),
+          error: getErrorMessage(failure),
+          createdAt: Date.now()
+        }
       }
     } finally {
       if (activeRequestId === requestId) {
@@ -130,6 +153,7 @@ export const useImageStudio = defineStore('image-studio', () => {
     activeRequestId = null
     running.value = false
     error.value = ''
+    failedTurn.value = null
     await callApi(() => getApi().models.cancelImage(requestId)).catch(() => undefined)
   }
 
@@ -151,6 +175,7 @@ export const useImageStudio = defineStore('image-studio', () => {
     source,
     running,
     error,
+    failedTurn,
     stop,
     loadingLibrary,
     libraryError,

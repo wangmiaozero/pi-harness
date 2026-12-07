@@ -25,8 +25,8 @@ import type { PromptHistoryEntry } from '@renderer/features/prompt-studio/histor
 /**
  * Media left panel: the prompt/image/video tabs and, per tab, its own
  * navigation. The image and video sessions are kept apart from Home's chat
- * sessions, but the project list is shared: a project imported in Home is a
- * valid media destination too.
+ * sessions, and so is the project list: a folder imported for chat is not a
+ * media destination. Folders are added here with the import button.
  */
 const scope = defineModel<'session' | 'project'>('scope', { required: true })
 const projectRoot = defineModel<string | null>('projectRoot', { required: true })
@@ -87,13 +87,12 @@ function refreshNavigation(): void {
     return
   }
   sessions.ensure(mediaKind.value)
-  // A project imported in Home must appear here without pressing refresh.
-  void projects.ensureLoaded().then(() => projects.sync())
+  void projects.ensureLoaded()
 }
 
 /**
- * Home can import a project while this panel is already open, so the list is
- * re-read when the window regains focus and when the media pages are entered.
+ * The media list is this panel's own, so it is re-read when the window regains
+ * focus and when the media pages are entered.
  */
 function onWindowFocus(): void {
   if (!isPrompt.value) void projects.sync()
@@ -153,7 +152,7 @@ async function refresh(): Promise<void> {
   }
 }
 
-/** Adds a folder to the media list; Home's imported projects are never touched. */
+/** Adds a folder to the media list; Home's imported projects are never listed here. */
 async function importProject(): Promise<void> {
   if (importing.value) return
   importing.value = true
@@ -372,20 +371,6 @@ function historyTime(entry: PromptHistoryEntry): string {
 
         <section class="mt-4" data-testid="media-project-section">
           <p class="media-sidebar__heading">{{ $t('mediaSidebar.projects') }}</p>
-          <button
-            type="button"
-            data-testid="media-session-target"
-            class="media-sidebar__row"
-            :class="scope === 'session' ? 'is-active' : ''"
-            :aria-pressed="scope === 'session'"
-            @click="selectDefaultDestination"
-          >
-            <Folder class="size-3.5 shrink-0" :stroke-width="1.7" aria-hidden="true" />
-            <span class="min-w-0 flex-1 truncate">{{ $t('mediaSidebar.defaultDestination') }}</span>
-            <span v-if="scope === 'session'" class="media-sidebar__badge">
-              {{ $t(`mediaSidebar.defaultFolder.${mediaKind}`) }}
-            </span>
-          </button>
           <EmptyState
             v-if="!mediaProjects.length"
             :title="$t('mediaSidebar.noProjects')"
@@ -561,14 +546,6 @@ function historyTime(entry: PromptHistoryEntry): string {
   color: var(--text-primary);
   font-size: 12.5px;
   outline: none;
-}
-.media-sidebar__badge {
-  flex-shrink: 0;
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: var(--accent-tint);
-  color: var(--accent);
-  font-size: 10px;
 }
 .media-sidebar__path {
   overflow: hidden;

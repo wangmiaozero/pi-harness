@@ -122,6 +122,153 @@ it('shows and hides models without touching Pi config or other model metadata', 
   expect(JSON.stringify(providers)).toBe(before)
 })
 
+it('applies one capability patch to the selected models only', async () => {
+  const providers: Record<string, PiProviderConfig> = {
+    acme: {
+      api: 'openai-completions',
+      baseUrl: 'https://api.acme.test/v1',
+      vendorOption: { keep: true },
+      models: [
+        { id: 'a', name: 'A', input: ['text'], vendorModelOption: true },
+        { id: 'b', name: 'B', input: ['text', 'image'] },
+        { id: 'c', name: 'C' }
+      ]
+    }
+  }
+  let meta = {
+    providers: {},
+    models: {
+      'acme::b': {
+        displayName: 'B renamed',
+        enabled: false,
+        capabilities: { tools: true },
+        media: { protocol: 'openai-videos' },
+        createdAt: 1
+      }
+    },
+    capabilities: {},
+    builtinSkills: { schemaVersion: 1, installed: {} }
+  } as AppMetadata
+  const config = {
+    read: async () => ({ models: { providers }, settings: {} }),
+    patchModels: async (
+      update: (current: { providers: Record<string, PiProviderConfig> }) => {
+        providers: Record<string, PiProviderConfig>
+      }
+    ) => {
+      const next = update({ providers })
+      for (const key of Object.keys(providers)) delete providers[key]
+      Object.assign(providers, next.providers)
+    }
+  }
+  const service = new ModelService(config as never, {
+    read: async () => meta,
+    mutate: async ({ apply }: { apply: (current: AppMetadata) => AppMetadata }) =>
+      (meta = apply(meta))
+  } as never)
+
+  await expect(service.setCapabilities(['acme::missing'], { vision: true })).rejects.toThrow(
+    'Model not found'
+  )
+  await expect(service.setCapabilities(['acme::a'], { nope: true })).rejects.toThrow(
+    'Invalid capability patch'
+  )
+
+  await service.setCapabilities(['acme::a', 'acme::b'], {
+    vision: true,
+    tools: true,
+    reasoning: false,
+    streaming: true,
+    image: true,
+    video: { t2v: true },
+    videoProtocol: 'openai-videos'
+  })
+
+  // Vision is the one capability Pi itself carries, so `input` follows.
+  expect(providers.acme.models?.[0]).toMatchObject({ input: ['text', 'image'] })
+  expect(providers.acme.models?.[0].vendorModelOption).toBe(true)
+  expect(providers.acme.models?.[1]).toMatchObject({ input: ['text', 'image'] })
+  // Unselected models and unknown provider-level config stay untouched.
+  expect(providers.acme.models?.[2].input).toBeUndefined()
+  expect(providers.acme.vendorOption).toEqual({ keep: true })
+
+  expect(meta.models['acme::a']?.capabilities).toEqual({
+    vision: true,
+    tools: true,
+    reasoning: false,
+    streaming: true,
+    image: true,
+    video: { t2v: true, i2v: false }
+  })
+  // Existing metadata (name, visibility, media routing) survives the patch.
+  expect(meta.models['acme::b']).toMatchObject({
+    displayName: 'B renamed',
+    enabled: false,
+    createdAt: 1,
+    media: { protocol: 'openai-videos' }
+  })
+  expect(meta.models['acme::c']).toBeUndefined()
+
+  // Turning the media capabilities off removes them instead of storing false.
+  await service.setCapabilities(['acme::b'], { image: false, video: null })
+  expect(meta.models['acme::b']?.capabilities).toMatchObject({ image: false })
+  expect(meta.models['acme::b']?.capabilities?.video).toBeUndefined()
+  // Dropping video also drops its routing, so no orphan protocol is left.
+  expect(meta.models['acme::b']?.media).toBeUndefined()
+})
+
+it('batch routing fills the video protocol and request format without touching defaults', async () => {
+  const providers: Record<string, PiProviderConfig> = {
+    acme: {
+      api: 'openai-completions',
+      baseUrl: 'https://api.acme.test/v1',
+      models: [{ id: 'veo' }]
+    }
+  }
+  let meta = {
+    providers: {},
+    models: {},
+    capabilities: {},
+    builtinSkills: { schemaVersion: 1, installed: {} }
+  } as AppMetadata
+  const service = new ModelService(
+    { read: async () => ({ models: { providers }, settings: {} }) } as never,
+    {
+      read: async () => meta,
+      mutate: async ({ apply }: { apply: (current: AppMetadata) => AppMetadata }) =>
+        (meta = apply(meta))
+    } as never
+  )
+
+  await service.setCapabilities(['acme::veo'], {
+    video: { t2v: true, i2v: true },
+    videoProtocol: 'google'
+  })
+  expect(meta.models['acme::veo']).toMatchObject({
+    capabilities: { video: { t2v: true, i2v: true } },
+    media: { protocol: 'google' }
+  })
+
+  // Routing-only request keeps the capability and any unrelated media fields.
+  meta.models['acme::veo'] = {
+    ...meta.models['acme::veo']!,
+    media: {
+      ...meta.models['acme::veo']!.media,
+      generationDefaults: { duration: 8 },
+      // A record written by an older build still carries a request format.
+      parameterFormat: 'standard'
+    } as never
+  }
+  await service.setCapabilities(['acme::veo'], { videoProtocol: 'dashscope' })
+  expect(meta.models['acme::veo']?.capabilities?.video).toEqual({ t2v: true, i2v: true })
+  expect(meta.models['acme::veo']?.media).toMatchObject({
+    protocol: 'dashscope',
+    generationDefaults: { duration: 8 }
+  })
+  // The protocol now decides the request shape, so the stale key is dropped.
+  expect(meta.models['acme::veo']?.media).not.toHaveProperty('parameterFormat')
+})
+
 it('fills preset thinking levels only for imported models that never declared reasoning', async () => {
   let models = {
     providers: {
@@ -216,7 +363,7 @@ describe('media metadata merge', () => {
           audio: true,
           video: { t2v: true, i2v: false }
         },
-        media: { protocol: 'google', parameterFormat: 'standard' }
+        media: { protocol: 'google' }
       },
       form()
     )
@@ -225,7 +372,7 @@ describe('media metadata merge', () => {
       audio: true,
       video: { t2v: true, i2v: false }
     })
-    expect(merged.media).toEqual({ protocol: 'google', parameterFormat: 'standard' })
+    expect(merged.media).toEqual({ protocol: 'google' })
   })
 
   it('applies explicit media changes and keeps routing fields left undefined', () => {

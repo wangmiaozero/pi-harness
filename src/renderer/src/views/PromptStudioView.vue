@@ -12,6 +12,7 @@ import {
   promptImageUrl
 } from '@renderer/features/prompt-studio/image-files'
 import { usePromptStudio } from '@renderer/features/prompt-studio/store'
+import { callApi, getApi } from '@renderer/composables/useApi'
 import Button from '@renderer/components/ui/Button.vue'
 import Select from '@renderer/components/ui/Select.vue'
 import Textarea from '@renderer/components/ui/Textarea.vue'
@@ -82,16 +83,22 @@ const modelLabel = computed(() =>
 )
 
 async function copyField(key: string, value: string): Promise<void> {
+  if (!value) return
   try {
-    await navigator.clipboard.writeText(value)
-    copied.value = key
-    if (copyTimer) clearTimeout(copyTimer)
-    copyTimer = setTimeout(() => {
-      copied.value = ''
-    }, 1400)
+    await callApi(() => getApi().system.copyText(value))
   } catch {
-    copied.value = ''
+    try {
+      await navigator.clipboard.writeText(value)
+    } catch {
+      copied.value = ''
+      return
+    }
   }
+  copied.value = key
+  if (copyTimer) clearTimeout(copyTimer)
+  copyTimer = setTimeout(() => {
+    copied.value = ''
+  }, 1400)
 }
 
 function onComposeKey(event: KeyboardEvent): void {

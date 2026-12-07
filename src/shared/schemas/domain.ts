@@ -10,7 +10,7 @@ import { IMAGE_MODEL_SIZES, IMAGE_QUALITIES } from '../models/image-model'
 import { providerAdvancedSchema } from '../providers/advanced-settings'
 import { piApiTypeSchema, piInputTypeSchema, piThinkingLevelSchema } from './pi'
 import { providerKeySchema } from './common'
-import { modelMediaFormSchema } from './video'
+import { modelMediaFormSchema, videoProtocolIdSchema } from './video'
 
 export { providerKeySchema }
 
@@ -97,6 +97,45 @@ export const setActiveModelSchema = z.object({
   providerKey: z.string().min(1),
   modelId: z.string().min(1)
 })
+
+/**
+ * Batch capability patch. Every field is optional: only the capabilities the
+ * user set are written, so one request can flip `vision` on a selection while
+ * leaving each model's media routing untouched.
+ */
+export const modelCapabilitiesPatchSchema = z
+  .object({
+    vision: z.boolean().optional(),
+    tools: z.boolean().optional(),
+    reasoning: z.boolean().optional(),
+    streaming: z.boolean().optional(),
+    image: z.boolean().optional(),
+    /** `null` removes the video capability; `i2v` defaults to the current value. */
+    video: z
+      .object({ t2v: z.boolean(), i2v: z.boolean().optional() })
+      .strict()
+      .nullable()
+      .optional(),
+    /** Video routing, applied to every selected model; `null` clears it. */
+    videoProtocol: videoProtocolIdSchema.nullable().optional()
+  })
+  .strict()
+
+export const setCapabilitiesSchema = z
+  .strictObject({
+    ids: z
+      .array(
+        z
+          .string()
+          .min(3)
+          .max(512)
+          .regex(/^[^:]+::.+$/)
+      )
+      .min(1)
+      .max(5000),
+    patch: modelCapabilitiesPatchSchema
+  })
+  .strict()
 
 export const imageModelRequestSchema = z
   .object({
@@ -245,4 +284,5 @@ export type SkillImportInput = z.infer<typeof skillImportSchema>
 export type ProviderForm = z.infer<typeof providerFormSchema>
 export type ProviderModelDiscoveryInput = z.infer<typeof providerModelDiscoverySchema>
 export type ModelForm = z.infer<typeof modelFormSchema>
+export type ModelCapabilitiesPatch = z.infer<typeof modelCapabilitiesPatchSchema>
 export type ProviderKey = z.infer<typeof providerKeySchema>

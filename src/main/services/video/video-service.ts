@@ -23,8 +23,8 @@ import { NotFoundError, ValidationError } from '../errors'
 import { userDataDir } from '../app-paths'
 import { videoGenerationRequestSchema } from '@shared/schemas/video'
 import {
-  inferVideoParameterFormat,
   inferVideoProtocol,
+  isVideoProtocolId,
   resolveVideoCapabilities
 } from '@shared/models/video-model'
 import {
@@ -33,9 +33,11 @@ import {
   type VideoOutputTarget,
   type VideoParameterName,
   type VideoParameterValue,
+  type VideoProtocolId,
   type VideoTaskView
 } from '@shared/video/types'
 import {
+  authorizationHeader,
   buildVideoProbe,
   buildVideoQuery,
   buildVideoSubmit,
@@ -44,6 +46,7 @@ import {
   parseVideoQuery,
   parseVideoSubmit,
   type VideoProbeReadback,
+  type VideoRequestPlan,
   type VideoRoute
 } from './video-protocols'
 import { resolveVideoParameters, validateVideoParameters } from './video-parameters'
@@ -109,13 +112,11 @@ export class VideoService {
       throw new ValidationError('This model is not declared image-to-video capable')
 
     const media = meta?.media ?? {}
-    const protocol = media.protocol ?? inferVideoProtocol(provider.baseUrl)
+    const protocol = requireVideoProtocol(media.protocol, provider.baseUrl)
     if (protocol === 'custom-json' && !media.customJson)
       throw new ValidationError(
         'The custom-json video protocol needs a JSON mapping in the model media settings'
       )
-    const parameterFormat =
-      media.parameterFormat ?? inferVideoParameterFormat(protocol, input.modelId)
 
     const call: Partial<Record<VideoParameterName, VideoParameterValue | undefined>> = {
       size: input.size,
@@ -133,7 +134,7 @@ export class VideoService {
     const parameterErrors = [
       ...errors,
       ...validateVideoParameters({
-        format: parameterFormat,
+        protocol,
         mode: input.mode,
         capabilities,
         values: resolution.values
@@ -154,7 +155,6 @@ export class VideoService {
 
     const route: VideoRoute = {
       protocol,
-      parameterFormat,
       baseUrl: normalizeRoot(provider.baseUrl),
       modelId: input.modelId,
       apiKey,
@@ -168,7 +168,6 @@ export class VideoService {
         providerKey: input.providerKey,
         baseUrl: route.baseUrl,
         protocol,
-        parameterFormat,
         modelId: input.modelId,
         mode: input.mode,
         parameters: resolution.values,
@@ -185,7 +184,6 @@ export class VideoService {
       mode: input.mode,
       route: {
         protocol,
-        parameterFormat,
         ...(media.customJson ? { customJson: media.customJson } : {})
       },
       taskId: null,
@@ -206,7 +204,6 @@ export class VideoService {
 
     const resolvedView = {
       protocol,
-      parameterFormat,
       values: resolution.values,
       sources: resolution.sources as Record<string, 'default' | 'model' | 'call'>,
       omitted: resolution.omitted
@@ -226,7 +223,7 @@ export class VideoService {
 
     let payload: unknown
     try {
-      payload = await this.requestJson(submitPlan, cancellation, 120_000)
+      payload = (await this.requestJson(submitPlan, cancellation, 120_000)).payload
     } catch (failure) {
       return {
         task: toView(
@@ -291,7 +288,6 @@ export class VideoService {
     const apiKey = await this.options.providers.resolveProviderCredential(provider)
     const route: VideoRoute = {
       protocol: record.route.protocol,
-      parameterFormat: record.route.parameterFormat,
       baseUrl: normalizeRoot(provider.baseUrl),
       modelId: record.modelId,
       apiKey,
@@ -332,7 +328,7 @@ export class VideoService {
     if (!provider) throw new NotFoundError(`Provider not found: ${providerKey}`)
     const meta = (await this.options.metadata.read()).models[`${providerKey}::${modelId}`]
     const media = meta?.media ?? {}
-    const protocol = media.protocol ?? inferVideoProtocol(provider.baseUrl)
+    const protocol = requireVideoProtocol(media.protocol, provider.baseUrl)
     if (protocol === 'custom-json' && !media.customJson)
       throw new ValidationError(
         'The custom-json video protocol needs a JSON mapping in the model media settings'
@@ -340,7 +336,6 @@ export class VideoService {
     const apiKey = await this.options.providers.resolveProviderCredential(provider)
     const route: VideoRoute = {
       protocol,
-      parameterFormat: media.parameterFormat ?? inferVideoParameterFormat(protocol, modelId),
       baseUrl: normalizeRoot(provider.baseUrl),
       modelId,
       apiKey,
@@ -358,6 +353,7 @@ export class VideoService {
       const response = await this.fetchImpl(plan.url, {
         method: plan.method,
         headers: plan.headers,
+        body: plan.body,
         signal: controller.signal,
         redirect: 'error'
       })
@@ -367,7 +363,7 @@ export class VideoService {
           Object.keys(plan.headers).some((name) => name.toLowerCase() === 'authorization')
       )
       let payload: unknown
-      if (response.status === 200) {
+      if (response.status === 200 && !plan.binaryResult) {
         const text = await response.text()
         payload = text.length <= 64 * 1024 ? parseJson(text) : undefined
       } else await response.body?.cancel().catch(() => undefined)
@@ -399,12 +395,17 @@ export class VideoService {
     if (record.status === 'download_pending') {
       // Recovery never regenerates: read the upstream task again for a fresh
       // result URL (signed URLs may have expired), then retry the download only.
-      const payload = await this.requestJson(
+      const response = await this.requestJson(
         buildVideoQuery(route, record.taskId),
         cancellation,
         60_000
       ).catch(() => null)
-      const outcome = payload ? parseVideoQuery(route, payload) : null
+      const outcome = response
+        ? parseVideoQuery(route, response.payload, {
+            httpStatus: response.status,
+            taskId: record.taskId
+          })
+        : null
       if (outcome?.resultUrl)
         return this.download(record, route, cancellation, {
           url: outcome.resultUrl,
@@ -430,8 +431,15 @@ export class VideoService {
 
       let outcome
       try {
-        const payload = await this.requestJson(buildVideoQuery(route, record.taskId), cancellation, 60_000)
-        outcome = parseVideoQuery(route, payload)
+        const response = await this.requestJson(
+          buildVideoQuery(route, record.taskId),
+          cancellation,
+          60_000
+        )
+        outcome = parseVideoQuery(route, response.payload, {
+          httpStatus: response.status,
+          taskId: record.taskId
+        })
       } catch (failure) {
         latest = await this.options.store.update(record.operationId, {
           status: 'pending',
@@ -506,7 +514,15 @@ export class VideoService {
     try {
       const bytes = await this.fetchBytes(
         result.url,
-        result.requiresAuth ? { ...route.headers, ...authHeader(route) } : {},
+        result.requiresAuth
+          ? {
+              ...route.headers,
+              ...authHeader(route),
+              // Stability serves the video from the result endpoint, which only
+              // returns it for a video accept header.
+              ...(route.protocol === 'stability' ? { Accept: 'video/*' } : {})
+            }
+          : {},
         cancellation
       )
       const destination = await this.saveArtifact(record.operationId, bytes, record.target)
@@ -532,10 +548,10 @@ export class VideoService {
   }
 
   private async requestJson(
-    plan: { url: string; method: string; headers: Record<string, string>; body?: string },
+    plan: VideoRequestPlan,
     cancellation: AbortSignal | undefined,
     timeoutMs: number
-  ): Promise<unknown> {
+  ): Promise<{ status: number; payload: unknown }> {
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), timeoutMs)
     const unbind = bindSignal(controller, cancellation)
@@ -547,12 +563,18 @@ export class VideoService {
         signal: controller.signal,
         redirect: 'follow'
       })
+      // A binary result endpoint answers with the artifact; only the status is
+      // meaningful, and reading it as text would buffer a whole video.
+      if (plan.binaryResult && response.ok) {
+        await response.body?.cancel().catch(() => undefined)
+        return { status: response.status, payload: undefined }
+      }
       const text = await response.text()
       if (!response.ok) throw new Error(`HTTP ${response.status}: ${sanitizeError(text)}`)
       if (text.length > 4_000_000) throw new Error('The provider returned an oversized answer')
-      if (!text) return {}
+      if (!text) return { status: response.status, payload: {} }
       try {
-        return JSON.parse(text) as unknown
+        return { status: response.status, payload: JSON.parse(text) as unknown }
       } catch {
         throw new Error('The provider returned a non-JSON answer')
       }
@@ -713,6 +735,20 @@ function sha256(value: string | Buffer): string {
   return createHash('sha256').update(value).digest('hex')
 }
 
+/**
+ * A stored protocol can name one an older build offered and this one does not.
+ * Falling back to inference would silently POST to an endpoint the model was
+ * never configured for, so the stale value is a configuration error that names
+ * the protocol and points at the settings.
+ */
+function requireVideoProtocol(declared: string | undefined, baseUrl: string | null): VideoProtocolId {
+  if (declared === undefined) return inferVideoProtocol(baseUrl)
+  if (isVideoProtocolId(declared)) return declared
+  throw new ValidationError(
+    `This model is set to the "${declared}" video protocol, which this build no longer provides. Choose a video protocol in its media settings.`
+  )
+}
+
 function normalizeRoot(baseUrl: string): string {
   return baseUrl.trim().replace(/\/+$/, '')
 }
@@ -749,8 +785,7 @@ function isLoopbackBaseUrl(raw: string): boolean {
 }
 
 function authHeader(route: VideoRoute): Record<string, string> {
-  if (!route.apiKey || !route.authHeader) return {}
-  return { Authorization: `Bearer ${route.apiKey}` }
+  return authorizationHeader(route)
 }
 
 export function sanitizeError(failure: unknown): string {
@@ -801,7 +836,6 @@ export function toView(record: VideoTaskRecord, prompt = ''): VideoTaskView {
 function emptyResolved(record: VideoTaskRecord): VideoGenerationResult['resolved'] {
   return {
     protocol: record.route.protocol,
-    parameterFormat: record.route.parameterFormat,
     values: Object.fromEntries(VIDEO_PARAMETER_NAMES.map((name) => [name, undefined])),
     sources: {},
     omitted: []

@@ -14,7 +14,7 @@ function handlersOf() {
   }))
   const projects = {
     listProjectRoots: vi.fn(() => ['/projects/a']),
-    peekHomeRevision: vi.fn(() => 7),
+    listRevision: vi.fn(() => 7),
     add: vi.fn(async () => ['/projects/a', '/projects/b']),
     remove: vi.fn(async () => ['/projects/b'])
   }
@@ -40,13 +40,14 @@ it('leaves rejection of a malformed request to the output service', async () => 
   )
 })
 
-it('lists media destinations with the revision that changes on a Home import', async () => {
+it('lists the media-only destinations with their own revision', async () => {
   const { handlers, projects } = handlersOf()
   await expect(handlers.get(IPC_INVOKE.mediaListProjects)!(null)).resolves.toEqual({
     roots: ['/projects/a'],
     revision: 7
   })
   expect(projects.listProjectRoots).toHaveBeenCalled()
+  expect(projects.listRevision).toHaveBeenCalled()
   await expect(
     handlers.get(IPC_INVOKE.mediaAddProject)!(null, { root: '/projects/b' })
   ).resolves.toEqual(['/projects/a', '/projects/b'])

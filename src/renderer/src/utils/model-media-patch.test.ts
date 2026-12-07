@@ -7,13 +7,11 @@ describe('toIpcModelMedia', () => {
     const media = reactive({
       image: false,
       video: { t2v: true, i2v: false },
-      protocol: 'openai-videos' as const,
-      parameterFormat: 'standard' as const
+      protocol: 'openai-videos' as const
     })
     expect(() => structuredClone(media)).toThrow()
     const snapshot = toIpcModelMedia(media, {
       protocol: 'openai-videos',
-      parameterFormat: 'standard',
       customJson: null,
       generationDefaults: { duration: 5 },
       overrides: { size: { mode: 'omit' } }
@@ -29,7 +27,6 @@ describe('toIpcModelMedia', () => {
       { image: true, video: null },
       {
         protocol: null,
-        parameterFormat: null,
         customJson: null,
         generationDefaults: null,
         overrides: null
@@ -39,7 +36,6 @@ describe('toIpcModelMedia', () => {
       image: true,
       video: null,
       protocol: null,
-      parameterFormat: null,
       generationDefaults: null,
       overrides: null,
       customJson: null

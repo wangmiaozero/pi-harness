@@ -42,7 +42,7 @@ describe('validateVideoParameters', () => {
   it('refuses an i2v call on a model declared t2v-only', () => {
     expect(
       validateVideoParameters({
-        format: 'standard',
+        protocol: 'dashscope',
         mode: 'i2v',
         capabilities,
         values: {}
@@ -52,45 +52,37 @@ describe('validateVideoParameters', () => {
     ])
   })
 
-  it('keeps wan format constraints explicit', () => {
+  it('lets the protocol, not a separate format, decide what may be sent', () => {
+    // DashScope's wan models used to be the only shape that refused these; with
+    // the format gone the router forwards them and the model decides.
     expect(
       validateVideoParameters({
-        format: 'wan',
+        protocol: 'dashscope',
         mode: 'i2v',
         capabilities: { t2v: true, i2v: true },
         values: { generateAudio: true, resolution: '720p' }
       })
-    ).toEqual([
-      'The DashScope wan format does not accept a local source image.',
-      'The DashScope wan format does not generate audio.',
-      'The DashScope wan format takes size (ratio or resolution), not resolution/aspectRatio.'
-    ])
-  })
-
-  it('requires a resolution-shaped size for the seedance format', () => {
+    ).toEqual([])
     expect(
       validateVideoParameters({
-        format: 'seedance',
+        protocol: 'volcengine',
         mode: 't2v',
         capabilities,
         values: { size: '16:9' }
       })
-    ).toEqual(['The seedance format needs size as a resolution (e.g. 1080p).'])
+    ).toEqual([])
+  })
+
+  it('refuses text-to-video on the Stability image-only API', () => {
     expect(
       validateVideoParameters({
-        format: 'seedance',
+        protocol: 'stability',
         mode: 't2v',
-        capabilities,
-        values: { size: '1080p', aspectRatio: '16:9' }
+        capabilities: { t2v: true, i2v: true },
+        values: {}
       })
-    ).toEqual([])
-    expect(
-      validateVideoParameters({
-        format: 'seedance',
-        mode: 't2v',
-        capabilities,
-        values: { size: '1280x720' }
-      })
-    ).toEqual([])
+    ).toEqual([
+      'The Stability video API only animates a source image; text-to-video is unavailable.'
+    ])
   })
 })

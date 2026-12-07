@@ -323,6 +323,7 @@ export const sessionContextMenuSchema = z.object({
   sessionId: sessionIdSchema,
   isWorktree: z.boolean().optional(),
   isPinned: z.boolean().optional(),
+  canRename: z.boolean().optional(),
   locale: z.enum(['zh-CN', 'en-US']).optional()
 })
 

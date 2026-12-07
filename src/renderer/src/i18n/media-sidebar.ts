@@ -7,8 +7,6 @@ const en = {
   noSessions: 'No media sessions yet',
   noProjects: 'No projects yet',
   sessionName: 'Session {n}',
-  defaultDestination: 'Default folder',
-  defaultFolder: { image: 'Default', video: 'Default' },
   kind: { image: 'image', video: 'video' },
   hint: {
     session: 'Results go to the default {kind} folder.',
@@ -29,8 +27,6 @@ const zh: typeof en = {
   noSessions: '暂无媒体会话',
   noProjects: '暂无项目',
   sessionName: '会话 {n}',
-  defaultDestination: '默认文件夹',
-  defaultFolder: { image: '默认', video: '默认' },
   kind: { image: '图片', video: '视频' },
   hint: {
     session: '结果保存到默认{kind}目录。',
@@ -54,8 +50,6 @@ export const mediaSidebarMessages: Record<AppLocale, typeof en> = {
     noSessions: '尚無媒體工作階段',
     noProjects: '尚無專案',
     sessionName: '工作階段 {n}',
-    defaultDestination: '預設資料夾',
-    defaultFolder: { image: '預設', video: '預設' },
     kind: { image: '圖片', video: '影片' },
     hint: {
       session: '結果儲存到預設{kind}目錄。',
@@ -75,8 +69,6 @@ export const mediaSidebarMessages: Record<AppLocale, typeof en> = {
     noSessions: 'メディアセッションはまだありません',
     noProjects: 'プロジェクトがありません',
     sessionName: 'セッション {n}',
-    defaultDestination: '既定フォルダ',
-    defaultFolder: { image: '既定', video: '既定' },
     kind: { image: '画像', video: '動画' },
     hint: {
       session: '結果は既定の{kind}フォルダに保存されます。',
@@ -96,8 +88,6 @@ export const mediaSidebarMessages: Record<AppLocale, typeof en> = {
     noSessions: '아직 미디어 세션이 없습니다',
     noProjects: '프로젝트가 없습니다',
     sessionName: '세션 {n}',
-    defaultDestination: '기본 폴더',
-    defaultFolder: { image: '기본', video: '기본' },
     kind: { image: '이미지', video: '비디오' },
     hint: {
       session: '결과는 기본 {kind} 폴더에 저장됩니다.',
@@ -117,8 +107,6 @@ export const mediaSidebarMessages: Record<AppLocale, typeof en> = {
     noSessions: 'Noch keine Mediensitzungen',
     noProjects: 'Noch keine Projekte',
     sessionName: 'Sitzung {n}',
-    defaultDestination: 'Standardordner',
-    defaultFolder: { image: 'Standard', video: 'Standard' },
     kind: { image: 'Bild', video: 'Video' },
     hint: {
       session: 'Ergebnisse landen im Standard-{kind}ordner.',
@@ -138,8 +126,6 @@ export const mediaSidebarMessages: Record<AppLocale, typeof en> = {
     noSessions: 'Aucune session média',
     noProjects: 'Aucun projet',
     sessionName: 'Session {n}',
-    defaultDestination: 'Dossier par défaut',
-    defaultFolder: { image: 'Par défaut', video: 'Par défaut' },
     kind: { image: 'image', video: 'vidéo' },
     hint: {
       session: 'Les résultats vont dans le dossier {kind} par défaut.',
@@ -159,8 +145,6 @@ export const mediaSidebarMessages: Record<AppLocale, typeof en> = {
     noSessions: 'Медиасессий пока нет',
     noProjects: 'Проектов пока нет',
     sessionName: 'Сессия {n}',
-    defaultDestination: 'Папка по умолчанию',
-    defaultFolder: { image: 'По умолчанию', video: 'По умолчанию' },
     kind: { image: 'изображений', video: 'видео' },
     hint: {
       session: 'Результаты сохраняются в папку {kind} по умолчанию.',

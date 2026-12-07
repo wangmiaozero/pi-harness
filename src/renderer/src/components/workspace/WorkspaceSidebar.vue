@@ -187,21 +187,23 @@ const sidebarMenuEntries = computed<SidebarMenuEntry[]>(() => {
   if (!menu) return []
   if (menu.kind === 'session') {
     const labels = getSessionContextMenuLabels(toNativeMenuLocale(locale.value), menuPlatform.value)
-    return [
-      {
+    const entries: SidebarMenuEntry[] = []
+    if (canRenameSession(menu.session)) {
+      entries.push({
         type: 'action',
         id: 'rename',
         label: labels.rename,
         testId: 'session-context-action-rename'
-      },
-      {
-        type: 'action',
-        id: 'delete',
-        label: labels.delete,
-        danger: true,
-        testId: 'session-context-action-delete'
-      }
-    ]
+      })
+    }
+    entries.push({
+      type: 'action',
+      id: 'delete',
+      label: labels.delete,
+      danger: true,
+      testId: 'session-context-action-delete'
+    })
+    return entries
   }
   if (menu.kind === 'folder') {
     return [
@@ -249,6 +251,11 @@ function sessionTitle(session: SessionInfo): string {
 
 function sessionFolders(session: SessionInfo): WorkspaceFolder[] {
   return workspace.sessionFolders(session)
+}
+
+// A session without its first turn has nothing to rename yet; only deletion applies.
+function canRenameSession(session: SessionInfo): boolean {
+  return session.messageCount > 0
 }
 
 function selectSection(next: WorkspaceSection) {
@@ -714,7 +721,8 @@ async function onContextMenu(session: SessionInfo, event: MouseEvent) {
       session.id,
       Boolean(session.worktreeBranch),
       workspace.isSessionPinned(session.id),
-      toNativeMenuLocale(locale.value)
+      toNativeMenuLocale(locale.value),
+      canRenameSession(session)
     )
   )
   if (action) await runSessionContextAction(session, action)

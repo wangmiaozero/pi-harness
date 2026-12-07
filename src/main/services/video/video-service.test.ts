@@ -28,6 +28,8 @@ interface HarnessOptions {
   projects?: string[]
   /** App profile folder a plain session writes into. */
   appRoot?: string
+  /** Model id registered in metadata; defaults to the sora-2 fixture. */
+  modelId?: string
 }
 
 async function harness(options: HarnessOptions = {}) {
@@ -35,18 +37,25 @@ async function harness(options: HarnessOptions = {}) {
   const workspaceDir = await tempDir('pi-video-ws-')
   const appRoot = options.appRoot ?? (await tempDir('pi-video-app-'))
   const taskDir = await tempDir('pi-video-store-')
-  const calls: Array<{ url: string; method: string; body?: string }> = []
+  const calls: Array<{
+    url: string
+    method: string
+    body?: string
+    form?: FormData
+    headers?: Record<string, string>
+  }> = []
   const store = new VideoTaskStore(taskDir)
   await store.init()
 
+  const modelId = options.modelId ?? 'sora-2'
   const metadata = {
     read: async () =>
       ({
         providers: {},
         models: {
-          'relay::sora-2': {
+          [`relay::${modelId}`]: {
             capabilities: { text: true, video: options.capabilities ?? { t2v: true, i2v: false } },
-            media: options.media ?? { protocol: 'openai-videos', parameterFormat: 'standard' }
+            media: options.media ?? { protocol: 'openai-videos' }
           }
         }
       }) as unknown as AppMetadata
@@ -55,7 +64,13 @@ async function harness(options: HarnessOptions = {}) {
   const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input instanceof Request ? input.url : input)
     const method = init?.method ?? 'GET'
-    calls.push({ url, method, body: typeof init?.body === 'string' ? init.body : undefined })
+    calls.push({
+      url,
+      method,
+      body: typeof init?.body === 'string' ? init.body : undefined,
+      form: init?.body instanceof FormData ? init.body : undefined,
+      headers: (init?.headers ?? {}) as Record<string, string>
+    })
     if (options.respond) return options.respond(url, method)
     if (method === 'POST' && url.endsWith('/videos'))
       return json({ id: 'video_1', status: 'queued' })
@@ -138,7 +153,7 @@ describe('VideoService', () => {
     const result = await service.generate(request)
     expect(result.task.status).toBe('completed')
     expect(result.task.mediaUrl).toBe(`pi-media://video/${result.task.operationId}`)
-    expect(result.resolved.parameterFormat).toBe('standard')
+    expect(result.resolved.protocol).toBe('openai-videos')
 
     const saved = await fs.readFile(result.task.savedTo!, null).catch(() => null)
     expect(saved && [...saved]).toEqual([9, 8, 7, 6])
@@ -229,15 +244,23 @@ describe('VideoService', () => {
     expect(calls).toHaveLength(0)
   })
 
-  it('rejects a Chinese wan model that is asked for audio', async () => {
+  it('forwards DashScope parameters without a request-format gate', async () => {
     const { service, calls } = await harness({
       capabilities: { t2v: true, i2v: false },
-      media: { protocol: 'dashscope', parameterFormat: 'wan' }
+      media: { protocol: 'dashscope' },
+      respond: (url, method) => {
+        if (method === 'POST') return json({ output: { task_id: 't1', task_status: 'PENDING' } })
+        return json({ output: { task_status: 'RUNNING' } })
+      },
+      waitTimeoutMs: 5
     })
-    await expect(service.generate({ ...request, generateAudio: true })).rejects.toThrow(
-      /does not generate audio/
-    )
-    expect(calls).toHaveLength(0)
+    await service.generate({ ...request, generateAudio: true, resolution: '720p', seed: 7 })
+    const submit = calls.find((call) => call.url.endsWith('/video-synthesis'))
+    expect(JSON.parse(submit!.body!).parameters).toEqual({
+      resolution: '720p',
+      audio: true,
+      seed: 7
+    })
   })
 
   it('keeps a failed download recoverable without regenerating', async () => {
@@ -265,48 +288,117 @@ describe('VideoService', () => {
     expect(calls).toHaveLength(0)
   })
 
-  it('submits and polls the SiliconFlow video API with body-carried task ids', async () => {
-    let polls = 0
+  it('names a protocol this build no longer ships instead of guessing one', async () => {
     const { service, calls } = await harness({
-      media: { protocol: 'siliconflow' },
+      // A model configured by a build that still offered a retired video
+      // protocol must not silently POST to an endpoint it never used.
+      media: { protocol: 'pika-legacy' }
+    })
+    await expect(service.generate(request)).rejects.toThrow(
+      /"pika-legacy" video protocol, which this build no longer provides/
+    )
+    expect(calls).toHaveLength(0)
+  })
+
+  it('uploads the Sora 2 reference frame as a multipart input_reference part', async () => {
+    const { service, calls } = await harness({
+      capabilities: { t2v: true, i2v: true },
       respond: (url, method) => {
-        if (method === 'POST' && url.endsWith('/video/submit')) return json({ requestId: 'req-1' })
-        if (method === 'POST' && url.endsWith('/video/status')) {
-          polls += 1
-          if (polls < 2) return json({ requestId: 'req-1', status: 'InProgress' })
-          return json({
-            requestId: 'req-1',
-            status: 'Succeed',
-            results: { videos: [{ url: 'https://cdn.test/clip.mp4' }] }
-          })
-        }
-        if (url === 'https://cdn.test/clip.mp4') return new Response(new Uint8Array([4, 5]))
+        if (method === 'POST' && url.endsWith('/videos'))
+          return json({ id: 'video_1', status: 'queued' })
+        if (url.endsWith('/videos/video_1'))
+          return json({ id: 'video_1', status: 'completed', url: 'https://cdn.test/clip.mp4' })
+        if (url === 'https://cdn.test/clip.mp4') return new Response(new Uint8Array([3]))
         return new Response('nope', { status: 404 })
       }
     })
 
     const result = await service.generate({
       ...request,
-      duration: 5,
-      resolution: '768p',
-      aspectRatio: '16:9'
+      mode: 'i2v',
+      sourceImage: { mimeType: 'image/png', base64: 'AAAA', fileName: 'frame.png' },
+      duration: 8
     })
     expect(result.task.status).toBe('completed')
-    expect(result.task.lastKnownStatus).toBe('completed')
 
-    const submit = calls.find((call) => call.url.endsWith('/video/submit'))
-    expect(JSON.parse(submit!.body!)).toEqual({
-      model: 'sora-2',
-      prompt: request.prompt,
-      duration: 5,
-      resolution: '768p',
-      ratio: '16:9'
+    const submit = calls.find((call) => call.url.endsWith('/videos'))!
+    // `/v1/videos` takes input_reference as an uploaded file, so the body must
+    // be multipart and the boundary-carrying Content-Type must not be frozen.
+    expect(submit.body).toBeUndefined()
+    expect(submit.form).toBeInstanceOf(FormData)
+    const form = submit.form!
+    expect(form.get('model')).toBe('sora-2')
+    expect(form.get('prompt')).toBe(request.prompt)
+    expect(form.get('seconds')).toBe('8')
+    expect(form.get('input_reference')).toBeInstanceOf(Blob)
+    expect((form.get('input_reference') as File).name).toBe('reference.png')
+    expect((form.get('input_reference') as File).type).toBe('image/png')
+  })
+
+  it('sends a DashScope wan3 image as input.media first_frame', async () => {
+    const { service, calls } = await harness({
+      modelId: 'wan3.0-i2v',
+      capabilities: { t2v: true, i2v: true },
+      media: { protocol: 'dashscope' },
+      respond: (url, method) => {
+        if (
+          method === 'POST' &&
+          url.endsWith('/services/aigc/video-generation/video-synthesis')
+        )
+          return json({ output: { task_id: 't1', task_status: 'PENDING' } })
+        if (url.endsWith('/tasks/t1'))
+          return json({
+            output: {
+              task_status: 'SUCCEEDED',
+              video_url: 'https://cdn.test/clip.mp4'
+            }
+          })
+        if (url === 'https://cdn.test/clip.mp4') return new Response(new Uint8Array([5]))
+        return new Response('nope', { status: 404 })
+      }
     })
 
-    const status = calls.filter((call) => call.url.endsWith('/video/status'))
-    expect(status).toHaveLength(2)
-    expect(status[0]!.method).toBe('POST')
-    expect(JSON.parse(status[0]!.body!)).toEqual({ requestId: 'req-1' })
+    await service.generate({
+      ...request,
+      modelId: 'wan3.0-i2v',
+      mode: 'i2v',
+      sourceImage: { mimeType: 'image/png', base64: 'AAAA', fileName: 'frame.png' }
+    })
+
+    const submit = calls.find((call) => call.url.endsWith('/video-synthesis'))
+    expect(JSON.parse(submit!.body!)).toMatchObject({
+      model: 'wan3.0-i2v',
+      input: {
+        prompt: request.prompt,
+        media: [{ type: 'first_frame', url: 'data:image/png;base64,AAAA' }]
+      }
+    })
+    expect(JSON.parse(submit!.body!).input).not.toHaveProperty('img_url')
+  })
+
+  it('keeps the legacy wan2 input.img_url shape for older DashScope image models', async () => {
+    const { service, calls } = await harness({
+      modelId: 'wanx2.1-i2v-turbo',
+      capabilities: { t2v: true, i2v: true },
+      media: { protocol: 'dashscope' },
+      respond: (url, method) => {
+        if (method === 'POST') return json({ output: { task_id: 't1', task_status: 'PENDING' } })
+        return json({ output: { task_status: 'RUNNING' } })
+      },
+      waitTimeoutMs: 5
+    })
+
+    await service.generate({
+      ...request,
+      modelId: 'wanx2.1-i2v-turbo',
+      mode: 'i2v',
+      sourceImage: { mimeType: 'image/png', base64: 'AAAA', fileName: 'frame.png' }
+    })
+
+    const submit = calls.find((call) => call.url.endsWith('/video-synthesis'))
+    expect(JSON.parse(submit!.body!).input).toMatchObject({
+      img_url: 'data:image/png;base64,AAAA'
+    })
   })
 
   it('tests a video model with one read-only status read, never a create POST', async () => {
@@ -389,25 +481,6 @@ describe('VideoService', () => {
     })
   })
 
-  it('reads a SiliconFlow failed status as a reachable task endpoint', async () => {
-    const { service, calls } = await harness({
-      media: { protocol: 'siliconflow' },
-      respond: () =>
-        json({
-          requestId: 'pi-harness-connection-probe',
-          status: 'Failed',
-          reason: 'requestId not found'
-        })
-    })
-    await expect(service.test({ providerKey: 'relay', modelId: 'sora-2' })).resolves.toMatchObject({
-      rejection: 'rejected',
-      httpStatus: 200,
-      endpoint: 'https://relay.test/v1/video/status'
-    })
-    expect(calls).toHaveLength(1)
-    expect(calls[0]?.method).toBe('POST')
-  })
-
   it.each([401, 403, 404])('counts HTTP %s as a reachable task endpoint', async (status) => {
     const { service, calls } = await harness({ respond: () => new Response('', { status }) })
     await expect(service.test({ providerKey: 'relay', modelId: 'sora-2' })).resolves.toMatchObject(
@@ -434,7 +507,7 @@ describe('VideoService', () => {
 
   it('derives the probed endpoint from the model protocol, not the chat endpoint', async () => {
     const { service, calls } = await harness({
-      media: { protocol: 'dashscope', parameterFormat: 'standard' },
+      media: { protocol: 'dashscope' },
       respond: () => new Response('', { status: 404 })
     })
     await expect(service.test({ providerKey: 'relay', modelId: 'sora-2' })).resolves.toMatchObject({
@@ -507,5 +580,185 @@ describe('VideoService', () => {
     expect(calls.filter((call) => call.method === 'POST')).toHaveLength(1)
     expect(result.task.status).not.toBe('completed')
     expect(result.task.savedTo).toBeNull()
+  })
+
+  it('submits Vidu with the Token scheme and reads its creation list', async () => {
+    const { service, calls } = await harness({
+      media: { protocol: 'vidu' },
+      capabilities: { t2v: true, i2v: true },
+      respond: (url, method) => {
+        if (method === 'POST' && url.endsWith('/ent/v2/img2video'))
+          return json({ task_id: 'v1', state: 'created' })
+        if (url.endsWith('/ent/v2/tasks/v1/creations'))
+          return json({ state: 'success', creations: [{ url: 'https://cdn.test/clip.mp4' }] })
+        if (url === 'https://cdn.test/clip.mp4') return new Response(new Uint8Array([6]))
+        return new Response('nope', { status: 404 })
+      }
+    })
+
+    const result = await service.generate({
+      ...request,
+      mode: 'i2v',
+      sourceImage: { mimeType: 'image/png', base64: 'AAAA', fileName: 'frame.png' },
+      duration: 5,
+      resolution: '1080p'
+    })
+    expect(result.task.status).toBe('completed')
+
+    const submit = calls.find((call) => call.url.endsWith('/img2video'))!
+    expect(submit.headers?.Authorization).toBe('Token test-key')
+    expect(JSON.parse(submit.body!)).toEqual({
+      model: 'sora-2',
+      prompt: request.prompt,
+      duration: '5',
+      resolution: '1080p',
+      images: ['data:image/png;base64,AAAA']
+    })
+    expect(calls.find((call) => call.url.endsWith('/creations'))?.headers?.Authorization).toBe(
+      'Token test-key'
+    )
+  })
+
+  it('submits Runway with its pinned version header and reads output[0]', async () => {
+    const { service, calls } = await harness({
+      media: { protocol: 'runway' },
+      respond: (url, method) => {
+        if (method === 'POST' && url.endsWith('/text_to_video')) return json({ id: 'r1' })
+        if (url.endsWith('/tasks/r1'))
+          return json({ status: 'SUCCEEDED', output: ['https://cdn.test/clip.mp4'] })
+        if (url === 'https://cdn.test/clip.mp4') return new Response(new Uint8Array([8]))
+        return new Response('nope', { status: 404 })
+      }
+    })
+
+    const result = await service.generate({ ...request, aspectRatio: '9:16', duration: 10 })
+    expect(result.task.status).toBe('completed')
+
+    const submit = calls.find((call) => call.url.endsWith('/text_to_video'))!
+    expect(submit.headers?.['X-Runway-Version']).toBe('2024-11-06')
+    expect(JSON.parse(submit.body!)).toEqual({
+      model: 'sora-2',
+      promptText: request.prompt,
+      ratio: '720:1280',
+      duration: 10
+    })
+  })
+
+  it('reads a SiliconFlow task with a POST status body', async () => {
+    const { service, calls } = await harness({
+      media: { protocol: 'siliconflow' },
+      respond: (url, method) => {
+        if (method === 'POST' && url.endsWith('/video/submit')) return json({ requestId: 'sf1' })
+        if (method === 'POST' && url.endsWith('/video/status'))
+          return json({
+            status: 'Succeed',
+            results: { videos: [{ url: 'https://cdn.test/clip.mp4' }] }
+          })
+        if (url === 'https://cdn.test/clip.mp4') return new Response(new Uint8Array([3]))
+        return new Response('nope', { status: 404 })
+      }
+    })
+
+    const result = await service.generate({ ...request, size: '1280x720' })
+    expect(result.task.status).toBe('completed')
+
+    const submit = calls.find((call) => call.url.endsWith('/video/submit'))!
+    expect(JSON.parse(submit.body!)).toMatchObject({ model: 'sora-2', image_size: '1280x720' })
+    const status = calls.find((call) => call.url.endsWith('/video/status'))!
+    expect(status.method).toBe('POST')
+    expect(JSON.parse(status.body!)).toEqual({ requestId: 'sf1' })
+  })
+
+  it('downloads the Stability result body with credentials', async () => {
+    const { service, calls } = await harness({
+      media: { protocol: 'stability' },
+      capabilities: { t2v: false, i2v: true },
+      respond: (url, method) => {
+        if (method === 'POST' && url.endsWith('/image-to-video')) return json({ id: 'st1' })
+        if (url.endsWith('/image-to-video/result/st1')) return new Response(new Uint8Array([4, 2]))
+        return new Response('nope', { status: 404 })
+      }
+    })
+
+    const result = await service.generate({
+      ...request,
+      mode: 'i2v',
+      sourceImage: { mimeType: 'image/png', base64: 'AAAA', fileName: 'frame.png' }
+    })
+    expect(result.task.status).toBe('completed')
+
+    const submit = calls.find((call) => call.url.endsWith('/image-to-video'))!
+    // The frame is a file part, so the runtime owns the multipart boundary.
+    expect(submit.form?.get('image')).toBeInstanceOf(Blob)
+    expect(submit.headers?.['Content-Type']).toBeUndefined()
+
+    const download = calls.filter((call) => call.url.endsWith('/result/st1')).at(-1)!
+    expect(download.headers?.Authorization).toBe('Bearer test-key')
+    const saved = await fs.readFile(result.task.savedTo!, null)
+    expect([...saved]).toEqual([4, 2])
+  })
+
+  it('keeps Luma dreaming as running and writes the 5s duration string', async () => {
+    const { service, calls } = await harness({
+      media: { protocol: 'luma' },
+      waitTimeoutMs: 5,
+      respond: (url, method) => {
+        if (method === 'POST' && url.endsWith('/generations'))
+          return json({ id: 'l1', state: 'dreaming' })
+        return json({ id: 'l1', state: 'dreaming' })
+      }
+    })
+
+    const result = await service.generate({ ...request, duration: 5 })
+    expect(result.task.status).toBe('pending')
+    expect(result.task.lastKnownStatus).toBe('running')
+
+    const submit = calls.find((call) => call.method === 'POST')!
+    expect(JSON.parse(submit.body!).duration).toBe('5s')
+  })
+
+  it('reads Zhipu CogVideoX results from video_result', async () => {
+    const { service, calls } = await harness({
+      media: { protocol: 'zhipu' },
+      respond: (url, method) => {
+        if (method === 'POST' && url.endsWith('/video/generations'))
+          return json({ id: 'z1', task_status: 'PROCESSING' })
+        if (url.endsWith('/async-result/z1'))
+          return json({
+            task_status: 'SUCCESS',
+            video_result: [{ url: 'https://cdn.test/clip.mp4' }]
+          })
+        if (url === 'https://cdn.test/clip.mp4') return new Response(new Uint8Array([1, 1]))
+        return new Response('nope', { status: 404 })
+      }
+    })
+
+    const result = await service.generate({ ...request, size: '1280x720', generateAudio: true })
+    expect(result.task.status).toBe('completed')
+
+    const submit = calls.find((call) => call.url.endsWith('/video/generations'))!
+    expect(JSON.parse(submit.body!)).toEqual({
+      model: 'sora-2',
+      prompt: request.prompt,
+      with_audio: true,
+      size: '1280x720'
+    })
+  })
+
+  it('folds a pixel size into --rs rather than --ratio for volcengine', async () => {
+    const { service, calls } = await harness({
+      media: { protocol: 'volcengine' },
+      waitTimeoutMs: 5,
+      respond: (url, method) => {
+        if (method === 'POST') return json({ id: 'c1', status: 'queued' })
+        return json({ status: 'running' })
+      }
+    })
+
+    await service.generate({ ...request, size: '1280x720' })
+    const submit = calls.find((call) => call.method === 'POST')!
+    const text = JSON.parse(submit.body!).content[0].text as string
+    expect(text).toContain('--rs 1280x720')
+    expect(text).not.toContain('--ratio')
   })
 })

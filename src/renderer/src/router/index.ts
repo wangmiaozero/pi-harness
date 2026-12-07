@@ -18,7 +18,7 @@ const router = createRouter({
       component: () => import('@renderer/views/MediaView.vue'),
       meta: { title: 'Media', i18nKey: 'nav.media' },
       children: [
-        { path: '', redirect: '/media/image' },
+        { path: '', redirect: '/media/prompt' },
         {
           path: 'prompt',
           name: 'media-prompt',

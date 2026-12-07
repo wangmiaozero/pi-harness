@@ -254,6 +254,7 @@ const api: PiSwitchAPI = {
     setActive: (input, options) => invoke(IPC_INVOKE.modelSetActive, input, options ?? {}),
     getActive: () => invoke(IPC_INVOKE.modelGetActive),
     setVisibility: (entries) => invoke(IPC_INVOKE.modelSetVisibility, entries),
+    setCapabilities: (ids, patch) => invoke(IPC_INVOKE.modelSetCapabilities, { ids, patch }),
     fastMode: () => invoke(IPC_INVOKE.modelFastMode),
     setFastMode: (enabled) => invoke(IPC_INVOKE.modelSetFastMode, enabled),
     invokeImage: (input) => invoke(IPC_INVOKE.modelInvokeImage, input),
@@ -439,8 +440,8 @@ const api: PiSwitchAPI = {
     exportProject: (name, sessionIds, format) =>
       invoke(IPC_INVOKE.projectExport, { name, sessionIds, format }),
     viewFullHistory: (sessionId) => invoke(IPC_INVOKE.sessionViewHistory, sessionId),
-    contextMenu: (sessionId, isWorktree, isPinned, locale) =>
-      invoke(IPC_INVOKE.sessionContextMenu, { sessionId, isWorktree, isPinned, locale }),
+    contextMenu: (sessionId, isWorktree, isPinned, locale, canRename) =>
+      invoke(IPC_INVOKE.sessionContextMenu, { sessionId, isWorktree, isPinned, locale, canRename }),
     previewCleanup: (options) => invoke(IPC_INVOKE.sessionCleanupPreview, options),
     executeCleanup: (previewToken) => invoke(IPC_INVOKE.sessionCleanupExecute, { previewToken })
   },

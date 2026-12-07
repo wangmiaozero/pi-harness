@@ -55,7 +55,7 @@ import { VideoService } from './services/video/video-service'
 import { PromptStudioService } from './services/prompt-studio/prompt-studio-service'
 import { VideoTaskStore } from './services/video/video-task-store'
 import { ImageOutputService } from './services/media/image-output-service'
-import { MediaProjectService, createProjectRootReader } from './services/media/media-project-service'
+import { MediaProjectService } from './services/media/media-project-service'
 import { registerMediaProtocolHandler, registerMediaProtocolScheme } from './media/protocol'
 import { ModelService } from './services/model-service'
 import { SkillsService } from './services/skills-service'
@@ -420,19 +420,13 @@ async function bootstrap(): Promise<void> {
   })
   const videoTasks = new VideoTaskStore(path.join(userData(), 'video-tasks'))
   await videoTasks.init().catch((error) => log.app.warn('video task store init failed:', error))
-  // Generated media may be written into Home's imported projects and into the
-  // folders the media pages added themselves. Importing a project once is enough
-  // for chat, images and videos alike.
+  // Generated media has its own project list: a folder imported for chat is
+  // not a media destination, and removing one here never touches Home.
   const mediaProjects = new MediaProjectService(
     new JsonStore<{ roots: string[] }>(path.join(userData(), 'media-projects.json'), {
       roots: []
     }),
-    access,
-    createProjectRootReader({
-      grantsFile: appAuthorizedRootsPath(),
-      readGrants: () => authorizedRootsStore.read(),
-      defaultWorkspaceRoots: () => workspaceState.getDefaultWorkspaceRoots()
-    })
+    access
   )
   await mediaProjects.load().catch((error) => log.app.warn('media projects load failed:', error))
   // A plain media session writes into the app's own profile, never into the

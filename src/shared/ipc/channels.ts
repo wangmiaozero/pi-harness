@@ -159,6 +159,7 @@ export const IPC_INVOKE = {
   modelSetActive: invoke('models:set-active'),
   modelGetActive: invoke('models:get-active'),
   modelSetVisibility: invoke('models:set-visibility'),
+  modelSetCapabilities: invoke('models:set-capabilities'),
   modelFastMode: invoke('models:fast-mode'),
   modelSetFastMode: invoke('models:set-fast-mode'),
   modelInvokeImage: invoke('models:invoke-image'),
