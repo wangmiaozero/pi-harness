@@ -15,6 +15,7 @@ import {
   secretStore
 } from '../security/secret-store'
 import { readBoundedJson, readBoundedText } from './bounded-json'
+import { resolveImageMimeType } from './media/image-mime'
 import { fetchProvider } from './provider-network'
 import { sendChatThroughGateway, type ChatGatewayRoute } from './provider-chat-gateway'
 import { providerOffersFastMode, withFastServiceTier } from '@shared/providers/fast-mode'
@@ -1162,7 +1163,7 @@ export class ProviderService {
         if (item.base64) {
           const bytes = decodeImageBase64(item.base64)
           return {
-            mimeType: detectImageMimeType(bytes),
+            mimeType: resolveImageMimeType(bytes),
             base64: item.base64,
             revisedPrompt: item.revisedPrompt
           }
@@ -1760,26 +1761,6 @@ function imageResultItem(payload: unknown): {
   }
 }
 
-function detectImageMimeType(bytes: Uint8Array): string {
-  if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) {
-    return 'image/png'
-  }
-  if (bytes[0] === 0xff && bytes[1] === 0xd8) return 'image/jpeg'
-  if (
-    bytes[0] === 0x52 &&
-    bytes[1] === 0x49 &&
-    bytes[2] === 0x46 &&
-    bytes[3] === 0x46 &&
-    bytes[8] === 0x57 &&
-    bytes[9] === 0x45 &&
-    bytes[10] === 0x42 &&
-    bytes[11] === 0x50
-  ) {
-    return 'image/webp'
-  }
-  return 'image/png'
-}
-
 async function fetchImageResult(
   rawUrl: string,
   signal: AbortSignal
@@ -1803,7 +1784,9 @@ async function fetchImageResult(
     throw new ValidationError('Generated image must be between 1 byte and 20 MB')
   }
   return {
-    mimeType: response.headers.get('content-type')?.split(';')[0] || detectImageMimeType(bytes),
+    // Some providers serve a generated image as `application/octet-stream`, so
+    // the declared type is only used when the bytes cannot be identified.
+    mimeType: resolveImageMimeType(bytes, response.headers.get('content-type')),
     base64: Buffer.from(bytes).toString('base64')
   }
 }
