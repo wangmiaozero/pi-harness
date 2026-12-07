@@ -21,15 +21,9 @@ import type { JsonStore } from '../storage'
 import { ValidationError } from '../errors'
 import { GENERATED_MEDIA_DIRECTORY } from '../video/video-service'
 import { userDataDir } from '../app-paths'
+import { imageFileExtension, normalizeImageMimeType, sniffImageMimeType } from './image-mime'
 
 const MAX_IMAGE_BYTES = 64 * 1024 * 1024
-
-const EXTENSIONS: Record<string, string> = {
-  'image/png': 'png',
-  'image/jpeg': 'jpg',
-  'image/webp': 'webp',
-  'image/gif': 'gif'
-}
 
 export interface ImageOutputOptions {
   settings: JsonStore<AppSettings>
@@ -60,7 +54,15 @@ export class ImageOutputService {
       throw new ValidationError('The image is larger than 64 MB')
 
     const directory = await this.resolveDirectory(input)
-    const fileName = `${sanitizeName(input.name)}.${EXTENSIONS[input.mimeType]!}`
+    // A provider may have declared `application/octet-stream`; fall back to the
+    // type the bytes themselves name before refusing the save. A declared image
+    // type this writer cannot store (an SVG, for one) is still rejected.
+    const declared = normalizeImageMimeType(input.mimeType)
+    const unstoreableImageType = !declared && input.mimeType.trim().toLowerCase().startsWith('image/')
+    const mimeType = declared ?? (unstoreableImageType ? null : sniffImageMimeType(bytes))
+    const extension = mimeType ? imageFileExtension(mimeType) : null
+    if (!mimeType || !extension) throw new ValidationError('Unsupported image type')
+    const fileName = `${sanitizeName(input.name)}.${extension}`
     // Never overwrite an earlier result: media is generated, not edited in place.
     const unique = await availableName(directory, fileName)
     const tmp = path.join(directory, `.${randomUUID()}.tmp`)
@@ -122,7 +124,7 @@ function normalizeRequest(raw: unknown): ImageOutputRequest {
   if (scope !== 'session' && scope !== 'project')
     throw new ValidationError('Invalid image output scope')
   const mimeType = typeof record.mimeType === 'string' ? record.mimeType : ''
-  if (!EXTENSIONS[mimeType]) throw new ValidationError('Unsupported image type')
+  if (!mimeType) throw new ValidationError('Unsupported image type')
   const base64 = typeof record.base64 === 'string' ? record.base64 : ''
   if (!base64) throw new ValidationError('The image payload is missing')
   const name = typeof record.name === 'string' ? record.name : ''

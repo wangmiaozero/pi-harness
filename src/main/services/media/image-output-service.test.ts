@@ -133,6 +133,29 @@ describe('ImageOutputService', () => {
     ).rejects.toThrow('payload is missing')
   })
 
+  it('stores an image whose declared type is generic, following the bytes', async () => {
+    const { service, appRoot } = await harness()
+    const saved = await service.save({
+      scope: 'session',
+      mimeType: 'application/octet-stream',
+      base64: png,
+      name: 'octet'
+    })
+    expect(saved.path).toBe(path.join(appRoot, 'generate', 'image', 'octet.png'))
+  })
+
+  it('skips a declared image type the writer cannot store', async () => {
+    const { service } = await harness()
+    await expect(
+      service.save({
+        scope: 'session',
+        mimeType: 'application/octet-stream',
+        base64: Buffer.from('<svg/>').toString('base64'),
+        name: 'vector'
+      })
+    ).rejects.toThrow('Unsupported image type')
+  })
+
   it('never overwrites an earlier file with the same name', async () => {
     const { service } = await harness()
     const request = { scope: 'session' as const, mimeType: 'image/png' as const, base64: png, name: 'same' }

@@ -36,6 +36,6 @@ export async function readReferenceImage(
 
 export function imageDownloadName(modelId: string, createdAt: number, mimeType: string): string {
   const extension =
-    mimeType === 'image/jpeg' ? 'jpg' : (mimeType.match(/^image\/(png|webp|gif)$/)?.[1] ?? 'png')
+    mimeType === 'image/jpeg' ? 'jpg' : (mimeType.match(/^image\/(png|webp|gif|avif)$/)?.[1] ?? 'png')
   return `${modelId.replace(/[^\w.-]+/g, '-').slice(0, 80)}-${createdAt}.${extension}`
 }

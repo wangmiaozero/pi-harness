@@ -275,6 +275,30 @@ describe('ProviderService image models', () => {
     })
   })
 
+  it('stores a downloaded image with the type its bytes name, not a generic header', async () => {
+    const imageUrl = 'https://cdn.example.test/generated/result.png'
+    const pngBytes = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+    const fetchMock = vi.fn(async (input: string | URL | Request) => {
+      if (String(input) === imageUrl) {
+        return new Response(pngBytes, {
+          status: 200,
+          headers: { 'content-type': 'application/octet-stream' }
+        })
+      }
+      return new Response(JSON.stringify({ data: [{ url: imageUrl }] }), { status: 200 })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const result = await imageService().invokeImageModel({
+      providerKey: 'stepfun',
+      modelId: 'step-image-edit-2',
+      prompt: 'ink landscape'
+    })
+
+    expect(result.mimeType).toBe('image/png')
+    expect(Buffer.from(result.base64, 'base64')).toEqual(Buffer.from(pngBytes))
+  })
+
   it('uses multipart image edits when a source image is supplied', async () => {
     const fetchMock = vi.fn(
       async (_input: string | URL | Request, _init?: RequestInit) =>
