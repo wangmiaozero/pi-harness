@@ -170,5 +170,8 @@
       "@electron/osx-sign@1.3.3": "patches/@electron__osx-sign@1.3.3.patch",
       "app-builder-lib@26.18.1": "patches/app-builder-lib@26.18.1.patch"
     }
+  },
+  "volta": {
+    "node": "24.22.1"
   }
 }
