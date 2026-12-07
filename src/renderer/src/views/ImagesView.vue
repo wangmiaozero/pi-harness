@@ -70,7 +70,6 @@ const failedTurn = computed(() => {
 })
 
 const input = ref<HTMLInputElement | null>(null)
-const promptField = ref<HTMLElement | null>(null)
 const referenceLoading = ref(false)
 const previewOpen = ref(false)
 const previewSrc = ref('')
@@ -195,11 +194,6 @@ onMounted(() => {
     })
 })
 
-async function focusPrompt() {
-  await nextTick()
-  promptField.value?.querySelector('textarea')?.focus()
-}
-
 async function addReference(blob: Blob, name: string) {
   if (referenceLoading.value) return
   referenceLoading.value = true
@@ -243,11 +237,6 @@ async function preview(work: StudioImage) {
   } catch {
     toast.error(t('common.failed'))
   }
-}
-
-async function useAsReference(work: StudioImage) {
-  await addReference(work.image, imageDownloadName(work.modelId, work.createdAt, work.image.type))
-  await focusPrompt()
 }
 
 /** Same dialog as Home > Import project folder; the new project becomes the target. */
@@ -327,7 +316,6 @@ function generate() {
               :work="work"
               :assistant-name="assistantName"
               @preview="preview(work)"
-              @reference="useAsReference(work)"
               @remove="remove(work)"
             />
           </template>
@@ -434,7 +422,7 @@ function generate() {
             >
               <Plus class="size-[18px]" />
             </Button>
-            <div ref="promptField" class="image-studio__prompt">
+            <div class="image-studio__prompt">
               <Textarea
                 v-model="studio.prompt"
                 :aria-label="t('models.imagePrompt')"

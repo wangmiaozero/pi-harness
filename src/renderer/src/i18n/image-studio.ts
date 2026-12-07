@@ -10,7 +10,6 @@ const en = {
   empty: 'Generated images will appear here.',
   running: 'Creating your image…',
   stop: 'Stop',
-  useAsReference: 'Use as reference',
   removeConfirm: 'Delete this image from your library?',
   libraryError: 'Could not access your local image library.'
 }
@@ -25,7 +24,6 @@ const zh: typeof en = {
   empty: '生成的图像会保存在这里。',
   running: '正在生成图像…',
   stop: '终止',
-  useAsReference: '用作参考图',
   removeConfirm: '从「我的图像」删除这张图像？',
   libraryError: '无法访问本地图像库。'
 }
@@ -44,7 +42,6 @@ export const imageStudioMessages = {
     empty: '生成的圖像會儲存在這裡。',
     running: '正在生成圖像…',
     stop: '終止',
-    useAsReference: '用作參考圖',
     removeConfirm: '從「我的圖像」刪除這張圖像？',
     libraryError: '無法存取本機圖像庫。'
   },
@@ -59,7 +56,6 @@ export const imageStudioMessages = {
     empty: '生成した画像がここに表示されます。',
     running: '画像を生成しています…',
     stop: '停止',
-    useAsReference: '参照画像として使う',
     removeConfirm: 'この画像をライブラリから削除しますか？',
     libraryError: 'ローカルの画像ライブラリにアクセスできません。'
   },
@@ -74,7 +70,6 @@ export const imageStudioMessages = {
     empty: '생성된 이미지가 여기에 표시됩니다.',
     running: '이미지를 생성하는 중…',
     stop: '중지',
-    useAsReference: '참조 이미지로 사용',
     removeConfirm: '라이브러리에서 이 이미지를 삭제할까요?',
     libraryError: '로컬 이미지 라이브러리에 접근할 수 없습니다.'
   },
@@ -89,7 +84,6 @@ export const imageStudioMessages = {
     empty: 'Здесь появятся созданные изображения.',
     running: 'Создаём изображение…',
     stop: 'Остановить',
-    useAsReference: 'Использовать как образец',
     removeConfirm: 'Удалить это изображение из библиотеки?',
     libraryError: 'Не удалось открыть локальную библиотеку изображений.'
   },
@@ -104,7 +98,6 @@ export const imageStudioMessages = {
     empty: 'Vos images apparaîtront ici.',
     running: 'Création de l’image…',
     stop: 'Arrêter',
-    useAsReference: 'Utiliser comme référence',
     removeConfirm: 'Supprimer cette image de la bibliothèque ?',
     libraryError: 'Impossible d’accéder à la galerie locale.'
   },
@@ -119,7 +112,6 @@ export const imageStudioMessages = {
     empty: 'Erstellte Bilder erscheinen hier.',
     running: 'Bild wird erstellt…',
     stop: 'Stopp',
-    useAsReference: 'Als Referenz verwenden',
     removeConfirm: 'Dieses Bild aus der Galerie löschen?',
     libraryError: 'Auf die lokale Bildergalerie konnte nicht zugegriffen werden.'
   }
