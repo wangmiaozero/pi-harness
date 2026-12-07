@@ -83,16 +83,24 @@ test('architecture surfaces stay readable over scene skins and follow the active
         return view.executeJavaScript(`(()=>{
           const root=document.documentElement;
           const style=getComputedStyle(root);
+          const chip=document.querySelector('.focus-chip');
+          const canvas=document.querySelector('.diagram-container');
           return {
+            embedded:Boolean(document.getElementById('pi-embedded-view')),
             appearance:root.dataset.theme,
-            background:getComputedStyle(document.querySelector('.diagram-container')).backgroundColor,
+            background:canvas?getComputedStyle(canvas).backgroundColor:'',
             accent:style.getPropertyValue('--pi-palette-accent').trim(),
-            popupFilter:getComputedStyle(document.querySelector('.focus-chip')).backdropFilter,
-            popupColor:getComputedStyle(document.querySelector('.focus-chip')).color
+            popupFilter:chip?getComputedStyle(chip).backdropFilter:'',
+            popupColor:chip?getComputedStyle(chip).color:''
           };
         })()`)
       })
-    await expect.poll(async () => (await nativeTheme())?.appearance).toBe(appearance)
+    await expect
+      .poll(async () => {
+        const theme = await nativeTheme()
+        return theme?.embedded ? theme.appearance : null
+      })
+      .toBe(appearance)
     const palette = await nativeTheme()
     expect(palette.popupFilter).toContain('blur(20px)')
     if (mascotStyle === 'mingMoon') {
