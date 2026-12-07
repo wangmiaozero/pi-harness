@@ -144,7 +144,10 @@ test('selects image models from all configured providers including hidden models
       quality: 'high'
     })
 
-    await card.getByRole('button', { name: '用作参考图' }).click()
+    await page
+      .getByTestId('image-studio-reference')
+      .setInputFiles(path.join(import.meta.dirname, 'fixtures', 'portrait.png'))
+    await expect(page.getByText('portrait.png')).toBeVisible()
     await prompt.fill('Add warmer light')
     await page.getByTestId('image-studio-generate').click()
     await expect(card).toHaveCount(2)
