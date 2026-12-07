@@ -6,6 +6,10 @@
  * separate, explicit choice (`VideoProtocolId`) because one provider can host
  * chat models and video models that speak different async task APIs.
  *
+ * The protocol alone decides the request shape: there is no second "request
+ * format" setting to keep in sync with it. Only `custom-json` needs extra
+ * configuration, because the user describes that mapping themselves.
+ *
  * These types never reach Pi's models.json: video routing is Pi-Harness-only
  * metadata, so Pi's agent loop cannot be pointed at a video endpoint.
  */
@@ -15,15 +19,17 @@ export const VIDEO_PROTOCOL_IDS = [
   'dashscope',
   'volcengine',
   'google',
-  'siliconflow',
   'minimax',
+  'vidu',
+  'runway',
+  'luma',
+  'zhipu',
+  'siliconflow',
+  'stability',
   'custom-json'
 ] as const
 
 export type VideoProtocolId = (typeof VIDEO_PROTOCOL_IDS)[number]
-
-export const VIDEO_PARAMETER_FORMATS = ['standard', 'wan', 'seedance'] as const
-export type VideoParameterFormat = (typeof VIDEO_PARAMETER_FORMATS)[number]
 
 export const VIDEO_MODES = ['t2v', 'i2v'] as const
 export type VideoMode = (typeof VIDEO_MODES)[number]
@@ -108,7 +114,6 @@ export interface VideoCustomJsonConfig {
 /** Model-scoped media routing/parameters. Pi-Harness metadata only. */
 export interface VideoModelMedia {
   protocol?: VideoProtocolId
-  parameterFormat?: VideoParameterFormat
   generationDefaults?: VideoParameterDefaults
   overrides?: VideoParameterOverrides
   customJson?: VideoCustomJsonConfig
@@ -202,7 +207,6 @@ export interface VideoGenerationResult {
   /** Every parameter the router actually sent, with its source. */
   resolved: {
     protocol: VideoProtocolId
-    parameterFormat: VideoParameterFormat
     values: Record<string, VideoParameterValue | undefined>
     sources: Record<string, 'default' | 'model' | 'call'>
     omitted: string[]

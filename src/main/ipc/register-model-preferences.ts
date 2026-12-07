@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { IPC_INVOKE } from '@shared/ipc/channels'
+import { setCapabilitiesSchema } from '@shared/schemas/domain'
 import { ValidationError } from '../services/errors'
 import type { ModelService } from '../services/model-service'
 import type { ProviderService } from '../services/provider-service'
@@ -24,7 +25,7 @@ const visibilitySchema = z
 export function registerModelPreferences(
   ipc: IpcHandleRegistrar,
   wrap: <T>(run: () => Promise<T>) => Promise<unknown>,
-  models: Pick<ModelService, 'setVisibility'>,
+  models: Pick<ModelService, 'setVisibility' | 'setCapabilities'>,
   providers: Pick<ProviderService, 'fastMode' | 'setFastMode'>
 ) {
   ipc.handle(IPC_INVOKE.modelSetVisibility, (_event, entries: unknown) =>
@@ -32,6 +33,13 @@ export function registerModelPreferences(
       const parsed = visibilitySchema.safeParse(entries)
       if (!parsed.success) throw new ValidationError('Invalid model visibility')
       return models.setVisibility(parsed.data)
+    })
+  )
+  ipc.handle(IPC_INVOKE.modelSetCapabilities, (_event, input: unknown) =>
+    wrap(async () => {
+      const parsed = setCapabilitiesSchema.safeParse(input)
+      if (!parsed.success) throw new ValidationError('Invalid model capability update')
+      return models.setCapabilities(parsed.data.ids, parsed.data.patch)
     })
   )
   ipc.handle(IPC_INVOKE.modelFastMode, () => wrap(() => providers.fastMode()))

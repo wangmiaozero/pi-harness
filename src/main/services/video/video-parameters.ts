@@ -3,10 +3,10 @@ import {
   type VideoCapabilities,
   type VideoMode,
   type VideoParameterDefaults,
-  type VideoParameterFormat,
   type VideoParameterName,
   type VideoParameterOverrides,
-  type VideoParameterValue
+  type VideoParameterValue,
+  type VideoProtocolId
 } from '@shared/video/types'
 
 export type VideoParameterSource = 'default' | 'model' | 'call'
@@ -106,36 +106,29 @@ export function resolveVideoParameters(input: {
 
 /**
  * Protocol-level constraints. Capability flags cannot make a protocol accept a
- * parameter it does not implement — the message names the actual limit.
+ * request it does not implement — the message names the actual limit.
+ *
+ * The protocol is the only routing choice: there is no separate request format,
+ * so every rule below is a property of the vendor API itself.
  */
 export function validateVideoParameters(input: {
-  format: VideoParameterFormat
+  protocol: VideoProtocolId
   mode: VideoMode
   capabilities: VideoCapabilities
   values: Partial<Record<VideoParameterName, VideoParameterValue>>
 }): string[] {
   const errors: string[] = []
-  const { format, mode, capabilities, values } = input
+  const { protocol, mode, capabilities } = input
 
   if (mode === 'i2v' && !capabilities.i2v)
     errors.push('This model is declared text-to-video only; enable image-to-video in its media settings.')
   if (mode === 't2v' && !capabilities.t2v)
     errors.push('This model is declared image-to-video only; text-to-video is disabled.')
 
-  if (format === 'wan') {
-    if (mode === 'i2v') errors.push('The DashScope wan format does not accept a local source image.')
-    if (values.generateAudio !== undefined)
-      errors.push('The DashScope wan format does not generate audio.')
-    if (values.resolution !== undefined || values.aspectRatio !== undefined)
-      errors.push('The DashScope wan format takes size (ratio or resolution), not resolution/aspectRatio.')
-  }
-
-  if (format === 'seedance') {
-    if (mode === 'i2v') errors.push('The seedance format does not accept a local source image.')
-    const size = values.size
-    if (typeof size === 'string' && !/^(?:\d{3,4}p|\d{3,4}x\d{3,4})$/i.test(size))
-      errors.push('The seedance format needs size as a resolution (e.g. 1080p).')
-  }
+  // Stability's video API only animates a supplied frame; there is no
+  // text-to-video endpoint to fall back to.
+  if (protocol === 'stability' && mode === 't2v')
+    errors.push('The Stability video API only animates a source image; text-to-video is unavailable.')
 
   return errors
 }

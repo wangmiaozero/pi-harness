@@ -2,7 +2,6 @@ import { z } from 'zod'
 import {
   VIDEO_FIELD_NAMES,
   VIDEO_MODES,
-  VIDEO_PARAMETER_FORMATS,
   VIDEO_PARAMETER_NAMES,
   VIDEO_PROTOCOL_IDS
 } from '../video/types'
@@ -18,7 +17,6 @@ const ROUTED_PARAMETER_KEY =
   /^(model|prompt|duration|resolution|ratio|aspect_?ratio|generate_?audio|seed|size|image|img_?url|input_?reference|source_?image|first_?frame)$/i
 
 export const videoProtocolIdSchema = z.enum(VIDEO_PROTOCOL_IDS)
-export const videoParameterFormatSchema = z.enum(VIDEO_PARAMETER_FORMATS)
 export const videoModeSchema = z.enum(VIDEO_MODES)
 
 /**
@@ -236,7 +234,6 @@ export const modelMediaFormSchema = z
     image: z.boolean().optional(),
     video: videoCapabilitySchema.nullable().optional(),
     protocol: videoProtocolIdSchema.nullable().optional(),
-    parameterFormat: videoParameterFormatSchema.nullable().optional(),
     /** Model-level parameter defaults; null clears them. */
     generationDefaults: videoParameterDefaultsSchema.nullable().optional(),
     /** Per-parameter override/omit rules; null clears them. */
@@ -249,7 +246,6 @@ export const modelMediaFormSchema = z
 export const videoModelMediaSchema = z
   .object({
     protocol: videoProtocolIdSchema.optional(),
-    parameterFormat: videoParameterFormatSchema.optional(),
     generationDefaults: videoParameterDefaultsSchema.optional(),
     overrides: videoParameterOverridesSchema,
     customJson: videoCustomJsonSchema.optional()

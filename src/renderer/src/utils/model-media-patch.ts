@@ -1,5 +1,5 @@
 import type { ModelForm } from '@shared/schemas/domain'
-import type { VideoModelMedia, VideoParameterFormat, VideoProtocolId } from '@shared/video/types'
+import type { VideoModelMedia, VideoProtocolId } from '@shared/video/types'
 
 type MediaForm = NonNullable<ModelForm['media']>
 
@@ -13,7 +13,6 @@ export function toIpcModelMedia(
   media: MediaForm,
   routing: {
     protocol: VideoProtocolId | null
-    parameterFormat: VideoParameterFormat | null
     customJson: VideoModelMedia['customJson'] | null
     generationDefaults: VideoModelMedia['generationDefaults'] | null
     overrides: VideoModelMedia['overrides'] | null
@@ -25,7 +24,6 @@ export function toIpcModelMedia(
       ? { t2v: media.video.t2v === true, i2v: media.video.i2v === true }
       : null,
     protocol: routing.protocol,
-    parameterFormat: routing.parameterFormat,
     generationDefaults: routing.generationDefaults ?? null,
     overrides: routing.overrides ?? null,
     customJson: routing.customJson

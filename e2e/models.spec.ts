@@ -170,6 +170,10 @@ test.describe('Models', () => {
     await expect(page.getByText('Pi-Harness').first()).toBeVisible({ timeout: 30_000 })
     await page.locator('a[href="#/models"]').click()
     await page.getByTestId('provider-tab-models').click()
+    await expect(page.getByTestId('model-action-cell')).toHaveCount(2)
+    const testActions = page.getByTestId('model-test-action')
+    const testableBefore = await testActions.count()
+    expect(testableBefore).toBeGreaterThan(0)
     await page
       .getByTestId('model-action-cell')
       .first()
@@ -194,6 +198,108 @@ test.describe('Models', () => {
       modelId
     )
     expect(saved?.capabilities.video).toEqual({ t2v: true, i2v: false })
+    await expect(page.getByTestId('model-test-action')).toHaveCount(testableBefore - 1)
+    expect(pageErrors).toEqual([])
+  })
+
+  test('shows the image capability icon without a use action for image models', async ({
+    page
+  }) => {
+    const pageErrors: string[] = []
+    page.on('pageerror', (error) => pageErrors.push(error.stack ?? error.message))
+
+    await expect(page.getByText('Pi-Harness').first()).toBeVisible({ timeout: 30_000 })
+    await page.locator('a[href="#/models"]').click()
+    await page.getByTestId('provider-tab-models').click()
+    await expect(page.getByTestId('model-action-cell')).toHaveCount(2)
+    await page
+      .getByTestId('model-action-cell')
+      .first()
+      .getByRole('button', { name: /编辑|Edit/ })
+      .click()
+
+    const dialog = page.getByRole('dialog')
+    await dialog.getByTestId('model-media-image').click({ force: true })
+    await expect(dialog.getByTestId('model-media-image')).toBeChecked()
+    await dialog.getByRole('button', { name: /保存|Save/ }).click()
+    await expect(dialog).toHaveCount(0)
+
+    await expect(page.getByTestId('model-flag-image')).toHaveCount(1)
+    // Image API models are not chat models, so their action cell drops the use action.
+    await expect(page.getByRole('button', { name: /^使用$|^Use$/ })).toHaveCount(0)
+    await expect(page.getByTestId('model-action-cell').first().getByTestId('model-test-action')).toHaveCount(0)
+    expect(pageErrors).toEqual([])
+  })
+
+  test('sets capabilities and video protocol for the checked models', async ({ page }) => {
+    const pageErrors: string[] = []
+    page.on('pageerror', (error) => pageErrors.push(error.stack ?? error.message))
+    page.on('console', (message) => {
+      if (message.type() === 'error') pageErrors.push(message.text())
+    })
+
+    await expect(page.getByText('Pi-Harness').first()).toBeVisible({ timeout: 30_000 })
+    await page.locator('a[href="#/models"]').click()
+    await page.getByTestId('provider-tab-models').click()
+
+    const rows = page.locator('[data-testid^="model-select-"]')
+    await expect(rows).toHaveCount(2)
+    const ids = await page.evaluate(async () =>
+      (await window.piSwitch.models.list()).map((model) => model.modelId)
+    )
+
+    // Nothing checked yet: the button is still visible and says what to do.
+    await page.getByTestId('models-batch-capabilities').click()
+    await expect(
+      page.locator('[data-sonner-toast]').filter({ hasText: '请先勾选至少一个模型' })
+    ).toBeVisible()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+
+    await page.getByTestId('models-select-all').check()
+    await expect(page.getByTestId('models-selected-count')).toHaveText('2')
+    // Selecting rows brings the action forward as well as keeping it in the header.
+    const bar = page.getByTestId('models-selection-bar')
+    await expect(bar).toContainText('已勾选 2 个模型')
+    await expect(page.getByTestId('models-table-scroll')).toBeVisible()
+    await expect(page.getByTestId('models-batch-capabilities')).toHaveAttribute(
+      'aria-label',
+      '批量设置能力'
+    )
+    await page.getByTestId('models-selection-batch').click()
+
+    const dialog = page.getByRole('dialog')
+    await expect(dialog.getByTestId('models-batch-count')).toContainText('2')
+    // Applying nothing keeps Save disabled.
+    await expect(dialog.getByTestId('models-batch-apply')).toBeDisabled()
+    // Video routing stays hidden until the batch turns video on.
+    await expect(dialog.getByTestId('models-batch-video-protocol')).toHaveCount(0)
+
+    // Video capability plus the routing it needs.
+    await dialog.getByTestId('models-batch-video').click()
+    await dialog.getByTestId('models-batch-vision').click()
+    await expect(dialog.getByTestId('models-batch-video-protocol')).toBeVisible()
+    await dialog.getByTestId('models-batch-video-protocol').getByRole('button').click()
+    await page.getByRole('option', { name: 'openai-videos' }).click()
+
+    await dialog.getByTestId('models-batch-apply').click()
+    await expect(dialog).toHaveCount(0)
+    await expect(page.getByTestId('model-flag-video')).toHaveCount(2)
+    await expect(page.getByTestId('model-video-badge')).toHaveCount(2)
+
+    const saved = await page.evaluate(async () =>
+      (await window.piSwitch.models.list()).map((model) => ({
+        modelId: model.modelId,
+        vision: model.vision,
+        video: model.capabilities.video,
+        media: (model.metadata as { media?: unknown }).media
+      }))
+    )
+    expect(saved.map((model) => model.modelId).sort()).toEqual([...ids].sort())
+    for (const model of saved) {
+      expect(model.vision).toBe(true)
+      expect(model.video).toEqual({ t2v: true, i2v: false })
+      expect(model.media).toMatchObject({ protocol: 'openai-videos' })
+    }
     expect(pageErrors).toEqual([])
   })
 })

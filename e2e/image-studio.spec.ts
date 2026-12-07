@@ -12,6 +12,7 @@ test('opens Images below Home and shows the gallery with a floating composer', a
   const links = page.getByTestId('app-navigation-rail').locator('nav a')
   await expect(links.nth(1)).toHaveAttribute('href', '#/media')
   await links.nth(1).click()
+  await page.getByTestId('media-tab-image').click()
   const studio = page.getByTestId('image-studio')
   await expect(studio).toBeVisible()
   // The image page is a single panel now: no featured/templates sections.
@@ -95,6 +96,7 @@ test('selects image models from all configured providers including hidden models
     await page.reload()
     await expect(page.getByTestId('startup-animation')).toHaveCount(0)
     await page.locator('a[href="#/media"]').click()
+    await page.getByTestId('media-tab-image').click()
     await expect(page).toHaveURL(/#\/media\/image$/)
 
     const studio = page.getByTestId('image-studio')

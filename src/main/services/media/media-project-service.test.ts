@@ -1,9 +1,9 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { promises as fs } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { JsonStore } from '../storage'
-import { MediaProjectService, createProjectRootReader } from './media-project-service'
+import { MediaProjectService } from './media-project-service'
 
 const dirs: string[] = []
 
@@ -18,11 +18,7 @@ async function tempDir(): Promise<string> {
 }
 
 /** `granted` mirrors FileAccessService: only an already allowed folder passes. */
-function serviceIn(
-  dir: string,
-  granted: string[] = [],
-  homeProjects: string[] = []
-): MediaProjectService {
+function serviceIn(dir: string, granted: string[] = []): MediaProjectService {
   return new MediaProjectService(
     new JsonStore<{ roots: string[] }>(path.join(dir, 'media-projects.json'), { roots: [] }),
     {
@@ -34,8 +30,7 @@ function serviceIn(
         if (options?.mustExist) await fs.stat(target)
         return target
       }
-    } as never,
-    () => ({ roots: homeProjects, revision: 1 })
+    } as never
   )
 }
 
@@ -83,77 +78,50 @@ describe('MediaProjectService', () => {
   it('drops duplicates and garbage from the stored file', async () => {
     const dir = await tempDir()
     const file = path.join(dir, 'media-projects.json')
-    await fs.writeFile(
-      file,
-      JSON.stringify({ roots: ['/a', '/a', '', 7, null, '/b'] }),
-      'utf8'
-    )
+    await fs.writeFile(file, JSON.stringify({ roots: ['/a', '/a', '', 7, null, '/b'] }), 'utf8')
     const service = serviceIn(dir)
     expect(await service.load()).toEqual(['/a', '/b'])
   })
 
-  it('lists the projects Home has open without any media-page import', async () => {
+  it('lists only the folders added on the media pages', async () => {
     const dir = await tempDir()
-    const home = path.join(dir, 'home-project')
-    await fs.mkdir(home)
-    const service = serviceIn(dir, [], [home])
-    expect(await service.load()).toEqual([home])
-    expect(service.listProjectRoots()).toEqual([home])
+    const own = path.join(dir, 'own-project')
+    await fs.mkdir(own)
+    const service = serviceIn(dir, [own])
+    expect(await service.load()).toEqual([])
+    await service.add(own)
+    expect(service.listProjectRoots()).toEqual([own])
   })
 
-  it('keeps a media-page removal from touching the Home project list', async () => {
+  it('leaves a folder added elsewhere out of the media list', async () => {
     const dir = await tempDir()
-    const home = path.join(dir, 'home-project')
-    await fs.mkdir(home)
-    const service = serviceIn(dir, [home], [home])
-    await service.load()
-    expect(await service.remove(home)).toEqual([])
-    // Only the media list changed; adding it back restores the row.
+    const elsewhere = path.join(dir, 'chat-only-project')
+    await fs.mkdir(elsewhere)
+    // The folder is granted to the app, but only the media list may decide
+    // which folders images and videos write into.
+    const service = serviceIn(dir, [elsewhere])
+    expect(await service.load()).toEqual([])
     expect(service.listProjectRoots()).toEqual([])
-    const added = path.join(dir, 'own-project')
-    await fs.mkdir(added)
-    const restored = serviceIn(dir, [home, added], [home])
-    await restored.load()
-    // Only the media list changed; the Home project is a valid destination again.
-    expect(serviceIn(dir, [home], [home]).listProjectRoots()).toEqual([home])
-    await expect(restored.add(home)).resolves.toContain(home)
   })
 
-  it('reads Home project roots from the persisted grants and skips the scratch workspace', async () => {
+  it('moves the revision on every change and holds it otherwise', async () => {
     const dir = await tempDir()
-    const grantsFile = path.join(dir, 'authorized-roots.json')
-    await fs.writeFile(grantsFile, '{"roots":[]}', 'utf8')
-    const read = createProjectRootReader({
-      grantsFile,
-      readGrants: async () => ({
-        roots: ['/projects/one', '/projects/one', '/scratch', 'relative']
-      }),
-      defaultWorkspaceRoots: async () => ['/scratch']
-    })
-    read()
-    await vi.waitFor(() => expect(read().roots).toEqual(['/projects/one']))
-  })
+    const one = path.join(dir, 'one')
+    const two = path.join(dir, 'two')
+    await fs.mkdir(one)
+    await fs.mkdir(two)
+    const service = serviceIn(dir, [one, two])
+    await service.load()
+    const loaded = service.listRevision()
+    expect(service.listRevision()).toBe(loaded)
 
-  it('reports a new revision once a project is imported in Home', async () => {
-    const dir = await tempDir()
-    const grantsFile = path.join(dir, 'authorized-roots.json')
-    await fs.writeFile(grantsFile, '{"roots":["/projects/one"]}', 'utf8')
-    let granted = ['/projects/one']
-    const read = createProjectRootReader({
-      grantsFile,
-      readGrants: async () => ({ roots: granted }),
-      defaultWorkspaceRoots: async () => []
-    })
-    const first = read()
-    await vi.waitFor(() => expect(read().roots).toEqual(['/projects/one']))
-    const settled = read()
-    expect(settled.revision).toBeGreaterThanOrEqual(first.revision)
+    await service.add(one)
+    const added = service.listRevision()
+    expect(added).toBeGreaterThan(loaded)
 
-    granted = ['/projects/one', '/projects/two']
-    await fs.writeFile(grantsFile, '{"roots":["/projects/one","/projects/two"]}', 'utf8')
-    await vi.waitFor(() =>
-      expect(read().roots).toEqual(['/projects/one', '/projects/two'])
-    )
-    expect(read().revision).toBeGreaterThan(settled.revision)
+    // Replacing the only root keeps the list length but is still a change.
+    await service.add(two)
+    expect(service.listRevision()).toBeGreaterThan(added)
+    expect(service.listProjectRoots()).toEqual([two, one])
   })
 })

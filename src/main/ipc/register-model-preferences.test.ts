@@ -11,9 +11,15 @@ it('validates model visibility and fast mode before saving them', async () => {
     handle: (channel: string, handler: never) => handlers.set(channel, handler)
   } as IpcHandleRegistrar
   const setVisibility = vi.fn<ModelService['setVisibility']>(async () => [])
+  const setCapabilities = vi.fn<ModelService['setCapabilities']>(async () => [])
   const setFastMode = vi.fn<ProviderService['setFastMode']>(async (enabled) => enabled)
   const fastMode = vi.fn<ProviderService['fastMode']>(async () => true)
-  registerModelPreferences(ipc, (run) => run(), { setVisibility }, { fastMode, setFastMode })
+  registerModelPreferences(
+    ipc,
+    (run) => run(),
+    { setVisibility, setCapabilities },
+    { fastMode, setFastMode }
+  )
   const call = (channel: string, ...args: unknown[]) => handlers.get(channel)!(null, ...args)
 
   for (const entries of [

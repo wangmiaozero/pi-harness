@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import {
-  inferVideoParameterFormat,
   inferVideoProtocol,
   isVideoOnlyModel,
   isVideoStudioModel,
@@ -49,19 +48,16 @@ describe('video routing inference', () => {
     expect(inferVideoProtocol('https://dashscope.aliyuncs.com/api/v1')).toBe('dashscope')
     expect(inferVideoProtocol('https://ark.cn-beijing.volces.com/api/v3')).toBe('volcengine')
     expect(inferVideoProtocol('https://generativelanguage.googleapis.com/v1beta')).toBe('google')
-    expect(inferVideoProtocol('https://api.siliconflow.cn/v1')).toBe('siliconflow')
-    expect(inferVideoProtocol('https://api.siliconflow.com/v1')).toBe('siliconflow')
     expect(inferVideoProtocol('https://api.minimax.cn/v2')).toBe('minimax')
     expect(inferVideoProtocol('https://api.minimaxi.com/v1')).toBe('minimax')
+    expect(inferVideoProtocol('https://api.vidu.cn/ent/v2')).toBe('vidu')
+    expect(inferVideoProtocol('https://api.dev.runwayml.com/v1')).toBe('runway')
+    expect(inferVideoProtocol('https://api.lumalabs.ai/dream-machine/v1')).toBe('luma')
+    expect(inferVideoProtocol('https://open.bigmodel.cn/api/paas/v4')).toBe('zhipu')
+    expect(inferVideoProtocol('https://api.siliconflow.cn/v1')).toBe('siliconflow')
+    expect(inferVideoProtocol('https://api.stability.ai/v2beta')).toBe('stability')
     expect(inferVideoProtocol('https://api.openai.com/v1')).toBe('openai-videos')
     expect(inferVideoProtocol('https://relay.example.test/v1')).toBe('openai-videos')
     expect(inferVideoProtocol(null)).toBe('openai-videos')
-  })
-
-  it('picks the tighter request format only where the protocol requires it', () => {
-    expect(inferVideoParameterFormat('dashscope', 'wan2.5-t2v')).toBe('wan')
-    expect(inferVideoParameterFormat('dashscope', 'qwen-video')).toBe('standard')
-    expect(inferVideoParameterFormat('volcengine', 'seedance-1.0-pro')).toBe('seedance')
-    expect(inferVideoParameterFormat('openai-videos', 'wan2.5')).toBe('standard')
   })
 })

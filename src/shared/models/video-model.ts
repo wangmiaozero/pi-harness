@@ -1,9 +1,4 @@
-import {
-  VIDEO_PARAMETER_FORMATS,
-  type VideoCapabilities,
-  type VideoParameterFormat,
-  type VideoProtocolId
-} from '../video/types'
+import { VIDEO_PROTOCOL_IDS, type VideoCapabilities, type VideoProtocolId } from '../video/types'
 
 /**
  * Model ids that are documented video generators. The capability checkbox on a
@@ -57,41 +52,21 @@ export function inferVideoProtocol(baseUrl: string | null | undefined): VideoPro
     return 'volcengine'
   if (url.includes('generativelanguage.googleapis.com') || url.includes('aiplatform.googleapis.com'))
     return 'google'
-  if (url.includes('siliconflow')) return 'siliconflow'
   if (url.includes('minimax')) return 'minimax'
+  if (url.includes('vidu')) return 'vidu'
+  if (url.includes('runwayml')) return 'runway'
+  if (url.includes('lumalabs') || url.includes('luma.ai')) return 'luma'
+  if (url.includes('bigmodel.cn')) return 'zhipu'
+  if (url.includes('siliconflow')) return 'siliconflow'
+  if (url.includes('stability.ai')) return 'stability'
   return 'openai-videos'
-}
-
-/** Tighter request shapes that some vendors require for the same protocol. */
-export function inferVideoParameterFormat(
-  protocol: VideoProtocolId,
-  modelId: string
-): VideoParameterFormat {
-  const id = modelId.toLowerCase()
-  if (protocol === 'dashscope' && /(?:^|[^a-z])wan/.test(id)) return 'wan'
-  if (protocol === 'volcengine' && id.includes('seedance')) return 'seedance'
-  return 'standard'
 }
 
 export function isVideoProtocolId(value: unknown): value is VideoProtocolId {
   return typeof value === 'string' && VIDEO_PROTOCOL_IDS_SET.has(value)
 }
 
-export function isVideoParameterFormat(value: unknown): value is VideoParameterFormat {
-  return (
-    typeof value === 'string' && (VIDEO_PARAMETER_FORMATS as readonly string[]).includes(value)
-  )
-}
-
-const VIDEO_PROTOCOL_IDS_SET = new Set<string>([
-  'openai-videos',
-  'dashscope',
-  'volcengine',
-  'google',
-  'siliconflow',
-  'minimax',
-  'custom-json'
-])
+const VIDEO_PROTOCOL_IDS_SET = new Set<string>(VIDEO_PROTOCOL_IDS)
 
 /**
  * Video-only models must not be offered as chat targets.

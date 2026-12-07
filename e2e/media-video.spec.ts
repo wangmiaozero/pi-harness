@@ -9,6 +9,10 @@ test('media page exposes Video beside Images and explains an empty catalog', asy
   const links = page.getByTestId('app-navigation-rail').locator('nav a')
   await expect(links.nth(1)).toHaveAttribute('href', '#/media')
   await links.nth(1).click()
+  await expect(page).toHaveURL(/#\/media\/prompt$/)
+  await expect(page.getByTestId('media-tab-prompt')).toHaveClass(/is-active/)
+
+  await page.getByTestId('media-tab-image').click()
   await expect(page).toHaveURL(/#\/media\/image$/)
   await expect(page.getByTestId('media-tab-image')).toHaveClass(/is-active/)
 
@@ -41,7 +45,9 @@ test('generates a video once per fingerprint and plays it from the media protoco
 }, testInfo) => {
   const requests: Array<{ url: string; method: string; body: string }> = []
   const videoFolder = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-video-out-'))
-  const videoBytes = Buffer.from('000000206674797069736f6d0000020069736f6d', 'hex')
+  // A real, decodable clip: a stub header would still satisfy the `src`
+  // attribute while proving nothing about playback.
+  const videoBytes = fs.readFileSync(path.join(import.meta.dirname, 'fixtures', 'startup-video.mp4'))
   const server = createServer((request, response) => {
     const chunks: Buffer[] = []
     request.on('data', (chunk: Buffer) => chunks.push(chunk))
@@ -116,8 +122,7 @@ test('generates a video once per fingerprint and plays it from the media protoco
         media: {
           image: false,
           video: { t2v: true, i2v: false },
-          protocol: 'openai-videos',
-          parameterFormat: 'standard'
+          protocol: 'openai-videos'
         }
       })
     }, { baseUrl: `http://127.0.0.1:${port}/v1`, videoFolder })
@@ -147,6 +152,12 @@ test('generates a video once per fingerprint and plays it from the media protoco
     const videos = thread.getByTestId('video-studio-video')
     await expect(videos).toHaveCount(1, { timeout: 60_000 })
     await expect(videos.first()).toHaveAttribute('src', /^pi-media:\/\/video\//)
+    // The player must actually decode the stream served by `pi-media://`.
+    await expect
+      .poll(() => videos.first().evaluate((node) => (node as HTMLVideoElement).videoWidth), {
+        timeout: 30_000
+      })
+      .toBeGreaterThan(0)
     await expect(studio.getByText('已完成')).toBeVisible()
     const posts = requests.filter((entry) => entry.method === 'POST')
     expect(posts).toHaveLength(1)
@@ -244,8 +255,7 @@ test('tests a video model against its task API instead of Chat Completions', asy
           media: {
             image: false,
             video: { t2v: true, i2v: true },
-            protocol: 'openai-videos',
-            parameterFormat: 'standard'
+            protocol: 'openai-videos'
           }
         })
         return window.piSwitch.providers.testConnection({

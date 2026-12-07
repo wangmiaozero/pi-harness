@@ -71,7 +71,6 @@ export const useVideoStudio = defineStore('video-studio', () => {
   const sourceUrl = ref('')
   const running = ref(false)
   const loading = ref(false)
-  const error = ref('')
   let activeKey: string | null = null
   let activeRequestId: string | null = null
   let load: Promise<void> | undefined
@@ -93,7 +92,7 @@ export const useVideoStudio = defineStore('video-studio', () => {
   function mergeTask(task: VideoTaskView): void {
     const existing = findByOperation(task.operationId)
     if (existing) {
-      patchEntry(existing.key, { task, pending: false })
+      patchEntry(existing.key, { task, pending: false, error: '' })
       return
     }
     entries.value = [
@@ -144,7 +143,6 @@ export const useVideoStudio = defineStore('video-studio', () => {
     activeKey = key
     activeRequestId = requestId
     running.value = true
-    error.value = ''
     entries.value = [
       ...entries.value,
       {
@@ -186,7 +184,6 @@ export const useVideoStudio = defineStore('video-studio', () => {
     } catch (failure) {
       const message = isCancelled(failure) ? '' : getErrorMessage(failure)
       if (activeKey === key) patchEntry(key, { pending: false, error: message })
-      if (message) error.value = message
     } finally {
       if (activeKey === key) {
         activeKey = null
@@ -211,12 +208,13 @@ export const useVideoStudio = defineStore('video-studio', () => {
 
   /** Read-only: re-query an existing task (and retry its download when needed). */
   async function query(operationId: string): Promise<void> {
-    error.value = ''
     try {
       const result = await callApi(() => getApi().video.query(operationId))
       mergeTask(result.task)
     } catch (failure) {
-      error.value = getErrorMessage(failure)
+      // The failure belongs to the turn that asked, not to the composer.
+      const existing = findByOperation(operationId)
+      if (existing) patchEntry(existing.key, { error: getErrorMessage(failure) })
     }
   }
 
@@ -229,7 +227,6 @@ export const useVideoStudio = defineStore('video-studio', () => {
     sourceUrl,
     running,
     loading,
-    error,
     loadTasks,
     setSource,
     run,

@@ -144,6 +144,8 @@
   --tone-streaming-text: var(--text-secondary);
   --tone-video-bg: rgba(230, 130, 90, 0.14);
   --tone-video-text: #f0a284;
+  --tone-image-bg: rgba(210, 120, 200, 0.14);
+  --tone-image-text: #e0a8da;
 
   /* ---------- CodeMirror (low-saturation developer palette) ---------- */
   --editor-active-line: rgba(255, 255, 255, 0.025);
@@ -229,6 +231,8 @@
   --tone-streaming-text: var(--text-secondary);
   --tone-video-bg: rgba(190, 90, 40, 0.1);
   --tone-video-text: #b45a28;
+  --tone-image-bg: rgba(170, 60, 160, 0.1);
+  --tone-image-text: #a03a94;
 
   --editor-active-line: rgba(0, 0, 0, 0.025);
   --syntax-property: #3567a8;

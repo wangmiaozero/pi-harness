@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import type { ModelDefinition, ActiveModel } from '@shared/ipc/api-types'
-import type { ModelForm } from '@shared/schemas/domain'
+import type { ModelForm, ModelCapabilitiesPatch } from '@shared/schemas/domain'
 import { callApi, getApi } from '@renderer/composables/useApi'
 import { useProvidersStore } from '@renderer/stores/providers'
 import { isConfigConflict, openConflict } from '@renderer/composables/useConfigConflict'
@@ -110,6 +110,10 @@ export const useModelsStore = defineStore('models', () => {
     if (entries.length) items.value = await callApi(() => getApi().models.setVisibility(entries))
   }
 
+  async function setCapabilities(ids: string[], patch: ModelCapabilitiesPatch) {
+    if (ids.length) items.value = await callApi(() => getApi().models.setCapabilities(ids, patch))
+  }
+
   async function loadFastMode() {
     fastMode.value = await callApi(() => getApi().models.fastMode())
   }
@@ -149,6 +153,7 @@ export const useModelsStore = defineStore('models', () => {
     remove,
     setActive,
     setVisibility,
+    setCapabilities,
     fastMode,
     loadFastMode,
     setFastMode,

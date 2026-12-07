@@ -432,8 +432,7 @@ onMounted(() => {
         <p v-if="blockedReason" class="video-studio__error" data-testid="video-studio-mode-blocked">
           {{ t(blockedReason) }}
         </p>
-        <p v-else-if="sourceError" class="video-studio__error">{{ t(sourceError) }}</p>
-        <p v-else-if="studio.error" class="video-studio__error">{{ studio.error }}</p>
+        <p v-if="sourceError" class="video-studio__error">{{ t(sourceError) }}</p>
       </form>
     </footer>
   </div>

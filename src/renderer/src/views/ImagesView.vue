@@ -61,6 +61,13 @@ const userName = computed(() => normalizeUserName(settings.settings?.userName))
 const assistantName = computed(() => normalizeAssistantName(settings.settings?.assistantName))
 /** The gallery is a chat-style thread: oldest turn first, newest at the bottom. */
 const threadImages = computed(() => [...studio.galleryImages].reverse())
+/** A failed turn only belongs to the media session it was sent from. */
+const failedTurn = computed(() => {
+  const turn = studio.failedTurn
+  if (!turn) return null
+  const active = mediaSessions.active.image ?? null
+  return mediaSessions.ownerOf('image', turn.sessionId) === active ? turn : null
+})
 
 const input = ref<HTMLInputElement | null>(null)
 const promptField = ref<HTMLElement | null>(null)
@@ -171,7 +178,7 @@ async function scrollToLatest(): Promise<void> {
 }
 
 watch(
-  () => [mediaSessions.active.image, studio.galleryImages.length, studio.running],
+  () => [mediaSessions.active.image, studio.galleryImages.length, studio.running, failedTurn.value],
   () => void scrollToLatest()
 )
 
@@ -354,6 +361,32 @@ function generate() {
                 </div>
                 <p class="image-pending__model">{{ pendingModel || selectedModel?.label }}</p>
               </div>
+            </article>
+          </template>
+
+          <template v-if="failedTurn">
+            <article
+              class="image-studio__turn"
+              data-message-role="user"
+              data-testid="image-studio-user"
+            >
+              <p class="image-studio__role-label">
+                <span class="image-studio__role-badge">{{ userName }}</span>
+              </p>
+              <div class="image-studio__bubble">
+                <p class="image-studio__prompt-copy">{{ failedTurn.prompt }}</p>
+              </div>
+            </article>
+            <article
+              class="image-studio__turn"
+              data-message-role="assistant"
+              data-testid="image-studio-failed"
+            >
+              <p class="image-studio__role-label">
+                <span class="image-studio__role-badge">{{ assistantName }}</span>
+              </p>
+              <p class="image-studio__error" role="alert">{{ failedTurn.error }}</p>
+              <p class="image-studio__failed-model">{{ failedTurn.modelId }}</p>
             </article>
           </template>
         </div>
@@ -729,9 +762,15 @@ function generate() {
   background: var(--bg-hover);
 }
 .image-studio__error {
+  margin: 0;
   color: var(--error);
   font-size: 12px;
   overflow-wrap: anywhere;
+}
+.image-studio__failed-model {
+  margin: 4px 0 0;
+  color: var(--text-tertiary);
+  font-size: 11px;
 }
 .image-studio__saved {
   margin: 0;

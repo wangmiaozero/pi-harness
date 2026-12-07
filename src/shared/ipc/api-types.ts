@@ -1127,6 +1127,11 @@ export interface PiSwitchAPI {
     setActive(input: unknown, options?: { overwrite?: boolean }): Promise<ActiveModel>
     getActive(): Promise<ActiveModel>
     setVisibility(entries: { id: string; enabled: boolean }[]): Promise<ModelDefinition[]>
+    /** Applies one capability patch to the selected models. */
+    setCapabilities(
+      ids: string[],
+      patch: import('../schemas/domain').ModelCapabilitiesPatch
+    ): Promise<ModelDefinition[]>
     fastMode(): Promise<boolean>
     setFastMode(enabled: boolean): Promise<boolean>
     invokeImage(input: ImageModelRequest & { requestId?: string }): Promise<ImageModelResult>
@@ -1358,7 +1363,8 @@ export interface PiSwitchAPI {
       sessionId: string,
       isWorktree?: boolean,
       isPinned?: boolean,
-      locale?: 'zh-CN' | 'en-US'
+      locale?: 'zh-CN' | 'en-US',
+      canRename?: boolean
     ): Promise<SessionContextAction | null>
     previewCleanup(options: SessionCleanupPreviewOptions): Promise<SessionCleanupPreview>
     executeCleanup(previewToken: string): Promise<SessionCleanupResult>
