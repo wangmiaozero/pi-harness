@@ -323,7 +323,12 @@ function hasProjectDraft(group: SessionProjectGroup): boolean {
 }
 
 function draftSessionUntouched(): boolean {
-  return !workspace.draft.trim() && !workspace.draftImages.length && !workspace.draftSkill
+  return (
+    !workspace.draft.trim() &&
+    !workspace.draftImages.length &&
+    !workspace.draftSkill &&
+    !workspace.draftChatRef
+  )
 }
 
 // Leaving an untouched new conversation removes it from the project list instead

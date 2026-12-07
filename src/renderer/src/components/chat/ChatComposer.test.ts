@@ -44,76 +44,218 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('ChatComposer skill mentions', () => {
-  it('filters installed Skills after @ and selects with the keyboard', async () => {
-    const skills = useSkillsStore()
-    const workspace = useWorkspaceStore()
-    skills.skills = [
-      skill('apple-design', 'Apple platform design guidance'),
-      skill('backend-review', 'Review backend services')
-    ]
-
-    const wrapper = mount(ChatComposer, {
+describe('ChatComposer references', () => {
+  function mountComposer() {
+    return mount(ChatComposer, {
       attachTo: document.body,
       props: { soundEnabled: false },
       global: { plugins: [i18n] }
     })
+  }
+
+  function useProject() {
+    const workspace = useWorkspaceStore()
+    workspace.projectRoots = ['/code/test']
+    workspace.pickedCwd = '/code/test'
+    workspace.fileChildren = {
+      '/code/test': [
+        { name: 'src', path: '/code/test/src', isDirectory: true },
+        { name: 'README.md', path: '/code/test/README.md', isDirectory: false }
+      ],
+      '/code/test/src': [
+        { name: 'main', path: '/code/test/src/main', isDirectory: true },
+        { name: 'app.ts', path: '/code/test/src/app.ts', isDirectory: false }
+      ],
+      '/code/test/src/main': [
+        { name: 'app.ts', path: '/code/test/src/main/app.ts', isDirectory: false }
+      ]
+    }
+    return workspace
+  }
+
+  function useChat(store: ReturnType<typeof useSessionStore>) {
+    store.items = [
+      {
+        path: '/sessions/older.jsonl',
+        id: 'chat-1',
+        cwd: '/code/test',
+        name: 'Design the parser',
+        created: '2026-02-01T00:00:00.000Z',
+        modified: '2026-02-01T00:00:00.000Z',
+        messageCount: 6,
+        firstMessage: 'Design the parser'
+      }
+    ]
+  }
+
+  function referenceMenu(): Element | null {
+    return document.body.querySelector('[data-testid="composer-reference-menu"]')
+  }
+
+  async function typeReference(wrapper: VueWrapper, text: string) {
     const input = wrapper.get('[data-testid="composer-editor"]')
-    input.element.textContent = 'Please use @apple'
-    setContentSelection(input.element, 17)
+    input.element.textContent = text
+    setContentSelection(input.element, text.length)
     await input.trigger('input')
+    return input
+  }
 
-    const menu = document.body.querySelector('[data-testid="composer-skill-menu"]')
-    expect(menu?.textContent).toContain('@apple-design')
-    expect(menu?.textContent).not.toContain('backend-review')
+  it('lists folders, files and earlier chats after @', async () => {
+    useProject()
+    useChat(useSessionStore())
+    const wrapper = mountComposer()
+    await typeReference(wrapper, 'Please @')
 
-    await input.trigger('keydown', { key: 'Enter', keyCode: 13 })
-    expect(workspace.draft).toBe('Please use')
-    expect(workspace.draftSkill).toBe('apple-design')
-    expect(wrapper.get('[data-testid="composer-skill-chip"]').text()).toContain('@apple-design')
-    expect(document.body.querySelector('[data-testid="composer-skill-menu"]')).toBeNull()
-
-    await wrapper.get('[data-testid="composer-skill-chip"] button').trigger('click')
-    expect(workspace.draftSkill).toBeNull()
-    expect(wrapper.find('[data-testid="composer-skill-chip"]').exists()).toBe(false)
+    const menu = referenceMenu()
+    expect(menu?.textContent).toContain(i18n.global.t('workspace.referenceFiles'))
+    expect(menu?.textContent).toContain('src/')
+    expect(menu?.textContent).toContain('README.md')
+    expect(menu?.textContent).not.toContain('app.ts')
+    expect(menu?.textContent).toContain(i18n.global.t('workspace.referenceChats'))
+    expect(menu?.textContent).toContain('Design the parser')
   })
 
-  it('removes the selected Skill chip with Backspace at the start of the prompt', async () => {
-    const workspace = useWorkspaceStore()
-    workspace.draftSkill = 'demo-skill'
+  it('opens the next level with Tab on a folder and inserts the file there', async () => {
+    const workspace = useProject()
+    useChat(useSessionStore())
+    const wrapper = mountComposer()
+    const input = await typeReference(wrapper, 'Please @')
 
-    const wrapper = mount(ChatComposer, {
-      attachTo: document.body,
-      props: { soundEnabled: false },
-      global: { plugins: [i18n] }
+    await input.trigger('keydown', { key: 'Tab' })
+    expect(workspace.draft).toBe('Please @src/')
+    expect(referenceMenu()?.textContent).toContain('app.ts')
+    expect(referenceMenu()?.textContent).not.toContain('README.md')
+
+    await input.trigger('keydown', { key: 'ArrowDown' })
+    await input.trigger('keydown', { key: 'Enter', keyCode: 13 })
+    expect(workspace.draft).toBe('Please @src/app.ts ')
+    expect(referenceMenu()).toBeNull()
+  })
+
+  it('lists the next level as soon as the typed path ends with a slash', async () => {
+    useProject()
+    const wrapper = mountComposer()
+    await typeReference(wrapper, 'Please @src/')
+
+    const labels = [...(referenceMenu()?.querySelectorAll('[role="option"]') ?? [])].map(
+      (option) => option.textContent
+    )
+    expect(labels).toHaveLength(2)
+    expect(labels[0]).toContain('main')
+    expect(labels[1]).toContain('app.ts')
+  })
+
+  it('enters a folder from the jump button at the end of its row', async () => {
+    const workspace = useProject()
+    const wrapper = mountComposer()
+    await typeReference(wrapper, 'Please @')
+
+    const open = referenceMenu()?.querySelector<HTMLElement>(
+      '[data-testid="composer-reference-open"]'
+    )
+    expect(open).not.toBeNull()
+    open!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await flushPromises()
+
+    expect(workspace.draft).toBe('Please @src/')
+    expect(referenceMenu()?.textContent).toContain('app.ts')
+  })
+
+  it('adds the selected chat as a reference chip and removes it again', async () => {
+    const workspace = useProject()
+    useChat(useSessionStore())
+    const wrapper = mountComposer()
+    const input = wrapper.get('[data-testid="composer-editor"]')
+    input.element.textContent = 'Please @'
+    setContentSelection(input.element, 8)
+    await input.trigger('input')
+
+    // Folders come first, then files, then chats.
+    await input.trigger('keydown', { key: 'ArrowDown' })
+    await input.trigger('keydown', { key: 'ArrowDown' })
+    await input.trigger('keydown', { key: 'Enter', keyCode: 13 })
+
+    expect(workspace.draft).toBe('Please')
+    expect(workspace.draftChatRef).toEqual({
+      id: 'chat-1',
+      title: 'Design the parser',
+      path: '/sessions/older.jsonl'
     })
+    const chip = wrapper.get('[data-testid="composer-chat-reference"]')
+    expect(chip.text()).toContain('@Design the parser')
+    expect(document.body.querySelector('[data-testid="composer-reference-menu"]')).toBeNull()
+
+    await chip.get('button').trigger('click')
+    expect(workspace.draftChatRef).toBeNull()
+    expect(wrapper.find('[data-testid="composer-chat-reference"]').exists()).toBe(false)
+  })
+
+  it('removes the chat reference with Backspace at the start of the prompt', async () => {
+    const workspace = useWorkspaceStore()
+    workspace.draftChatRef = { id: 'chat-1', title: 'Older chat', path: '/sessions/older.jsonl' }
+
+    const wrapper = mountComposer()
     const input = wrapper.get('[data-testid="composer-editor"]')
     setContentSelection(input.element, 0)
     await input.trigger('keydown', { key: 'Backspace' })
 
-    expect(workspace.draftSkill).toBeNull()
+    expect(workspace.draftChatRef).toBeNull()
   })
 
-  it('opens the Skill menu from the toolbar button at the current caret', async () => {
-    const skills = useSkillsStore()
+  it('searches the workspace and inserts the selected file path', async () => {
+    vi.useFakeTimers()
+    try {
+      const workspace = useProject()
+      const search = vi.fn(async () => [
+        {
+          workspaceFolderId: 'test',
+          workspaceFolderName: 'test',
+          relativePath: 'src/main/app.ts',
+          absolutePath: '/code/test/src/main/app.ts'
+        }
+      ])
+      window.piSwitch = {
+        ...window.piSwitch,
+        workspace: { search }
+      } as unknown as PiSwitchAPI
+      const wrapper = mountComposer()
+      const input = wrapper.get('[data-testid="composer-editor"]')
+      input.element.textContent = 'review @src'
+      setContentSelection(input.element, 11)
+      await input.trigger('input')
+
+      await vi.advanceTimersByTimeAsync(200)
+      await flushPromises()
+      expect(search).toHaveBeenCalledWith('src', 'workspace', undefined)
+      const menu = document.body.querySelector('[data-testid="composer-reference-menu"]')
+      expect(menu?.textContent).toContain(i18n.global.t('workspace.referenceMatches'))
+      const match = [...(menu?.querySelectorAll('[role="option"]') ?? [])].find((option) =>
+        option.textContent?.includes('src/main/app.ts')
+      )
+      expect(match).toBeDefined()
+      match!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+      await flushPromises()
+      expect(workspace.draft).toBe('review @src/main/app.ts ')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('opens the reference menu from the toolbar button at the current caret', async () => {
+    useProject()
     const workspace = useWorkspaceStore()
-    skills.skills = [skill('demo-skill', 'Demo')]
     workspace.draft = 'Review this'
 
-    const wrapper = mount(ChatComposer, {
-      attachTo: document.body,
-      props: { soundEnabled: false },
-      global: { plugins: [i18n] }
-    })
+    const wrapper = mountComposer()
     await wrapper.vm.$nextTick()
     const input = wrapper.get('[data-testid="composer-editor"]')
     setContentSelection(input.element, 11)
     await openAddMenu(wrapper)
-    await addMenuItem('composer-skill-trigger').trigger('click')
+    await addMenuItem('composer-reference-trigger').trigger('click')
     await flushPromises()
 
     expect(workspace.draft).toBe('Review this @')
-    expect(document.body.querySelector('[data-testid="composer-skill-menu"]')).not.toBeNull()
+    expect(document.body.querySelector('[data-testid="composer-reference-menu"]')).not.toBeNull()
   })
 })
 
@@ -497,21 +639,6 @@ function model(modelId: string, vision: boolean): ModelDefinition {
   }
 }
 
-function skill(name: string, description: string) {
-  return {
-    name,
-    description,
-    path: `/skills/${name}`,
-    source: '/skills',
-    isValid: true,
-    issues: [],
-    lastModified: null,
-    hasReadme: true,
-    origin: 'local' as const,
-    scope: 'global' as const
-  }
-}
-
 describe('ChatComposer image drafts', () => {
   beforeEach(() => {
     const models = useModelsStore()
@@ -634,7 +761,7 @@ describe('ChatComposer task queue', () => {
 
   function queueEntry(text: string): [QueuedComposerDraft, QueuedComposerRequest] {
     return [
-      { text, skill: 'demo-skill', images: [], mode: 'plan' },
+      { text, skill: 'demo-skill', chatRef: null, images: [], mode: 'plan' },
       { runtimeText: text, displayText: text, images: [], preset: 'full' }
     ]
   }

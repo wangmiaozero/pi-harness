@@ -21,7 +21,7 @@ afterEach(() => {
 
 function entry(text: string): [QueuedComposerDraft, QueuedComposerRequest] {
   return [
-    { text, skill: null, images: [], mode: 'agent' },
+    { text, skill: null, chatRef: null, images: [], mode: 'agent' },
     { runtimeText: `runtime:${text}`, displayText: text, images: [], preset: 'full' }
   ]
 }

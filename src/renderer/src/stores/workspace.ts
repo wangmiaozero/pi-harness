@@ -23,6 +23,7 @@ import {
   projectDisplayName
 } from '@shared/workspace/session-tree'
 import { MAX_ATTACHED_IMAGES } from '@shared/workspace/image-attachments'
+import type { ChatReference } from '@shared/workspace/chat-reference'
 import { callApi, getApi } from '@renderer/composables/useApi'
 import { useSessionStore } from './sessions'
 import { useCompactionStore } from './compaction'
@@ -116,6 +117,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 
   const drafts = ref<Record<string, string>>({})
   const draftSkillMap = ref<Record<string, string>>({})
+  const draftChatRefMap = ref<Record<string, ChatReference>>({})
   const draftImageMap = ref<Record<string, ChatDraftImage[]>>({})
   const fileEditBuffers = ref<Record<string, FileEditBuffer>>({})
   const diffPreviews = shallowRef<Record<string, string>>({})
@@ -440,6 +442,15 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       if (value) next[draftKey.value] = value
       else delete next[draftKey.value]
       draftSkillMap.value = next
+    }
+  })
+  const draftChatRef = computed<ChatReference | null>({
+    get: () => draftChatRefMap.value[draftKey.value] ?? null,
+    set: (value: ChatReference | null) => {
+      const next = { ...draftChatRefMap.value }
+      if (value) next[draftKey.value] = value
+      else delete next[draftKey.value]
+      draftChatRefMap.value = next
     }
   })
   const draftImages = computed(() => draftImageMap.value[draftKey.value] ?? [])
@@ -1173,6 +1184,9 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     const nextSkills = { ...draftSkillMap.value }
     delete nextSkills[sessionId]
     draftSkillMap.value = nextSkills
+    const nextChatRefs = { ...draftChatRefMap.value }
+    delete nextChatRefs[sessionId]
+    draftChatRefMap.value = nextChatRefs
     const nextImages = { ...draftImageMap.value }
     delete nextImages[sessionId]
     draftImageMap.value = nextImages
@@ -1928,6 +1942,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     drafts,
     draft,
     draftSkill,
+    draftChatRef,
     draftImages,
     draftKey,
     isRootMissing,

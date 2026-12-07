@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import type { AgentImageAttachment } from '@shared/types/workspace'
 import type { AgentMode } from '@shared/workspace/agent-mode'
+import type { ChatReference } from '@shared/workspace/chat-reference'
 import type { ToolPreset } from '@shared/workspace/tool-presets'
 import { useAgentStore } from './agent'
 import { usePermissionStore } from './permission'
@@ -11,6 +12,7 @@ import type { ChatDraftImage } from './workspace'
 export interface QueuedComposerDraft {
   text: string
   skill: string | null
+  chatRef: ChatReference | null
   images: ChatDraftImage[]
   mode: AgentMode
 }
