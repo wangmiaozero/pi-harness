@@ -154,7 +154,16 @@ export function modelToDomain(
       vision: catalogInput || pi.input ? vision : undefined,
       tools,
       reasoning: meta?.capabilities?.reasoning ?? pi.reasoning,
-      streaming
+      streaming,
+      ...(meta?.capabilities?.image !== undefined ? { image: meta.capabilities.image } : {}),
+      ...(meta?.capabilities?.video
+        ? {
+            video: {
+              t2v: meta.capabilities.video.t2v === true,
+              i2v: meta.capabilities.video.i2v === true
+            }
+          }
+        : {})
     },
     contextWindow: pi.contextWindow ?? null,
     maxOutputTokens: pi.maxTokens ?? null,
@@ -164,6 +173,7 @@ export function modelToDomain(
     streaming: streaming ?? false,
     thinkingLevels: pi.thinkingLevelMap ?? null,
     metadata: {
+      ...(meta?.media ? { media: meta.media } : {}),
       capabilitySources: {
         vision: catalogInput ? 'catalog' : pi.input ? 'configuration' : 'unknown',
         reasoning:

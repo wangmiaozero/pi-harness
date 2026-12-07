@@ -1,0 +1,267 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { createServer } from 'node:http'
+import { once } from 'node:events'
+import { expect, test } from './fixtures'
+
+test('media page exposes Video beside Images and explains an empty catalog', async ({ page }) => {
+  const links = page.getByTestId('app-navigation-rail').locator('nav a')
+  await expect(links.nth(1)).toHaveAttribute('href', '#/media')
+  await links.nth(1).click()
+  await expect(page).toHaveURL(/#\/media\/image$/)
+  await expect(page.getByTestId('media-tab-image')).toHaveClass(/is-active/)
+
+  await page.getByTestId('media-tab-video').click()
+  await expect(page).toHaveURL(/#\/media\/video$/)
+  const studio = page.getByTestId('video-studio')
+  await expect(studio).toBeVisible()
+  await expect(page.getByTestId('media-tab-video')).toHaveClass(/is-active/)
+  await expect(studio.getByTestId('video-studio-no-models')).toBeVisible()
+  await expect(studio.getByTestId('video-studio-generate')).toBeDisabled()
+  await expect(studio.getByTestId('video-studio-mode-t2v')).toHaveCount(0)
+  await expect(studio.getByTestId('video-studio-mode-i2v')).toHaveCount(0)
+  await expect(studio.getByTestId('video-studio-attach')).toBeVisible()
+  await expect(studio.getByTestId('video-studio-audio')).toBeVisible()
+  // Nothing is inferred from an empty prompt: hints appear only once the text
+  // names an aspect ratio, resolution or duration.
+  await expect(studio.getByTestId('video-studio-parsed')).toHaveCount(1)
+  await expect(studio.getByTestId('video-studio-parsed').locator('span')).toHaveCount(0)
+
+  // The old deep link still lands on the Images sub-tab.
+  await page.evaluate(() => {
+    window.location.hash = '#/images'
+  })
+  await expect(page).toHaveURL(/#\/media\/image$/)
+  await expect(page.getByTestId('image-studio')).toBeVisible()
+})
+
+test('generates a video once per fingerprint and plays it from the media protocol', async ({
+  page
+}, testInfo) => {
+  const requests: Array<{ url: string; method: string; body: string }> = []
+  const videoFolder = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-video-out-'))
+  const videoBytes = Buffer.from('000000206674797069736f6d0000020069736f6d', 'hex')
+  const server = createServer((request, response) => {
+    const chunks: Buffer[] = []
+    request.on('data', (chunk: Buffer) => chunks.push(chunk))
+    request.on('end', () =>
+      requests.push({
+        url: request.url ?? '',
+        method: request.method ?? 'GET',
+        body: Buffer.concat(chunks).toString('utf8')
+      })
+    )
+    if (request.method === 'POST' && request.url === '/v1/videos') {
+      request.resume()
+      response.writeHead(200, { 'Content-Type': 'application/json' })
+      response.end(JSON.stringify({ id: 'video_e2e', status: 'queued' }))
+      return
+    }
+    if (request.url === '/v1/videos/video_e2e') {
+      response.writeHead(200, { 'Content-Type': 'application/json' })
+      response.end(
+        JSON.stringify({
+          id: 'video_e2e',
+          status: 'completed',
+          progress: 100,
+          url: `http://127.0.0.1:${port}/files/clip.mp4`
+        })
+      )
+      return
+    }
+    if (request.url === '/files/clip.mp4') {
+      response.writeHead(200, { 'Content-Type': 'video/mp4', 'Content-Length': videoBytes.length })
+      response.end(videoBytes)
+      return
+    }
+    response.writeHead(404).end()
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const address = server.address()
+  if (!address || typeof address === 'string') throw new Error('Video fixture did not bind')
+  const port = address.port
+  try {
+    await page.evaluate(async ({ baseUrl, videoFolder }) => {
+      await window.piSwitch.settings.set({ media: { videoFolder } })
+      await window.piSwitch.providers.create({
+        key: 'video-fixture',
+        name: 'Video Fixture',
+        displayName: 'Video Fixture',
+        protocol: 'openai-completions',
+        baseUrl,
+        apiKey: null,
+        headers: {},
+        authHeader: false,
+        enabled: true,
+        timeout: null,
+        defaultModelId: 'sora-2'
+      })
+      const model = (await window.piSwitch.models.list()).find(
+        (entry) => entry.modelId === 'sora-2' && entry.providerId === 'video-fixture'
+      )!
+      await window.piSwitch.models.update(model.id, {
+        providerId: model.providerId,
+        modelId: model.modelId,
+        displayName: model.displayName,
+        protocol: model.protocol,
+        enabled: true,
+        reasoning: false,
+        vision: false,
+        tools: false,
+        streaming: true,
+        contextWindow: null,
+        maxOutputTokens: null,
+        media: {
+          image: false,
+          video: { t2v: true, i2v: false },
+          protocol: 'openai-videos',
+          parameterFormat: 'standard'
+        }
+      })
+    }, { baseUrl: `http://127.0.0.1:${port}/v1`, videoFolder })
+
+    await page.reload()
+    await expect(page.getByTestId('startup-animation')).toHaveCount(0)
+    await page.locator('a[href="#/media"]').click()
+    await page.getByTestId('media-tab-video').click()
+    const studio = page.getByTestId('video-studio')
+    await expect(studio.getByTestId('video-studio-no-models')).toHaveCount(0)
+    await expect(studio.getByTestId('video-studio-model')).toContainText('sora-2')
+    // No mode switch: the reference image decides text-to-video vs image-to-video.
+    await expect(studio.getByTestId('video-studio-mode-i2v')).toHaveCount(0)
+
+    const prompt = studio.getByTestId('video-studio-prompt')
+    await prompt.fill('a slow push-in through neon rain, 16:9, 1080p, 8s')
+    await expect(studio.getByTestId('video-studio-chip-aspectRatio')).toContainText('16:9')
+    await expect(studio.getByTestId('video-studio-chip-resolution')).toContainText('1080p')
+    await expect(studio.getByTestId('video-studio-chip-duration')).toContainText('8秒')
+    await expect(studio.getByTestId('video-studio-generate')).toBeEnabled()
+    await studio.getByTestId('video-studio-generate').click()
+
+    const thread = studio.getByTestId('video-studio-thread')
+    const userTurns = thread.getByTestId('video-studio-user')
+    await expect(userTurns).toHaveCount(1)
+    await expect(userTurns.first()).toContainText('a slow push-in through neon rain')
+    const videos = thread.getByTestId('video-studio-video')
+    await expect(videos).toHaveCount(1, { timeout: 60_000 })
+    await expect(videos.first()).toHaveAttribute('src', /^pi-media:\/\/video\//)
+    await expect(studio.getByText('已完成')).toBeVisible()
+    const posts = requests.filter((entry) => entry.method === 'POST')
+    expect(posts).toHaveLength(1)
+    expect(JSON.parse(posts[0]!.body)).toMatchObject({
+      model: 'sora-2',
+      seconds: '8',
+      size: '1920x1080'
+    })
+    await expect(thread.locator('figcaption code')).toContainText('pi-video-out-')
+    const savedPath = (await thread.locator('figcaption code').getAttribute('title')) ?? ''
+    expect(fs.existsSync(savedPath)).toBe(true)
+
+    // Same prompt and parameters: the router must query the existing task
+    // instead of paying for a second create POST.
+    await prompt.fill('a slow push-in through neon rain, 16:9, 1080p, 8s')
+    await studio.getByTestId('video-studio-generate').click()
+    await expect(page.getByTestId('video-studio-running')).toHaveCount(0, { timeout: 60_000 })
+    expect(requests.filter((entry) => entry.method === 'POST')).toHaveLength(1)
+    await expect(videos).toHaveCount(2)
+
+    // Image/video sessions are separate from Home's chat sessions: a new media
+    // session starts with an empty timeline, switching back restores the turns.
+    const sidebar = page.getByTestId('media-sidebar')
+    const sessionRows = sidebar.locator('[data-testid^="media-session-row-"]')
+    await expect(sessionRows.first()).toHaveAttribute('aria-pressed', 'true')
+    await sidebar.getByTestId('media-new-session').click()
+    await expect(sessionRows).toHaveCount(2)
+    await expect(thread.getByTestId('video-studio-video')).toHaveCount(0)
+    await sessionRows.first().click()
+    await expect(thread.getByTestId('video-studio-video')).toHaveCount(2)
+
+    // Uploading a still turns the same composer into image-to-video, which this
+    // text-to-video-only model must refuse instead of silently paying for it.
+    await studio
+      .getByTestId('video-studio-source-input')
+      .setInputFiles(path.join(import.meta.dirname, 'fixtures', 'portrait.png'))
+    await expect(studio.getByTestId('video-studio-mode-blocked')).toContainText('只支持文生视频')
+    await expect(studio.getByTestId('video-studio-generate')).toBeDisabled()
+    await studio.getByRole('button', { name: '移除图片' }).first().click()
+    await expect(studio.getByTestId('video-studio-mode-blocked')).toHaveCount(0)
+    await prompt.fill('another quiet shot')
+    await expect(studio.getByTestId('video-studio-generate')).toBeEnabled()
+
+    await page.screenshot({ path: testInfo.outputPath('media-video.png') })
+  } finally {
+    server.close()
+    fs.rmSync(videoFolder, { recursive: true, force: true })
+  }
+})
+
+test('tests a video model against its task API instead of Chat Completions', async ({ page }) => {
+  const requests: Array<{ url: string; method: string }> = []
+  const server = createServer((request, response) => {
+    request.resume()
+    requests.push({ url: request.url ?? '', method: request.method ?? 'GET' })
+    response.writeHead(404, { 'Content-Type': 'application/json' })
+    response.end(JSON.stringify({ error: { code: 'task_not_found' } }))
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const address = server.address()
+  if (!address || typeof address === 'string') throw new Error('Probe fixture did not bind')
+  const port = address.port
+  try {
+    const result = await page.evaluate(
+      async ({ baseUrl }) => {
+        await window.piSwitch.providers.create({
+          key: 'video-probe',
+          name: 'Video Probe',
+          displayName: 'Video Probe',
+          protocol: 'openai-completions',
+          baseUrl,
+          apiKey: null,
+          headers: {},
+          authHeader: false,
+          enabled: true,
+          timeout: null,
+          defaultModelId: 'MiniMax-H3'
+        })
+        const model = (await window.piSwitch.models.list()).find(
+          (entry) => entry.modelId === 'MiniMax-H3' && entry.providerId === 'video-probe'
+        )!
+        await window.piSwitch.models.update(model.id, {
+          providerId: model.providerId,
+          modelId: model.modelId,
+          displayName: model.displayName,
+          protocol: model.protocol,
+          enabled: true,
+          reasoning: false,
+          vision: false,
+          tools: false,
+          streaming: true,
+          contextWindow: null,
+          maxOutputTokens: null,
+          media: {
+            image: false,
+            video: { t2v: true, i2v: true },
+            protocol: 'openai-videos',
+            parameterFormat: 'standard'
+          }
+        })
+        return window.piSwitch.providers.testConnection({
+          providerKey: 'video-probe',
+          modelId: 'MiniMax-H3'
+        })
+      },
+      { baseUrl: `http://127.0.0.1:${port}/v2` }
+    )
+    // The task endpoint rejecting an unknown task proves the credential and the
+    // video route work; the chat endpoint answers 404 for the same model.
+    expect(result).toMatchObject({ ok: true, status: 'success', httpStatus: 404 })
+    expect(result.endpoint).toMatch(/\/v2\/videos\//)
+    expect(requests.length).toBeGreaterThan(0)
+    expect(requests.some((entry) => entry.url.includes('/chat/completions'))).toBe(false)
+  } finally {
+    server.close()
+  }
+})

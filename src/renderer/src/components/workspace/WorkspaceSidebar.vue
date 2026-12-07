@@ -256,6 +256,7 @@ function selectSection(next: WorkspaceSection) {
 }
 
 async function openSession(session: SessionInfo, focusComposer = captureComposerFocus()) {
+  await discardUntouchedDraft()
   sessions.selectSession(session.id)
   workspace.ensureChatTab(session.id, sessionTitle(session).slice(0, 28))
   focusComposer()
@@ -283,6 +284,9 @@ async function newSessionFromProject(group: SessionProjectGroup) {
     toast.error(t('workspace.projectFolderMissing', { path: group.projectRoot }))
     return
   }
+  collapsedProjectKeys.value = collapsedProjectKeys.value.filter(
+    (key) => key !== group.projectKey
+  )
   const focusComposer = captureComposerFocus()
   try {
     await workspace.startDraftFromProject(group.projectRoot)
@@ -304,7 +308,22 @@ async function openDraftSession() {
 }
 
 function isProjectActive(group: SessionProjectGroup): boolean {
-  return newChatActive.value && workspace.draftWorkspaceFolders[0]?.id === group.projectKey
+  return newChatActive.value && hasProjectDraft(group)
+}
+
+function hasProjectDraft(group: SessionProjectGroup): boolean {
+  return workspace.hasDraftSession && workspace.draftWorkspaceFolders[0]?.id === group.projectKey
+}
+
+function draftSessionUntouched(): boolean {
+  return !workspace.draft.trim() && !workspace.draftImages.length && !workspace.draftSkill
+}
+
+// Leaving an untouched new conversation removes it from the project list instead
+// of keeping an empty draft next to real conversations.
+async function discardUntouchedDraft(): Promise<void> {
+  if (!workspace.hasDraftSession || !draftSessionUntouched()) return
+  await workspace.discardDraftSession()
 }
 
 function isProjectCollapsed(projectKey: string): boolean {
@@ -1143,6 +1162,21 @@ defineExpose({
               </div>
 
               <div v-if="!isProjectCollapsed(group.projectKey)" class="ml-6 pl-1">
+                <button
+                  v-if="hasProjectDraft(group)"
+                  type="button"
+                  :data-testid="`workspace-project-draft-session-${groupIndex}`"
+                  class="mb-1 flex h-8 w-full items-center gap-1.5 rounded-[10px] px-1 text-left text-[13px]"
+                  :class="
+                    newChatActive
+                      ? 'bg-[var(--bg-hover)] text-[var(--text-primary)]'
+                      : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
+                  "
+                  @click="openDraftSession"
+                >
+                  <MessageSquare class="size-3.5 shrink-0" :stroke-width="1.7" />
+                  <span class="min-w-0 flex-1 truncate">{{ $t('workspace.newSession') }}</span>
+                </button>
                 <div v-for="session in group.sessions" :key="session.id" class="mb-1">
                   <div
                     :data-testid="`session-row-${session.id}`"

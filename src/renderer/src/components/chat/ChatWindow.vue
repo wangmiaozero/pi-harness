@@ -298,13 +298,14 @@ const visibleCelebrationReply = computed(() => {
 async function onSend(
   imageModel: ComposerImageModelTarget | null = null,
   mode?: AgentMode,
-  literal = false
+  literal = false,
+  promptOverride?: string
 ) {
   const key = workspace.draftKey
   if (pendingDrafts.value.has(key)) return
   pendingDrafts.value.set(key, imageModel ? 'image' : 'message')
   try {
-    await sendDraft(imageModel, mode, literal)
+    await sendDraft(imageModel, mode, literal, promptOverride)
   } finally {
     pendingDrafts.value.delete(key)
   }
@@ -313,9 +314,10 @@ async function onSend(
 function composeDraftRequest(
   imageModel: ComposerImageModelTarget | null,
   mode: AgentMode | undefined,
-  literal: boolean
+  literal: boolean,
+  promptOverride?: string
 ) {
-  const text = workspace.draft.trim()
+  const text = promptOverride ?? workspace.draft.trim()
   const selectedSkillName = imageModel ? null : workspace.draftSkill
   const skillInvocation =
     imageModel || literal
@@ -378,12 +380,14 @@ function onQueue(mode?: AgentMode) {
 async function sendDraft(
   imageModel: ComposerImageModelTarget | null,
   mode: AgentMode | undefined,
-  literal: boolean
+  literal: boolean,
+  promptOverride?: string
 ) {
   const { text, skillInvocation, runtimeText, displayText, images } = composeDraftRequest(
     imageModel,
     mode,
-    literal
+    literal,
+    promptOverride
   )
   const draftKey = workspace.draftKey
   if (!displayText && !images.length) return

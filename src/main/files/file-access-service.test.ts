@@ -142,6 +142,26 @@ describe.skipIf(process.platform === 'win32')('FileAccessService canonical roots
   })
 })
 
+describe('FileAccessService media destinations', () => {
+  it('writes into a registered media root but never outside it', async () => {
+    const base = await realpath(await mkdtemp(path.join(tmpdir(), 'pi-harness-media-root-')))
+    try {
+      const mediaRoot = path.join(base, 'app-profile')
+      const access = new FileAccessService()
+      access.allowMediaRoot(mediaRoot)
+      const target = path.join(mediaRoot, 'generate', 'image')
+      await expect(access.assertMediaWritable(target)).resolves.toBe(target)
+      await expect(access.assertMediaWritable(path.join(base, 'elsewhere'))).rejects.toMatchObject({
+        code: 'PATH_DENIED'
+      })
+      // A media root is not a general write grant for the renderer.
+      await expect(access.assertWritable(target)).rejects.toMatchObject({ code: 'PATH_DENIED' })
+    } finally {
+      await rm(base, { recursive: true, force: true })
+    }
+  })
+})
+
 describe('FileAccessService missing paths', () => {
   it('reports a known project folder that was deleted as not found', async () => {
     const base = await mkdtemp(path.join(tmpdir(), 'pi-harness-deleted-project-'))

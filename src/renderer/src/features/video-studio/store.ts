@@ -1,0 +1,239 @@
+import { defineStore } from 'pinia'
+import { computed, ref, shallowRef } from 'vue'
+import type {
+  VideoGenerationRequest,
+  VideoOutputTarget,
+  VideoSourceImage,
+  VideoTaskView
+} from '@shared/video/types'
+import { callApi, getApi, getErrorMessage } from '@renderer/composables/useApi'
+import { useMediaSessions } from '@renderer/features/media-sessions/store'
+
+function isCancelled(failure: unknown): boolean {
+  if (!failure || typeof failure !== 'object') return false
+  const record = failure as { details?: unknown; context?: unknown }
+  return [record.details, record.context].some(
+    (value) =>
+      !!value && typeof value === 'object' && (value as { cancelled?: boolean }).cancelled === true
+  )
+}
+
+export interface VideoPromptInput {
+  providerKey: string
+  modelId: string
+  prompt: string
+  mode: 't2v' | 'i2v'
+  sourceImage?: VideoSourceImage
+  /** Data URL used for the user bubble thumbnail. */
+  imageUrl?: string
+  size?: string
+  aspectRatio?: string
+  resolution?: string
+  duration?: number
+  generateAudio?: boolean
+  /** Passed straight through: the media sidebar chose it. */
+  target?: VideoOutputTarget
+}
+
+/**
+ * One chat-style turn: what the user asked for and the task it produced.
+ * Tasks restored from disk have no prompt (prompts are never persisted), so
+ * they render as history-only assistant cards.
+ */
+export interface VideoTimelineEntry {
+  key: string
+  operationId: string | null
+  /** Media session that owns the turn; older tasks carry the record's value. */
+  sessionId: string | null
+  prompt: string
+  mode: 't2v' | 'i2v'
+  imageUrl: string | null
+  task: VideoTaskView | null
+  error: string
+  pending: boolean
+  createdAt: number
+}
+
+export const useVideoStudio = defineStore('video-studio', () => {
+  const mediaSessions = useMediaSessions()
+  const entries = shallowRef<VideoTimelineEntry[]>([])
+  /** The timeline shows one media session at a time. */
+  const visibleEntries = computed(() => {
+    const activeId = mediaSessions.active.video ?? null
+    if (!activeId) return entries.value
+    return entries.value.filter(
+      (entry) => mediaSessions.ownerOf('video', entry.sessionId) === activeId
+    )
+  })
+  const prompt = ref('')
+  const generateAudio = ref(false)
+  const source = shallowRef<VideoSourceImage | null>(null)
+  const sourceUrl = ref('')
+  const running = ref(false)
+  const loading = ref(false)
+  const error = ref('')
+  let activeKey: string | null = null
+  let activeRequestId: string | null = null
+  let load: Promise<void> | undefined
+
+  function sortEntries(): void {
+    entries.value = [...entries.value].sort((a, b) => a.createdAt - b.createdAt)
+  }
+
+  function patchEntry(key: string, patch: Partial<VideoTimelineEntry>): void {
+    entries.value = entries.value.map((entry) =>
+      entry.key === key ? { ...entry, ...patch } : entry
+    )
+  }
+
+  function findByOperation(operationId: string): VideoTimelineEntry | undefined {
+    return entries.value.find((entry) => entry.operationId === operationId)
+  }
+
+  function mergeTask(task: VideoTaskView): void {
+    const existing = findByOperation(task.operationId)
+    if (existing) {
+      patchEntry(existing.key, { task, pending: false })
+      return
+    }
+    entries.value = [
+      ...entries.value,
+      {
+        key: crypto.randomUUID(),
+        operationId: task.operationId,
+        sessionId: task.sessionId,
+        prompt: '',
+        mode: task.mode,
+        imageUrl: null,
+        task,
+        error: '',
+        pending: false,
+        createdAt: task.createdAt
+      }
+    ]
+    sortEntries()
+  }
+
+  function loadTasks(): Promise<void> {
+    if (load) return load
+    loading.value = true
+    load = callApi(() => getApi().video.list(50))
+      .then((list) => {
+        for (const task of [...list].sort((a, b) => a.createdAt - b.createdAt)) mergeTask(task)
+        sortEntries()
+      })
+      .catch(() => {
+        load = undefined
+      })
+      .finally(() => {
+        loading.value = false
+      })
+    return load
+  }
+
+  function setSource(image: VideoSourceImage | null, url = ''): void {
+    source.value = image
+    sourceUrl.value = url
+  }
+
+  async function run(input: VideoPromptInput): Promise<void> {
+    if (running.value) return
+    const key = crypto.randomUUID()
+    const requestId = crypto.randomUUID()
+    const sessionId = mediaSessions.ensure('video')
+    activeKey = key
+    activeRequestId = requestId
+    running.value = true
+    error.value = ''
+    entries.value = [
+      ...entries.value,
+      {
+        key,
+        operationId: null,
+        sessionId,
+        prompt: input.prompt,
+        mode: input.mode,
+        imageUrl: input.imageUrl ?? null,
+        task: null,
+        error: '',
+        pending: true,
+        createdAt: Date.now()
+      }
+    ]
+    try {
+      const request: VideoGenerationRequest & { requestId: string } = {
+        providerKey: input.providerKey,
+        modelId: input.modelId,
+        mode: input.mode,
+        prompt: input.prompt,
+        sessionId,
+        requestId,
+        ...(input.sourceImage ? { sourceImage: input.sourceImage } : {}),
+        ...(input.size ? { size: input.size } : {}),
+        ...(input.aspectRatio ? { aspectRatio: input.aspectRatio } : {}),
+        ...(input.resolution ? { resolution: input.resolution } : {}),
+        ...(input.duration ? { duration: input.duration } : {}),
+        ...(input.generateAudio ? { generateAudio: true } : {}),
+        ...(input.target ? { target: input.target } : {})
+      }
+      const result = await callApi(() => getApi().video.generate(request))
+      if (activeKey !== key) return
+      patchEntry(key, {
+        operationId: result.task.operationId,
+        task: result.task,
+        pending: false
+      })
+    } catch (failure) {
+      const message = isCancelled(failure) ? '' : getErrorMessage(failure)
+      if (activeKey === key) patchEntry(key, { pending: false, error: message })
+      if (message) error.value = message
+    } finally {
+      if (activeKey === key) {
+        activeKey = null
+        activeRequestId = null
+        running.value = false
+      }
+    }
+  }
+
+  async function stop(): Promise<void> {
+    const requestId = activeRequestId
+    const key = activeKey
+    if (!requestId) return
+    activeKey = null
+    activeRequestId = null
+    running.value = false
+    await callApi(() => getApi().video.cancel(requestId)).catch(() => undefined)
+    if (key) patchEntry(key, { pending: false })
+    load = undefined
+    await loadTasks().catch(() => undefined)
+  }
+
+  /** Read-only: re-query an existing task (and retry its download when needed). */
+  async function query(operationId: string): Promise<void> {
+    error.value = ''
+    try {
+      const result = await callApi(() => getApi().video.query(operationId))
+      mergeTask(result.task)
+    } catch (failure) {
+      error.value = getErrorMessage(failure)
+    }
+  }
+
+  return {
+    entries,
+    visibleEntries,
+    prompt,
+    generateAudio,
+    source,
+    sourceUrl,
+    running,
+    loading,
+    error,
+    loadTasks,
+    setSource,
+    run,
+    stop,
+    query
+  }
+})

@@ -6,7 +6,7 @@ import type { ActiveModel, ModelDefinition } from '@shared/types/domain'
 import type { ModelForm } from '@shared/schemas/domain'
 import { modelFormSchema, setActiveModelSchema } from '@shared/schemas/domain'
 import type { JsonStore } from '../services/storage'
-import type { AppMetadata } from '../services/metadata-store'
+import type { AppMetadata, ModelMeta } from '../services/metadata-store'
 import { modelMetaKey } from '../services/metadata-store'
 import { NotFoundError, ValidationError } from '../services/errors'
 import type { PiConfigService, WriteOptions } from '../pi/config-service'
@@ -203,13 +203,7 @@ export class ModelService {
       ...prevMeta,
       displayName: form.displayName,
       enabled: form.enabled,
-      capabilities: {
-        text: true,
-        vision: form.vision,
-        tools: form.tools,
-        reasoning: form.reasoning,
-        streaming: form.streaming
-      },
+      ...mergeMediaMeta(prevMeta, form),
       updatedAt: Date.now(),
       createdAt: prevMeta?.createdAt ?? Date.now()
     }
@@ -330,25 +324,68 @@ export class ModelService {
     form: ModelForm
   ): Promise<void> {
     const meta = await this.metadata.read()
+    const key = modelMetaKey(providerKey, modelId)
+    const prevMeta = meta.models[key]
     const now = Date.now()
     await this.metadata.write({
       ...meta,
       models: {
         ...meta.models,
-        [modelMetaKey(providerKey, modelId)]: {
+        [key]: {
+          ...prevMeta,
           displayName: form.displayName,
           enabled: form.enabled,
-          capabilities: {
-            text: true,
-            vision: form.vision,
-            tools: form.tools,
-            reasoning: form.reasoning,
-            streaming: form.streaming
-          },
-          createdAt: now,
+          ...mergeMediaMeta(prevMeta, form),
+          createdAt: prevMeta?.createdAt ?? now,
           updatedAt: now
         }
       }
     })
+  }
+}
+
+/**
+ * Preserve every capability the form does not control (a model may keep a
+ * declared `image`/`video` flag, and older metadata may hold keys this build
+ * does not know). Replacing the object used to silently drop media flags.
+ */
+export function mergeMediaMeta(
+  prevMeta: ModelMeta | undefined,
+  form: ModelForm
+): Pick<ModelMeta, 'capabilities' | 'media'> {
+  const prevCapabilities = prevMeta?.capabilities ?? {}
+  const media = form.media
+  const capabilities: ModelMeta['capabilities'] = {
+    ...prevCapabilities,
+    text: true,
+    vision: form.vision,
+    tools: form.tools,
+    reasoning: form.reasoning,
+    streaming: form.streaming
+  }
+  if (media?.image !== undefined) capabilities.image = media.image
+  if (media?.video !== undefined) capabilities.video = media.video ?? undefined
+
+  const prevMedia = prevMeta?.media
+  const nextMedia: ModelMeta['media'] = media
+    ? {
+        ...prevMedia,
+        ...(media.protocol !== undefined ? { protocol: media.protocol ?? undefined } : {}),
+        ...(media.parameterFormat !== undefined
+          ? { parameterFormat: media.parameterFormat ?? undefined }
+          : {}),
+        ...(media.generationDefaults !== undefined
+          ? { generationDefaults: media.generationDefaults ?? undefined }
+          : {}),
+        ...(media.overrides !== undefined ? { overrides: media.overrides ?? undefined } : {}),
+        ...(media.customJson !== undefined
+          ? { customJson: media.customJson ?? undefined }
+          : {})
+      }
+    : prevMedia
+
+  return {
+    capabilities,
+    ...(nextMedia ? { media: nextMedia } : {})
   }
 }

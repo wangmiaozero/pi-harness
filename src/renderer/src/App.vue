@@ -156,7 +156,9 @@ onBeforeUnmount(() => {
   <ChristmasThemeOffer />
   <Toaster
     :theme="toasterTheme"
-    :position="router.currentRoute.value.name === 'images' ? 'top-right' : 'bottom-right'"
+    :position="
+      String(router.currentRoute.value.name ?? '').startsWith('media') ? 'top-right' : 'bottom-right'
+    "
     :toast-options="{ class: 'pi-harness-toast' }"
   />
   <div

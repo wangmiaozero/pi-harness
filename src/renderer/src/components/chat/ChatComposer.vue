@@ -127,9 +127,16 @@ const PERMISSION_MODE_LABEL_KEYS: Record<string, string> = {
 
 /** Text pastes beyond this length are saved to the session temp directory. */
 const LARGE_PASTE_THRESHOLD = 8_000
+/** Prompt sent when the send button is pressed on an empty composer with history. */
+const CONTINUE_PROMPT = 'continue'
 
 const emit = defineEmits<{
-  send: [imageModel: ComposerImageModelTarget | null, mode?: AgentMode, literal?: boolean]
+  send: [
+    imageModel: ComposerImageModelTarget | null,
+    mode?: AgentMode,
+    literal?: boolean,
+    promptOverride?: string
+  ]
   queue: [mode: AgentMode]
   viewHistory: []
   abort: []
@@ -684,6 +691,16 @@ const hasUnsupportedImages = computed(
 const hasTooManyImageSources = computed(
   () => selectedImageModel.value && workspace.draftImages.length > 1
 )
+const draftEmpty = computed(() => !workspace.draft.trim())
+// A conversation that already has turns accepts an empty composer as "continue".
+const continuesHistory = computed(
+  () =>
+    draftEmpty.value &&
+    !workspace.draftSkill &&
+    workspace.draftImages.length === 0 &&
+    !selectedImageModel.value &&
+    agent.messages.length > 0
+)
 const canSend = computed(
   () =>
     !inputLocked.value &&
@@ -692,7 +709,12 @@ const canSend = computed(
     workspace.canChat &&
     (selectedImageModel.value
       ? Boolean(workspace.draft.trim())
-      : Boolean(workspace.draft.trim() || workspace.draftSkill || workspace.draftImages.length)) &&
+      : Boolean(
+          workspace.draft.trim() ||
+          workspace.draftSkill ||
+          workspace.draftImages.length ||
+          continuesHistory.value
+        )) &&
     !hasUnsupportedImages.value &&
     !hasTooManyImageSources.value
 )
@@ -717,14 +739,13 @@ function emitSend(literal = false) {
   unknownSlash.value = false
   const value = modelValue.value
   const slash = value.indexOf('/')
-  emit(
-    'send',
+  const target =
     selectedImageModel.value && slash > 0
       ? { providerKey: value.slice(0, slash), modelId: value.slice(slash + 1) }
-      : null,
-    agentMode.value,
-    ...(literal ? ([true] as const) : [])
-  )
+      : null
+  if (continuesHistory.value) emit('send', target, agentMode.value, literal, CONTINUE_PROMPT)
+  else if (literal) emit('send', target, agentMode.value, true)
+  else emit('send', target, agentMode.value)
 }
 
 /** Cmd/Ctrl+Enter queues behind a running task; with nothing to wait for it sends right away. */
@@ -738,10 +759,12 @@ function queueDraft() {
     return
   }
   const slash = !workspace.draftSkill && parseChatSlashInput(workspace.draft)
+  // "continue" has no text to queue, so an empty composer always sends right away.
   const queueable =
     Boolean(sessions.currentId) &&
     !selectedImageModel.value &&
     !slash &&
+    !continuesHistory.value &&
     (busy.value || queuedItems.value.length > 0)
   if (!queueable) {
     if (canSend.value || slash) emitSend()

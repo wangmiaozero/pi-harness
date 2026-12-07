@@ -97,6 +97,15 @@ export function harnessOrchestrationPath(): string {
   return path.join(userData(), 'harness-orchestration.json')
 }
 
+/**
+ * Generated media for a plain session: `<userData>/generate/image` and
+ * `<userData>/generate/video`. The app's own profile folder, never the open
+ * project, so a media page never writes into the folder Home has open.
+ */
+export function appGeneratedMediaPath(kind: 'image' | 'video'): string {
+  return path.join(userData(), 'generate', kind)
+}
+
 /** Pi-Harness metadata file (Electron userData). */
 export function appMetadataPath(): string {
   return path.join(userData(), 'metadata.json')

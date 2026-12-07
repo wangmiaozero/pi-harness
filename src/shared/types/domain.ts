@@ -27,6 +27,8 @@ export interface ModelCapabilities {
   reasoning?: boolean
   audio?: boolean
   image?: boolean
+  /** Declared video generation modes; Pi-Harness-only, never written to Pi config. */
+  video?: import('../video/types').VideoCapabilities
   streaming?: boolean
 }
 

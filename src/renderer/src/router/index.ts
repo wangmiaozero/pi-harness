@@ -14,11 +14,33 @@ const router = createRouter({
       meta: { title: 'Workspace', i18nKey: 'nav.workspace' }
     },
     {
-      path: '/images',
-      name: 'images',
-      component: () => import('@renderer/views/ImagesView.vue'),
-      meta: { title: 'Images', i18nKey: 'imageStudio.title' }
+      path: '/media',
+      component: () => import('@renderer/views/MediaView.vue'),
+      meta: { title: 'Media', i18nKey: 'nav.media' },
+      children: [
+        { path: '', redirect: '/media/image' },
+        {
+          path: 'prompt',
+          name: 'media-prompt',
+          component: () => import('@renderer/views/PromptStudioView.vue'),
+          meta: { title: 'Prompt', i18nKey: 'promptStudio.title' }
+        },
+        {
+          path: 'image',
+          name: 'media-image',
+          component: () => import('@renderer/views/ImagesView.vue'),
+          props: { embedded: true },
+          meta: { title: 'Images', i18nKey: 'imageStudio.title' }
+        },
+        {
+          path: 'video',
+          name: 'media-video',
+          component: () => import('@renderer/views/VideoStudioView.vue'),
+          meta: { title: 'Video', i18nKey: 'videoStudio.title' }
+        }
+      ]
     },
+    { path: '/images', redirect: '/media/image' },
     {
       path: '/git',
       name: 'git',

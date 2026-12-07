@@ -2,39 +2,27 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createServer, type ServerResponse } from 'node:http'
 import { once } from 'node:events'
-import type { Locator } from '@playwright/test'
 import { expect, test } from './fixtures'
 
 const modelId = 'gpt-image-2-2026-04-21'
-
-async function waitForTemplateArt(studio: Locator): Promise<void> {
-  const templates = studio.getByTestId(/^image-template-/)
-  await expect(templates).toHaveCount(8)
-  await templates.locator('.image-template__art').evaluateAll(async (elements) => {
-    const sources = new Set(elements.map((element) => getComputedStyle(element).backgroundImage))
-    await Promise.all(
-      Array.from(sources, (source) => {
-        const image = new Image()
-        image.src = source.slice(5, -2)
-        return image.decode()
-      })
-    )
-  })
-}
 
 test('opens Images below Home and shows the gallery with a floating composer', async ({
   page
 }, testInfo) => {
   const links = page.getByTestId('app-navigation-rail').locator('nav a')
-  await expect(links.nth(1)).toHaveAttribute('href', '#/images')
+  await expect(links.nth(1)).toHaveAttribute('href', '#/media')
   await links.nth(1).click()
   const studio = page.getByTestId('image-studio')
   await expect(studio).toBeVisible()
-  await expect(studio.getByTestId('image-studio-featured')).toHaveAttribute('aria-pressed', 'true')
+  // The image page is a single panel now: no featured/templates sections.
+  await expect(studio.getByTestId('image-studio-featured')).toHaveCount(0)
+  await expect(studio.getByTestId('image-studio-templates')).toHaveCount(0)
+  await expect(studio.getByTestId('image-studio-library')).toHaveCount(0)
+  await expect(studio.getByText('生成的图像会保存在这里。')).toBeVisible()
   const model = studio.getByRole('button', { name: '选择模型' })
   await model.click()
   await expect(page.getByRole('option', { name: '暂无已配置的图像模型' })).toBeDisabled()
-  await expect(page).toHaveURL(/#\/images$/)
+  await expect(page).toHaveURL(/#\/media\/image$/)
   await model.press('Escape')
   await expect(studio.getByRole('button', { name: '输出尺寸' })).toHaveCount(0)
   await expect(studio.getByRole('button', { name: '生成强度' })).toHaveCount(0)
@@ -45,23 +33,7 @@ test('opens Images below Home and shows the gallery with a floating composer', a
   const promptBox = (await prompt.boundingBox())!
   expect(promptBox.y).toBeGreaterThan(galleryBox.y + galleryBox.height * 0.65)
   expect(promptBox.y).toBeLessThan(galleryBox.y + galleryBox.height)
-  await waitForTemplateArt(studio)
   await page.screenshot({ path: testInfo.outputPath('image-studio-layout.png') })
-
-  await studio.getByTestId('image-studio-templates').click()
-  const landscape = studio.getByRole('button', { name: '高山蓝调时刻' })
-  await expect(landscape).toHaveAccessibleDescription(/胶片摄影/)
-  await waitForTemplateArt(studio)
-  await page.screenshot({ path: testInfo.outputPath('image-studio-templates.png') })
-  await landscape.click()
-  const templateDialog = page.getByTestId('image-template-dialog')
-  await expect(templateDialog).toBeVisible()
-  await expect(templateDialog).toContainText('胶片摄影')
-  await expect(templateDialog.getByText('生成强度')).toHaveCount(0)
-  await expect(templateDialog.getByRole('heading', { name: '高山蓝调时刻' })).toBeVisible()
-  await templateDialog.getByTestId('image-template-apply').click()
-  await expect(templateDialog).toHaveCount(0)
-  await expect(prompt).toHaveValue(/胶片摄影/)
 })
 
 test('selects image models from all configured providers including hidden models and uses their chosen strength', async ({
@@ -122,8 +94,8 @@ test('selects image models from all configured providers including hidden models
 
     await page.reload()
     await expect(page.getByTestId('startup-animation')).toHaveCount(0)
-    await page.locator('a[href="#/images"]').click()
-    await expect(page).toHaveURL(/#\/images$/)
+    await page.locator('a[href="#/media"]').click()
+    await expect(page).toHaveURL(/#\/media\/image$/)
 
     const studio = page.getByTestId('image-studio')
     await studio.getByRole('button', { name: '选择模型' }).click()
@@ -136,14 +108,13 @@ test('selects image models from all configured providers including hidden models
     ).toBeEnabled()
     const second = vendors.filter({ hasText: 'Second Studio' })
     await second.hover()
-    await waitForTemplateArt(studio)
     await page.screenshot({ path: testInfo.outputPath('image-studio-model-menu.png') })
     await page
       .locator('[data-select-cascade-submenu]')
       .getByRole('option', { name: modelId })
       .click()
     await expect(page.getByTestId('image-studio-model')).toContainText(modelId)
-    await expect(page).toHaveURL(/#\/images$/)
+    await expect(page).toHaveURL(/#\/media\/image$/)
     const quality = studio.getByRole('button', { name: '生成强度' })
     await quality.click()
     const slider = page.getByRole('dialog', { name: '生成强度' }).getByRole('slider')
@@ -183,7 +154,6 @@ test('selects image models from all configured providers including hidden models
     expect(requests[1]?.body).not.toContain('response_format')
 
     await page.reload()
-    await page.getByTestId('image-studio-library').click()
     await expect(card).toHaveCount(2)
     await expect(card.first().getByRole('img')).toBeVisible()
     await card.first().getByRole('button', { name: '生成结果' }).click()

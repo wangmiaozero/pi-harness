@@ -2,6 +2,7 @@ export const NAV_ITEM_IDS = [
   'workspace',
   'git',
   'ai-sessions',
+  'media',
   'models',
   'skills',
   'settings'
@@ -15,6 +16,15 @@ export const OVERFLOW_NAV_ITEM_IDS: readonly NavItemId[] = ['git', 'ai-sessions'
 
 const NAV_ITEM_ID_SET = new Set<string>(NAV_ITEM_IDS)
 
+/** Renamed ids that may still exist in an already saved order. */
+const LEGACY_NAV_ITEM_IDS: Record<string, NavItemId> = { images: 'media' }
+
+function normalizeNavItemId(value: unknown): NavItemId | null {
+  if (typeof value !== 'string') return null
+  if (isNavItemId(value)) return value
+  return LEGACY_NAV_ITEM_IDS[value] ?? null
+}
+
 export function isNavItemId(value: unknown): value is NavItemId {
   return typeof value === 'string' && NAV_ITEM_ID_SET.has(value)
 }
@@ -23,8 +33,9 @@ export function normalizeNavOrder(value: unknown): NavItemId[] {
   const seen = new Set<NavItemId>()
   const next: NavItemId[] = []
   if (Array.isArray(value)) {
-    for (const item of value) {
-      if (!isNavItemId(item) || seen.has(item)) continue
+    for (const entry of value) {
+      const item = normalizeNavItemId(entry)
+      if (!item || seen.has(item)) continue
       seen.add(item)
       next.push(item)
     }

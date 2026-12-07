@@ -7,6 +7,11 @@ import type {
 } from '../workspace/celebration-gift'
 import type { ImageModelSize, ImageQuality } from '../models/image-model'
 import type {
+  VideoGenerationRequest,
+  VideoGenerationResult,
+  VideoTaskView
+} from '../video/types'
+import type {
   MarketInstalled,
   MarketInstallResult,
   MarketProgress,
@@ -807,6 +812,15 @@ export interface AppSettings {
   composerFireEnabled: boolean
   desktopPet: DesktopPetSettings
   navOrder: NavItemId[]
+  /** Media generation output locations; Pi-Harness-only (never written to Pi config). */
+  media?: MediaSettings
+}
+
+export interface MediaSettings {
+  /** Empty = `<workspace>/generate/video`. Relative paths resolve under the open workspace. */
+  videoFolder: string
+  /** Empty = `<workspace>/generate/image`. Relative paths resolve under the open workspace. */
+  imageFolder: string
 }
 
 export interface NotificationEvent {
@@ -1117,6 +1131,35 @@ export interface PiSwitchAPI {
     setFastMode(enabled: boolean): Promise<boolean>
     invokeImage(input: ImageModelRequest & { requestId?: string }): Promise<ImageModelResult>
     cancelImage(requestId: string): Promise<void>
+    /** Writes a generated image to the session media folder or a project folder. */
+    saveImage(input: import('../media/output').ImageSaveRequest): Promise<import('../media/output').SavedMediaFile>
+  }
+  media: {
+    /**
+     * Generated media may only be written into one of these folders: the
+     * projects Home imports plus folders added on the media pages.
+     * `revision` changes when that list does, so a panel can refresh itself.
+     */
+    listProjects(): Promise<{ roots: string[]; revision: number }>
+    /** Register a folder the native picker already granted. */
+    addProject(root: string): Promise<string[]>
+    removeProject(root: string): Promise<string[]>
+  }
+  video: {
+    generate(
+      input: VideoGenerationRequest & { requestId?: string }
+    ): Promise<VideoGenerationResult>
+    query(operationId: string): Promise<VideoGenerationResult>
+    list(limit?: number): Promise<VideoTaskView[]>
+    cancel(requestId: string): Promise<void>
+  }
+  promptStudio: {
+    generate(
+      input: import('../prompt-studio/types').PromptStudioGenerateInput
+    ): Promise<import('../prompt-studio/types').PromptStudioResult>
+    adjust(
+      input: import('../prompt-studio/types').PromptStudioAdjustInput
+    ): Promise<import('../prompt-studio/types').PromptStudioResult>
   }
   config: {
     read(): Promise<RawConfig>

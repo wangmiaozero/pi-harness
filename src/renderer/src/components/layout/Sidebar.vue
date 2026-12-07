@@ -9,7 +9,7 @@ import {
   Home,
   GitBranch,
   History,
-  Image,
+  Clapperboard,
   MoreHorizontal
 } from '@lucide/vue'
 import { useSettingsStore } from '@renderer/stores/settings'
@@ -46,8 +46,8 @@ const mingPlumBranchUrl = computed(() =>
 
 const catalog = computed(
   (): Record<
-    NavItemId | 'images',
-    { name: NavItemId | 'images'; to: string; icon: typeof Home; label: string }
+    NavItemId,
+    { name: NavItemId; to: string; icon: typeof Home; label: string }
   > => ({
     'ai-sessions': {
       name: 'ai-sessions',
@@ -61,11 +61,11 @@ const catalog = computed(
       icon: Home,
       label: t('nav.home')
     },
-    images: {
-      name: 'images',
-      to: '/images',
-      icon: Image,
-      label: t('nav.images')
+    media: {
+      name: 'media',
+      to: '/media',
+      icon: Clapperboard,
+      label: t('nav.media')
     },
     models: {
       name: 'models',
@@ -97,7 +97,7 @@ const catalog = computed(
 const moreOpen = ref(false)
 const visibleItems = computed(() => [
   catalog.value.workspace,
-  catalog.value.images,
+  catalog.value.media,
   catalog.value.models
 ])
 const overflowItems = computed(() =>

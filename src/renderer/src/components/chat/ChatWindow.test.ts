@@ -335,3 +335,41 @@ it('hides unknown context usage and colors the icon only above 80%', async () =>
     wrapper.unmount()
   }
 })
+
+it('sends the continue prompt forwarded by an empty composer with history', async () => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    }
+  )
+  Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: vi.fn() })
+  window.piSwitch = { on: vi.fn(() => () => undefined) } as unknown as PiSwitchAPI
+  setActivePinia(createPinia())
+  const agent = useAgentStore()
+  const sessions = useSessionStore()
+  const workspace = useWorkspaceStore()
+  sessions.addTransientSession('session-1', '/project', 'Plan')
+  sessions.selectSession('session-1')
+  workspace.draft = ''
+  agent.messages = [{ role: 'user', content: 'Plan the refactor' }]
+  const send = vi.spyOn(agent, 'send').mockResolvedValue('session-1')
+  const wrapper = shallowMount(ChatWindow, { global: { plugins: [i18n] } })
+  try {
+    wrapper.getComponent<typeof ChatComposer>(ChatComposer).vm.$emit('send', null, 'agent', false, 'continue')
+    await flushPromises()
+    expect(send).toHaveBeenCalledWith(
+      'session-1',
+      null,
+      'continue',
+      agent.toolPreset,
+      [],
+      'continue',
+      'auto',
+      'steer'
+    )
+  } finally {
+    wrapper.unmount()
+  }
+})

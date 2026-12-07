@@ -771,3 +771,110 @@ describe('ChatComposer missing project folder', () => {
     expect(setModel).not.toHaveBeenCalled()
   })
 })
+
+describe('ChatComposer empty draft continue', () => {
+  function conversationWithHistory(history: 'loaded' | 'empty') {
+    const sessions = useSessionStore()
+    const workspace = useWorkspaceStore()
+    const agent = useAgentStore()
+    workspace.projectRoots = ['/code/test']
+    workspace.pickedCwd = '/code/test'
+    sessions.addTransientSession('session-1', '/code/test', 'hello')
+    sessions.selectSession('session-1')
+    agent.messages = history === 'loaded' ? [{ role: 'user', content: 'hello' }] : []
+    return { sessions, workspace, agent }
+  }
+
+  it('sends continue from the send button when the conversation has history', async () => {
+    conversationWithHistory('loaded')
+    const wrapper = mount(ChatComposer, {
+      attachTo: document.body,
+      props: { soundEnabled: false },
+      global: { plugins: [i18n] }
+    })
+    const button = wrapper.get('.command-execute-button')
+    expect(button.attributes('disabled')).toBeUndefined()
+
+    await button.trigger('click')
+
+    expect(wrapper.emitted('send')).toEqual([[null, 'agent', false, 'continue']])
+  })
+
+  it('sends continue from the keyboard when the conversation has history', async () => {
+    conversationWithHistory('loaded')
+    const wrapper = mount(ChatComposer, {
+      attachTo: document.body,
+      props: { soundEnabled: false },
+      global: { plugins: [i18n] }
+    })
+
+    await wrapper.get('[data-testid="composer-editor"]').trigger('keydown', {
+      key: 'Enter',
+      keyCode: 13
+    })
+
+    expect(wrapper.emitted('send')).toEqual([[null, 'agent', false, 'continue']])
+  })
+
+  it('keeps the send button disabled without history', async () => {
+    conversationWithHistory('empty')
+    const wrapper = mount(ChatComposer, {
+      attachTo: document.body,
+      props: { soundEnabled: false },
+      global: { plugins: [i18n] }
+    })
+
+    expect(wrapper.get('.command-execute-button').attributes('disabled')).toBeDefined()
+    await wrapper.get('[data-testid="composer-editor"]').trigger('keydown', {
+      key: 'Enter',
+      keyCode: 13
+    })
+    expect(wrapper.emitted('send')).toBeUndefined()
+  })
+
+  it('keeps the typed text instead of continue', async () => {
+    const { workspace } = conversationWithHistory('loaded')
+    const wrapper = mount(ChatComposer, {
+      attachTo: document.body,
+      props: { soundEnabled: false },
+      global: { plugins: [i18n] }
+    })
+    const editor = wrapper.get('[data-testid="composer-editor"]')
+    editor.element.textContent = 'carry on'
+    await editor.trigger('input')
+    expect(workspace.draft).toBe('carry on')
+
+    await wrapper.get('.command-execute-button').trigger('click')
+
+    expect(wrapper.emitted('send')).toEqual([[null, 'agent']])
+  })
+})
+
+describe('ChatComposer continue while a task runs', () => {
+  it('sends continue instead of queueing an empty composer', async () => {
+    const sessions = useSessionStore()
+    const workspace = useWorkspaceStore()
+    const agent = useAgentStore()
+    workspace.projectRoots = ['/code/test']
+    workspace.pickedCwd = '/code/test'
+    sessions.addTransientSession('session-1', '/code/test', 'hello')
+    sessions.selectSession('session-1')
+    agent.messages = [{ role: 'user', content: 'hello' }]
+    agent.runningIds = ['session-1']
+
+    const wrapper = mount(ChatComposer, {
+      attachTo: document.body,
+      props: { soundEnabled: false },
+      global: { plugins: [i18n] }
+    })
+    await wrapper.get('[data-testid="composer-editor"]').trigger('keydown', {
+      key: 'Enter',
+      code: 'KeyQ',
+      ctrlKey: true,
+      keyCode: 13
+    })
+
+    expect(wrapper.emitted('queue')).toBeUndefined()
+    expect(wrapper.emitted('send')).toEqual([[null, 'agent', false, 'continue']])
+  })
+})
