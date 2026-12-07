@@ -118,6 +118,17 @@ test('image studio writes to the default folder and to an imported project', asy
     await expect(userTurns.last()).toContainText('please fail on this one')
     await expect(studio.locator('form .image-studio__error')).toHaveCount(0)
     await expect(studio.getByTestId('studio-image')).toHaveCount(1)
+
+    // Deleting a session after a newer one exists must not carry its gallery
+    // into the new session.
+    const sessionRows = sidebar.locator('[data-testid^="media-session-row-"]')
+    await sidebar.getByTestId('media-new-session').click()
+    await expect(sessionRows).toHaveCount(2)
+    await expect(studio.getByTestId('studio-image')).toHaveCount(0)
+    await sidebar.locator('[data-testid^="media-session-delete-"]').first().click()
+    await expect(sessionRows).toHaveCount(1)
+    await expect(sessionRows.first()).toHaveAttribute('aria-pressed', 'true')
+    await expect(studio.getByTestId('studio-image')).toHaveCount(0)
   } finally {
     server.closeAllConnections()
     await new Promise<void>((resolve) => server.close(() => resolve()))
