@@ -5,6 +5,7 @@ import { useAgentStore } from './agent'
 import { useChatGptAccounts } from './chatgpt-accounts'
 import { useModelsStore } from './models'
 import { useSessionStore } from './sessions'
+import { useWorkspaceStore } from './workspace'
 import type { AgentMessage } from '@shared/types/workspace'
 describe('agent store new-session handshake', () => {
   beforeEach(() => {
@@ -151,6 +152,42 @@ describe('agent store new-session handshake', () => {
     expect(sessions.items[0]).toMatchObject({ id: 'session-new', transient: true })
   })
 
+  it('binds a new session to the project it was sent from when the user switches away before Pi starts', async () => {
+    let resolveStart!: (value: { sessionId: string; cwd: string }) => void
+    const start = vi.fn(
+      () =>
+        new Promise<{ sessionId: string; cwd: string }>((resolve) => {
+          resolveStart = resolve
+        })
+    )
+    const bindSession = vi.fn().mockResolvedValue(undefined)
+    window.piSwitch = {
+      agent: { start, prompt: vi.fn().mockResolvedValue(null) },
+      workspace: { bindSession, sync: vi.fn().mockResolvedValue({ folders: [], name: '' }) }
+    } as unknown as PiSwitchAPI
+
+    const workspace = useWorkspaceStore()
+    workspace.projectRoots = ['/code/first']
+    workspace.pickedCwd = '/code/first'
+    const agent = useAgentStore()
+    const sending = agent.send(null, '/code/first', 'hello', 'default')
+
+    // The user switches to another project while Pi is still starting.
+    workspace.projectRoots = ['/code/second']
+    workspace.pickedCwd = '/code/second'
+    resolveStart({ sessionId: 'first-session', cwd: '/code/first' })
+    await sending
+    await vi.waitFor(() => expect(bindSession).toHaveBeenCalled())
+
+    expect(bindSession).toHaveBeenCalledWith(
+      'first-session',
+      'session:first-session',
+      [expect.objectContaining({ path: '/code/first', role: 'main' })],
+      expect.any(String)
+    )
+    expect(useSessionStore().items[0]).toMatchObject({ id: 'first-session', cwd: '/code/first' })
+  })
+
   it.each([false, true])(
     'reconciles the first user message after a native system message (image: %s)',
     async (withImage) => {
@@ -287,6 +324,88 @@ describe('agent store new-session handshake', () => {
     })
     expect(agent.messages[0]).toMatchObject({ role: 'user', content: 'Read the project' })
     expect(get).not.toHaveBeenCalled()
+  })
+
+  it('keeps the first prompt after switching away from a persisted conversation', async () => {
+    let onEvent: ((payload: unknown) => void) | undefined
+    const prompt: AgentMessage = { role: 'user', content: 'hello', timestamp: 1 }
+    const snapshots: Record<string, AgentMessage[]> = { a: [], b: [] }
+    window.piSwitch = {
+      on: (name: string, listener: (payload: unknown) => void) => {
+        if (name === 'agent-event') onEvent = listener
+        return () => {}
+      },
+      sessions: {
+        list: async () =>
+          ['a', 'b'].map((id) => ({
+            id,
+            cwd: '/code/project',
+            created: 'now',
+            modified: 'now',
+            messageCount: 0,
+            path: `/code/project/${id}.jsonl`
+          })),
+        get: async (id: string) => ({
+          context: { messages: snapshots[id] ?? [], entryIds: [], entryParents: {} }
+        })
+      },
+      agent: {
+        start: async () => ({ sessionId: 'a', cwd: '/code/project' }),
+        prompt: async () => null,
+        state: async () => ({ isPromptRunning: false }),
+        running: async () => [],
+        command: async () => []
+      }
+    } as unknown as PiSwitchAPI
+    const agent = useAgentStore()
+    agent.setupListeners()
+    await agent.load('a')
+    await agent.send('a', '/code/project', 'hello', 'default')
+    onEvent?.({ sessionId: 'a', event: { type: 'message_end', message: prompt } })
+    expect(agent.messages).toEqual([prompt])
+
+    // Leaving before the file has the turn, then coming back to the stale file.
+    await agent.load('b')
+    expect(agent.messages).toEqual([])
+    await agent.load('a')
+    expect(agent.messages).toEqual([prompt])
+
+    // Once the snapshot has it, the reload keeps a single copy and stops tracking.
+    snapshots.a = [prompt]
+    await agent.load('b')
+    await agent.load('a')
+    expect(agent.messages).toEqual([prompt])
+  })
+
+  it('keeps the first prompt when another conversation is opened and the chat is reopened', async () => {
+    const get = vi.fn(async () => ({
+      context: { messages: [], entryIds: [], entryParents: {} }
+    }))
+    window.piSwitch = {
+      on: vi.fn(() => () => undefined),
+      sessions: { get, list: async () => [] },
+      agent: {
+        start: async () => ({ sessionId: 'session-new', cwd: '/code/project' }),
+        prompt: async () => null,
+        state: async () => ({ isPromptRunning: true }),
+        running: async () => ['session-new'],
+        command: async () => []
+      }
+    } as unknown as PiSwitchAPI
+    const agent = useAgentStore()
+    agent.setupListeners()
+    await agent.send(null, '/code/project', 'hello', 'default')
+    expect(agent.messages).toHaveLength(1)
+
+    await agent.load('other')
+    // The other conversation never shows the first chat's prompt.
+    expect(agent.messages).toEqual([])
+
+    // The new chat has no session file yet, so its own state is the only copy.
+    await agent.load('session-new')
+    expect(agent.messages.filter((message) => message.role === 'user')).toEqual([
+      expect.objectContaining({ role: 'user', content: 'hello' })
+    ])
   })
 
   it('keeps the task running between messages and ignores an older idle snapshot', async () => {
@@ -456,6 +575,99 @@ describe('agent store new-session handshake', () => {
     releaseSnapshot([first, { ...next }])
     await refreshing
     expect(agent.messages).toEqual([first, next])
+  })
+
+  it('keeps the submitted first prompt when a reload reads a snapshot without it yet', async () => {
+    let onEvent: ((payload: unknown) => void) | undefined
+    const prompt: AgentMessage = { role: 'user', content: 'hello', timestamp: 1 }
+    const reply: AgentMessage = {
+      role: 'assistant',
+      content: [{ type: 'text', text: 'Early reply' }],
+      timestamp: 2
+    } as AgentMessage
+    let persisted: AgentMessage[] = []
+    const get = vi
+      .fn()
+      .mockImplementation(async () => ({
+        context: { messages: persisted, entryIds: [], entryParents: {} }
+      }))
+    window.piSwitch = {
+      on: (name: string, listener: (payload: unknown) => void) => {
+        if (name === 'agent-event') onEvent = listener
+        return () => {}
+      },
+      sessions: {
+        list: async () => [
+          {
+            id: 'session-new',
+            cwd: '/code/project',
+            created: 'now',
+            modified: 'now',
+            messageCount: 1,
+            firstMessage: 'hello',
+            path: '/code/project/session.jsonl'
+          }
+        ],
+        get
+      },
+      agent: {
+        start: async () => ({ sessionId: 'session-new', cwd: '/code/project' }),
+        prompt: async () => null,
+        state: async () => ({ isStreaming: true, isPromptRunning: true }),
+        running: async () => ['session-new'],
+        command: async () => []
+      }
+    } as unknown as PiSwitchAPI
+    const agent = useAgentStore()
+    agent.setupListeners()
+    await agent.send(null, '/code/project', 'hello', 'default')
+    onEvent?.({ sessionId: 'session-new', event: { type: 'agent_start' } })
+    onEvent?.({
+      sessionId: 'session-new',
+      event: { type: 'message_end', message: { role: 'user', content: 'hello', timestamp: 1 } }
+    })
+    onEvent?.({
+      sessionId: 'session-new',
+      event: {
+        type: 'message_start',
+        message: { role: 'assistant', model: 'm', provider: 'p', content: [] }
+      }
+    })
+    onEvent?.({
+      sessionId: 'session-new',
+      event: {
+        type: 'message_update',
+        assistantMessageEvent: { type: 'text_start', contentIndex: 0 }
+      }
+    })
+    onEvent?.({
+      sessionId: 'session-new',
+      event: {
+        type: 'message_update',
+        assistantMessageEvent: { type: 'text_delta', contentIndex: 0, delta: 'Early reply' }
+      }
+    })
+    // The run ending triggers a history reload whose snapshot has not written
+    // the first prompt yet: the turn must keep the user's text on screen.
+    expect(agent.streaming.streamingMessage?.content).toEqual([
+      { type: 'text', text: 'Early reply' }
+    ])
+    onEvent?.({ sessionId: 'session-new', event: { type: 'agent_end' } })
+    await vi.waitFor(() => expect(get).toHaveBeenCalled())
+    await vi.waitFor(() => expect(agent.loadingSession).toBe(false))
+    expect(agent.messages.filter((message) => message.role === 'user')).toEqual([prompt])
+    expect(agent.streaming.streamingMessage?.content).toEqual([
+      { type: 'text', text: 'Early reply' }
+    ])
+
+    // Once the file has the turn, the reload shows it once and the submitted
+    // prompt is confirmed (it rejoins the composer's recall history).
+    persisted = [prompt, reply]
+    onEvent?.({ sessionId: 'session-new', event: { type: 'agent_end' } })
+    await vi.waitFor(() => expect(get).toHaveBeenCalledTimes(2))
+    await vi.waitFor(() => expect(agent.loadingSession).toBe(false))
+    expect(agent.messages).toEqual([prompt, reply])
+    expect(agent.historyInputsFor('session-new')).toContain('hello')
   })
 
   it('uses the visible @Skill text for a new session title while sending the native command', async () => {

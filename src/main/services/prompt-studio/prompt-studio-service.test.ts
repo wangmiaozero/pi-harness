@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   PromptStudioService,
+  PROMPT_MAX_TOKENS,
   assertImageInput,
   buildAdjustUser,
   buildPromptSystem,
@@ -221,6 +222,22 @@ describe('createModelCompleter', () => {
     expect(result.providerKey).toBe('openai')
     expect(result.modelId).toBe('gpt-5')
   })
+
+  it('refuses an answer that the output limit cut in half', async () => {
+    stubRuntime(vi.fn(() => ({ input: ['text'], reasoning: false })))
+    sdk.completeSimple.mockResolvedValue({
+      content: [{ type: 'text', text: '{"prompt":"a cat on the' }],
+      stopReason: 'length'
+    })
+    const complete = createModelCompleter({
+      getActiveModel: async () => ({ providerKey: 'openai', modelId: 'gpt-5' }),
+      modelsPath: () => ''
+    })
+
+    await expect(complete({ system: 's', user: 'u', images: [] })).rejects.toThrow(
+      'ran out of output tokens'
+    )
+  })
 })
 
 describe('parsePromptOutput', () => {
@@ -246,6 +263,17 @@ describe('parsePromptOutput', () => {
     expect(() => parsePromptOutput('{"translation":"只有译文"}')).toThrow()
     expect(() => parsePromptOutput('[1,2,3]')).toThrow()
   })
+
+  it('keeps the request parameters whether they arrive as an object or a line', () => {
+    const nested = parsePromptOutput(
+      '{"prompt":"a cat","params":{"aspect_ratio":"16:9","duration":5},"negative":["blurry"," watermark "]}'
+    )
+    expect(JSON.parse(nested.params)).toEqual({ aspect_ratio: '16:9', duration: 5 })
+    expect(nested.negative).toBe('blurry, watermark')
+
+    const line = parsePromptOutput('{"prompt":"a cat","params":"--ar 16:9 --raw"}')
+    expect(line.params).toBe('--ar 16:9 --raw')
+  })
 })
 
 describe('prompt spec library', () => {
@@ -269,9 +297,99 @@ describe('prompt spec library', () => {
 
   it('documents every model with a style line and rules', () => {
     for (const spec of PROMPT_STUDIO_SPECS) {
-      expect(spec.style.length).toBeGreaterThan(10)
+      expect(spec.style.length).toBeGreaterThan(3)
       expect(spec.guidance).toContain('Structure')
     }
+  })
+
+  it('covers every model the source library routes', () => {
+    const slugs = [
+      'generic',
+      'moss',
+      'anima',
+      'anima-38b',
+      'kolors',
+      'hunyuan-image',
+      'flux',
+      'qwen-image',
+      'z-image',
+      'hidream-i1',
+      'sd3-5',
+      'sdxl',
+      'seedream',
+      'nano-banana',
+      'imagen',
+      'midjourney',
+      'recraft',
+      'ideogram',
+      'gpt-image',
+      'seedance',
+      'kling',
+      'wan',
+      'veo',
+      'hailuo',
+      'runway'
+    ]
+    for (const slug of slugs) {
+      expect(findPromptSpec(slug)?.slug, slug).toBe(slug)
+    }
+  })
+
+  it('resolves the aliases the source routing table lists', () => {
+    const cases: Array<[string, string]> = [
+      ['openmoss', 'moss'],
+      ['circlestone-anima', 'anima'],
+      ['anima-pro52', 'anima-38b'],
+      ['可图', 'kolors'],
+      ['混元', 'hunyuan-image'],
+      ['flux1', 'flux'],
+      ['z-image-turbo', 'z-image'],
+      ['hidream-ai', 'hidream-i1'],
+      ['sd3.5', 'sd3-5'],
+      ['seedream-4.0', 'seedream'],
+      ['recraftv3', 'recraft'],
+      ['ideogram-2.0', 'ideogram'],
+      ['gpt-image-2.5', 'gpt-image'],
+      ['seedance-1-5-pro', 'seedance'],
+      ['kling-2-6-pro', 'kling'],
+      ['万相', 'wan'],
+      ['veo3.1', 'veo'],
+      ['hailuo2', 'hailuo'],
+      ['runway-gen-4-5', 'runway'],
+      ['gen4', 'runway']
+    ]
+    for (const [alias, slug] of cases) {
+      expect(findPromptSpec(alias)?.slug, alias).toBe(slug)
+    }
+  })
+
+  it('records a source level for every entry', () => {
+    for (const spec of PROMPT_STUDIO_SPECS) {
+      expect(spec.verification, spec.slug).toBeTruthy()
+      expect(Array.isArray(spec.unverified)).toBe(true)
+    }
+    // No spec file exists for these two, so they must not read as official.
+    expect(findPromptSpec('sora')?.verification).toBe('external')
+    expect(findPromptSpec('h3')?.verification).toBe('external')
+  })
+
+  it('never states an unverified claim as a rule', () => {
+    // The source marks Chinese support as unverified for these models.
+    for (const slug of ['seedream', 'seedance', 'kling', 'hailuo']) {
+      const spec = findPromptSpec(slug)!
+      expect(spec.unverified.some((item) => item.includes('中文')), slug).toBe(true)
+      expect(spec.guidance, slug).not.toMatch(/Chinese prompts work natively/i)
+    }
+    // Negative-prompt support is only described where the source confirms it.
+    expect(findPromptSpec('imagen')?.guidance).toContain('Negative prompt is its own field')
+    expect(findPromptSpec('kling')?.guidance).toContain('Negative prompt: not documented')
+    expect(findPromptSpec('seedance')?.guidance).toContain('Negative prompt: not documented')
+    // Qwen-Image officially recommends its quality tail.
+    expect(findPromptSpec('qwen-image')?.guidance).toContain('Ultra HD, 4K, cinematic composition.')
+    // Wan 2.2 is silent and capped at 800 characters.
+    const wan = findPromptSpec('wan')!
+    expect(wan.guidance).toContain('800 characters')
+    expect(wan.guidance).toContain('silent video')
   })
 })
 
@@ -281,6 +399,35 @@ describe('buildPromptSystem', () => {
     expect(system).toContain('"prompt"')
     expect(system).toContain('简体中文')
     expect(system).toContain('负')
+  })
+
+  it('passes the source level and the unverified list to the writer model', () => {
+    const kling = buildPromptSystem(resolvePromptSpec('kling'), '简体中文')
+    expect(kling).toContain('### 规范来源：platform')
+    expect(kling).toContain('### 规范未确认的部分（不要当成规则）')
+
+    const official = buildPromptSystem(resolvePromptSpec('anima-38b'), '简体中文')
+    expect(official).toContain('### 规范来源：official')
+    expect(official).not.toContain('规范未确认的部分')
+  })
+
+  it('asks for an expanded prompt and one JSON with every field', () => {
+    const system = buildPromptSystem(resolvePromptSpec('flux'), '简体中文')
+    // Expansion is the default: sparse briefs still get a full frame.
+    expect(system).toContain('扩写要求')
+    expect(system).toContain('400-500')
+    expect(system).toContain('枚举，不要概括')
+    // Nothing may tell the writer to trim instead of completing.
+    expect(system).not.toContain('必须补充的只补最小值')
+    expect(system).not.toContain('不要硬加')
+    expect(system).toContain('不要只补最小值')
+    // Exactly one JSON object carrying all five fields.
+    expect(system).toContain('只输出一个 JSON 对象')
+    expect(system).toContain('"params"')
+    expect(system).toContain('不能只给要点')
+    // The answer budget has to fit a full prompt plus its translation.
+    expect(PROMPT_MAX_TOKENS.plain).toBeGreaterThanOrEqual(4_000)
+    expect(PROMPT_MAX_TOKENS.reasoning).toBeGreaterThanOrEqual(6_000)
   })
 })
 

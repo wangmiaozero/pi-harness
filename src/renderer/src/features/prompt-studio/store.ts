@@ -13,6 +13,7 @@ import { i18n } from '@renderer/i18n'
 import { readPromptImage } from './image-files'
 import {
   MAX_PROMPT_HISTORY,
+  clearPromptHistory,
   prunePromptHistory,
   readPromptHistory,
   readPromptHistoryImages,
@@ -164,6 +165,13 @@ export const usePromptStudio = defineStore('prompt-studio', () => {
     await removePromptHistory(id).catch(() => undefined)
   }
 
+  /** Clears the saved prompts listed in the media sidebar; the draft stays. */
+  async function clearHistory(): Promise<void> {
+    historyEntries.value = []
+    activeHistoryId.value = ''
+    await clearPromptHistory().catch(() => undefined)
+  }
+
   function locale(): AppLocale {
     return i18n.global.locale.value as AppLocale
   }
@@ -296,6 +304,7 @@ export const usePromptStudio = defineStore('prompt-studio', () => {
     loadHistory,
     loadWriterModels,
     restoreHistory,
-    removeHistory
+    removeHistory,
+    clearHistory
   }
 })

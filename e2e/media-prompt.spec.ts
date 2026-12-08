@@ -45,7 +45,7 @@ test('media tabs put Prompt before Images and list every model family', async ({
   await expect(page.getByRole('option', { name: 'Midjourney' })).toBeVisible()
   await expect(page.getByRole('option', { name: 'Veo' })).toBeVisible()
   await page.getByRole('option', { name: 'Veo' }).click()
-  await expect(studio.getByTestId('prompt-studio-spec-style')).toContainText('film prompt')
+  await expect(studio.getByTestId('prompt-studio-spec-style')).toContainText('摄影段在最前')
 
   await studio.getByTestId('prompt-studio-description').fill('一只猫在窗台上看雨')
   await expect(studio.getByTestId('prompt-studio-generate')).toBeEnabled()
@@ -70,7 +70,7 @@ test('writes the prompt with the LLM picked in the writer list', async ({ page, 
       prompt: 'a cat on a windowsill watching the rain',
       translation: '窗台上看雨的猫',
       negative: '',
-      params: '',
+      params: '{"aspect_ratio":"16:9"}',
       note: ''
     })
     response.writeHead(200, { 'Content-Type': 'text/event-stream' })
@@ -139,6 +139,10 @@ test('writes the prompt with the LLM picked in the writer list', async ({ page, 
     await expect(studio.getByTestId('prompt-studio-field-prompt')).toContainText(
       'a cat on a windowsill watching the rain'
     )
+    // The first card is the one-shot paste target: one complete JSON payload.
+    const final = studio.getByTestId('prompt-studio-field-final')
+    await expect(final).toContainText('"prompt": "a cat on a windowsill watching the rain"')
+    await expect(final).toContainText('"aspect_ratio": "16:9"')
     await expect(studio.getByTestId('prompt-studio-meta')).toContainText('studio-writer / writer-b')
     expect(requests[0]?.model).toBe('writer-b')
 
@@ -149,6 +153,17 @@ test('writes the prompt with the LLM picked in the writer list', async ({ page, 
     await expect(copy).toHaveAttribute('aria-label', '复制')
     await copy.click()
     await expect(copy).toHaveAttribute('aria-label', '已复制')
+
+    // The sidebar heading carries one action: clear every saved prompt at once.
+    const history = page.getByTestId('media-history-section')
+    await expect(history.getByText('一只猫在窗台上看雨')).toBeVisible()
+    const clear = history.getByTestId('media-history-clear')
+    await expect(clear).toHaveAttribute('aria-label', '清空全部历史提示词')
+    await clear.click()
+    await expect(clear).toHaveCount(0)
+    await expect(history.getByText('暂无生成历史')).toBeVisible()
+    // The prompt itself stays on screen; only the saved list is dropped.
+    await expect(studio.getByTestId('prompt-studio-field-prompt')).toBeVisible()
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()))
   }

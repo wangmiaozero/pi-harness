@@ -421,6 +421,16 @@ async function sendDraft(
   const permissionSessionId = sessions.currentId
   const cwd = workspace.currentCwd
   const permissionMode = permission.modeFor(permissionSessionId)
+  const draftBinding = workspace.captureSessionBinding()
+  const draftSnapshot = {
+    text: workspace.draft,
+    skill: workspace.draftSkill,
+    chatRef: workspace.draftChatRef,
+    images: [...workspace.draftImages]
+  }
+  // Empty the composer as soon as the message is handed off, so the transcript
+  // reacts immediately instead of waiting for the runtime round trip.
+  workspace.clearDraft(draftKey)
   await completionSound.unlock()
   const sessionId = imageModel
     ? await agent.sendImage(permissionSessionId, cwd, text, effectivePreset, imageModel, images)
@@ -434,11 +444,22 @@ async function sendDraft(
         permissionMode,
         'steer'
       )
-  if (agent.error) return
-  workspace.clearDraft(draftKey)
+  if (agent.error) {
+    workspace.restoreDraft(draftKey, draftSnapshot)
+    return
+  }
   if (sessionId && !permissionSessionId) permission.setMode(sessionId, permissionMode)
-  if (sessionId && sessionId !== sessions.currentId && workspace.draftKey === draftKey) {
-    workspace.consumeDraftSession()
+  // A send started from the composer without a conversation must end up in the
+  // session Pi created for it. The view can change while Pi starts (a new empty
+  // chat gets selected), so the draft key alone cannot decide: the workspace
+  // binding keeps a real project switch from being hijacked.
+  const sentFromDraft = permissionSessionId === null
+  if (
+    sessionId &&
+    workspace.isSameSessionBinding(draftBinding) &&
+    (sentFromDraft || (sessionId !== sessions.currentId && workspace.draftKey === draftKey))
+  ) {
+    if (!sentFromDraft || sessionId !== sessions.currentId) workspace.consumeDraftSession()
     // Persist the selected chat before slower workspace/runtime restoration.
     // A reload immediately after the first reply must reopen this session.
     workspace.ensureChatTab(sessionId, displayText.slice(0, 32) || sessionId)

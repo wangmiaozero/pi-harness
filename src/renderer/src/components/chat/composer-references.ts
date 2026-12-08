@@ -2,8 +2,9 @@ import type { FileSearchHit, FileTreeEntry, SessionInfo } from '@shared/types/wo
 
 /**
  * `@` in the composer browses the workspace like a path picker: one list mixes
- * folders and files of the level being typed, folders open the next level, and
- * a chat becomes a reference chip so the prompt can carry its session log path.
+ * folders and files of the level being typed, and folders open the next level.
+ * `#` lists earlier chats, and a chosen chat becomes a reference chip so the
+ * prompt can carry its session log path.
  */
 export interface ActiveReferenceMention {
   start: number
@@ -29,7 +30,8 @@ export interface ReferenceChatOption {
   path: string
 }
 
-export type ReferenceOption = ReferencePathOption | ReferenceChatOption
+/** `@` only picks paths; `#` picks chats. */
+export type ReferenceOption = ReferencePathOption
 
 /** Deep matches stay short; folders, files and chats list every entry they have. */
 export const REFERENCE_GROUP_LIMIT = 6
@@ -41,12 +43,29 @@ export function findActiveReferenceMention(
   text: string,
   cursor: number | null
 ): ActiveReferenceMention | null {
+  return findActiveMention(text, cursor, '@')
+}
+
+/** `#` opens the chat picker so a prompt can point at another conversation. */
+export function findActiveChatReferenceMention(
+  text: string,
+  cursor: number | null
+): ActiveReferenceMention | null {
+  return findActiveMention(text, cursor, '#')
+}
+
+function findActiveMention(
+  text: string,
+  cursor: number | null,
+  trigger: '@' | '#'
+): ActiveReferenceMention | null {
   if (cursor === null || cursor < 0 || cursor > text.length) return null
-  const match = /(^|\s)@([^\s@]*)$/.exec(text.slice(0, cursor))
+  const match = new RegExp(`(^|\\s)${trigger}([^\\s${trigger}]*)$`).exec(text.slice(0, cursor))
   if (!match) return null
   const query = match[2]
+  const stop = new RegExp(`[\\s${trigger}]`)
   let end = cursor
-  while (end < text.length && !/[\s@]/.test(text[end])) end += 1
+  while (end < text.length && !stop.test(text[end])) end += 1
   return { start: cursor - query.length - 1, end, query }
 }
 
@@ -210,9 +229,7 @@ export function referenceChatOptions(
     }))
     .filter(
       ({ session, title }) =>
-        !needle ||
-        title.toLowerCase().includes(needle) ||
-        session.id.toLowerCase().includes(needle)
+        !needle || title.toLowerCase().includes(needle) || session.id.toLowerCase().includes(needle)
     )
     .sort(
       (a, b) =>
