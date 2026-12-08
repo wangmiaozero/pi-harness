@@ -105,6 +105,67 @@ test('combines standalone chats and projects in one workspace section', async ({
   }
 })
 
+test('searches sessions and collapses project conversations from the projects panel', async ({
+  page,
+  piAgentDir,
+  workspaceRoot
+}) => {
+  await expect(page.getByText('Pi-Harness').first()).toBeVisible({ timeout: 30_000 })
+  await page.locator('a[href="#/workspace"]').click()
+  const root = fs.realpathSync(workspaceRoot)
+  const alpha = path.join(root, 'alpha-project')
+  const beta = path.join(root, 'beta-project')
+  fs.mkdirSync(alpha, { recursive: true })
+  fs.mkdirSync(beta, { recursive: true })
+  seedSession(piAgentDir, alpha, '01b126a4-0796-73ff-990a-a2be2198354e', 'Alpha searchable chat')
+  seedSession(piAgentDir, alpha, '01b226a4-0796-73ff-990a-a2be2198354e', 'Alpha other chat')
+  seedSession(piAgentDir, beta, '01b326a4-0796-73ff-990a-a2be2198354e', 'Beta chat')
+
+  await page.reload()
+  await page.locator('a[href="#/workspace"]').click()
+  const tree = page.getByTestId('workspace-session-tree')
+  await expect(tree).toBeVisible()
+  await page.getByTestId('workspace-refresh').click()
+  const groups = tree.locator('[data-testid^="workspace-project-group-"]')
+  await expect(groups).toHaveCount(2)
+  await expect(tree.getByText('Beta chat', { exact: true })).toBeVisible()
+
+  // Search narrows both lists and reveals matches inside collapsed projects.
+  const search = page.getByTestId('workspace-search-sessions')
+  await search.click()
+  const input = page.getByTestId('workspace-session-search-input')
+  await expect(input).toBeFocused()
+  await input.fill('searchable')
+  await expect(tree.getByText('Alpha searchable chat', { exact: true })).toBeVisible()
+  await expect(tree.getByText('Alpha other chat', { exact: true })).toHaveCount(0)
+  await expect(groups).toHaveCount(1)
+  await expect(tree.getByText('Beta chat', { exact: true })).toHaveCount(0)
+
+  await input.fill('no-such-session')
+  await expect(tree.getByTestId('workspace-projects-empty-search')).toBeVisible()
+  await expect(groups).toHaveCount(0)
+  await expect(tree.getByText('Alpha searchable chat', { exact: true })).toHaveCount(0)
+
+  await search.click()
+  await expect(input).toHaveCount(0)
+  await expect(groups).toHaveCount(2)
+  await expect(tree.getByText('Alpha other chat', { exact: true })).toBeVisible()
+
+  // One button collapses every project conversation and reopens them again.
+  const collapse = page.getByTestId('workspace-collapse-projects')
+  const sessionRows = tree.locator('[data-testid^="session-row-"]')
+  await expect(sessionRows).toHaveCount(3)
+  await collapse.click()
+  await expect(sessionRows).toHaveCount(0)
+  await expect(tree.getByText('Alpha other chat', { exact: true })).toHaveCount(0)
+  await expect(tree.getByText('Beta chat', { exact: true })).toHaveCount(0)
+
+  await collapse.click()
+  await expect(sessionRows).toHaveCount(3)
+  await expect(tree.getByText('Alpha other chat', { exact: true })).toBeVisible()
+  await expect(tree.getByText('Beta chat', { exact: true })).toBeVisible()
+})
+
 const profileTest = test.extend({
   testUserData: async ({}, use) => {
     const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-harness-profile-e2e-'))

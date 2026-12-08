@@ -264,6 +264,70 @@ function toggleCompletionSound() {
     .catch((error) => toast.error((error as Error).message))
 }
 
+/**
+ * Conversation the transcript was positioned at its latest prompt for. A running
+ * turn streams far below the prompt that started it, so switching back should
+ * show that prompt instead of pinning to the newest tokens (which pushes it
+ * thousands of pixels above the viewport). Cleared once the turn settles.
+ */
+const revealPromptSessionId = ref<string | null>(null)
+/** The history is still loading, so the prompt to reveal is not in the DOM yet. */
+const revealPromptPending = ref(false)
+
+function lastUserElement(): HTMLElement | null {
+  const users = scroller.value?.querySelectorAll<HTMLElement>('[data-message-role="user"]')
+  return users?.[users.length - 1] ?? null
+}
+
+/**
+ * Bring the newest prompt into view. A running turn grows below it, so the
+ * prompt is aligned to the top when the remaining content allows it; otherwise
+ * the closest reachable position still keeps it on screen.
+ */
+function latestPromptScrollTop(container: HTMLElement, target: HTMLElement): number {
+  const band = scrollContent.value
+  if (!band) return container.scrollTop
+  const offset = target.getBoundingClientRect().top - band.getBoundingClientRect().top
+  const maxScroll = Math.max(0, container.scrollHeight - container.clientHeight)
+  const aligned = Math.max(0, offset - 12)
+  if (aligned <= maxScroll) return aligned
+  // Content below is still short (the reply has not rendered yet): the best
+  // possible is the bottom, which keeps the prompt inside the viewport.
+  return maxScroll
+}
+
+function alignToLatestPrompt(deadline = Date.now() + 2500): void {
+  const container = scroller.value
+  if (!container) return
+  const step = () => {
+    if (!active.value || revealPromptSessionId.value !== sessions.currentId) return
+    const target = lastUserElement()
+    if (!target) return
+    const next = Math.round(latestPromptScrollTop(container, target))
+    if (Math.abs(container.scrollTop - next) > 1) container.scrollTop = next
+    if (Date.now() < deadline) requestAnimationFrame(step)
+  }
+  requestAnimationFrame(step)
+}
+
+function scrollToLatestPrompt(): boolean {
+  const container = scroller.value
+  const last = lastUserElement()
+  if (!container || !last) return false
+  releaseFollow()
+  container.scrollTop = Math.round(latestPromptScrollTop(container, last))
+  alignToLatestPrompt()
+  return true
+}
+
+/** Reveal once the transcript for the selected conversation exists. */
+function revealPromptWhenReady(): void {
+  if (!revealPromptPending.value || !active.value) return
+  if (revealPromptSessionId.value !== sessions.currentId) return
+  if (!scrollToLatestPrompt()) return
+  revealPromptPending.value = false
+}
+
 watch(
   () => sessions.currentId,
   async () => {
@@ -272,9 +336,38 @@ watch(
     fullHistoryOpen.value = false
     fullHistoryDetail.value = null
     copiedField.value = null
+    revealPromptSessionId.value = null
+    revealPromptPending.value = false
     stickToLatest()
     await nextTick()
-    if (active.value) scrollToEdge('bottom', 'auto')
+    if (!active.value) return
+    // The reply below a running prompt is much taller than the viewport, so the
+    // newest tokens would hide the message the user came back for. The history
+    // may still be loading here; the transcript watcher finishes the reveal.
+    if (agent.isBusy(sessions.currentId)) {
+      revealPromptSessionId.value = sessions.currentId
+      revealPromptPending.value = true
+      revealPromptWhenReady()
+      return
+    }
+    scrollToEdge('bottom', 'auto')
+  }
+)
+
+watch([persistedMessages, liveMessage], () => {
+  revealPromptWhenReady()
+})
+
+watch(
+  () => agent.completionCount,
+  () => {
+    // The turn this prompt started has settled: follow the reply again.
+    if (revealPromptSessionId.value !== sessions.currentId) return
+    revealPromptSessionId.value = null
+    revealPromptPending.value = false
+    if (!active.value) return
+    stickToLatest()
+    scrollToEdge('bottom', 'auto')
   }
 )
 
@@ -330,7 +423,9 @@ function composeDraftRequest(
               ? `/skill:${selectedSkillName} ${text}`
               : `/skill:${selectedSkillName}`
           }
-        : (text.startsWith('/skill:') ? parseSkillInvocation(text) : null)
+        : text.startsWith('/skill:')
+          ? parseSkillInvocation(text)
+          : null
   const directive = agentModeDirective(normalizeAgentMode(mode))
   const reference = chatReference ? chatReferencePrompt(chatReference) : null
   const prompt = [directive, skillInvocation?.prompt ?? text, reference]
@@ -396,6 +491,8 @@ async function sendDraft(
   )
   const draftKey = workspace.draftKey
   if (!displayText && !images.length) return
+  // A new submission always follows its own reply again.
+  revealPromptSessionId.value = null
   stickToLatest()
   const celebration =
     !imageModel && !skillInvocation && !images.length && !workspace.draftChatRef && !literal

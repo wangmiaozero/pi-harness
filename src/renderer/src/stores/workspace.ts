@@ -1657,6 +1657,13 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   async function startDraftFromActiveWorkspace(): Promise<boolean> {
     const folders = workspaceFolders.value
     if (!folders.length) return false
+    // The selection can switch to the new chat before the workspace sync settles.
+    // Remember these folders first so that switch restores this project instead
+    // of an older draft's roots.
+    draftProjectRoots.value = uniqueProjectRoots(folders.map((folder) => folder.resolvedPath))
+    draftWorkspaceFile.value = workspaceFile.value
+    draftFolderMeta.value = { ...folderMeta.value }
+    draftSessionVisible.value = true
     await replaceActiveWorkspace(
       folders.map((folder) => ({
         path: folder.resolvedPath,
@@ -1667,7 +1674,6 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       null,
       workspaceFile.value
     )
-    draftSessionVisible.value = true
     return true
   }
 
