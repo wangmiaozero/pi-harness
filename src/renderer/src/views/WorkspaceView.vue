@@ -285,14 +285,19 @@ async function focusComposer(owner: Element | null = document.activeElement) {
 async function startNewSession() {
   if (initializingWorkspace.value) return
   const focusOwner = document.activeElement
+  let draft: Promise<boolean> | null = null
   if (!workspace.canChat) {
     await workspace.ensureDefaultWorkspace(t('workspace.defaultWorkspace'))
   } else if (sessions.currentId) {
-    await workspace.startDraftFromActiveWorkspace()
+    // Snapshot the conversation's folders before the selection moves: the new
+    // chat has to open in the same project, and the previous transcript must
+    // not stay on screen while the workspace sync runs.
+    draft = workspace.startDraftFromActiveWorkspace()
   }
   sessions.selectSession(null)
   workspace.ensureChatTab('new', t('workspace.newSession'))
   void focusComposer(focusOwner)
+  if (draft) await draft
 }
 
 function openProject() {
@@ -533,6 +538,10 @@ watch(
     // A continuation may already be selected before this route mounts.
     // Initial draft restoration remains owned by onMounted above.
     if (id === null && previousId === undefined) return
+    // Clear the previous transcript the moment the new chat is selected: the
+    // queued switch below may still be finishing the previous conversation's
+    // workspace restore, and that conversation must not stay on screen.
+    if (id === null) void agent.load(null)
     const sequence = ++sessionSwitchSequence
     sessionSwitchQueue = sessionSwitchQueue
       .catch(() => undefined)

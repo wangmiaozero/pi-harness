@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   ChevronDown,
   ChevronRight,
+  ChevronsDownUp,
+  ChevronsUpDown,
   Folder,
   FolderOpen,
   FolderX,
@@ -111,6 +113,9 @@ const harness = useHarnessStore()
 const section = computed(() => props.activeSection)
 const collapsedSessionIds = ref<string[]>([])
 const collapsedProjectKeys = ref<string[]>([])
+const sessionSearchOpen = ref(false)
+const sessionSearchQuery = ref('')
+const sessionSearchInput = ref<HTMLInputElement | null>(null)
 const dragActive = ref(false)
 const refreshing = ref(false)
 const importingProject = ref(false)
@@ -144,6 +149,39 @@ const chatSessions = computed(() =>
         Number(workspace.isSessionPinned(b.id)) - Number(workspace.isSessionPinned(a.id)) ||
         b.modified.localeCompare(a.modified)
     )
+)
+const sessionQuery = computed(() => sessionSearchQuery.value.trim().toLowerCase())
+function matchesSessionQuery(session: SessionInfo, query: string): boolean {
+  if (sessionTitle(session).toLowerCase().includes(query)) return true
+  return workspace
+    .sessionFolders(session)
+    .some((folder) => folder.name.toLowerCase().includes(query))
+}
+// Search only narrows what is listed: the project's own collapse state is
+// ignored while a query is active so the matches stay reachable.
+const visibleChatSessions = computed(() => {
+  const query = sessionQuery.value
+  if (!query) return chatSessions.value
+  return chatSessions.value.filter((session) => matchesSessionQuery(session, query))
+})
+const visibleProjectGroups = computed(() => {
+  const query = sessionQuery.value
+  if (!query) return projectGroups.value
+  const groups: SessionProjectGroup[] = []
+  for (const group of projectGroups.value) {
+    if (group.name.toLowerCase().includes(query)) {
+      groups.push(group)
+      continue
+    }
+    const matched = group.sessions.filter((session) => matchesSessionQuery(session, query))
+    if (matched.length) groups.push({ ...group, sessions: matched })
+  }
+  return groups
+})
+const allProjectsCollapsed = computed(
+  () =>
+    projectGroups.value.length > 0 &&
+    projectGroups.value.every((group) => isProjectCollapsed(group.projectKey))
 )
 const hasDefaultDraftSession = computed(
   () =>
@@ -301,16 +339,19 @@ async function newSessionFromProject(group: SessionProjectGroup) {
     toast.error(t('workspace.projectFolderMissing', { path: group.projectRoot }))
     return
   }
-  collapsedProjectKeys.value = collapsedProjectKeys.value.filter(
-    (key) => key !== group.projectKey
-  )
+  collapsedProjectKeys.value = collapsedProjectKeys.value.filter((key) => key !== group.projectKey)
   const focusComposer = captureComposerFocus()
+  // Clear the selected conversation before binding the project: authorizing the
+  // folders and syncing the workspace take a while, and the previous transcript
+  // must not stay on screen for them.
+  sessions.selectSession(null)
+  workspace.ensureChatTab('new', t('workspace.newSession'))
   try {
     // Switching projects must not leave the previous empty new conversation behind.
     await discardUntouchedDraft()
     await workspace.startDraftFromProject(group.projectRoot)
-    sessions.selectSession(null)
-    workspace.ensureChatTab('new', t('workspace.newSession'))
+    // Binding the project cleared the file tree; load it for the new roots.
+    await Promise.all([workspace.loadFiles(), workspace.loadGit()])
     focusComposer()
   } catch (error) {
     toast.error(getErrorMessage(error))
@@ -320,9 +361,9 @@ async function newSessionFromProject(group: SessionProjectGroup) {
 async function openDraftSession() {
   if (!workspace.hasDraftSession) return
   const focusComposer = captureComposerFocus()
-  await workspace.restoreDraftWorkspace()
   sessions.selectSession(null)
   workspace.ensureChatTab('new', t('workspace.newSession'))
+  await workspace.restoreDraftWorkspace()
   focusComposer()
 }
 
@@ -352,6 +393,10 @@ async function discardUntouchedDraft(): Promise<void> {
 
 function isProjectCollapsed(projectKey: string): boolean {
   return collapsedProjectKeys.value.includes(projectKey)
+}
+
+function isProjectExpanded(projectKey: string): boolean {
+  return Boolean(sessionQuery.value) || !isProjectCollapsed(projectKey)
 }
 
 // A project row only navigates: it opens one of its conversations (or the draft it
@@ -656,6 +701,22 @@ async function saveWorkspace(): Promise<boolean> {
 
 function isCollapsed(sessionId: string): boolean {
   return collapsedSessionIds.value.includes(sessionId)
+}
+
+function toggleSessionSearch() {
+  sessionSearchOpen.value = !sessionSearchOpen.value
+  if (!sessionSearchOpen.value) {
+    sessionSearchQuery.value = ''
+    return
+  }
+  void nextTick(() => sessionSearchInput.value?.focus())
+}
+
+// One toggle for the whole list, so an already collapsed panel can be reopened.
+function toggleAllProjects() {
+  collapsedProjectKeys.value = allProjectsCollapsed.value
+    ? []
+    : projectGroups.value.map((group) => group.projectKey)
 }
 
 function toggleSession(sessionId: string) {
@@ -1019,6 +1080,25 @@ defineExpose({
     <div data-snow-content class="min-h-0 flex-1 overflow-y-auto">
       <template v-if="section === 'workspace'">
         <div class="px-2 py-3" data-testid="workspace-session-tree">
+          <div v-if="sessionSearchOpen" class="mb-2 px-1">
+            <div class="relative">
+              <Search
+                class="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-[var(--text-tertiary)]"
+                :stroke-width="1.75"
+                aria-hidden="true"
+              />
+              <input
+                ref="sessionSearchInput"
+                v-model="sessionSearchQuery"
+                type="search"
+                data-testid="workspace-session-search-input"
+                :placeholder="$t('workspace.searchSessionsPlaceholder')"
+                :aria-label="$t('workspace.searchSessions')"
+                class="h-7 w-full rounded-[8px] border border-[var(--control-border)] bg-[var(--control-bg)] pl-7 pr-2 text-[12px] text-[var(--text-primary)] placeholder:text-[var(--control-placeholder)] focus:border-[var(--accent)] focus:outline-none focus:shadow-[var(--focus-ring)]"
+                @keydown.esc="toggleSessionSearch"
+              />
+            </div>
+          </div>
           <section data-testid="workspace-chat-list">
             <div class="mb-2 flex min-h-6 items-center justify-between gap-2 px-2">
               <p
@@ -1029,9 +1109,11 @@ defineExpose({
               </p>
             </div>
             <EmptyState
-              v-if="!hasDefaultDraftSession && !chatSessions.length"
-              :title="$t('workspace.noSessions')"
-              :description="$t('workspace.noSessionsHint')"
+              v-if="!hasDefaultDraftSession && !visibleChatSessions.length"
+              :title="sessionQuery ? $t('workspace.noSessionMatches') : $t('workspace.noSessions')"
+              :description="
+                sessionQuery ? $t('workspace.noSessionMatchesHint') : $t('workspace.noSessionsHint')
+              "
               :icon="MessageSquare"
             />
 
@@ -1051,7 +1133,7 @@ defineExpose({
               <span class="min-w-0 flex-1 truncate">{{ $t('workspace.newSession') }}</span>
             </button>
 
-            <div v-for="session in chatSessions" :key="session.id" class="mb-1">
+            <div v-for="session in visibleChatSessions" :key="session.id" class="mb-1">
               <div
                 :data-testid="`session-row-${session.id}`"
                 class="group flex h-8 items-center rounded-[10px] px-1 text-[13px]"
@@ -1104,21 +1186,64 @@ defineExpose({
           </section>
 
           <section class="mt-4 pt-1">
-            <p
-              data-testid="workspace-projects-heading"
-              class="mb-1 text-[11px] font-medium text-[var(--text-tertiary)]"
-            >
-              {{ $t('workspace.projects') }}
-            </p>
+            <div class="mb-1 flex min-h-6 items-center justify-between gap-2">
+              <p
+                data-testid="workspace-projects-heading"
+                class="text-[11px] font-medium text-[var(--text-tertiary)]"
+              >
+                {{ $t('workspace.projects') }}
+              </p>
+              <div class="flex shrink-0 items-center gap-1">
+                <IconButton
+                  :label="
+                    sessionSearchOpen
+                      ? $t('workspace.closeSearchSessions')
+                      : $t('workspace.searchSessions')
+                  "
+                  class="!size-6 !rounded-[6px] !border-0 !bg-transparent !shadow-none"
+                  data-testid="workspace-search-sessions"
+                  :aria-pressed="sessionSearchOpen"
+                  @click="toggleSessionSearch"
+                >
+                  <Search class="size-3.5" :stroke-width="1.75" aria-hidden="true" />
+                </IconButton>
+                <IconButton
+                  :disabled="!projectGroups.length"
+                  :label="
+                    allProjectsCollapsed
+                      ? $t('workspace.expandAllProjects')
+                      : $t('workspace.collapseAllProjects')
+                  "
+                  class="!size-6 !rounded-[6px] !border-0 !bg-transparent !shadow-none"
+                  data-testid="workspace-collapse-projects"
+                  @click="toggleAllProjects"
+                >
+                  <ChevronsUpDown
+                    v-if="allProjectsCollapsed"
+                    class="size-3.5"
+                    :stroke-width="1.75"
+                    aria-hidden="true"
+                  />
+                  <ChevronsDownUp v-else class="size-3.5" :stroke-width="1.75" aria-hidden="true" />
+                </IconButton>
+              </div>
+            </div>
             <EmptyState
               v-if="!projectGroups.length"
               :title="$t('workspace.noProjects')"
               :description="$t('workspace.dropProjectHint')"
               :icon="FolderOpen"
             />
+            <p
+              v-else-if="!visibleProjectGroups.length"
+              data-testid="workspace-projects-empty-search"
+              class="px-2 py-2 text-[11.5px] text-[var(--text-tertiary)]"
+            >
+              {{ $t('workspace.noProjectMatches') }}
+            </p>
 
             <div
-              v-for="(group, groupIndex) in projectGroups"
+              v-for="(group, groupIndex) in visibleProjectGroups"
               :key="group.projectKey"
               :data-testid="`workspace-project-group-${groupIndex}`"
               class="mb-2"
@@ -1142,13 +1267,17 @@ defineExpose({
                       : group.projectRoot
                   "
                   :aria-expanded="
-                    group.sessions.length ? !isProjectCollapsed(group.projectKey) : undefined
+                    group.sessions.length ? isProjectExpanded(group.projectKey) : undefined
                   "
                   @click="openProjectGroup(group)"
                 >
                   <span class="absolute -left-2 flex size-3 items-center justify-center">
                     <ChevronRight
-                      v-if="group.sessions.length && isProjectCollapsed(group.projectKey)"
+                      v-if="
+                        group.sessions.length &&
+                        isProjectCollapsed(group.projectKey) &&
+                        !sessionQuery
+                      "
                       class="size-3"
                       :stroke-width="1.75"
                     />
@@ -1192,7 +1321,7 @@ defineExpose({
                 </button>
               </div>
 
-              <div v-if="!isProjectCollapsed(group.projectKey)" class="ml-6 pl-1">
+              <div v-if="isProjectExpanded(group.projectKey)" class="ml-6 pl-1">
                 <button
                   v-if="hasProjectDraft(group)"
                   type="button"

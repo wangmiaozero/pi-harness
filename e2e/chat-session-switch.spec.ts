@@ -214,6 +214,77 @@ test('keeps prompts while switching between conversations of different projects'
   }
 })
 
+test('clears the previous conversation as soon as a project new chat is requested', async ({
+  page,
+  electronApp,
+  piAgentDir,
+  testUserData
+}) => {
+  const provider = await startProvider()
+  const projectA = path.join(testUserData, 'clear-project-a')
+  const projectB = path.join(testUserData, 'clear-project-b')
+  try {
+    await openWorkspace(page, piAgentDir, provider.port)
+    await importProject(page, electronApp, projectA)
+    const sessionA = await newConversation(page)
+    await sendAndWaitReply(page, 'prompt in the first project')
+
+    await importProject(page, electronApp, projectB)
+    await openConversation(page, sessionA)
+    const users = page.locator('.chat-scroller [data-message-role="user"]')
+    await expect(users).toHaveCount(1)
+
+    // Hold the project binding so the workspace switch cannot finish yet.
+    await electronApp.evaluate(({ ipcMain }, channel) => {
+      const original = (ipcMain as any)._invokeHandlers.get(channel)
+      ipcMain.removeHandler(channel)
+      ipcMain.handle(
+        channel,
+        (...args: any[]) =>
+          new Promise((resolve) => {
+            ;(globalThis as any).__releaseDraft = () => resolve(original(...args))
+          })
+      )
+      ;(globalThis as any).__restoreDraftHandler = () => {
+        ;(globalThis as any).__releaseDraft?.()
+        ipcMain.removeHandler(channel)
+        ipcMain.handle(channel, original)
+      }
+    }, IPC_INVOKE.workspaceAllowRoot)
+    try {
+      await page
+        .getByTestId('workspace-session-tree')
+        .getByTestId(/^workspace-project-group-/)
+        .filter({ hasText: 'clear-project-b' })
+        .getByRole('button', {
+          name: /New session: clear-project-b|新建会话: clear-project-b/
+        })
+        .click()
+      // The transcript has to be gone before the project binding completes.
+      await expect(users).toHaveCount(0)
+      await expect(page.getByTestId('composer-editor')).toBeVisible()
+      await electronApp.evaluate(() => (globalThis as any).__releaseDraft())
+      await expect
+        .poll(() =>
+          page.evaluate(async () =>
+            (await window.piSwitch.workspace.getActive())?.folders.map((folder) => folder.name)
+          )
+        )
+        .toEqual(['clear-project-b'])
+      // Restore the handler before reopening a conversation of the other project.
+      await electronApp.evaluate(() => (globalThis as any).__restoreDraftHandler())
+      // The conversation that was left keeps its prompt.
+      await openConversation(page, sessionA)
+      await expect(users).toHaveCount(1)
+      await expect(users.first()).toContainText('prompt in the first project')
+    } finally {
+      await electronApp.evaluate(() => (globalThis as any).__restoreDraftHandler())
+    }
+  } finally {
+    await provider.close()
+  }
+})
+
 test('keeps the newest prompt when a stale snapshot is read while the reply is thinking', async ({
   page,
   electronApp,
