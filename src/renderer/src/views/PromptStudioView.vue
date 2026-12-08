@@ -3,6 +3,9 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { Check, Copy, Plus, Sparkles, Wand2, X } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 import { PROMPT_STUDIO_SPECS } from '@shared/prompt-studio/specs'
+import { composeFinalPrompt } from '@shared/prompt-studio/final-output'
+import { resolveAppLocale } from '@shared/constants/language'
+import { promptStyleLabel } from '@renderer/i18n/prompt-studio-styles'
 import {
   MAX_PROMPT_STUDIO_IMAGES,
   type PromptStudioDraft
@@ -17,7 +20,7 @@ import Button from '@renderer/components/ui/Button.vue'
 import Select from '@renderer/components/ui/Select.vue'
 import Textarea from '@renderer/components/ui/Textarea.vue'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const studio = usePromptStudio()
 
 const fileInput = ref<HTMLInputElement | null>(null)
@@ -45,6 +48,13 @@ const activeSpec = computed(
   () => PROMPT_STUDIO_SPECS.find((spec) => spec.slug === studio.modelSlug) ?? null
 )
 
+/** The style hint is localized; the spec's own wording is the fallback. */
+const activeStyleLabel = computed(() => {
+  const spec = activeSpec.value
+  if (!spec) return ''
+  return promptStyleLabel(resolveAppLocale('auto', locale.value), spec.slug, spec.style)
+})
+
 /** Configured writer models, grouped by provider. */
 const writerOptions = computed(() =>
   studio.writerModels.map((model) => ({
@@ -70,12 +80,24 @@ const FIELDS: Array<{ key: keyof PromptStudioDraft; mono?: boolean }> = [
 const fields = computed(() => {
   const result = studio.result
   if (!result) return []
-  return FIELDS.filter(({ key }) => result[key].trim() !== '').map(({ key, mono }) => ({
-    key,
-    mono: Boolean(mono),
-    label: t(`promptStudio.fields.${key}`),
-    value: result[key]
-  }))
+  // The first card is the whole thing in one place: description plus the request
+  // parameters, ready to paste into the image or video tool.
+  const final = composeFinalPrompt(result)
+  return [
+    {
+      key: 'final',
+      // A JSON payload reads best in the mono font, a plain description does not.
+      mono: final.trimStart().startsWith('{'),
+      label: t('promptStudio.fields.final'),
+      value: final
+    },
+    ...FIELDS.filter(({ key }) => result[key].trim() !== '').map(({ key, mono }) => ({
+      key,
+      mono: Boolean(mono),
+      label: t(`promptStudio.fields.${key}`),
+      value: result[key]
+    }))
+  ]
 })
 
 const modelLabel = computed(() =>
@@ -136,7 +158,7 @@ onBeforeUnmount(() => {
             data-testid="prompt-studio-model"
           />
           <p v-if="activeSpec" class="prompt-studio__spec" data-testid="prompt-studio-spec-style">
-            {{ activeSpec.style }}
+            {{ activeStyleLabel }}
           </p>
         </div>
 
@@ -280,6 +302,9 @@ onBeforeUnmount(() => {
               </Button>
             </header>
             <p class="prompt-studio__value" :class="{ 'is-mono': field.mono }">{{ field.value }}</p>
+            <p v-if="field.key === 'final'" class="prompt-studio__card-hint">
+              {{ t('promptStudio.finalHint') }}
+            </p>
           </article>
 
           <div class="prompt-studio__adjust">
@@ -322,7 +347,9 @@ onBeforeUnmount(() => {
 .prompt-studio {
   height: 100%;
   min-height: 0;
-  overflow: auto;
+  /* The panel itself never scrolls: each column owns its overflow, so a long
+     result cannot leave empty space under the composer. */
+  overflow: hidden;
   background: var(--bg-workspace);
   color: var(--text-primary);
 }
@@ -330,21 +357,29 @@ onBeforeUnmount(() => {
   display: grid;
   grid-template-columns: minmax(280px, 420px) minmax(0, 1fr);
   gap: 18px;
+  box-sizing: border-box;
   width: min(100%, 1500px);
+  height: 100%;
+  min-height: 0;
   margin: 0 auto;
   padding: 16px clamp(20px, 4vw, 52px) 24px;
-  align-items: start;
+  align-items: stretch;
 }
 .prompt-studio__compose {
   display: flex;
   flex-direction: column;
   gap: 10px;
   min-width: 0;
+  min-height: 0;
+  /* A very short window scrolls the composer instead of clipping the pickers. */
+  overflow-y: auto;
 }
 .prompt-studio__field {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  /* The pickers keep their height: only the description box grows. */
+  flex: 0 0 auto;
 }
 .prompt-studio__spec {
   margin: 0;
@@ -352,14 +387,28 @@ onBeforeUnmount(() => {
   line-height: 1.5;
   color: var(--text-tertiary);
 }
-.prompt-studio__description :deep(textarea) {
+/* Fill the rest of the left panel; the pickers above never shrink for it. */
+.prompt-studio__description {
+  display: flex;
+  flex: 1 1 auto;
   min-height: 190px;
+  min-width: 0;
+}
+.prompt-studio__description :deep(*) {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.prompt-studio__description :deep(textarea) {
+  flex: 1 1 auto;
+  min-height: 120px;
+  resize: none;
 }
 .prompt-studio__images {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+  flex: 0 0 auto;
 }
 .prompt-studio__thumb {
   position: relative;
@@ -432,6 +481,7 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+  flex: 0 0 auto;
 }
 .prompt-studio__hint {
   flex: 1;
@@ -452,6 +502,8 @@ onBeforeUnmount(() => {
   flex-direction: column;
   gap: 10px;
   min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
 }
 .prompt-studio__empty {
   display: flex;
@@ -511,6 +563,12 @@ onBeforeUnmount(() => {
   font-size: 11.5px;
   color: var(--text-secondary);
 }
+.prompt-studio__card-hint {
+  margin: 6px 0 0;
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: var(--text-tertiary);
+}
 .prompt-studio__adjust {
   display: flex;
   flex-direction: column;
@@ -546,10 +604,26 @@ onBeforeUnmount(() => {
   field-sizing: content;
 }
 @media (max-width: 900px) {
+  /* Single column: the columns stack, so the panel scrolls as a whole again. */
+  .prompt-studio {
+    overflow: auto;
+  }
   .prompt-studio__layout {
     grid-template-columns: minmax(0, 1fr);
+    height: auto;
+    min-height: 100%;
+    align-items: start;
+  }
+  .prompt-studio__compose,
+  .prompt-studio__output {
+    overflow-y: visible;
+  }
+  .prompt-studio__description {
+    flex: 0 0 auto;
+    min-height: 0;
   }
   .prompt-studio__description :deep(textarea) {
+    flex: 0 0 auto;
     min-height: 120px;
   }
 }

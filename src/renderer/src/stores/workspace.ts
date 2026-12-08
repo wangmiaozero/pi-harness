@@ -25,6 +25,7 @@ import {
 import { MAX_ATTACHED_IMAGES } from '@shared/workspace/image-attachments'
 import type { ChatReference } from '@shared/workspace/chat-reference'
 import { callApi, getApi } from '@renderer/composables/useApi'
+import { i18n } from '@renderer/i18n'
 import { useSessionStore } from './sessions'
 import { useCompactionStore } from './compaction'
 import { forgetComposerCache } from './composer-cache'
@@ -68,6 +69,17 @@ interface FolderMeta {
 interface ProjectSettings {
   name: string
   roots: string[]
+}
+
+export interface SessionBindingSnapshot {
+  workspaceFile: string | null
+  mainFolderId?: string
+  folders: Array<{
+    id: string
+    path: string
+    role: WorkspaceFolderRole
+    readonly?: boolean
+  }>
 }
 
 export interface ChatDraftImage extends AgentImageAttachment {
@@ -1177,6 +1189,24 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     contentRevision.value += 1
   }
 
+  /** Restores a draft whose send failed after the composer had been cleared. */
+  function restoreDraft(
+    sessionId: string,
+    draft: {
+      text: string
+      skill: string | null
+      chatRef: ChatReference | null
+      images: ChatDraftImage[]
+    }
+  ) {
+    if (draft.text) drafts.value = { ...drafts.value, [sessionId]: draft.text }
+    if (draft.skill) draftSkillMap.value = { ...draftSkillMap.value, [sessionId]: draft.skill }
+    if (draft.chatRef)
+      draftChatRefMap.value = { ...draftChatRefMap.value, [sessionId]: draft.chatRef }
+    if (draft.images.length)
+      draftImageMap.value = { ...draftImageMap.value, [sessionId]: [...draft.images] }
+  }
+
   function clearDraft(sessionId: string) {
     const next = { ...drafts.value }
     delete next[sessionId]
@@ -1737,6 +1767,11 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     if (activeSessionWorkspaceId.value === null) {
       await replaceActiveWorkspace([], null)
       await Promise.all([loadFiles(), loadGit()])
+      // Dropping the empty new conversation must still leave an entry point in the
+      // composer, matching startup and the discarded-draft restore path.
+      if (!tabs.value.some((tab) => tab.kind === 'chat') && workspaceFolders.value.length) {
+        ensureChatTab('new', i18n.global.t('workspace.newSession'))
+      }
     } else {
       persist()
     }
@@ -1841,36 +1876,54 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     return true
   }
 
-  async function bindCurrentSession(sessionId: string) {
+  /**
+   * Snapshot of the workspace a session was started from. Sending the first
+   * message is asynchronous, so callers capture this up front and bind the
+   * session to it even if the user has already switched projects.
+   */
+  function captureSessionBinding(): SessionBindingSnapshot | null {
     const folders = workspaceFolders.value
-    if (!folders.length) return
-    const main = mainFolder.value
+    if (!folders.length) return null
+    return {
+      workspaceFile: workspaceFile.value,
+      mainFolderId: mainFolder.value?.id,
+      folders: folders.map((folder, index) => ({
+        id: folder.id,
+        path: folder.resolvedPath,
+        role: index === 0 ? 'main' : folder.role,
+        readonly: folder.readonly
+      }))
+    }
+  }
+
+  /** Whether the current workspace is still the one a snapshot was taken in. */
+  function isSameSessionBinding(snapshot: SessionBindingSnapshot | null): boolean {
+    const current = captureSessionBinding()
+    if (!snapshot || !current) return snapshot === current
+    return (
+      snapshot.workspaceFile === current.workspaceFile &&
+      snapshot.folders.length === current.folders.length &&
+      snapshot.folders.every((folder, index) => {
+        const other = current.folders[index]
+        return folder.id === other?.id && folder.path === other.path
+      })
+    )
+  }
+
+  async function bindCurrentSession(
+    sessionId: string,
+    snapshot: SessionBindingSnapshot | null = captureSessionBinding()
+  ) {
+    if (!snapshot) return
+    const { folders, mainFolderId } = snapshot
+    const workspaceId = snapshot.workspaceFile ?? `session:${sessionId}`
     try {
       await callApi(() =>
-        getApi().workspace.bindSession(
-          sessionId,
-          workspaceFile.value ?? `session:${sessionId}`,
-          folders.map((folder, index) => ({
-            id: folder.id,
-            path: folder.resolvedPath,
-            role: index === 0 ? 'main' : 'reference',
-            readonly: folder.readonly
-          })),
-          main?.id
-        )
+        getApi().workspace.bindSession(sessionId, workspaceId, folders, mainFolderId)
       )
       sessionBindings.value = {
         ...sessionBindings.value,
-        [sessionId]: {
-          workspaceId: workspaceFile.value ?? `session:${sessionId}`,
-          mainFolderId: main?.id,
-          folders: folders.map((folder, index) => ({
-            id: folder.id,
-            path: folder.resolvedPath,
-            role: index === 0 ? 'main' : 'reference',
-            readonly: folder.readonly
-          }))
-        }
+        [sessionId]: { workspaceId, mainFolderId, folders }
       }
     } catch {
       /* session binding is metadata; chatting must not fail if it is unavailable */
@@ -2037,6 +2090,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     refreshContent,
     addDraftImages,
     removeDraftImage,
+    restoreDraft,
     clearDraft,
     ensureFileEditBuffer,
     updateFileEditBuffer,
@@ -2057,6 +2111,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     restoreSessionWorkspace,
     restoreDraftWorkspace,
     bindCurrentSession,
+    captureSessionBinding,
+    isSameSessionBinding,
     sessionFolders,
     refreshSessionBindings,
     refreshRecent,

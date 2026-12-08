@@ -4,6 +4,10 @@ const readOnly = ['read', 'grep', 'find', 'ls']
 export class ToolSelectionError extends Error {}
 
 function toolSource(name, sourceInfo) {
+  // MCP tools are named `mcp__<server>__<tool>` wherever they come from. Servers
+  // provided by an MCP extension package keep their own source path, so the name
+  // is the stable signal.
+  if (name.startsWith('mcp__')) return 'mcp'
   if (!sourceInfo) return undefined
   if (sourceInfo.path === 'builtin:mcp') return 'mcp'
   if (sourceInfo.path === `builtin:${name}` || sourceInfo.source === 'builtin') return 'builtin'

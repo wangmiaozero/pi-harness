@@ -375,6 +375,36 @@ onMounted(() => {
               @keydown="handleKey"
             />
           </div>
+          <div class="video-studio__parsed" data-testid="video-studio-parsed">
+            <span
+              v-for="chip in parsedChips"
+              :key="chip.key"
+              class="video-studio__chip"
+              :data-testid="'video-studio-chip-' + chip.key"
+            >
+              {{ chip.value }}
+            </span>
+          </div>
+          <!-- Model and audio sit on the input row, right before send. -->
+          <div class="video-studio__options">
+            <ComposerModelPicker
+              v-model:model="selected"
+              :options="modelOptions"
+              :show-thinking="false"
+              ghost
+              :aria-label="t('videoStudio.model')"
+              test-id="video-studio-model"
+              class="video-studio__model"
+            />
+            <label class="video-studio__audio">
+              <Switch
+                v-model="studio.generateAudio"
+                :label="t('videoStudio.fields.generateAudio')"
+                data-testid="video-studio-audio"
+              />
+              <span>{{ t('videoStudio.fields.generateAudio') }}</span>
+            </label>
+          </div>
           <Button
             v-if="studio.running"
             type="button"
@@ -397,36 +427,6 @@ onMounted(() => {
           >
             <ArrowUp class="size-4" aria-hidden="true" />
           </Button>
-        </div>
-
-        <div class="video-studio__meta-row">
-          <ComposerModelPicker
-            v-model:model="selected"
-            :options="modelOptions"
-            :show-thinking="false"
-            ghost
-            :aria-label="t('videoStudio.model')"
-            test-id="video-studio-model"
-            class="video-studio__model"
-          />
-          <div class="video-studio__parsed" data-testid="video-studio-parsed">
-            <span
-              v-for="chip in parsedChips"
-              :key="chip.key"
-              class="video-studio__chip"
-              :data-testid="'video-studio-chip-' + chip.key"
-            >
-              {{ chip.value }}
-            </span>
-          </div>
-          <label class="video-studio__audio">
-            <Switch
-              v-model="studio.generateAudio"
-              :label="t('videoStudio.fields.generateAudio')"
-              data-testid="video-studio-audio"
-            />
-            <span>{{ t('videoStudio.fields.generateAudio') }}</span>
-          </label>
         </div>
 
         <p v-if="blockedReason" class="video-studio__error" data-testid="video-studio-mode-blocked">
@@ -657,11 +657,12 @@ onMounted(() => {
 }
 .video-studio__input-row {
   display: flex;
-  align-items: flex-end;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 6px;
 }
 .video-studio__input {
-  flex: 1;
+  flex: 1 1 160px;
   min-width: 0;
 }
 .video-studio__input :deep(textarea) {
@@ -674,19 +675,18 @@ onMounted(() => {
   box-shadow: none;
   font-size: 14px;
 }
-.video-studio__meta-row {
+.video-studio__options {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 5px;
 }
 .video-studio__model {
-  min-width: 150px;
+  min-width: 132px;
+  max-width: 240px;
 }
 .video-studio__parsed {
   display: flex;
-  flex: 1;
-  flex-wrap: wrap;
+  flex: 0 0 auto;
   align-items: center;
   gap: 5px;
   min-width: 0;

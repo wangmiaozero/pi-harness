@@ -25,6 +25,21 @@ export interface PromptStudioImage {
 /** `any` = syntax that does not depend on the media type (generic fallback). */
 export type PromptSpecKind = (typeof PROMPT_SPEC_KINDS)[number]
 
+/**
+ * How well the entry's rules are sourced. The spec library marks every claim this
+ * way, so "we could not verify this" never gets handed to the writer model as a
+ * rule, and never reaches the user as one either.
+ */
+export const PROMPT_SPEC_VERIFICATIONS = [
+  'official',
+  'platform',
+  'inferred',
+  'community',
+  'external'
+] as const
+
+export type PromptSpecVerification = (typeof PROMPT_SPEC_VERIFICATIONS)[number]
+
 export interface PromptModelSpec {
   /** Stable identifier used by IPC; lower-case, dash separated. */
   slug: string
@@ -33,8 +48,12 @@ export interface PromptModelSpec {
   /** Other names the user may type (compared lower-case). */
   aliases: string[]
   kind: PromptSpecKind
-  /** One-line summary of the prompt style, shown next to the picker. */
+  /** One-line summary of the prompt style (source routing table wording). */
   style: string
+  /** Source level of the guidance text. */
+  verification: PromptSpecVerification
+  /** Facts the source explicitly does not establish; never state them as rules. */
+  unverified: string[]
   /** Model-native rules handed to the writer model verbatim. */
   guidance: string
 }
@@ -44,6 +63,7 @@ export interface PromptStudioDraft {
   prompt: string
   translation: string
   negative: string
+  /** One-line JSON object of the request parameters the model supports, or "". */
   params: string
   note: string
   reply: string

@@ -7,11 +7,18 @@ export const desktopChatCommands = [
 ] as const
 
 export type ChatCommandOption = Omit<NativeSlashCommand, 'source'> & {
-  source: NativeSlashCommand['source'] | 'desktop'
+  source: NativeSlashCommand['source'] | 'desktop' | 'mcp'
   /** Shown after the slash when it differs from the name sent to Pi, e.g. `skill:name`. */
   label?: string
   aliases?: readonly string[]
   disabled?: boolean
+}
+
+/** `mcp__server__tool` reads as `server:tool` in the slash menu. */
+export function mcpToolLabel(name: string): string {
+  const parts = name.split('__')
+  if (parts.length < 3 || parts[0] !== 'mcp') return name
+  return `${parts[1]}:${parts.slice(2).join('__')}`
 }
 
 export function findChatCommand(commands: readonly ChatCommandOption[], name: string) {

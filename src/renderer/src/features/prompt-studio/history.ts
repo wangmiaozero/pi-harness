@@ -118,6 +118,15 @@ export function removePromptHistory(id: string): Promise<unknown> {
   })
 }
 
+/** Drop every saved prompt, including the stored reference images. */
+export function clearPromptHistory(): Promise<unknown> {
+  return historyRequest('readwrite', (transaction) => {
+    transaction.objectStore(ENTRIES).clear()
+    transaction.objectStore(IMAGES).clear()
+    return transaction.objectStore(ENTRIES).count()
+  })
+}
+
 /**
  * Keep the newest entries. The cursor walks the `createdAt` index from newest
  * to oldest, so images are only touched for the entries being deleted.

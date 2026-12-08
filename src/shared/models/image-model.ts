@@ -20,13 +20,15 @@ export function isGptImageModel(modelId: string): boolean {
 }
 
 /**
- * Chat models the image page can render as an image. They stay selectable as chat models.
- * Order is the fallback order when a dedicated image endpoint is unavailable.
+ * Chat models whose id can render an image through the chat path. They stay
+ * selectable as chat models; the image page itself only lists generation models
+ * (see `isImageStudioModel`).
  */
 export const CHAT_IMAGE_MODEL_IDS = ['step-5-preview', 'step-3.7-flash'] as const
 
 /**
- * Mainline models documented to call the image generation tool.
+ * Mainline models documented to call the image generation tool. Routing only:
+ * they are chat models, so the image page does not list them.
  * Dated snapshots of the same model are included. Subscription sharing cannot use the tool.
  */
 export const IMAGE_TOOL_MODEL_IDS = [
@@ -70,17 +72,22 @@ export function isImageGenerationModel(
   model: Pick<ModelDefinition, 'modelId' | 'capabilities'> | null | undefined
 ): boolean {
   if (!model) return false
-  return model.capabilities.image === true || DEDICATED_IMAGE_MODEL_ID.test(model.modelId)
+  // An explicit "no" wins over the id: a model the user marked as not an image
+  // model stays out even when its id looks like one.
+  if (model.capabilities?.image === false) return false
+  return model.capabilities?.image === true || DEDICATED_IMAGE_MODEL_ID.test(model.modelId)
 }
 
-/** Models offered on the image page. Chat models that can also generate stay available in chat. */
+/**
+ * Models offered on the image page: only models that generate an image.
+ *
+ * The capability checkbox wins; a model imported from a provider catalog without
+ * flags still qualifies when its id is a dedicated image model. Vision models
+ * (image recognition), general chat models and the chat models that can only
+ * render an image through the chat path are not image-page entries.
+ */
 export function isImageStudioModel(
   model: Pick<ModelDefinition, 'modelId' | 'capabilities'> | null | undefined
 ): boolean {
-  if (!model) return false
-  return (
-    isImageGenerationModel(model) ||
-    isChatImageModel(model.modelId) ||
-    isImageToolModel(model.modelId)
-  )
+  return isImageGenerationModel(model)
 }

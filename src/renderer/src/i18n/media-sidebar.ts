@@ -17,7 +17,9 @@ const en = {
   noHistory: 'No generated prompts yet',
   historyHint: 'Click a prompt to restore the request, the reference images and the result.',
   historyUntitled: 'Untitled prompt',
-  historyRemove: 'Delete this prompt from history'
+  historyRemove: 'Delete this prompt from history',
+  historyClearAction: 'Clear',
+  historyClear: 'Clear all generated prompts'
 }
 
 const zh: typeof en = {
@@ -37,7 +39,9 @@ const zh: typeof en = {
   noHistory: '暂无生成历史',
   historyHint: '点击一条提示词，恢复输入、参考图和生成结果。',
   historyUntitled: '未命名提示词',
-  historyRemove: '从历史中删除这条提示词'
+  historyRemove: '从历史中删除这条提示词',
+  historyClearAction: '清空',
+  historyClear: '清空全部历史提示词'
 }
 
 export const mediaSidebarMessages: Record<AppLocale, typeof en> = {
@@ -60,7 +64,9 @@ export const mediaSidebarMessages: Record<AppLocale, typeof en> = {
     noHistory: '尚無生成歷史',
     historyHint: '點擊一條提示詞，還原輸入、參考圖和生成結果。',
     historyUntitled: '未命名提示詞',
-    historyRemove: '從歷史中刪除這條提示詞'
+    historyRemove: '從歷史中刪除這條提示詞',
+    historyClearAction: '清空',
+    historyClear: '清空全部歷史提示詞'
   },
   'ja-JP': {
     search: 'セッションとプロジェクトを検索',
@@ -79,7 +85,9 @@ export const mediaSidebarMessages: Record<AppLocale, typeof en> = {
     noHistory: '生成履歴はまだありません',
     historyHint: 'プロンプトを選ぶと、入力・参照画像・生成結果を復元します。',
     historyUntitled: '無題のプロンプト',
-    historyRemove: 'このプロンプトを履歴から削除'
+    historyRemove: 'このプロンプトを履歴から削除',
+    historyClearAction: 'クリア',
+    historyClear: '生成したプロンプトをすべて消去'
   },
   'ko-KR': {
     search: '세션 및 프로젝트 검색',
@@ -98,7 +106,9 @@ export const mediaSidebarMessages: Record<AppLocale, typeof en> = {
     noHistory: '아직 생성 기록이 없습니다',
     historyHint: '프롬프트를 선택하면 입력, 참조 이미지, 생성 결과를 복원합니다.',
     historyUntitled: '제목 없는 프롬프트',
-    historyRemove: '이 프롬프트를 기록에서 삭제'
+    historyRemove: '이 프롬프트를 기록에서 삭제',
+    historyClearAction: '비우기',
+    historyClear: '생성한 프롬프트 기록 모두 지우기'
   },
   'de-DE': {
     search: 'Sitzungen und Projekte durchsuchen',
@@ -117,7 +127,9 @@ export const mediaSidebarMessages: Record<AppLocale, typeof en> = {
     noHistory: 'Noch keine erzeugten Prompts',
     historyHint: 'Ein Prompt stellt Anfrage, Referenzbilder und Ergebnis wieder her.',
     historyUntitled: 'Unbenannter Prompt',
-    historyRemove: 'Diesen Prompt aus dem Verlauf löschen'
+    historyRemove: 'Diesen Prompt aus dem Verlauf löschen',
+    historyClearAction: 'Leeren',
+    historyClear: 'Alle erzeugten Prompts löschen'
   },
   'fr-FR': {
     search: 'Rechercher des sessions et projets',
@@ -136,7 +148,9 @@ export const mediaSidebarMessages: Record<AppLocale, typeof en> = {
     noHistory: 'Aucun prompt généré',
     historyHint: 'Cliquez sur un prompt pour restaurer la demande, les images et le résultat.',
     historyUntitled: 'Prompt sans titre',
-    historyRemove: "Supprimer ce prompt de l'historique"
+    historyRemove: "Supprimer ce prompt de l'historique",
+    historyClearAction: 'Vider',
+    historyClear: 'Effacer tous les prompts générés'
   },
   'ru-RU': {
     search: 'Поиск сессий и проектов',
@@ -155,6 +169,8 @@ export const mediaSidebarMessages: Record<AppLocale, typeof en> = {
     noHistory: 'Пока нет созданных промптов',
     historyHint: 'Нажмите на промпт, чтобы восстановить запрос, изображения и результат.',
     historyUntitled: 'Промпт без названия',
-    historyRemove: 'Удалить этот промпт из истории'
+    historyRemove: 'Удалить этот промпт из истории',
+    historyClearAction: 'Очистить',
+    historyClear: 'Удалить все сохранённые промпты'
   }
 }

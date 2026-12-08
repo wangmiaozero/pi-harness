@@ -522,6 +522,22 @@ test.describe('Pi-Harness smoke', () => {
     await expect(tree.getByTestId(`session-row-${sessionC}`)).toBeVisible()
     await expect(page.getByTestId('workspace-new-session')).toBeEnabled()
 
+    // Clicking a project opens one of its conversations instead of starting a new one.
+    await page.getByTestId('workspace-project-1').click()
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () => JSON.parse(localStorage.getItem('pi-harness.workspace.v1') ?? '{}').activeTabId
+        )
+      )
+      .toBe(`chat:${sessionB}`)
+    // The new conversation stays under the project it was started for.
+    await expect(
+      tree.locator(
+        '[data-testid="workspace-project-group-1"] [data-testid^="workspace-project-draft-session-"]'
+      )
+    ).toHaveCount(0)
+
     const projectE = path.join(workspaceRoot, 'import-e')
     fs.mkdirSync(projectE, { recursive: true })
     await pickDirectory(projectE)
@@ -683,7 +699,7 @@ test.describe('Pi-Harness smoke', () => {
       page.getByTestId('workspace-session-tree').getByTestId(/^workspace-project-group-/)
     ).toHaveCount(1)
     await expect(page.getByTestId('workspace-project-draft-session-0')).toBeVisible()
-    // Opening another conversation drops an untouched new conversation from the list.
+    // Opening a different project drops an untouched new conversation from the list.
     await sessionRow.click()
     await expect(page.getByTestId('workspace-project-draft-session-0')).toHaveCount(0)
 

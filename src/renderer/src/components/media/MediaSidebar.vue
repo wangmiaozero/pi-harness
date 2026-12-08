@@ -177,6 +177,10 @@ function restoreHistory(entry: PromptHistoryEntry): void {
   void promptStudio.restoreHistory(entry)
 }
 
+function clearHistory(): void {
+  void promptStudio.clearHistory()
+}
+
 function historyTitle(entry: PromptHistoryEntry): string {
   return entry.description.trim() || entry.result.prompt.trim() || t('mediaSidebar.historyUntitled')
 }
@@ -265,7 +269,21 @@ function historyTime(entry: PromptHistoryEntry): string {
     <div class="min-h-0 flex-1 overflow-y-auto px-2 py-2">
       <template v-if="isPrompt">
         <section data-testid="media-history-section">
-          <p class="media-sidebar__heading">{{ $t('mediaSidebar.history') }}</p>
+          <div class="media-sidebar__heading-row">
+            <p class="media-sidebar__heading">{{ $t('mediaSidebar.history') }}</p>
+            <button
+              v-if="historyEntries.length"
+              type="button"
+              class="media-sidebar__heading-action"
+              data-testid="media-history-clear"
+              :title="$t('mediaSidebar.historyClear')"
+              :aria-label="$t('mediaSidebar.historyClear')"
+              @click="clearHistory"
+            >
+              <Trash2 class="size-3.5" :stroke-width="1.75" aria-hidden="true" />
+              <span>{{ $t('mediaSidebar.historyClearAction') }}</span>
+            </button>
+          </div>
           <EmptyState
             v-if="!historyEntries.length"
             :title="$t('mediaSidebar.noHistory')"
@@ -489,6 +507,49 @@ function historyTime(entry: PromptHistoryEntry): string {
   color: var(--text-tertiary);
   font-size: 11px;
   font-weight: 500;
+}
+/* Heading plus its one action: the action sits after the label, never beside the list. */
+.media-sidebar__heading-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 20px;
+}
+.media-sidebar__heading-row .media-sidebar__heading {
+  margin: 0;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.media-sidebar__heading-action {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 3px;
+  min-height: 20px;
+  margin-left: auto;
+  margin-bottom: 6px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-tertiary);
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    color var(--motion-fast) var(--ease-out),
+    background var(--motion-fast) var(--ease-out);
+}
+.media-sidebar__heading-action:hover {
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
+.media-sidebar__heading-action:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 .media-sidebar__row-wrap {
   display: flex;

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { FileSearchHit, FileTreeEntry, SessionInfo } from '@shared/types/workspace'
 import {
   enterReferenceDirectory,
+  findActiveChatReferenceMention,
   findActiveReferenceMention,
   joinReferencePath,
   normalizeReferenceDirectory,
@@ -58,6 +59,18 @@ describe('composer references', () => {
     })
   })
 
+  it('finds the chat mention at the caret only for #', () => {
+    expect(findActiveChatReferenceMention('continue #pars', 14)).toEqual({
+      start: 9,
+      end: 14,
+      query: 'pars'
+    })
+    expect(findActiveChatReferenceMention('#', 1)).toEqual({ start: 0, end: 1, query: '' })
+    expect(findActiveChatReferenceMention('issue#42', 8)).toBeNull()
+    expect(findActiveChatReferenceMention('review @src/ma', 14)).toBeNull()
+    expect(findActiveReferenceMention('continue #pars', 14)).toBeNull()
+  })
+
   it('splits a typed path into the folder to list and the leaf to filter for', () => {
     expect(splitReferenceQuery('')).toEqual({ dirPart: '', leaf: '' })
     expect(splitReferenceQuery('src')).toEqual({ dirPart: '', leaf: 'src' })
@@ -88,10 +101,12 @@ describe('composer references', () => {
       text: 'review @src/main/ now',
       cursor: 17
     })
-    expect(enterReferenceDirectory('@src', findActiveReferenceMention('@src', 4)!, 'lib/')).toEqual({
-      text: '@lib/',
-      cursor: 5
-    })
+    expect(enterReferenceDirectory('@src', findActiveReferenceMention('@src', 4)!, 'lib/')).toEqual(
+      {
+        text: '@lib/',
+        cursor: 5
+      }
+    )
   })
 
   it('removes a selected mention while keeping the surrounding prompt readable', () => {
@@ -107,14 +122,34 @@ describe('composer references', () => {
   it('lists folders before files and filters the current level by the typed leaf', () => {
     const entries = [entry('app.ts'), entry('docs', true), entry('src', true), entry('api.ts')]
     expect(referencePathOptions(entries, { base, leaf: '' })).toEqual([
-      expect.objectContaining({ kind: 'directory', label: 'docs', detail: 'docs/', reference: 'docs' }),
-      expect.objectContaining({ kind: 'directory', label: 'src', detail: 'src/', reference: 'src' }),
-      expect.objectContaining({ kind: 'file', label: 'api.ts', detail: 'api.ts', reference: 'api.ts' }),
-      expect.objectContaining({ kind: 'file', label: 'app.ts', detail: 'app.ts', reference: 'app.ts' })
+      expect.objectContaining({
+        kind: 'directory',
+        label: 'docs',
+        detail: 'docs/',
+        reference: 'docs'
+      }),
+      expect.objectContaining({
+        kind: 'directory',
+        label: 'src',
+        detail: 'src/',
+        reference: 'src'
+      }),
+      expect.objectContaining({
+        kind: 'file',
+        label: 'api.ts',
+        detail: 'api.ts',
+        reference: 'api.ts'
+      }),
+      expect.objectContaining({
+        kind: 'file',
+        label: 'app.ts',
+        detail: 'app.ts',
+        reference: 'app.ts'
+      })
     ])
-    expect(referencePathOptions(entries, { base, leaf: 'ap' }).map((option) => option.label)).toEqual(
-      ['api.ts', 'app.ts']
-    )
+    expect(
+      referencePathOptions(entries, { base, leaf: 'ap' }).map((option) => option.label)
+    ).toEqual(['api.ts', 'app.ts'])
     expect(referencePathOptions(entries, { base, leaf: 'src' })).toEqual([
       expect.objectContaining({ kind: 'directory', label: 'src' })
     ])
@@ -172,7 +207,11 @@ describe('composer references', () => {
 
   it('lists chats from every project instead of truncating them', () => {
     const sessions = Array.from({ length: 12 }, (_, index) =>
-      session(`chat-${index}`, `Chat ${index}`, `2026-02-${String(index + 1).padStart(2, '0')}T00:00:00.000Z`)
+      session(
+        `chat-${index}`,
+        `Chat ${index}`,
+        `2026-02-${String(index + 1).padStart(2, '0')}T00:00:00.000Z`
+      )
     )
     expect(referenceChatOptions(sessions, '', null)).toHaveLength(12)
   })
@@ -186,6 +225,9 @@ describe('composer references', () => {
       'composer',
       null
     )
-    expect(options.map((option) => option.label)).toEqual(['Composer polish', 'Rewrite the composer'])
+    expect(options.map((option) => option.label)).toEqual([
+      'Composer polish',
+      'Rewrite the composer'
+    ])
   })
 })

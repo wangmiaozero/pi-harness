@@ -100,7 +100,7 @@ describe('ChatComposer references', () => {
     return input
   }
 
-  it('lists folders, files and earlier chats after @', async () => {
+  it('lists folders and files after @ without earlier chats', async () => {
     useProject()
     useChat(useSessionStore())
     const wrapper = mountComposer()
@@ -111,8 +111,22 @@ describe('ChatComposer references', () => {
     expect(menu?.textContent).toContain('src/')
     expect(menu?.textContent).toContain('README.md')
     expect(menu?.textContent).not.toContain('app.ts')
+    expect(menu?.textContent).not.toContain(i18n.global.t('workspace.referenceChats'))
+    expect(menu?.textContent).not.toContain('Design the parser')
+  })
+
+  it('lists earlier chats after # and nothing else', async () => {
+    useProject()
+    useChat(useSessionStore())
+    const wrapper = mountComposer()
+    await typeReference(wrapper, 'Please #')
+
+    const menu = document.body.querySelector('[data-testid="composer-chat-reference-menu"]')
     expect(menu?.textContent).toContain(i18n.global.t('workspace.referenceChats'))
     expect(menu?.textContent).toContain('Design the parser')
+    expect(menu?.textContent).not.toContain('src/')
+    expect(menu?.textContent).not.toContain('README.md')
+    expect(referenceMenu()).toBeNull()
   })
 
   it('opens the next level with Tab on a folder and inserts the file there', async () => {
@@ -166,13 +180,10 @@ describe('ChatComposer references', () => {
     useChat(useSessionStore())
     const wrapper = mountComposer()
     const input = wrapper.get('[data-testid="composer-editor"]')
-    input.element.textContent = 'Please @'
+    input.element.textContent = 'Please #'
     setContentSelection(input.element, 8)
     await input.trigger('input')
 
-    // Folders come first, then files, then chats.
-    await input.trigger('keydown', { key: 'ArrowDown' })
-    await input.trigger('keydown', { key: 'ArrowDown' })
     await input.trigger('keydown', { key: 'Enter', keyCode: 13 })
 
     expect(workspace.draft).toBe('Please')
@@ -182,8 +193,8 @@ describe('ChatComposer references', () => {
       path: '/sessions/older.jsonl'
     })
     const chip = wrapper.get('[data-testid="composer-chat-reference"]')
-    expect(chip.text()).toContain('@Design the parser')
-    expect(document.body.querySelector('[data-testid="composer-reference-menu"]')).toBeNull()
+    expect(chip.text()).toContain('#Design the parser')
+    expect(document.body.querySelector('[data-testid="composer-chat-reference-menu"]')).toBeNull()
 
     await chip.get('button').trigger('click')
     expect(workspace.draftChatRef).toBeNull()
@@ -1003,5 +1014,125 @@ describe('ChatComposer continue while a task runs', () => {
 
     expect(wrapper.emitted('queue')).toBeUndefined()
     expect(wrapper.emitted('send')).toEqual([[null, 'agent', false, 'continue']])
+  })
+})
+
+describe('ChatComposer newline insertion', () => {
+  function mountComposer() {
+    return mount(ChatComposer, {
+      attachTo: document.body,
+      props: { soundEnabled: false },
+      global: { plugins: [i18n] }
+    })
+  }
+
+  it('inserts a newline at the caret without rewriting the editor content', async () => {
+    const workspace = useWorkspaceStore()
+    workspace.projectRoots = ['/code/test']
+    workspace.pickedCwd = '/code/test'
+    const wrapper = mountComposer()
+    const editor = wrapper.get('[data-testid="composer-editor"]')
+    editor.element.textContent = 'hello world'
+    await editor.trigger('input')
+
+    const field = editor.element as HTMLElement
+    field.focus()
+    setContentSelection(field, 5)
+    await editor.trigger('keydown', { key: 'Enter', shiftKey: true, keyCode: 13 })
+
+    expect(workspace.draft).toBe('hello\n world')
+    expect(editor.element.textContent).toBe('hello\n world')
+    const selection = window.getSelection()
+    expect(selection?.anchorNode?.textContent).toBe('hello\n world')
+    expect(selection?.anchorOffset).toBe(6)
+  })
+})
+
+describe('ChatComposer MCP tools', () => {
+  function mountWithMcpTools() {
+    const workspace = useWorkspaceStore()
+    const sessions = useSessionStore()
+    const agent = useAgentStore()
+    workspace.projectRoots = ['/code/test']
+    workspace.pickedCwd = '/code/test'
+    sessions.addTransientSession('session-1', '/code/test', 'hello')
+    sessions.selectSession('session-1')
+    agent.toolsKnown = true
+    agent.tools = [
+      {
+        name: 'mcp__github__search_issues',
+        description: 'Search GitHub issues',
+        active: true,
+        source: 'mcp'
+      },
+      { name: 'bash', description: 'Run a command', active: true, source: 'builtin' }
+    ]
+    return mount(ChatComposer, {
+      attachTo: document.body,
+      props: { soundEnabled: false },
+      global: { plugins: [i18n] }
+    })
+  }
+
+  it('lists active MCP tools in the slash menu with their server', async () => {
+    mountWithMcpTools()
+    const editor = new DOMWrapper(document.body).get('[data-testid="composer-editor"]')
+    editor.element.textContent = '/git'
+    setContentSelection(editor.element, 4)
+    await editor.trigger('input')
+
+    const menu = document.body.querySelector('[data-testid="composer-slash-menu"]')
+    expect(menu?.textContent).toContain('/github:search_issues')
+    expect(menu?.textContent).toContain(i18n.global.t('workspace.slashSource.mcp'))
+  })
+
+  it('inserts a prompt that asks Pi to call the chosen MCP tool', async () => {
+    const workspace = useWorkspaceStore()
+    mountWithMcpTools()
+    const editor = new DOMWrapper(document.body).get('[data-testid="composer-editor"]')
+    editor.element.textContent = '/git'
+    setContentSelection(editor.element, 4)
+    await editor.trigger('input')
+    await editor.trigger('keydown', { key: 'Enter', keyCode: 13 })
+
+    const instruction = i18n.global.t('workspace.mcpToolInstruction', {
+      tool: 'mcp__github__search_issues'
+    })
+    expect(workspace.draft).toBe(`${instruction} `)
+  })
+
+  it('re-reads the tool list when the menu opens, so late MCP tools can appear', async () => {
+    const workspace = useWorkspaceStore()
+    const sessions = useSessionStore()
+    const agent = useAgentStore()
+    workspace.projectRoots = ['/code/test']
+    workspace.pickedCwd = '/code/test'
+    sessions.addTransientSession('session-1', '/code/test', 'hello')
+    sessions.selectSession('session-1')
+    // The session loaded before the MCP server connected, so the first read had no MCP tools.
+    agent.toolsKnown = true
+    agent.tools = []
+    const command = vi.fn((_sessionId: string, input: { type: string }) =>
+      Promise.resolve(input.type === 'get_tools' ? [] : null)
+    )
+    window.piSwitch = {
+      ...(window.piSwitch as PiSwitchAPI),
+      on: vi.fn(() => () => undefined),
+      skills: { list: vi.fn(() => Promise.resolve([...useSkillsStore().skills])) },
+      agent: { command }
+    } as unknown as PiSwitchAPI
+    mount(ChatComposer, {
+      attachTo: document.body,
+      props: { soundEnabled: false },
+      global: { plugins: [i18n] }
+    })
+
+    const editor = new DOMWrapper(document.body).get('[data-testid="composer-editor"]')
+    editor.element.textContent = '/mcp'
+    setContentSelection(editor.element, 4)
+    await editor.trigger('input')
+    await flushPromises()
+
+    expect(command).toHaveBeenCalledWith('session-1', { type: 'get_tools' })
   })
 })

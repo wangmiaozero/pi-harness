@@ -27,7 +27,7 @@ function seedSession(agentDir: string, cwd: string, id: string, prompt: string, 
   )
 }
 
-test('browses folders and files and references earlier chats from the composer', async ({
+test('browses folders and files with @ and references earlier chats with #', async ({
   page,
   workspaceRoot,
   piAgentDir
@@ -57,7 +57,7 @@ test('browses folders and files and references earlier chats from the composer',
   await expect(menu).toBeVisible()
   await expect(menu).toContainText('src/')
   await expect(menu).toContainText('app.ts')
-  await expect(menu).toContainText('Parser design')
+  await expect(menu).not.toContainText('Parser design')
   await expect(menu).not.toContainText('Composer polish')
   await expect(menu).not.toContainText('main.ts')
 
@@ -78,12 +78,15 @@ test('browses folders and files and references earlier chats from the composer',
   await expect(menu).toHaveCount(0)
   await expect(input).toHaveText('Use @src/main.ts')
 
-  await input.pressSequentially(' @')
-  await expect(menu).toBeVisible()
-  await menu.getByRole('option', { name: /Parser design/ }).click()
-  await expect(menu).toHaveCount(0)
+  await input.pressSequentially(' #')
+  const chatMenu = page.getByTestId('composer-chat-reference-menu')
+  await expect(chatMenu).toBeVisible()
+  await expect(chatMenu).toContainText('Parser design')
+  await expect(chatMenu).not.toContainText('app.ts')
+  await chatMenu.getByRole('option', { name: /Parser design/ }).click()
+  await expect(chatMenu).toHaveCount(0)
   const chip = composer.getByTestId('composer-chat-reference')
-  await expect(chip).toContainText('@Parser design')
+  await expect(chip).toContainText('#Parser design')
   await expect(input).toHaveText('Use @src/main.ts')
 
   await chip.getByRole('button').click()

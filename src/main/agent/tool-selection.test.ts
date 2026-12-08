@@ -76,4 +76,54 @@ describe('desktop tool selection', () => {
     expect(state.active).toEqual(['read'])
     expect(selection.allows('ext_new')).toBe(false)
   })
+
+  it('reports MCP tools from any provider package as MCP', () => {
+    const pi = {
+      getAllTools: () => [
+        {
+          name: 'mcp__mcp_db__db_execute',
+          description: 'Execute SQL',
+          exposure: 'codemode',
+          sourceInfo: {
+            path: 'C:/Users/dev/.pi/agent/npm/node_modules/pi-mcp-adapter/index.ts',
+            source: 'npm:pi-mcp-adapter'
+          }
+        },
+        {
+          name: 'mcp__builtin_server__ping',
+          description: 'Ping',
+          exposure: 'direct',
+          sourceInfo: { path: 'builtin:mcp', source: 'builtin' }
+        },
+        {
+          name: 'mcp__offline_server__gone',
+          description: 'Hidden',
+          exposure: 'hidden',
+          sourceInfo: { path: 'builtin:mcp', source: 'builtin' }
+        }
+      ],
+      getActiveTools: () => []
+    }
+    expect(listTools(pi)).toEqual([
+      {
+        name: 'mcp__mcp_db__db_execute',
+        description: 'Execute SQL',
+        active: false,
+        source: 'mcp'
+      },
+      {
+        name: 'mcp__builtin_server__ping',
+        description: 'Ping',
+        active: false,
+        source: 'mcp'
+      },
+      {
+        name: 'mcp__offline_server__gone',
+        description: 'Hidden',
+        active: false,
+        available: false,
+        source: 'mcp'
+      }
+    ])
+  })
 })

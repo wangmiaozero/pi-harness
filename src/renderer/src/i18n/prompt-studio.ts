@@ -12,12 +12,14 @@ const en = {
   costHint: 'Each request costs one call to the selected chat model.',
   empty: 'Describe a scene on the left. The prompt written for the selected model appears here.',
   fields: {
+    final: 'Final output',
     prompt: 'Prompt',
     translation: 'Translation',
     negative: 'Negative prompt',
     params: 'Parameters',
     note: 'Note'
   },
+  finalHint: 'Copy this block as a whole and paste it into the image or video tool.',
   copy: 'Copy',
   copied: 'Copied',
   rules: 'Rules',
@@ -47,12 +49,14 @@ const zh: typeof en = {
   costHint: '每次生成会调用一次所选的大语言模型。',
   empty: '在左侧描述画面，选中模型的提示词会显示在这里。',
   fields: {
+    final: '最终输出',
     prompt: '提示词',
     translation: '中文直译',
     negative: '负面词',
     params: '参数',
     note: '说明'
   },
+  finalHint: '这一段可以整体复制，直接粘贴给生图或生视频工具。',
   copy: '复制',
   copied: '已复制',
   rules: '规范',
@@ -82,12 +86,14 @@ const zhTW: typeof en = {
   costHint: '每次生成會呼叫一次所選的大型語言模型。',
   empty: '在左側描述畫面，所選模型的提示詞會顯示在這裡。',
   fields: {
+    final: '最終輸出',
     prompt: '提示詞',
     translation: '中文直譯',
     negative: '負面詞',
     params: '參數',
     note: '說明'
   },
+  finalHint: '這一段可以整體複製，直接貼給生圖或生影片工具。',
   copy: '複製',
   copied: '已複製',
   rules: '規範',
@@ -117,12 +123,14 @@ const ja: typeof en = {
   costHint: '1 回の生成で選択したチャットモデルを 1 回呼び出します。',
   empty: '左側で場面を説明すると、選択したモデル用のプロンプトがここに表示されます。',
   fields: {
+    final: '最終出力',
     prompt: 'プロンプト',
     translation: '翻訳',
     negative: 'ネガティブプロンプト',
     params: 'パラメータ',
     note: 'メモ'
   },
+  finalHint: 'このブロックを丸ごとコピーして、画像・動画ツールに貼り付けます。',
   copy: 'コピー',
   copied: 'コピーしました',
   rules: 'ルール',
@@ -152,12 +160,14 @@ const ko: typeof en = {
   costHint: '한 번 생성할 때마다 선택한 채팅 모델을 한 번 호출합니다.',
   empty: '왼쪽에 장면을 설명하면 선택한 모델용 프롬프트가 여기에 표시됩니다.',
   fields: {
+    final: '최종 출력',
     prompt: '프롬프트',
     translation: '번역',
     negative: '네거티브 프롬프트',
     params: '파라미터',
     note: '메모'
   },
+  finalHint: '이 블록을 통째로 복사해 이미지·동영상 도구에 붙여넣으세요.',
   copy: '복사',
   copied: '복사됨',
   rules: '규칙',
@@ -187,12 +197,14 @@ const ru: typeof en = {
   costHint: 'Каждая генерация — один вызов выбранной чат-модели.',
   empty: 'Опишите сцену слева — промпт для выбранной модели появится здесь.',
   fields: {
+    final: 'Итоговый текст',
     prompt: 'Промпт',
     translation: 'Перевод',
     negative: 'Негативный промпт',
     params: 'Параметры',
     note: 'Заметка'
   },
+  finalHint: 'Скопируйте этот блок целиком и вставьте его в инструмент генерации.',
   copy: 'Копировать',
   copied: 'Скопировано',
   rules: 'Правила',
@@ -222,12 +234,14 @@ const fr: typeof en = {
   costHint: 'Chaque génération appelle une fois le modèle de chat choisi.',
   empty: 'Décrivez une scène à gauche ; le prompt du modèle choisi apparaîtra ici.',
   fields: {
+    final: 'Sortie finale',
     prompt: 'Prompt',
     translation: 'Traduction',
     negative: 'Prompt négatif',
     params: 'Paramètres',
     note: 'Note'
   },
+  finalHint: 'Copiez ce bloc en entier et collez-le dans l’outil d’image ou de vidéo.',
   copy: 'Copier',
   copied: 'Copié',
   rules: 'Règles',
@@ -257,12 +271,14 @@ const de: typeof en = {
   costHint: 'Jede Anfrage ruft das gewählte Chat-Modell einmal auf.',
   empty: 'Beschreibe links eine Szene — hier erscheint der Prompt für das gewählte Modell.',
   fields: {
+    final: 'Fertige Ausgabe',
     prompt: 'Prompt',
     translation: 'Übersetzung',
     negative: 'Negativ-Prompt',
     params: 'Parameter',
     note: 'Hinweis'
   },
+  finalHint: 'Diesen Block komplett kopieren und in das Bild- oder Video-Tool einfügen.',
   copy: 'Kopieren',
   copied: 'Kopiert',
   rules: 'Regeln',

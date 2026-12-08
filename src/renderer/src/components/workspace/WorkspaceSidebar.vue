@@ -262,10 +262,20 @@ function selectSection(next: WorkspaceSection) {
   emit('section-change', next)
 }
 
-async function openSession(session: SessionInfo, focusComposer = captureComposerFocus()) {
-  await discardUntouchedDraft()
+// Select the session before any workspace work: the chat has to switch right away,
+// independent of how long binding the project folders takes.
+function openSessionTab(session: SessionInfo): void {
   sessions.selectSession(session.id)
   workspace.ensureChatTab(session.id, sessionTitle(session).slice(0, 28))
+}
+
+async function openSession(session: SessionInfo, focusComposer = captureComposerFocus()) {
+  openSessionTab(session)
+  try {
+    await discardUntouchedDraft()
+  } catch (error) {
+    toast.error(getErrorMessage(error))
+  }
   focusComposer()
 }
 
@@ -296,6 +306,8 @@ async function newSessionFromProject(group: SessionProjectGroup) {
   )
   const focusComposer = captureComposerFocus()
   try {
+    // Switching projects must not leave the previous empty new conversation behind.
+    await discardUntouchedDraft()
     await workspace.startDraftFromProject(group.projectRoot)
     sessions.selectSession(null)
     workspace.ensureChatTab('new', t('workspace.newSession'))
@@ -342,18 +354,24 @@ function isProjectCollapsed(projectKey: string): boolean {
   return collapsedProjectKeys.value.includes(projectKey)
 }
 
+// A project row only navigates: it opens one of its conversations (or the draft it
+// already owns) and never starts a new conversation on its own.
 async function openProjectGroup(group: SessionProjectGroup) {
-  if (!group.sessions.length) {
-    if (workspace.hasDraftSession && workspace.draftWorkspaceFolders[0]?.id === group.projectKey) {
-      await openDraftSession()
-    } else {
-      await newSessionFromProject(group)
-    }
+  if (group.sessions.length) {
+    collapsedProjectKeys.value = isProjectCollapsed(group.projectKey)
+      ? collapsedProjectKeys.value.filter((key) => key !== group.projectKey)
+      : [...collapsedProjectKeys.value, group.projectKey]
+  }
+  if (newChatActive.value && hasProjectDraft(group)) return
+  emit('section-change', 'workspace')
+  const current = group.sessions.find((session) => session.id === sessions.currentId)
+  if (current) return
+  const target = group.sessions[0]
+  if (target) {
+    openSessionTab(target)
     return
   }
-  collapsedProjectKeys.value = isProjectCollapsed(group.projectKey)
-    ? collapsedProjectKeys.value.filter((key) => key !== group.projectKey)
-    : [...collapsedProjectKeys.value, group.projectKey]
+  await openDraftSession()
 }
 
 async function removeProject(group: SessionProjectGroup) {

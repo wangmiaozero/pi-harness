@@ -146,7 +146,7 @@ for (const [withImage, precreated] of [
       await expect(editor).toHaveAttribute('contenteditable', 'false')
       await expect(composer.getByRole('button', { name: /发送|Send/, exact: true })).toBeDisabled()
       await editor.pressSequentially('must-not-be-appended')
-      await expect(editor).toHaveText('Check the first message')
+      await expect(editor).toBeEmpty()
       await expect.poll(() => fs.existsSync(starting), { timeout: 45_000 }).toBe(true)
       await expect(editor).toHaveAttribute('contenteditable', 'false')
       await expect(composer.getByRole('button', { name: /发送|Send/, exact: true })).toBeDisabled()
