@@ -29,7 +29,7 @@ function mountSection() {
     customSkinId: null,
     petAnimations: true,
     petStatusText: true,
-    petAutoSleep: false,
+    petAutoSleep: true,
     petSleepMinutes: 10
   })
   const wrapper = mount(MascotSettingsSection, {
@@ -39,7 +39,7 @@ function mountSection() {
       stubs: { RouterLink }
     }
   })
-  return wrapper
+  return { wrapper, draft }
 }
 
 afterEach(() => {
@@ -49,7 +49,7 @@ afterEach(() => {
 describe('MascotSettingsSection', () => {
   it('hides uninstalled theme cards and their switches', () => {
     setInstalledThemeAssets([])
-    const wrapper = mountSection()
+    const { wrapper } = mountSection()
     expect(wrapper.find('[data-mascot-option="maidWhite"]').exists()).toBe(false)
     expect(wrapper.find('[data-mascot-option="none"]').exists()).toBe(true)
     expect(wrapper.findAll('[data-mascot-option]')).toHaveLength(1)
@@ -64,7 +64,7 @@ describe('MascotSettingsSection', () => {
 
   it('shows the installed theme and its switches', () => {
     setInstalledThemeAssets([{ packId: 'maid-white', styles: ['maidWhite'] }])
-    const wrapper = mountSection()
+    const { wrapper } = mountSection()
     expect(wrapper.find('[data-mascot-option="maidWhite"]').exists()).toBe(true)
     expect(wrapper.find('[data-mascot-option="office"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="mascot-theme-controls"]').exists()).toBe(true)
@@ -78,7 +78,7 @@ describe('MascotSettingsSection', () => {
         styles: ['ropeDeepseek', 'ropeWhale', 'deepseekPoster', 'deepseekDream']
       }
     ])
-    const wrapper = mountSection()
+    const { wrapper } = mountSection()
     const cards = wrapper.findAll('[data-mascot-pack]')
     expect(cards.map((card) => card.attributes('data-mascot-pack'))).toEqual(['none', 'deepseek'])
     const pack = wrapper.get('[data-mascot-pack="deepseek"]')
@@ -95,6 +95,29 @@ describe('MascotSettingsSection', () => {
 
     await wrapper.get('[data-mascot-option="none"]').trigger('click')
     expect(pack.get('[data-mascot-option]').attributes('aria-pressed')).toBe('false')
+    wrapper.unmount()
+  })
+
+  it('keeps the typed minutes when the pet sleep field is cleared first', async () => {
+    setInstalledThemeAssets([{ packId: 'maid-white', styles: ['maidWhite'] }])
+    const { wrapper, draft } = mountSection()
+    const input = wrapper.get('input[data-testid="pet-sleep-minutes-input"]')
+    expect((input.element as HTMLInputElement).value).toBe('10')
+
+    await input.setValue('45')
+    expect(draft.value.petSleepMinutes).toBe(45)
+    await input.setValue('')
+    expect((input.element as HTMLInputElement).value).toBe('')
+    expect(draft.value.petSleepMinutes).toBe(45)
+
+    await input.setValue('9')
+    expect((input.element as HTMLInputElement).value).toBe('9')
+    await input.setValue('90')
+    expect((input.element as HTMLInputElement).value).toBe('90')
+    expect(draft.value.petSleepMinutes).toBe(90)
+
+    await input.trigger('blur')
+    expect((input.element as HTMLInputElement).value).toBe('90')
     wrapper.unmount()
   })
 })

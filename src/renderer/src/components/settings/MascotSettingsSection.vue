@@ -104,13 +104,20 @@ const themePackMissing = computed(() => {
   return draft.value.mascotStyle !== 'none' && !themePackInstalled(draft.value.mascotStyle)
 })
 
-const petSleepMinutesStr = computed({
-  get: () => String(draft.value.petSleepMinutes),
-  set: (v: string) => {
-    const n = parseInt(v, 10)
-    draft.value.petSleepMinutes = Number.isFinite(n) ? Math.min(120, Math.max(1, n)) : 10
-  }
-})
+/** Whole minutes kept as local text so clearing the field does not reset the draft. */
+const petSleepMinutesStr = ref(String(draft.value.petSleepMinutes))
+
+function onPetSleepMinutesInput(text: string): void {
+  petSleepMinutesStr.value = text
+  const minutes = parseInt(text, 10)
+  // An empty or non-numeric field keeps the stored value until blur restores it.
+  if (!Number.isFinite(minutes)) return
+  draft.value.petSleepMinutes = Math.min(120, Math.max(1, minutes))
+}
+
+function onPetSleepMinutesBlur(): void {
+  petSleepMinutesStr.value = String(draft.value.petSleepMinutes)
+}
 
 function cardSelected(card: MascotCard): boolean {
   return !draft.value.customSkinId && card.variants.some((v) => v.value === draft.value.mascotStyle)
@@ -444,12 +451,15 @@ async function unlockMascot(): Promise<void> {
         </PropertyRow>
         <PropertyRow :label="$t('settings.petSleepMinutes')">
           <Input
-            v-model="petSleepMinutesStr"
+            :model-value="petSleepMinutesStr"
             type="number"
             min="1"
             max="120"
+            data-testid="pet-sleep-minutes-input"
             class="w-20"
             :disabled="!draft.petAutoSleep"
+            @update:model-value="onPetSleepMinutesInput"
+            @blur="onPetSleepMinutesBlur"
           />
         </PropertyRow>
       </div>
