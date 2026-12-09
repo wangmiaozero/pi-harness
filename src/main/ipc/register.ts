@@ -51,7 +51,6 @@ import {
   clipboardImageSchema
 } from '@shared/schemas/ipc'
 import { APP_VERSION, PROJECT_LINK_URLS } from '@shared/constants/index'
-import { normalizePermissionMode } from '@shared/workspace/permission-mode'
 import {
   normalizeDesktopPetSettings,
   type PetPackDetail,
@@ -60,7 +59,6 @@ import {
 } from '@shared/pet/desktop'
 import type { PetPackInstallSource } from '../pet/registry'
 import type { AppLanguage } from '@shared/constants/language'
-import { normalizeAgentMode } from '@shared/workspace/agent-mode'
 import type { AppSettings, ScreenMotionActivePayload } from '@shared/ipc/api-types'
 import type { JsonStore } from '../services/storage'
 import type { PiConfigService } from '../pi/config-service'
@@ -153,6 +151,7 @@ import type { LocalAccountDiscovery } from '../services/local-account-discovery'
 import type { ProviderQuota } from '../services/provider-quota'
 import { registerHarnessIpc } from './register-harness'
 import type { CustomSkinService } from '../skins/custom-skin-service'
+import { normalizeAppSettingsForRenderer } from './app-settings-read'
 import { registerUniversalIpc } from './register-universal'
 import { registerIntelligenceIpc } from './register-intelligence'
 import type { ProjectIntelligenceService } from '../intelligence/service'
@@ -914,22 +913,7 @@ export function registerIpc(services: Services): void {
 
   // ---- settings ----
   ipcMain.handle(IPC_INVOKE.settingsGet, () =>
-    wrap(async () => {
-      const settings = pickKnownAppSettings(await settingsStore.read())
-      settings.theme = normalizeAppTheme(settings.theme)
-      settings.macos27Background = normalizeMacOS27Background(settings.macos27Background)
-      settings.macos27BackgroundImage = normalizeMacOS27BackgroundImage(
-        settings.macos27BackgroundImage
-      )
-      settings.defaultPermissionMode = normalizePermissionMode(settings.defaultPermissionMode)
-      settings.defaultAgentMode = normalizeAgentMode(settings.defaultAgentMode)
-      settings.userName = normalizeUserName(settings.userName)
-      settings.assistantName = normalizeAssistantName(settings.assistantName)
-      settings.appIcon = normalizeAppIconPreference(settings.appIcon)
-      settings.mascotStyle = normalizeMascotStyle(settings.mascotStyle)
-      settings.navOrder = normalizeNavOrder(settings.navOrder)
-      return settings
-    })
+    wrap(async () => normalizeAppSettingsForRenderer(await settingsStore.read()))
   )
   ipcMain.handle(IPC_INVOKE.settingsSet, (_e, patch: unknown) =>
     wrap(async () => {
