@@ -2,10 +2,24 @@ import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
 import { test as base, expect, startFixtureSession } from './fixtures'
+import type { Page } from '@playwright/test'
 import { IPC_EVENT } from '../src/shared/ipc/channels'
 import type { AgentMessage, AssistantMessage } from '../src/shared/types/workspace'
 
 const sessionId = '01a1-compact-tool-activity'
+
+/**
+ * Diagnostic captures are opt-in QA artifacts, never part of the assertions.
+ * Playwright's screenshot waits for the window to paint a frame; a window that
+ * is hidden, minimized or on a locked desktop never answers, so capture must
+ * not be able to fail the test.
+ */
+async function captureQa(page: Page, name: string): Promise<void> {
+  const directory = process.env.PI_HARNESS_DESIGN_QA_DIR
+  if (!directory) return
+  fs.mkdirSync(directory, { recursive: true })
+  await page.screenshot({ path: path.join(directory, name) })
+}
 const test = base.extend({
   piAgentDir: async ({ testUserData, workspaceRoot }, use) => {
     const directory = path.join(testUserData, 'activity-pi')
@@ -24,7 +38,7 @@ const test = base.extend({
 test('shows compact activity with two independent expansion levels', async ({
   page,
   electronApp
-}, testInfo) => {
+}) => {
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -57,7 +71,7 @@ test('shows compact activity with two independent expansion levels', async ({
   await expect(compaction).not.toHaveAttribute('open')
   await expect(compaction.locator('summary')).toHaveText(/上下文.*压缩|压缩.*完成/)
   await expect(chat).not.toContainText('Internal context summary')
-  await page.screenshot({ path: testInfo.outputPath('activity-collapsed.png') })
+  await captureQa(page, 'activity-collapsed.png')
 
   await group.locator('summary').first().click()
   const tools = group.locator('.tool-call-hud')
@@ -71,7 +85,7 @@ test('shows compact activity with two independent expansion levels', async ({
   await expect(group.getByTestId('thinking-details')).toHaveCount(0)
   await expect(group.getByText('先检查配置，再运行类型检查。')).toBeVisible()
   await expect(group.getByText('先确认项目的检查命令。')).toBeVisible()
-  await page.screenshot({ path: testInfo.outputPath('activity-first-level.png') })
+  await captureQa(page, 'activity-first-level.png')
 
   const summaryY = Math.round((await tools.nth(2).locator('summary').boundingBox())!.y)
   await tools.nth(2).locator('summary').click()
@@ -81,7 +95,7 @@ test('shows compact activity with two independent expansion levels', async ({
     .poll(async () => Math.round((await tools.nth(2).locator('summary').boundingBox())!.y))
     .toBe(summaryY)
   await expect(chat.locator('[data-message-role="toolResult"]')).toHaveCount(0)
-  await page.screenshot({ path: testInfo.outputPath('activity-second-level.png') })
+  await captureQa(page, 'activity-second-level.png')
   await group.locator('summary').first().click()
   await expect(tools.nth(2).locator('pre').last()).toBeHidden()
   await group.locator('summary').first().click()
@@ -259,7 +273,7 @@ test('shows compact activity with two independent expansion levels', async ({
 test('shows loading before content and follows final output unless the user scrolls up', async ({
   page,
   piAgentDir
-}, testInfo) => {
+}) => {
   const requests: Array<{
     body: string
     writeText(text: string): void
@@ -377,7 +391,7 @@ test('shows loading before content and follows final output unless the user scro
     await expect.poll(distance).toBeLessThanOrEqual(24)
     await expect(turns).toHaveCount(2)
     await expect(turns.first()).toContainText('Final output false')
-    await page.screenshot({ path: testInfo.outputPath('reply-complete-at-bottom.png') })
+    await captureQa(page, 'reply-complete-at-bottom.png')
   } finally {
     provider.closeAllConnections()
     await new Promise<void>((resolve) => provider.close(() => resolve()))

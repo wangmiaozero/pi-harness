@@ -409,13 +409,17 @@ test('permission menu controls execution and termination remains available durin
     await toolPreset.click()
     await toolMenu.getByRole('option', { name: '自定义', exact: true }).click()
     await expect(sessionTools.getByRole('status').first()).toHaveText('已启用 2 项')
-    const { spawnfile, spawnargs } = electronApp.process()
+    // On Windows `process().spawnfile` resolves to cmd.exe with the whole command
+    // line in `spawnargs`, so relaunching from it would start a shell instead of
+    // Electron. Read the real executable from the running main process.
+    const executablePath = await electronApp.evaluate(() => process.execPath)
+    const launchEnvironment = await electronApp.evaluate(() => ({ ...process.env }))
     await electronApp.close()
     const restarted = await electron.launch({
-      executablePath: spawnfile,
-      args: spawnargs.slice(1),
+      executablePath,
+      args: process.env.PI_HARNESS_E2E_EXECUTABLE ? [] : [path.resolve('out/main/index.js')],
       env: {
-        ...process.env,
+        ...launchEnvironment,
         ELECTRON_RUN_AS_NODE: undefined,
         PI_HARNESS_AGENT_MODE: process.env.PI_HARNESS_E2E_AGENT_MODE ?? 'sdk',
         PI_HARNESS_USER_DATA: testUserData,
