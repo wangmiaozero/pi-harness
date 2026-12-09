@@ -83,6 +83,9 @@ export function resolveVideoParameters(input: {
     const value = input.call[name]
     if (value === undefined) continue
     if (omitted.includes(name)) {
+      // Asking for silence is exactly what omitting the parameter sends, so a
+      // composer that always states its switch must not fail on such a model.
+      if (name === 'generateAudio' && value === false) continue
       errors.push(`${name} is disabled for this model`)
       continue
     }

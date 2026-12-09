@@ -75,6 +75,7 @@ const api: PiSwitchAPI = {
     voice: {
       get: () => invoke(IPC_INVOKE.voiceSettingsGet),
       save: (input) => invoke(IPC_INVOKE.voiceSettingsSave, input),
+      reset: () => invoke(IPC_INVOKE.voiceSettingsReset),
       prepare: (input) => invoke(IPC_INVOKE.voicePrepare, input ?? {}),
       start: (callId, offerSdp) =>
         invoke(IPC_INVOKE.voiceStart, { callId, ...(offerSdp ? { offerSdp } : {}) }),
@@ -270,7 +271,8 @@ const api: PiSwitchAPI = {
     generate: (input) => invoke(IPC_INVOKE.videoGenerate, input),
     query: (operationId) => invoke(IPC_INVOKE.videoQuery, { operationId }),
     list: (limit) => invoke(IPC_INVOKE.videoList, limit === undefined ? {} : { limit }),
-    cancel: (requestId) => invoke(IPC_INVOKE.videoCancel, requestId)
+    cancel: (requestId) => invoke(IPC_INVOKE.videoCancel, requestId),
+    saveTurnImage: (input) => invoke(IPC_INVOKE.videoSaveTurnImage, input)
   },
   promptStudio: {
     generate: (input) => invoke(IPC_INVOKE.promptStudioGenerate, input),

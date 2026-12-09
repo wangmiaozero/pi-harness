@@ -1,8 +1,9 @@
 import { IPC_INVOKE } from '@shared/ipc/channels'
 import { testConnectionRequestIdSchema } from '@shared/schemas/domain'
-import { videoTaskListSchema, videoTaskQuerySchema } from '@shared/schemas/video'
+import { videoTaskListSchema, videoTaskQuerySchema, videoTurnImageSchema } from '@shared/schemas/video'
 import { ValidationError } from '../services/errors'
 import type { VideoService } from '../services/video/video-service'
+import type { VideoTurnCache } from '../services/video/video-turn-cache'
 import type { IpcHandleRegistrar } from './trusted-ipc'
 
 /**
@@ -12,7 +13,8 @@ import type { IpcHandleRegistrar } from './trusted-ipc'
 export function registerVideoRequests(
   ipc: IpcHandleRegistrar,
   wrap: <T>(run: () => Promise<T>) => Promise<unknown>,
-  video: Pick<VideoService, 'generate' | 'query' | 'list'>
+  video: Pick<VideoService, 'generate' | 'query' | 'list'>,
+  turnImages?: Pick<VideoTurnCache, 'save'>
 ) {
   const pending = new Map<string, AbortController>()
 
@@ -52,6 +54,17 @@ export function registerVideoRequests(
       const parsed = testConnectionRequestIdSchema.safeParse(input)
       if (!parsed.success) throw new ValidationError('Invalid video request ID')
       pending.get(parsed.data)?.abort()
+    })
+  )
+
+  // The reference image is cached as a file under user data, never inside the
+  // task record: the renderer stores only the index entry it gets back.
+  ipc.handle(IPC_INVOKE.videoSaveTurnImage, (_event, input: unknown) =>
+    wrap(async () => {
+      if (!turnImages) throw new ValidationError('Video turn cache is unavailable')
+      const parsed = videoTurnImageSchema.safeParse(input)
+      if (!parsed.success) throw new ValidationError('Invalid video turn image')
+      await turnImages.save(parsed.data)
     })
   )
 }

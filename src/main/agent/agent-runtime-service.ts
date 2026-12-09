@@ -118,6 +118,38 @@ function toolRegistry(session: AgentSessionLike) {
 const SNAPSHOT_WIRE_MIN_INTERVAL_MS = 200
 const FILE_TOOL_ENFORCEMENT_REQUEST_LIMIT = 4
 
+/**
+ * How long a shutdown waits for sessions that are still starting. A start that
+ * never settles must not block the application from exiting.
+ */
+export const START_DRAIN_TIMEOUT_MS = 5000
+
+/**
+ * Awaits every promise, but stops waiting once `timeoutMs` passes. Anything
+ * still pending is reported as rejected so a caller can log and move on.
+ */
+export async function settleWithinLimit<T>(
+  promises: Iterable<PromiseLike<T>>,
+  timeoutMs: number
+): Promise<Array<PromiseSettledResult<T>>> {
+  const list = [...promises]
+  if (!list.length) return []
+  const settled = Promise.allSettled(list)
+  let timer: NodeJS.Timeout | undefined
+  const deadline = new Promise<'deadline'>((resolve) => {
+    timer = setTimeout(() => resolve('deadline'), timeoutMs)
+    timer.unref?.()
+  })
+  try {
+    const winner = await Promise.race([settled, deadline])
+    if (winner !== 'deadline') return winner
+    const timeoutError = new Error(`shutdown deadline exceeded after ${timeoutMs}ms`)
+    return list.map(() => ({ status: 'rejected', reason: timeoutError }) as PromiseRejectedResult)
+  } finally {
+    if (timer) clearTimeout(timer)
+  }
+}
+
 const EXPLICIT_FILE_MUTATION_REQUESTS = [
   /(?:当前|本|这个|指定).{0,8}目录.{0,48}(?:写|生成|创建|新建|保存|修改|编辑)/s,
   /(?:写入|生成|创建|新建|保存|修改|编辑).{0,80}(?:文件|页面|代码|\.(?:html?|css|js|jsx|ts|tsx|vue|json|md|py|go|java)\b)/is,
@@ -1121,7 +1153,11 @@ export class AgentRuntimeService implements AgentRuntime {
       const stopping = Promise.allSettled(
         [...this.registry.values()].map((wrapper) => wrapper.shutdown())
       )
-      const starting = await Promise.allSettled([...this.startLocks.values()])
+      // A session that is still starting may never settle (for example while a
+      // provider request hangs), and waiting on it unconditionally would block
+      // ``before-quit`` forever. Give starts a bounded window, then shut down
+      // whatever exists so the app can actually exit.
+      const starting = await settleWithinLimit(this.startLocks.values(), START_DRAIN_TIMEOUT_MS)
       const shutdowns: Promise<void>[] = []
       for (const result of starting) {
         if (result.status === 'fulfilled') shutdowns.push(result.value.session.shutdown())

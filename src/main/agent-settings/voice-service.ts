@@ -39,6 +39,20 @@ const DOUBAO_NOT_GRANTED =
 const GENERIC_REJECTION =
   'Voice provider rejected or ended the call. Check the account and model.'
 const INTERRUPTED = 'Voice connection interrupted.'
+// Underlying IO (keyring, secure storage, settings file, session store) raises plain errors that
+// name nothing a user can act on. Each boundary below states its own guidance instead.
+const SETTINGS_READ_FAILED = 'Unable to read the realtime voice settings.'
+const SETTINGS_SAVE_FAILED = 'Unable to save the realtime voice settings.'
+const CREDENTIAL_UNAVAILABLE = 'The voice key is unavailable. Enter it again in voice settings.'
+const CONTEXT_UNAVAILABLE = 'Unable to read the selected work conversation.'
+const boundary = async <T>(message: string, run: () => Promise<T>): Promise<T> => {
+  try {
+    return await run()
+  } catch (error) {
+    if (error instanceof ConfigError) throw error
+    throw new ConfigError(message, { cause: error instanceof Error ? error.name : typeof error })
+  }
+}
 
 let captureLease: { contents: WebContents; url: string; expires: number } | null = null
 export function canUseVoiceMicrophone(
@@ -154,30 +168,71 @@ export class LiveVoiceService {
     if (settings.adapter === 'doubao-realtime') return `${this.credentialSlot}-doubao`
     return this.credentialSlot
   }
+  // Every stored key belongs to a previous configuration; a reset that left one behind could
+  // attach an old provider key to the next adapter the user picks.
+  private credentials(): string[] {
+    return [
+      this.credentialSlot,
+      `${this.credentialSlot}-gemini`,
+      `${this.credentialSlot}-doubao`
+    ]
+  }
   async settings(): Promise<VoicePublicSettings> {
-    const settings = voiceSettingsSchema.parse(await this.store.read())
+    const settings = voiceSettingsSchema.parse(
+      await boundary(SETTINGS_READ_FAILED, () => this.store.read())
+    )
     return {
       ...settings,
       hasCredential:
         settings.providerKey || settings.adapter === 'codex-live'
-          ? Boolean(await this.host?.hasCredential(settings))
-          : Boolean(await secretStore.getSecret(this.credential(settings), { strict: true }))
+          ? Boolean(
+              await boundary(
+                CREDENTIAL_UNAVAILABLE,
+                async () => (await this.host?.hasCredential(settings)) ?? false
+              )
+            )
+          : Boolean(
+              await boundary(CREDENTIAL_UNAVAILABLE, () =>
+                secretStore.getSecret(this.credential(settings), { strict: true })
+              )
+            )
     }
   }
   async save(settings: VoiceSettings & { apiKey?: string }): Promise<VoicePublicSettings> {
     if (this.call) throw new ConfigError('End the voice call before changing its settings.')
     if (settings.apiKey)
-      await secretStore.setSecret(this.credential(settings), settings.apiKey, { strict: true })
+      await boundary(CREDENTIAL_UNAVAILABLE, () =>
+        secretStore.setSecret(this.credential(settings), settings.apiKey!, { strict: true })
+      )
     const { apiKey: _apiKey, ...publicSettings } = settings
     void _apiKey
-    await this.store.write(voiceSettingsSchema.parse(publicSettings))
+    await boundary(SETTINGS_SAVE_FAILED, () =>
+      this.store.write(voiceSettingsSchema.parse(publicSettings))
+    )
+    return this.settings()
+  }
+  // Clears a configuration that can no longer connect: stored keys and settings both return to
+  // defaults so the user reconfigures from a known state instead of editing a broken one.
+  async reset(): Promise<VoicePublicSettings> {
+    if (this.call) throw new ConfigError('End the voice call before resetting its settings.')
+    for (const slot of this.credentials())
+      await boundary(CREDENTIAL_UNAVAILABLE, () =>
+        secretStore.removeSecret(slot, { strict: false })
+      )
+    await boundary(SETTINGS_SAVE_FAILED, () =>
+      this.store.write(voiceSettingsSchema.parse(DEFAULT_VOICE))
+    )
     return this.settings()
   }
   async prepare(owner: WebContents, preparation: VoicePreparation = {}): Promise<string> {
     if (this.call) throw new ConfigError('End the current voice call first.')
-    const settings = voiceSettingsSchema.parse(await this.store.read())
+    const settings = voiceSettingsSchema.parse(
+      await boundary(SETTINGS_READ_FAILED, () => this.store.read())
+    )
     if (!settings.enabled) throw new ConfigError('Enable realtime voice in Settings first.')
-    const context = this.host ? await this.host.context(preparation) : ''
+    const context = this.host
+      ? await boundary(CONTEXT_UNAVAILABLE, () => this.host!.context(preparation))
+      : ''
     // Async reads above must not let concurrent prepares replace the microphone owner.
     if (this.call) throw new ConfigError('A voice call is already active.')
     const id = randomUUID()

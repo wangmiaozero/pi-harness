@@ -18,12 +18,14 @@ it('validates video inputs and cancels only the matching generation', async () =
   })
   const query = vi.fn(async (operationId: string) => ({ task: { operationId, status: 'completed' }, resolved: {} }))
   const list = vi.fn(async (_limit?: number) => [])
-  registerVideoRequests(ipc, (run) => run(), { generate, query, list } as never)
+  const save = vi.fn(async (_input: unknown) => undefined)
+  registerVideoRequests(ipc, (run) => run(), { generate, query, list } as never, { save })
 
   const run = (input: unknown) => handlers.get(IPC_INVOKE.videoGenerate)!(null, input)
   const cancel = (input: unknown) => handlers.get(IPC_INVOKE.videoCancel)!(null, input)
   const taskQuery = (input: unknown) => handlers.get(IPC_INVOKE.videoQuery)!(null, input)
   const taskList = (input: unknown) => handlers.get(IPC_INVOKE.videoList)!(null, input)
+  const saveTurnImage = (input: unknown) => handlers.get(IPC_INVOKE.videoSaveTurnImage)!(null, input)
 
   await expect(run({ prompt: 'x', requestId: 'nope' })).rejects.toThrow('Invalid video request ID')
   await expect(cancel('bad-id')).rejects.toThrow('Invalid video request ID')
@@ -34,6 +36,14 @@ it('validates video inputs and cancels only the matching generation', async () =
     'Invalid video task query'
   )
   await expect(taskList({ limit: 0 })).rejects.toThrow('Invalid video task list query')
+  // The cache is addressed by operation id only: no path, no extra fields.
+  await expect(
+    saveTurnImage({ operationId: '../../secrets', mimeType: 'image/png', base64: 'AAAA' })
+  ).rejects.toThrow('Invalid video turn image')
+  await expect(
+    saveTurnImage({ operationId: 'op', mimeType: 'image/gif', base64: 'AAAA' })
+  ).rejects.toThrow('Invalid video turn image')
+  expect(save).not.toHaveBeenCalled()
   expect(generate).not.toHaveBeenCalled()
 
   const requestId = crypto.randomUUID()
@@ -50,4 +60,6 @@ it('validates video inputs and cancels only the matching generation', async () =
     task: { operationId, status: 'completed' }
   })
   await expect(taskList({ limit: 5 })).resolves.toEqual([])
+  await saveTurnImage({ operationId, mimeType: 'image/jpeg', base64: 'AAAA' })
+  expect(save).toHaveBeenCalledWith({ operationId, mimeType: 'image/jpeg', base64: 'AAAA' })
 })

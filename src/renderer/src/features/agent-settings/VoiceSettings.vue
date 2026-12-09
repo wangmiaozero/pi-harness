@@ -23,7 +23,8 @@ const availableAccounts = computed(() =>
 )
 const voiceCall = useVoiceCall()
 const settings = ref<VoicePublicSettings | null>(null),
-  apiKey = ref('')
+  apiKey = ref(''),
+  confirmingReset = ref(false)
 // Flagship Doubao S2S voices (jupiter generation); free-text input stays allowed for cloned voices.
 const doubaoVoices = [
   { id: 'zh_female_vv_jupiter_bigtts', name: 'Vivi 2.0' },
@@ -75,6 +76,21 @@ function adapterChanged() {
       : settings.value.adapter === 'codex-live'
         ? 'cove'
         : 'marin'
+}
+// A reset clears stored keys and returns every field to its default so the form can be filled in
+// again from scratch instead of editing a value that no longer connects.
+function reset() {
+  if (!confirmingReset.value) {
+    confirmingReset.value = true
+    return
+  }
+  void run(async () => {
+    apiKey.value = ''
+    settings.value = await voiceCall.resetSettings()
+    adapterChanged()
+    confirmingReset.value = false
+    await voiceCall.loadSettings()
+  }, true)
 }
 onMounted(load)
 </script>
@@ -185,7 +201,17 @@ onMounted(load)
           <Button type="submit" variant="primary" :disabled="busy || phase !== 'ended'">{{
             t('agentSettings.save')
           }}</Button>
+          <Button
+            type="button"
+            variant="danger"
+            :disabled="busy || phase !== 'ended'"
+            data-testid="voice-settings-reset"
+            @click="reset"
+          >
+            {{ t(confirmingReset ? 'liveVoice.resetConfirm' : 'liveVoice.reset') }}
+          </Button>
         </div>
+        <p class="feature-hint">{{ t('liveVoice.resetHint') }}</p>
       </fieldset>
     </form>
     <div class="feature-card">

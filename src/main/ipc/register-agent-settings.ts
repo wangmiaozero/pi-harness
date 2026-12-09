@@ -105,6 +105,7 @@ export function registerAgentSettingsIpc(
   )
   handle(IPC_INVOKE.voiceSettingsGet, none, () => voice.settings())
   handle(IPC_INVOKE.voiceSettingsSave, voiceSaveSchema, (input) => voice.save(input))
+  handle(IPC_INVOKE.voiceSettingsReset, none, () => voice.reset())
   handle(IPC_INVOKE.voicePrepare, voicePrepareSchema.optional(), (input) =>
     voice.prepare(getWindow()!.webContents, input ?? {})
   )

@@ -308,6 +308,7 @@ export interface AgentSettingsAPI {
   voice: {
     get(): Promise<VoicePublicSettings>
     save(input: z.infer<typeof voiceSaveSchema>): Promise<VoicePublicSettings>
+    reset(): Promise<VoicePublicSettings>
     prepare(input?: VoicePreparation): Promise<string>
     start(callId: string, offerSdp?: string): Promise<{ answerSdp: string } | void>
     signal(callId: string, message: string): Promise<void>

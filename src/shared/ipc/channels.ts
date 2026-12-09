@@ -20,6 +20,7 @@ export const IPC_INVOKE = {
   agentSettingsMcpRemove: invoke('agent-settings:mcp:remove'),
   voiceSettingsGet: invoke('voice:settings:get'),
   voiceSettingsSave: invoke('voice:settings:save'),
+  voiceSettingsReset: invoke('voice:settings:reset'),
   mcpScan: invoke('agent-settings:mcp:scan'),
   mcpMarket: invoke('agent-settings:mcp:market'),
   mcpCatalogInstall: invoke('agent-settings:mcp:catalog-install'),
@@ -177,6 +178,8 @@ export const IPC_INVOKE = {
   videoQuery: invoke('video:query'),
   videoList: invoke('video:list'),
   videoCancel: invoke('video:cancel'),
+  /** Reference-image cache for a finished turn (files under user data). */
+  videoSaveTurnImage: invoke('video:save-turn-image'),
 
   // prompt studio (one paid chat completion per request)
   promptStudioGenerate: invoke('prompt-studio:generate'),
