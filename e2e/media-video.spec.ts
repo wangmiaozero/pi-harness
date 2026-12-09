@@ -170,6 +170,18 @@ test('generates a video once per fingerprint and plays it from the media protoco
     const savedPath = (await thread.locator('figcaption code').getAttribute('title')) ?? ''
     expect(fs.existsSync(savedPath)).toBe(true)
 
+    // Reopening the page keeps both sides of the turn: the finished video and
+    // the prompt that asked for it.
+    await page.reload()
+    await expect(page.getByTestId('startup-animation')).toHaveCount(0)
+    await page.locator('a[href="#/media"]').click()
+    await page.getByTestId('media-tab-video').click()
+    await expect(thread.getByTestId('video-studio-video')).toHaveCount(1)
+    await expect(thread.getByTestId('video-studio-user')).toHaveCount(1)
+    await expect(thread.getByTestId('video-studio-user').first()).toContainText(
+      'a slow push-in through neon rain'
+    )
+
     // Same prompt and parameters: the router must query the existing task
     // instead of paying for a second create POST.
     await prompt.fill('a slow push-in through neon rain, 16:9, 1080p, 8s')
@@ -280,5 +292,170 @@ test('tests a video model against its task API instead of Chat Completions', asy
     expect(requests.some((entry) => entry.url.includes('/chat/completions'))).toBe(false)
   } finally {
     server.close()
+  }
+})
+
+test('caches a turn reference image under user data and sends the audio switch', async ({
+  page,
+  testUserData
+}) => {
+  const requests: Array<{ url: string; method: string; body: string }> = []
+  const videoFolder = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-video-ref-out-'))
+  const videoBytes = fs.readFileSync(path.join(import.meta.dirname, 'fixtures', 'startup-video.mp4'))
+  const server = createServer((request, response) => {
+    const chunks: Buffer[] = []
+    request.on('data', (chunk: Buffer) => chunks.push(chunk))
+    request.on('end', () => {
+      requests.push({
+        url: request.url ?? '',
+        method: request.method ?? 'GET',
+        body: Buffer.concat(chunks).toString('utf8')
+      })
+      if (
+        request.method === 'POST' &&
+        request.url === '/api/v1/services/aigc/video-generation/video-synthesis'
+      ) {
+        response.writeHead(200, { 'Content-Type': 'application/json' })
+        response.end(JSON.stringify({ output: { task_id: 'task_ref', task_status: 'PENDING' } }))
+        return
+      }
+      if (request.url === '/api/v1/tasks/task_ref') {
+        response.writeHead(200, { 'Content-Type': 'application/json' })
+        response.end(
+          JSON.stringify({
+            output: {
+              task_status: 'SUCCEEDED',
+              progress: '100',
+              video_url: `http://127.0.0.1:${port}/files/clip.mp4`
+            }
+          })
+        )
+        return
+      }
+      if (request.url === '/files/clip.mp4') {
+        response.writeHead(200, { 'Content-Type': 'video/mp4', 'Content-Length': videoBytes.length })
+        response.end(videoBytes)
+        return
+      }
+      response.writeHead(404).end()
+    })
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const address = server.address()
+  if (!address || typeof address === 'string') throw new Error('Reference fixture did not bind')
+  const port = address.port
+  try {
+    await page.evaluate(
+      async ({ baseUrl, videoFolder }) => {
+        await window.piSwitch.settings.set({ media: { videoFolder } })
+        await window.piSwitch.providers.create({
+          key: 'video-ref-fixture',
+          name: 'Video Ref Fixture',
+          displayName: 'Video Ref Fixture',
+          protocol: 'openai-completions',
+          baseUrl,
+          apiKey: null,
+          headers: {},
+          authHeader: false,
+          enabled: true,
+          timeout: null,
+          defaultModelId: 'kling-v2'
+        })
+        const model = (await window.piSwitch.models.list()).find(
+          (entry) => entry.modelId === 'kling-v2' && entry.providerId === 'video-ref-fixture'
+        )!
+        await window.piSwitch.models.update(model.id, {
+          providerId: model.providerId,
+          modelId: model.modelId,
+          displayName: model.displayName,
+          protocol: model.protocol,
+          enabled: true,
+          reasoning: false,
+          vision: false,
+          tools: false,
+          streaming: true,
+          contextWindow: null,
+          maxOutputTokens: null,
+          media: {
+            image: false,
+            video: { t2v: true, i2v: true },
+            protocol: 'dashscope'
+          }
+        })
+      },
+      { baseUrl: `http://127.0.0.1:${port}/api/v1`, videoFolder }
+    )
+
+    await page.reload()
+    await expect(page.getByTestId('startup-animation')).toHaveCount(0)
+    await page.locator('a[href="#/media"]').click()
+    await page.getByTestId('media-tab-video').click()
+    const studio = page.getByTestId('video-studio')
+    const thread = studio.getByTestId('video-studio-thread')
+    const prompt = studio.getByTestId('video-studio-prompt')
+
+    await studio
+      .getByTestId('video-studio-source-input')
+      .setInputFiles(path.join(import.meta.dirname, 'fixtures', 'portrait.png'))
+    await prompt.fill('a paper boat drifting on a puddle')
+    // Audio starts off, and "off" is an instruction the provider must receive.
+    await expect(studio.getByTestId('video-studio-audio')).toHaveAttribute('aria-checked', 'false')
+    await studio.getByTestId('video-studio-generate').click()
+    await expect(thread.getByTestId('video-studio-user')).toHaveCount(1)
+    await expect(thread.getByTestId('video-studio-video')).toHaveCount(1, { timeout: 60_000 })
+
+    const created = requests.filter((entry) => entry.method === 'POST')
+    expect(created).toHaveLength(1)
+    const body = JSON.parse(created[0]!.body)
+    expect(body.input.prompt).toBe('a paper boat drifting on a puddle')
+    expect(body.input.media[0]).toMatchObject({ type: 'first_frame' })
+    expect(body.input.media[0].url).toMatch(/^data:image\/png;base64,/)
+    expect(body.parameters).toEqual({ audio: false })
+
+    // The reference image is a file under user data, listed by the index.
+    const videoSrc = (await thread.getByTestId('video-studio-video').getAttribute('src')) ?? ''
+    const operationId = videoSrc.split('/').pop() ?? ''
+    expect(operationId).not.toBe('')
+    const cacheDirectory = path.join(testUserData, 'video-turn-images')
+    const indexText = fs.readFileSync(path.join(cacheDirectory, 'index.json'), 'utf8')
+    expect(JSON.parse(indexText).entries[operationId]).toMatchObject({
+      file: `${operationId}.jpg`,
+      mimeType: 'image/jpeg'
+    })
+    expect(fs.existsSync(path.join(cacheDirectory, `${operationId}.jpg`))).toBe(true)
+    // Only the file carries image bytes; the index holds names and sizes-free metadata.
+    expect(indexText).not.toContain('base64')
+
+    // Turning audio on is sent as well: the switch is not decoration.
+    await studio.getByTestId('video-studio-audio').click()
+    await prompt.fill('a second pass, this time with sound')
+    await studio.getByTestId('video-studio-generate').click()
+    await expect(thread.getByTestId('video-studio-user')).toHaveCount(2)
+    await expect(thread.getByTestId('video-studio-video')).toHaveCount(2, { timeout: 60_000 })
+    await expect.poll(() => requests.filter((entry) => entry.method === 'POST').length).toBe(2)
+    expect(JSON.parse(requests.filter((entry) => entry.method === 'POST')[1]!.body).parameters).toEqual(
+      { audio: true }
+    )
+
+    // Reopening the page restores both sides of the turn, including the
+    // reference image served from the user-data cache.
+    await page.reload()
+    await expect(page.getByTestId('startup-animation')).toHaveCount(0)
+    await page.locator('a[href="#/media"]').click()
+    await page.getByTestId('media-tab-video').click()
+    const turns = page.getByTestId('video-studio-thread').getByTestId('video-studio-user')
+    await expect(turns).toHaveCount(2)
+    await expect(turns.first()).toContainText('a paper boat drifting on a puddle')
+    const thumbnail = turns.first().locator('img')
+    await expect(thumbnail).toHaveAttribute('src', `pi-media://turn/${operationId}`)
+    await expect
+      .poll(() => thumbnail.evaluate((node) => (node as HTMLImageElement).naturalWidth), {
+        timeout: 30_000
+      })
+      .toBeGreaterThan(0)
+  } finally {
+    server.close()
+    fs.rmSync(videoFolder, { recursive: true, force: true })
   }
 })

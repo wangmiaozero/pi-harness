@@ -33,7 +33,12 @@ export const liveVoiceEn = {
   accountSource: 'Service account',
   ownKey: 'Use a separate API key',
   codexHint: 'Uses your existing Codex sign-in in Pi.',
-  doubao: 'Doubao Realtime'
+  doubao: 'Doubao Realtime',
+  reset: 'Reconfigure voice',
+  resetConfirm: 'Confirm reset',
+  resetHint:
+    'Clears the saved voice settings and stored key, then restores the defaults so you can configure the service again.',
+  resetDone: 'Voice settings were cleared. Configure the service again.'
 }
 export const liveVoiceZh = {
   prepare: '准备语音',
@@ -69,5 +74,9 @@ export const liveVoiceZh = {
   accountSource: '服务账号',
   ownKey: '使用独立 API 密钥',
   codexHint: '使用你在 Pi 中已有的 Codex 登录账号。',
-  doubao: '豆包实时语音'
+  doubao: '豆包实时语音',
+  reset: '重新配置语音',
+  resetConfirm: '确认清除',
+  resetHint: '清除已保存的语音设置和密钥，恢复为默认值，以便重新配置服务。',
+  resetDone: '语音设置已清除，请重新配置服务。'
 }

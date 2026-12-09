@@ -23,6 +23,16 @@ describe('resolveVideoParameters', () => {
     expect(errors).toEqual(['generateAudio is disabled for this model'])
   })
 
+  it('treats "no audio" as what omitting the parameter already sends', () => {
+    const { resolution, errors } = resolveVideoParameters({
+      overrides: { generateAudio: { mode: 'omit' } },
+      call: { generateAudio: false }
+    })
+    expect(resolution.omitted).toEqual(['generateAudio'])
+    expect(resolution.values.generateAudio).toBeUndefined()
+    expect(errors).toEqual([])
+  })
+
   it('validates value shapes and the size/resolution exclusivity', () => {
     expect(resolveVideoParameters({ call: { duration: 1 } }).errors).toEqual([
       'duration must be a whole number of seconds between 2 and 30'

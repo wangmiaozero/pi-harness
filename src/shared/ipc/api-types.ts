@@ -1157,6 +1157,15 @@ export interface PiSwitchAPI {
     query(operationId: string): Promise<VideoGenerationResult>
     list(limit?: number): Promise<VideoTaskView[]>
     cancel(requestId: string): Promise<void>
+    /**
+     * Caches the reference image of a turn under the app's user-data directory.
+     * Indexed by operation id; the renderer reads it back via `pi-media://turn/`.
+     */
+    saveTurnImage(input: {
+      operationId: string
+      mimeType: 'image/png' | 'image/jpeg' | 'image/webp'
+      base64: string
+    }): Promise<void>
   }
   promptStudio: {
     generate(

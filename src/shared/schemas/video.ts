@@ -345,4 +345,13 @@ export const videoTaskListSchema = z
   .strict()
   .optional()
 
+/** A reference image a turn keeps: small, image-only, never a filesystem path. */
+export const videoTurnImageSchema = z
+  .object({
+    operationId: videoOperationIdSchema,
+    mimeType: z.enum(['image/png', 'image/jpeg', 'image/webp']),
+    base64: z.string().min(1).max(1_400_000)
+  })
+  .strict()
+
 export type VideoGenerationInput = z.infer<typeof videoGenerationRequestSchema>

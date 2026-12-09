@@ -6,8 +6,34 @@ const loadPiCodingAgent = vi.hoisted(() => vi.fn())
 vi.mock('electron', () => ({ BrowserWindow: class BrowserWindow {} }))
 vi.mock('./pi-sdk', () => ({ loadPiCodingAgent }))
 
-import { AgentRuntimeService, AgentSessionWrapper } from './agent-runtime-service'
+import { AgentRuntimeService, AgentSessionWrapper, settleWithinLimit } from './agent-runtime-service'
 import type { SessionService } from '../sessions/session-service'
+
+describe('settleWithinLimit', () => {
+  it('reports settled values when everything finishes in time', async () => {
+    const results = await settleWithinLimit(
+      [Promise.resolve('a'), Promise.reject(new Error('boom'))],
+      1000
+    )
+    expect(results).toEqual([
+      { status: 'fulfilled', value: 'a' },
+      { status: 'rejected', reason: expect.any(Error) }
+    ])
+  })
+
+  it('stops waiting when a start never settles', async () => {
+    const started = Date.now()
+    const results = await settleWithinLimit([new Promise<string>(() => {})], 50)
+    expect(results).toHaveLength(1)
+    expect(results[0]!.status).toBe('rejected')
+    // The deadline, not the pending promise, decides when shutdown continues.
+    expect(Date.now() - started).toBeLessThan(2000)
+  })
+
+  it('returns an empty list for no pending starts', async () => {
+    expect(await settleWithinLimit([], 50)).toEqual([])
+  })
+})
 
 describe('AgentRuntimeService', () => {
   beforeEach(() => {

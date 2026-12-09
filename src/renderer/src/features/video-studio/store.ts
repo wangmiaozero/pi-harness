@@ -8,6 +8,7 @@ import type {
 } from '@shared/video/types'
 import { callApi, getApi, getErrorMessage } from '@renderer/composables/useApi'
 import { useMediaSessions } from '@renderer/features/media-sessions/store'
+import { readVideoTurns, videoTurnImageUrl, writeVideoTurn, type VideoTurnRecord } from './turn-store'
 
 function isCancelled(failure: unknown): boolean {
   if (!failure || typeof failure !== 'object') return false
@@ -37,8 +38,8 @@ export interface VideoPromptInput {
 
 /**
  * One chat-style turn: what the user asked for and the task it produced.
- * Tasks restored from disk have no prompt (prompts are never persisted), so
- * they render as history-only assistant cards.
+ * The task record carries no prompt, so the user's side of a restored turn is
+ * read from the renderer-side turn store.
  */
 export interface VideoTimelineEntry {
   key: string
@@ -115,13 +116,42 @@ export const useVideoStudio = defineStore('video-studio', () => {
     sortEntries()
   }
 
+  /** Rebuild the user side of restored turns from the prompt history. */
+  async function attachSavedTurns(): Promise<void> {
+    const operationIds = new Set(
+      entries.value.flatMap((entry) => (entry.operationId ? [entry.operationId] : []))
+    )
+    if (!operationIds.size) return
+    const saved = await readVideoTurns().catch(() => [] as VideoTurnRecord[])
+    const turns = new Map(
+      saved
+        .filter((turn) => operationIds.has(turn.operationId))
+        .map((turn) => [turn.operationId, turn])
+    )
+    if (!turns.size) return
+    entries.value = entries.value.map((entry) => {
+      const turn = entry.operationId ? turns.get(entry.operationId) : undefined
+      if (!turn) return entry
+      return {
+        ...entry,
+        prompt: entry.prompt || turn.prompt,
+        imageUrl:
+          entry.imageUrl ??
+          (turn.hasReferenceImage && entry.operationId
+            ? videoTurnImageUrl(entry.operationId)
+            : null)
+      }
+    })
+  }
+
   function loadTasks(): Promise<void> {
     if (load) return load
     loading.value = true
     load = callApi(() => getApi().video.list(50))
-      .then((list) => {
+      .then(async (list) => {
         for (const task of [...list].sort((a, b) => a.createdAt - b.createdAt)) mergeTask(task)
         sortEntries()
+        await attachSavedTurns()
       })
       .catch(() => {
         load = undefined
@@ -173,7 +203,9 @@ export const useVideoStudio = defineStore('video-studio', () => {
         ...(input.aspectRatio ? { aspectRatio: input.aspectRatio } : {}),
         ...(input.resolution ? { resolution: input.resolution } : {}),
         ...(input.duration ? { duration: input.duration } : {}),
-        ...(input.generateAudio ? { generateAudio: true } : {}),
+        // The switch is an instruction: `false` means "ask for a silent
+        // video", so the boolean is forwarded as sent.
+        ...(input.generateAudio === undefined ? {} : { generateAudio: input.generateAudio }),
         ...(input.target ? { target: input.target } : {})
       }
       const result = await callApi(() => getApi().video.generate(request))
@@ -183,6 +215,16 @@ export const useVideoStudio = defineStore('video-studio', () => {
         task: result.task,
         pending: false
       })
+      // Keep the user's side of the turn across a reload, the way the task
+      // record keeps the assistant's result. The run is not finished until
+      // this settles, so a reload right after the result cannot lose it.
+      await writeVideoTurn({
+        operationId: result.task.operationId,
+        prompt: input.prompt,
+        mode: input.mode,
+        sessionId,
+        ...(input.imageUrl ? { referenceImageUrl: input.imageUrl } : {})
+      }).catch(() => undefined)
     } catch (failure) {
       const message = isCancelled(failure) ? '' : getErrorMessage(failure)
       if (activeKey === key) patchEntry(key, { pending: false, error: message })

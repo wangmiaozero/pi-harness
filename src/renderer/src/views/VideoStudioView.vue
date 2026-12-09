@@ -190,7 +190,9 @@ function send(): void {
     ...(hints.aspectRatio ? { aspectRatio: hints.aspectRatio } : {}),
     ...(hints.resolution ? { resolution: hints.resolution } : {}),
     ...(hints.duration !== undefined ? { duration: hints.duration } : {}),
-    ...(studio.generateAudio ? { generateAudio: true } : {}),
+    // The switch is an instruction, not a default: off must ask the provider
+    // for a silent video, so the boolean is always sent.
+    generateAudio: studio.generateAudio,
     ...(output.scope.value === 'project' && output.projectRoot.value
       ? { target: { scope: 'project' as const, projectRoot: output.projectRoot.value } }
       : { target: { scope: 'session' as const } })

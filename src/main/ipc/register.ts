@@ -3,6 +3,7 @@ import { registerMediaOutputRequests } from './register-media-output'
 import { registerVideoRequests } from './register-video-requests'
 import { registerPromptStudioRequests } from './register-prompt-studio'
 import type { VideoService } from '../services/video/video-service'
+import type { VideoTurnCache } from '../services/video/video-turn-cache'
 import type { ImageOutputService } from '../services/media/image-output-service'
 import type { MediaProjectService } from '../services/media/media-project-service'
 import type { PromptStudioService } from '../services/prompt-studio/prompt-studio-service'
@@ -183,6 +184,8 @@ export interface Services {
   freeModels?: import('../services/free-models/free-model-service').FreeModelService
   models: ModelService
   video: VideoService
+  /** Reference-image files for video turns, indexed under user data. */
+  videoTurnImages: VideoTurnCache
   imageOutput: ImageOutputService
   /** Media-only project folders; never merged with Home's imported projects. */
   mediaProjects: MediaProjectService
@@ -255,6 +258,7 @@ export function registerIpc(services: Services): void {
     providers,
     models,
     video,
+    videoTurnImages,
     backup,
     skills,
     capabilities,
@@ -611,7 +615,7 @@ export function registerIpc(services: Services): void {
   ipcMain.handle(IPC_INVOKE.modelGetActive, () => wrap(() => models.getActive()))
   registerImageRequests(ipcMain, wrap, providers)
   registerMediaOutputRequests(ipcMain, wrap, services.imageOutput, services.mediaProjects)
-  registerVideoRequests(ipcMain, wrap, video)
+  registerVideoRequests(ipcMain, wrap, video, videoTurnImages)
   registerPromptStudioRequests(ipcMain, wrap, services.promptStudio)
 
   // ---- config ----
