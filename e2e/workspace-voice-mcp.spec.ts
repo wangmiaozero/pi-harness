@@ -156,6 +156,30 @@ test.describe('Workspace voice and MCP market', () => {
       await new Promise<void>((resolve) => server.close(() => resolve()))
     }
   })
+  test('resets a saved voice configuration and returns the defaults for reconfiguration', async ({
+    page
+  }, testInfo) => {
+    await page.locator('a[href="#/settings"]').click()
+    await page.getByTestId('settings-section-voice').click()
+    const resetButton = page.getByTestId('voice-settings-reset')
+    await expect(resetButton).toBeVisible()
+    await expect(resetButton).toHaveText('重新配置语音')
+    // The first click only asks for confirmation so a stored key is never dropped by accident.
+    await resetButton.click()
+    await expect(resetButton).toHaveText('确认清除')
+    await resetButton.click()
+    // The reset returns every field to its default rather than leaving the broken selection in place.
+    await expect(page.getByRole('combobox', { name: '语音服务' })).toHaveValue('OpenAI Realtime')
+    await expect(page.getByRole('textbox', { name: 'API 基础地址' })).toHaveValue(
+      'https://api.openai.com/v1'
+    )
+    const stored = await page.evaluate(async () => window.piSwitch.agentSettings.voice.get())
+    expect(stored.endpoint).toBe('https://api.openai.com/v1')
+    expect(stored.model).toBe('gpt-realtime')
+    expect(stored.adapter).toBeUndefined()
+    expect(stored.enabled).toBe(false)
+    await page.screenshot({ path: testInfo.outputPath('voice-settings-reset.png') })
+  })
   test('filters the included MCP market and installs the reviewed configuration', async ({
     page,
     piAgentDir
