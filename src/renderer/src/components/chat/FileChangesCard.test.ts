@@ -1,10 +1,17 @@
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import FileChangesCard from './FileChangesCard.vue'
 import type { MessageFileChanges } from './message-file-changes'
 import { useWorkspaceStore } from '@renderer/stores/workspace'
 import { i18n } from '@renderer/i18n'
+
+const systemApi = vi.hoisted(() => ({ showItem: vi.fn(async (_path: string) => undefined) }))
+
+vi.mock('@renderer/composables/useApi', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@renderer/composables/useApi')>()),
+  getApi: () => ({ system: systemApi }) as never
+}))
 
 const changes: MessageFileChanges = {
   runId: 'run-1',
@@ -41,6 +48,17 @@ describe('FileChangesCard', () => {
       files: changes.files
     })
     expect(workspace.activeTab).toBeNull()
+  })
+
+  it('reveals the containing folder from the row action', async () => {
+    systemApi.showItem.mockClear()
+    const wrapper = mount(FileChangesCard, {
+      props: { changes },
+      global: { plugins: [i18n] }
+    })
+
+    await wrapper.get('[data-testid="message-file-folder-one"]').trigger('click')
+    expect(systemApi.showItem).toHaveBeenCalledWith('/repo/src/one.ts')
   })
 
   it('shows a verification failure instead of a fabricated file list', () => {

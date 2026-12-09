@@ -1125,6 +1125,7 @@ export const enUS = {
   workspace: {
     viewChanges: "View changes",
     revealFile: "Reveal file",
+    openContainingFolder: "Open containing folder",
     undoChanges: "Undo",
     undoDone: "Undone",
     undoUnavailable: "Undo is unavailable for this turn",
@@ -1602,6 +1603,7 @@ export const enUS = {
     pasteSaveFailed: 'Failed to save pasted files',
     mentionContext: 'Reference files or folders',
     mentionChatContext: 'Reference a chat',
+    invokeSkill: 'Invoke a skill',
     referenceFiles: 'Files and folders',
     referenceMatches: 'Other matches',
     referenceChats: 'Chats',

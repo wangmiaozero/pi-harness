@@ -1127,6 +1127,7 @@ export const ruRU: MessageTree = {
   workspace: {
     viewChanges: "Изменения",
     revealFile: "Показать файл",
+    openContainingFolder: "Открыть папку с файлом",
     undoChanges: "Отменить",
     undoDone: "Отменено",
     undoUnavailable: "Отмена недоступна",
@@ -1600,6 +1601,7 @@ export const ruRU: MessageTree = {
     pasteSaveFailed: 'Не удалось сохранить вставленные файлы',
     mentionContext: 'Ссылка на файлы или папки',
     mentionChatContext: 'Ссылка на чат',
+    invokeSkill: 'Вызвать навык',
     referenceFiles: 'Файлы и папки',
     referenceMatches: 'Другие совпадения',
     referenceChats: 'Чаты',

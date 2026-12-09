@@ -1119,6 +1119,7 @@ export const jaJP: MessageTree = {
   workspace: {
     viewChanges: "変更を表示",
     revealFile: "ファイルを表示",
+    openContainingFolder: "ファイルの場所を開く",
     undoChanges: "元に戻す",
     undoDone: "元に戻しました",
     undoUnavailable: "このターンは元に戻せません",
@@ -1592,6 +1593,7 @@ export const jaJP: MessageTree = {
     pasteSaveFailed: '貼り付けファイルの保存に失敗しました',
     mentionContext: 'ファイルやフォルダーを参照',
     mentionChatContext: 'チャットを参照',
+    invokeSkill: 'スキルを呼び出す',
     referenceFiles: 'ファイルとフォルダー',
     referenceMatches: 'その他の一致',
     referenceChats: 'チャット',

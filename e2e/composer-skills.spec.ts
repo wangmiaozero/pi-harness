@@ -118,6 +118,19 @@ test('lists installed Skills under the slash shortcut', async ({ page }) => {
   await expect(menu).toBeHidden()
 })
 
+test('opens the slash skill menu from the add menu', async ({ page }) => {
+  await page.locator('a[href="#/workspace"]').click()
+  const composer = page.getByTestId('chat-composer')
+  const editor = composer.getByTestId('composer-editor')
+  const menu = page.getByTestId('composer-slash-menu')
+  await editor.click()
+  await composer.getByTestId('composer-add').click()
+  await page.getByTestId('composer-slash-trigger').click()
+  await expect(editor).toHaveText('/')
+  await expect(menu).toBeVisible()
+  await expect(menu).toContainText('/demo-skill')
+})
+
 test('keeps the native caret visible in an empty focused composer', async ({ page }) => {
   await page.locator('a[href="#/workspace"]').click()
   const input = page.getByTestId('composer-editor')

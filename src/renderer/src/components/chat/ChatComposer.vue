@@ -76,6 +76,7 @@ import {
   Square,
   ShieldCheck,
   ShieldAlert,
+  Sparkles,
   SquareTerminal,
   Target,
   Trash2,
@@ -1391,6 +1392,39 @@ function openReferenceMention() {
   })
 }
 
+// A slash command owns the whole draft, so only an empty composer gets a literal
+// "/". With a draft in place the menu still opens and a chosen command replaces it.
+function openSlashCommandMention() {
+  emit('unlockAudio')
+  const element = editor.value
+  if (slashMenuOpen.value) {
+    element?.focus({ preventScroll: true })
+    syncMenuPosition()
+    return
+  }
+
+  unknownSlash.value = false
+  referenceMention.value = null
+  chatReferenceMention.value = null
+  const empty = !workspace.draft.trim()
+  if (empty) workspace.draft = '/'
+  void nextTick(() => {
+    if (empty) {
+      syncEditorText()
+      element?.focus({ preventScroll: true })
+      setEditorSelection(1)
+    } else {
+      element?.focus({ preventScroll: true })
+    }
+    // Focus fires the editor's own mention sync, which clears a slash query that
+    // does not come from a literal "/" draft, so open the menu afterwards.
+    slashQuery.value = ''
+    syncMenuPosition()
+    void loadSlashCommands()
+    ensureMcpTools()
+  })
+}
+
 function openChatReferenceMention() {
   emit('unlockAudio')
   const element = editor.value
@@ -2567,6 +2601,15 @@ onBeforeUnmount(() => {
                   >
                     <MessageSquare aria-hidden="true" class="size-4 shrink-0" />
                     {{ $t('workspace.mentionChatContext') }}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    data-testid="composer-slash-trigger"
+                    class="composer-add-item"
+                    :disabled="Boolean(selectedImageModel || inputLocked)"
+                    @select="openSlashCommandMention"
+                  >
+                    <Sparkles aria-hidden="true" class="size-4 shrink-0" />
+                    {{ $t('workspace.invokeSkill') }}
                   </DropdownMenuItem>
                   <DropdownMenuItem
                     data-testid="composer-compact"

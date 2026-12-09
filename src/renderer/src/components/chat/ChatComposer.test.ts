@@ -268,6 +268,35 @@ describe('ChatComposer references', () => {
     expect(workspace.draft).toBe('Review this @')
     expect(document.body.querySelector('[data-testid="composer-reference-menu"]')).not.toBeNull()
   })
+
+  it('opens the slash menu from the toolbar button', async () => {
+    useProject()
+    const workspace = useWorkspaceStore()
+    const wrapper = mountComposer()
+    await wrapper.vm.$nextTick()
+
+    await openAddMenu(wrapper)
+    await addMenuItem('composer-slash-trigger').trigger('click')
+    await flushPromises()
+
+    expect(workspace.draft).toBe('/')
+    expect(document.body.querySelector('[data-testid="composer-slash-menu"]')).not.toBeNull()
+  })
+
+  it('keeps a draft when the slash menu is opened from the toolbar button', async () => {
+    useProject()
+    const workspace = useWorkspaceStore()
+    workspace.draft = 'Summarize this'
+    const wrapper = mountComposer()
+    await wrapper.vm.$nextTick()
+
+    await openAddMenu(wrapper)
+    await addMenuItem('composer-slash-trigger').trigger('click')
+    await flushPromises()
+
+    expect(workspace.draft).toBe('Summarize this')
+    expect(document.body.querySelector('[data-testid="composer-slash-menu"]')).not.toBeNull()
+  })
 })
 
 function setContentSelection(element: Element, offset: number) {

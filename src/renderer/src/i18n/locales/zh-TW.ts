@@ -1096,6 +1096,7 @@ export const zhTW: MessageTree = {
   workspace: {
     viewChanges: "查看變更",
     revealFile: "定位到檔案",
+    openContainingFolder: "開啟檔案所在資料夾",
     undoChanges: "復原",
     undoDone: "已復原",
     undoUnavailable: "此輪無法復原",
@@ -1567,6 +1568,7 @@ export const zhTW: MessageTree = {
     pasteSaveFailed: '貼上檔案儲存失敗',
     mentionContext: '引用檔案或資料夾',
     mentionChatContext: '引用工作階段',
+    invokeSkill: '呼叫技能',
     referenceFiles: '檔案和資料夾',
     referenceMatches: '其他相符',
     referenceChats: '工作階段',

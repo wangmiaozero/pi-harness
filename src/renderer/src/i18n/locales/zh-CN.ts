@@ -1096,6 +1096,7 @@ export const zhCN: MessageTree = {
   workspace: {
     viewChanges: "查看变更",
     revealFile: "定位到文件",
+    openContainingFolder: "打开文件所在文件夹",
     undoChanges: "撤销",
     undoDone: "已撤销",
     undoUnavailable: "此轮无法撤销",
@@ -1567,6 +1568,7 @@ export const zhCN: MessageTree = {
     pasteSaveFailed: '粘贴文件保存失败',
     mentionContext: '引用文件或文件夹',
     mentionChatContext: '引用会话',
+    invokeSkill: '调用技能',
     referenceFiles: '文件和文件夹',
     referenceMatches: '其他匹配',
     referenceChats: '会话',

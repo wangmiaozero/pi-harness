@@ -131,7 +131,7 @@ test('permission menu controls execution and termination remains available durin
     const resetMode = composer.getByRole('button', { name: '智能体', exact: true })
     await add.click()
     const addMenu = page.getByRole('menu', { name: '添加', exact: true })
-    await expect(addMenu.getByRole('menuitem')).toHaveCount(3)
+    await expect(addMenu.getByRole('menuitem')).toHaveCount(5)
     await expect(addMenu.getByRole('menuitemcheckbox')).toHaveCount(2)
     await expect(goal).toHaveAttribute('aria-checked', 'false')
     await addMenu.screenshot({ path: testInfo.outputPath('agent-mode-menu.png') })

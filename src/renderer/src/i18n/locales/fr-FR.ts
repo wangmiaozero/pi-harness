@@ -1129,6 +1129,7 @@ export const frFR: MessageTree = {
   workspace: {
     viewChanges: "Voir les modifications",
     revealFile: "Localiser le fichier",
+    openContainingFolder: "Ouvrir le dossier contenant le fichier",
     undoChanges: "Annuler",
     undoDone: "Annulé",
     undoUnavailable: "Annulation indisponible",
@@ -1602,6 +1603,7 @@ export const frFR: MessageTree = {
     pasteSaveFailed: "Échec de l'enregistrement des fichiers collés",
     mentionContext: 'Référencer des fichiers ou des dossiers',
     mentionChatContext: 'Référencer une discussion',
+    invokeSkill: 'Invoquer une compétence',
     referenceFiles: 'Fichiers et dossiers',
     referenceMatches: 'Autres résultats',
     referenceChats: 'Discussions',

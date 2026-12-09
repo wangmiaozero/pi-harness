@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { ChevronDown, FileDiff, TriangleAlert, Undo2, FolderSearch } from '@lucide/vue'
+import { ChevronDown, FileDiff, TriangleAlert, Undo2, FolderSearch, FolderOpen } from '@lucide/vue'
 import type { MessageFileChange, MessageFileChanges } from './message-file-changes'
 import { useI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'
@@ -55,6 +55,13 @@ function openDiff(file: MessageFileChange) {
 function viewChanges() {
   const file = props.changes.files[0]
   if (file) openDiff(file)
+}
+async function openContainingFolder(file: MessageFileChange) {
+  try {
+    await callApi(() => getApi().system.showItem(file.path))
+  } catch (error) {
+    toast.error(getErrorPayload(error).message)
+  }
 }
 async function undo() {
   const sessionId = props.changes.sessionId ?? sessions.currentId
@@ -182,6 +189,16 @@ async function undo() {
           @click="workspace.revealFileInTree(file.path)"
         >
           <FolderSearch class="size-3.5" />
+        </button>
+        <button
+          type="button"
+          :aria-label="`${$t('workspace.openContainingFolder')}: ${file.displayPath}`"
+          :title="$t('workspace.openContainingFolder')"
+          :data-testid="`message-file-folder-${file.artifactId}`"
+          class="shrink-0 rounded p-1.5 text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)]"
+          @click="openContainingFolder(file)"
+        >
+          <FolderOpen class="size-3.5" />
         </button>
       </li>
     </ul>

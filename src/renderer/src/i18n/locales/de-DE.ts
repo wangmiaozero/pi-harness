@@ -1130,6 +1130,7 @@ export const deDE: MessageTree = {
   workspace: {
     viewChanges: "Änderungen anzeigen",
     revealFile: "Datei anzeigen",
+    openContainingFolder: "Enthaltenden Ordner öffnen",
     undoChanges: "Rückgängig",
     undoDone: "Rückgängig gemacht",
     undoUnavailable: "Rückgängig nicht verfügbar",
@@ -1603,6 +1604,7 @@ export const deDE: MessageTree = {
     pasteSaveFailed: 'Eingefügte Dateien konnten nicht gespeichert werden',
     mentionContext: 'Dateien oder Ordner referenzieren',
     mentionChatContext: 'Chat referenzieren',
+    invokeSkill: 'Skill aufrufen',
     referenceFiles: 'Dateien und Ordner',
     referenceMatches: 'Weitere Treffer',
     referenceChats: 'Chats',

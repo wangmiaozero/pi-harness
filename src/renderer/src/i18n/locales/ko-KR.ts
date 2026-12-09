@@ -1120,6 +1120,7 @@ export const koKR: MessageTree = {
   workspace: {
     viewChanges: "변경 보기",
     revealFile: "파일 위치 보기",
+    openContainingFolder: "파일이 있는 폴더 열기",
     undoChanges: "실행 취소",
     undoDone: "취소됨",
     undoUnavailable: "이 턴은 취소할 수 없습니다",
@@ -1593,6 +1594,7 @@ export const koKR: MessageTree = {
     pasteSaveFailed: '붙여넣은 파일 저장에 실패했습니다',
     mentionContext: '파일 또는 폴더 참조',
     mentionChatContext: '채팅 참조',
+    invokeSkill: '스킬 호출',
     referenceFiles: '파일 및 폴더',
     referenceMatches: '기타 일치 항목',
     referenceChats: '채팅',
