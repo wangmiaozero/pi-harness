@@ -27,6 +27,15 @@ function seedSession(agentDir: string, cwd: string, id: string, prompt: string, 
   )
 }
 
+async function openSession(page: import('@playwright/test').Page, id: string, title: string) {
+  await page.locator('a[href="#/workspace"]').click()
+  await page.getByTestId('workspace-refresh').click()
+  await page
+    .getByTestId(`session-row-${id}`)
+    .getByRole('button', { name: title, exact: true })
+    .click()
+}
+
 test('keeps the caret on the new line after Shift+Enter', async ({
   page,
   workspaceRoot,
@@ -37,12 +46,7 @@ test('keeps the caret on the new line after Shift+Enter', async ({
   fs.mkdirSync(project, { recursive: true })
   seedSession(piAgentDir, project, sessionId, 'Newline check', '2026-09-02T05:00:00.000Z')
 
-  await page.locator('a[href="#/workspace"]').click()
-  await page.getByTestId('workspace-refresh').click()
-  await page
-    .getByTestId(`session-row-${sessionId}`)
-    .getByRole('button', { name: 'Newline check', exact: true })
-    .click()
+  await openSession(page, sessionId, 'Newline check')
 
   const input = page.getByTestId('chat-composer').getByTestId('composer-editor')
   await input.click()
@@ -66,4 +70,36 @@ test('keeps the caret on the new line after Shift+Enter', async ({
   await input.press('End')
   await input.pressSequentially('!')
   await expect(input).toHaveText('first line\nsecond line!\nedited third line')
+})
+
+test('keeps the caret after pasting text into the composer', async ({
+  page,
+  electronApp,
+  workspaceRoot,
+  piAgentDir
+}) => {
+  const project = path.join(workspaceRoot, 'paste-project')
+  const sessionId = '01a026a4-0796-73ff-990a-a2be21983612'
+  fs.mkdirSync(project, { recursive: true })
+  seedSession(piAgentDir, project, sessionId, 'Paste check', '2026-09-02T06:00:00.000Z')
+
+  await openSession(page, sessionId, 'Paste check')
+
+  const input = page.getByTestId('chat-composer').getByTestId('composer-editor')
+  await input.click()
+
+  await electronApp.evaluate(
+    ({ clipboard }, text) => clipboard.writeText(text),
+    'first line\r\nsecond line'
+  )
+  await input.press('ControlOrMeta+V')
+  await input.pressSequentially(' typed')
+  await expect(input).toHaveText('first line\nsecond line typed')
+
+  // A pasted block ending with a line break keeps typing on the new line
+  // instead of jumping back in front of the pasted text.
+  await electronApp.evaluate(({ clipboard }) => clipboard.writeText('\nthird line\n'))
+  await input.press('ControlOrMeta+V')
+  await input.pressSequentially('fourth line')
+  await expect(input).toHaveText('first line\nsecond line typed\nthird line\nfourth line')
 })

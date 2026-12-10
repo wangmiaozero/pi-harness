@@ -694,6 +694,10 @@ export const useAgentStore = defineStore('agent', () => {
         }
         sendingSessionId.value = started.sessionId
         transientSessionIds.add(started.sessionId)
+        // The prompt has no session to belong to until Pi starts this one. Keep
+        // it for the conversation now: Pi writes the turn when it finishes, so a
+        // file read before that must not drop the user's own first message.
+        trackUnconfirmedUser(started.sessionId, optimistic)
         composerSelections.set(started.sessionId, {
           thinkingLevel: thinkingLevel.value,
           toolPreset: preset

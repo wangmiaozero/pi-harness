@@ -408,6 +408,62 @@ describe('agent store new-session handshake', () => {
     ])
   })
 
+  it('keeps the first prompt after Pi saved the conversation before the turn', async () => {
+    let onEvent: ((payload: unknown) => void) | undefined
+    const get = vi.fn(async () => ({
+      context: { messages: [], entryIds: [], entryParents: {} }
+    }))
+    window.piSwitch = {
+      on: (name: string, listener: (payload: unknown) => void) => {
+        if (name === 'agent-event') onEvent = listener
+        return () => {}
+      },
+      sessions: {
+        get,
+        // Pi created the session file as soon as the run started, so the
+        // conversation is listed as saved long before the turn is written.
+        list: async () => [
+          {
+            id: 'session-new',
+            cwd: '/code/project',
+            created: 'now',
+            modified: 'now',
+            messageCount: 0,
+            firstMessage: 'hello',
+            path: '/code/project/session.jsonl'
+          }
+        ]
+      },
+      agent: {
+        start: async () => ({ sessionId: 'session-new', cwd: '/code/project' }),
+        prompt: async () => null,
+        state: async () => ({ isStreaming: true, isPromptRunning: true }),
+        running: async () => ['session-new'],
+        command: async () => []
+      }
+    } as unknown as PiSwitchAPI
+    const agent = useAgentStore()
+    agent.setupListeners()
+    await agent.send(null, '/code/project', 'hello', 'default')
+    expect(agent.messages.filter((message) => message.role === 'user')).toHaveLength(1)
+
+    // The run reports progress before Pi writes the user entry: the session is
+    // reopened from a file that does not have the prompt yet.
+    onEvent?.({ sessionId: 'session-new', event: { type: 'agent_end' } })
+    await vi.waitFor(() => expect(get).toHaveBeenCalled())
+    await vi.waitFor(() => expect(agent.loadingSession).toBe(false))
+    expect(agent.messages.filter((message) => message.role === 'user')).toEqual([
+      expect.objectContaining({ role: 'user', content: 'hello' })
+    ])
+
+    await agent.load('other')
+    expect(agent.messages).toEqual([])
+    await agent.load('session-new')
+    expect(agent.messages.filter((message) => message.role === 'user')).toEqual([
+      expect.objectContaining({ role: 'user', content: 'hello' })
+    ])
+  })
+
   it('keeps the task running between messages and ignores an older idle snapshot', async () => {
     let onEvent: ((payload: unknown) => void) | undefined
     let finishRunning!: (ids: string[]) => void

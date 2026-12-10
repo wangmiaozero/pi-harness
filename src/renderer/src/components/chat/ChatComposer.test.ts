@@ -1077,6 +1077,63 @@ describe('ChatComposer newline insertion', () => {
   })
 })
 
+describe('ChatComposer text paste', () => {
+  function mountComposer() {
+    return mount(ChatComposer, {
+      attachTo: document.body,
+      props: { soundEnabled: false },
+      global: { plugins: [i18n] }
+    })
+  }
+
+  function dispatchPaste(element: Element, text: string): Event {
+    const event = new Event('paste', { bubbles: true, cancelable: true })
+    Object.defineProperty(event, 'clipboardData', {
+      value: { items: [], getData: () => text }
+    })
+    element.dispatchEvent(event)
+    return event
+  }
+
+  it('leaves plain text to the browser instead of rewriting the editor', async () => {
+    const workspace = useWorkspaceStore()
+    workspace.projectRoots = ['/code/test']
+    workspace.pickedCwd = '/code/test'
+    const wrapper = mountComposer()
+    const editor = wrapper.get('[data-testid="composer-editor"]')
+
+    // The browser inserts the clipboard text itself; writing it by hand here is
+    // what used to leave the caret in front of the pasted text.
+    expect(dispatchPaste(editor.element, 'line one\r\nline two').defaultPrevented).toBe(false)
+    const pasted = document.createTextNode('line one\nline two')
+    editor.element.replaceChildren(pasted)
+    editor.element.dispatchEvent(new Event('input', { bubbles: true }))
+    await flushPromises()
+
+    expect(workspace.draft).toBe('line one\nline two')
+    expect(editor.element.firstChild).toBe(pasted)
+  })
+
+  it('keeps the editor text when the draft only differs by line endings', async () => {
+    const workspace = useWorkspaceStore()
+    workspace.projectRoots = ['/code/test']
+    workspace.pickedCwd = '/code/test'
+    const wrapper = mountComposer()
+    const editor = wrapper.get('[data-testid="composer-editor"]')
+    const typed = document.createTextNode('line one\r\nline twoX')
+    editor.element.replaceChildren(typed)
+    ;(editor.element as HTMLElement).focus()
+
+    editor.element.dispatchEvent(new Event('input', { bubbles: true }))
+    await flushPromises()
+
+    expect(workspace.draft).toBe('line one\nline twoX')
+    // Rewriting textContent here moved the caret to the start, so the next
+    // typed character landed before the first character.
+    expect(editor.element.firstChild).toBe(typed)
+  })
+})
+
 describe('ChatComposer MCP tools', () => {
   function mountWithMcpTools() {
     const workspace = useWorkspaceStore()

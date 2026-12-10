@@ -1133,8 +1133,13 @@ function updateReferenceMention(value = workspace.draft, cursor = editorSelectio
   if (referenceMention.value || chatReferenceMention.value) syncMenuPosition()
 }
 
+/** Clipboard payloads can arrive with CRLF endings; the draft keeps plain "\n". */
+function normalizeEditorText(text: string): string {
+  return text.replace(/\r\n?/g, '\n')
+}
+
 function editorTextValue(): string {
-  return editor.value?.textContent?.replace(/\r\n/g, '\n') ?? ''
+  return normalizeEditorText(editor.value?.textContent ?? '')
 }
 
 let appliedDraft = ''
@@ -1142,11 +1147,13 @@ function syncEditorText() {
   const element = editor.value
   if (!element) return
   const draft = workspace.draft
+  const current = normalizeEditorText(element.textContent ?? '')
   // A session switch can flush a stale sync while the focused editor already
   // holds newer text that has not reached the store yet.
-  if (document.activeElement === element && appliedDraft === draft && editorTextValue() !== draft)
-    return
-  if (element.textContent !== draft) element.textContent = draft
+  if (document.activeElement === element && appliedDraft === draft && current !== draft) return
+  // Writing textContent moves the caret to the start, so a draft that only
+  // differs by line-ending style keeps the text the user is editing.
+  if (current !== draft) element.textContent = draft
   appliedDraft = draft
 }
 
@@ -1175,7 +1182,7 @@ function offsetWithinDraft(node: Node, offset: number): number {
   } catch {
     return workspace.draft.length
   }
-  return range.toString().length
+  return normalizeEditorText(range.toString()).length
 }
 
 function editorSelection(): { start: number; end: number } | null {
@@ -1215,8 +1222,9 @@ function setEditorSelection(start: number, end = start) {
   selection.addRange(range)
 }
 
-function replaceEditorSelection(text: string) {
+function replaceEditorSelection(rawText: string) {
   if (inputLocked.value) return
+  const text = normalizeEditorText(rawText)
   historyCursor = null
   unknownSlash.value = false
   const selection = editorSelection() ?? {
@@ -1870,12 +1878,13 @@ function onPaste(event: ClipboardEvent) {
     .map((item) => item.getAsFile())
     .filter((file): file is File => file !== null)
   const text = event.clipboardData?.getData('text/plain') ?? ''
-  event.preventDefault()
   if (imageFiles.length) {
+    event.preventDefault()
     void processImageFiles(imageFiles)
     return
   }
   if (otherFiles.length) {
+    event.preventDefault()
     void savePastedToSession(otherFiles).then((paths) => {
       if (!paths?.length) return
       replaceEditorSelection(paths.join('\n'))
@@ -1884,6 +1893,7 @@ function onPaste(event: ClipboardEvent) {
     return
   }
   if (Array.from(text).length > LARGE_PASTE_THRESHOLD) {
+    event.preventDefault()
     const file = new File([text], `pasted-text-${Date.now()}.txt`, { type: 'text/plain' })
     void savePastedToSession([file]).then((paths) => {
       if (!paths?.length) return
@@ -1892,7 +1902,10 @@ function onPaste(event: ClipboardEvent) {
     })
     return
   }
-  replaceEditorSelection(text)
+  // Plain text keeps the browser's own paste path: it normalizes line endings
+  // and leaves a caret that can be typed after a trailing line break. Writing
+  // textContent by hand instead put the next typed character in front of the
+  // pasted text.
 }
 
 function draggedFiles(event: DragEvent): File[] {
