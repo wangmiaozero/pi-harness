@@ -1556,6 +1556,7 @@ export const enUS = {
     slashSendLiteral: 'Send as text',
     slashUnavailable: 'This command is unavailable in the current session.',
     slashRenameHint: 'Use /name followed by a new session name.',
+    slashArgumentHint: 'Type an argument after the command.',
     slashNoArguments: 'This command takes no arguments.',
     queueRunNow: 'Send now',
     queueEdit: 'Edit',

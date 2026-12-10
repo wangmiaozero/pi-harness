@@ -1547,6 +1547,7 @@ export const koKR: MessageTree = {
     slashSendLiteral: '텍스트로 보내기',
     slashUnavailable: '현재 세션에서 이 명령을 사용할 수 없습니다.',
     slashRenameHint: '/name 뒤에 새 세션 이름을 입력하세요.',
+    slashArgumentHint: '명령 뒤에 인수를 입력하세요.',
     slashNoArguments: '이 명령은 인수를 받지 않습니다.',
     queueRunNow: '지금 보내기',
     queueEdit: '편집',

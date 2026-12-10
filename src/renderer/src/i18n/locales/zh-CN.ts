@@ -1521,6 +1521,7 @@ export const zhCN: MessageTree = {
     slashSendLiteral: '按普通文本发送',
     slashUnavailable: '当前会话无法执行此命令。',
     slashRenameHint: '请在 /name 后输入新会话名称。',
+    slashArgumentHint: '请在该指令后输入参数。',
     slashNoArguments: '此命令不接受参数。',
     queueRunNow: '立即发送',
     queueEdit: '编辑',

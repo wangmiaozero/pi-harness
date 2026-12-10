@@ -1554,6 +1554,7 @@ export const ruRU: MessageTree = {
     slashSendLiteral: 'Отправить как текст',
     slashUnavailable: 'Эта команда недоступна в текущем сеансе.',
     slashRenameHint: 'Введите новое имя сеанса после /name.',
+    slashArgumentHint: 'Введите аргумент после команды.',
     slashNoArguments: 'Эта команда не принимает аргументы.',
     queueRunNow: 'Отправить сейчас',
     queueEdit: 'Изменить',

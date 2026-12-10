@@ -1555,6 +1555,7 @@ export const deDE: MessageTree = {
     slashSendLiteral: 'Als Text senden',
     slashUnavailable: 'Dieser Befehl ist in der aktuellen Sitzung nicht verfügbar.',
     slashRenameHint: 'Gib nach /name einen neuen Sitzungsnamen ein.',
+    slashArgumentHint: 'Gib nach dem Befehl ein Argument ein.',
     slashNoArguments: 'Dieser Befehl nimmt keine Argumente an.',
     queueRunNow: 'Jetzt senden',
     queueEdit: 'Bearbeiten',

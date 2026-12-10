@@ -1521,6 +1521,7 @@ export const zhTW: MessageTree = {
     slashSendLiteral: '以純文字傳送',
     slashUnavailable: '目前的對話無法執行此指令。',
     slashRenameHint: '請在 /name 後輸入新的對話名稱。',
+    slashArgumentHint: '請在該指令後輸入參數。',
     slashNoArguments: '此指令不接受參數。',
     queueRunNow: '立即傳送',
     queueEdit: '編輯',

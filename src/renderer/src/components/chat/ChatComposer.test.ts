@@ -771,3 +771,89 @@ describe('ChatComposer missing project folder', () => {
     expect(setModel).not.toHaveBeenCalled()
   })
 })
+
+describe('ChatComposer slash command autocomplete', () => {
+  function mountComposer() {
+    const workspace = useWorkspaceStore()
+    workspace.projectRoots = ['/code/test']
+    workspace.pickedCwd = '/code/test'
+    const sessions = useSessionStore()
+    sessions.addTransientSession('session-1', '/code/test', 'hello')
+    sessions.selectSession('session-1')
+    return mount(ChatComposer, {
+      attachTo: document.body,
+      props: { soundEnabled: false },
+      global: { plugins: [i18n] }
+    })
+  }
+
+  async function typeDraft(wrapper: VueWrapper, text: string) {
+    const editor = wrapper.get('[data-testid="composer-editor"]')
+    editor.element.textContent = text
+    setContentSelection(editor.element, text.length)
+    await editor.trigger('input')
+    return editor
+  }
+
+  function menu() {
+    return document.body.querySelector('[data-testid="composer-slash-menu"]')
+  }
+
+  it('filters the list and shows the completion for the best match while typing', async () => {
+    const wrapper = mountComposer()
+    await typeDraft(wrapper, '/na')
+
+    expect(menu()?.textContent).toContain('/name')
+    expect(menu()?.textContent).not.toContain('/session')
+    expect(wrapper.get('[data-testid="composer-slash-ghost-text"]').text()).toBe('me')
+  })
+
+  it('accepts the completion into the input with Tab and closes the menu', async () => {
+    const wrapper = mountComposer()
+    const workspace = useWorkspaceStore()
+    const editor = await typeDraft(wrapper, '/na')
+
+    await editor.trigger('keydown', { key: 'Tab', keyCode: 9 })
+
+    expect(workspace.draft).toBe('/name ')
+    expect(menu()).toBeNull()
+  })
+
+  it('shows the argument hint for the selected command that takes arguments', async () => {
+    const wrapper = mountComposer()
+    await typeDraft(wrapper, '/ren')
+
+    expect(document.body.querySelector('[data-testid="composer-slash-hint"]')?.textContent).toContain(
+      i18n.global.t('workspace.slashRenameHint')
+    )
+  })
+
+  it('keeps the argument hint visible after the command is accepted', async () => {
+    const wrapper = mountComposer()
+    await typeDraft(wrapper, '/name ')
+
+    expect(
+      wrapper.get('[data-testid="composer-slash-ghost-text"]').text().trim()
+    ).toBe(i18n.global.t('workspace.slashRenameHint'))
+  })
+
+  it('does not hint at arguments for a command that takes none', async () => {
+    const wrapper = mountComposer()
+    await typeDraft(wrapper, '/session ')
+
+    expect(wrapper.find('[data-testid="composer-slash-ghost"]').exists()).toBe(false)
+  })
+
+  it('keeps Skill entries listed and selectable in the slash menu', async () => {
+    const skills = useSkillsStore()
+    const workspace = useWorkspaceStore()
+    skills.skills = [skill('apple-design', 'Apple platform design guidance')]
+    const wrapper = mountComposer()
+    const editor = await typeDraft(wrapper, '/skill')
+
+    expect(menu()?.textContent).toContain('/skill:apple-design')
+
+    await editor.trigger('keydown', { key: 'Tab', keyCode: 9 })
+    expect(workspace.draft).toBe('/skill:apple-design ')
+  })
+})
