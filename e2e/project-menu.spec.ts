@@ -154,6 +154,64 @@ test('project actions belong to the project row; chats only rename and delete', 
   await page.locator('a[href="#/workspace"]').click()
 })
 
+test('switches project chats while the previous Git scan is pending', async ({
+  page,
+  electronApp,
+  piAgentDir,
+  workspaceRoot
+}) => {
+  const ids = ['a', 'b', 'c'].map((suffix) => '01a026a4-0796-73ff-990a-a2be219835a' + suffix)
+  ids.forEach((id, index) => {
+    const root = path.join(workspaceRoot, 'project-' + index)
+    fs.mkdirSync(root)
+    seedSession(piAgentDir, root, id, 'conversation-' + index)
+  })
+  await page.locator('a[href="#/workspace"]').click()
+  await page.getByTestId('workspace-section-workspace').click()
+  await page.getByTestId('workspace-refresh').click()
+  const select = (index: number) =>
+    page.getByTestId('session-row-' + ids[index]).getByRole('button').first().click()
+  const message = page.locator('[data-message-role="user"]')
+  await select(0)
+  await expect(message).toContainText('conversation-0')
+
+  type Probe = { scanStarted: Promise<void>; releaseScan: () => void }
+  await electronApp.evaluate(({ ipcMain }) => {
+    const channel = 'pi-harness:git:status-many'
+    const handlers = (
+      ipcMain as unknown as { _invokeHandlers: Map<string, (...args: unknown[]) => Promise<unknown>> }
+    )._invokeHandlers
+    const original = handlers.get(channel)!
+    const probe = globalThis as unknown as Probe
+    let started!: () => void
+    probe.scanStarted = new Promise<void>((resolve) => {
+      started = resolve
+    })
+    const gate = new Promise<void>((resolve) => {
+      probe.releaseScan = () => {
+        ipcMain.removeHandler(channel)
+        ipcMain.handle(channel, original)
+        resolve()
+      }
+    })
+    ipcMain.removeHandler(channel)
+    ipcMain.handle(channel, async (...args) => {
+      started()
+      await gate
+      return original(...args)
+    })
+  })
+  try {
+    await select(1)
+    await expect(message).toContainText('conversation-1')
+    await electronApp.evaluate(() => (globalThis as unknown as Probe).scanStarted)
+    await select(2)
+    await expect(message).toContainText('conversation-2')
+  } finally {
+    await electronApp.evaluate(() => (globalThis as unknown as Probe).releaseScan())
+  }
+})
+
 test('project menu pin, rename, open, reveal, export, archive and remove are scoped', async ({
   page,
   electronApp,

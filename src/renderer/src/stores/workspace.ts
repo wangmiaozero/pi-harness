@@ -165,6 +165,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   let filesLoadVersion = 0
   let fileScopeVersion = 0
   let gitLoadVersion = 0
+  let pendingGit: { key: string; result: Promise<GitStatusResponse[]> } | undefined
   let draftMutation: Promise<unknown> = Promise.resolve()
   let activeWorkspaceChange: Promise<unknown> = Promise.resolve()
 
@@ -1093,13 +1094,14 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     diffPreviews.value = next
   }
 
-  async function loadGit() {
+  async function loadGit({ reusePending = false } = {}) {
     const version = ++gitLoadVersion
     // Git is workspace-wide: every project in the navigation list is inspected,
     // not just the folders of the currently selected session.
     const roots = gitRoots.value
     const cwd = isDefaultWorkspace(currentCwd.value) ? null : currentCwd.value
     if (!roots.length && !cwd) {
+      pendingGit = undefined
       gitStatus.value = null
       gitStatuses.value = []
       selectedGitFolderId.value = null
@@ -1109,7 +1111,13 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     gitLoading.value = true
     try {
       const cwds = roots.length ? roots.map((root) => root.path) : cwd ? [cwd] : []
-      const next = await callApi(() => getApi().git.statusMany(cwds))
+      // Switching chats can share an in-flight scan. Explicit refreshes after
+      // file changes must still start a fresh request.
+      const key = JSON.stringify(cwds)
+      if (!reusePending || pendingGit?.key !== key) {
+        pendingGit = { key, result: callApi(() => getApi().git.statusMany(cwds)) }
+      }
+      const next = await pendingGit.result
       if (version !== gitLoadVersion) return
       gitStatuses.value = next.map((status, index) => ({
         ...status,
@@ -1131,7 +1139,10 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       gitStatus.value = null
       gitStatuses.value = []
     } finally {
-      if (version === gitLoadVersion) gitLoading.value = false
+      if (version === gitLoadVersion) {
+        pendingGit = undefined
+        gitLoading.value = false
+      }
     }
   }
 

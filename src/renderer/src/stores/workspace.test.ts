@@ -1282,6 +1282,30 @@ describe('workspace content refresh', () => {
     delete window.piSwitch
   })
 
+  it('shares a pending Git scan on chat switches but honors a newer explicit refresh', async () => {
+    const workspace = useWorkspaceStore()
+    selectFileSession(workspace, '/code/project')
+    let finish!: () => void
+    const pending = new Promise<[]>((resolve) => {
+      finish = () => resolve([])
+    })
+    const statusMany = vi.fn<PiSwitchAPI['git']['statusMany']>()
+      .mockReturnValueOnce(pending)
+      .mockResolvedValue([{ isGitRepository: true, repositoryRoot: '/code/project',
+        files: [], additions: 0, deletions: 0, branch: 'latest' }])
+    window.piSwitch = { git: { statusMany } } as unknown as PiSwitchAPI
+
+    const first = workspace.loadGit()
+    const nextChat = workspace.loadGit({ reusePending: true })
+    expect(statusMany).toHaveBeenCalledTimes(1)
+    await workspace.loadGit()
+    expect(statusMany).toHaveBeenCalledTimes(2)
+    finish()
+    await Promise.all([first, nextChat])
+    expect(workspace.gitStatus?.branch).toBe('latest')
+    expect(workspace.gitLoading).toBe(false)
+  })
+
   it('refreshes the visible directory and invalidates open previews', async () => {
     const list = vi.fn().mockResolvedValue([])
     const statusMany = vi.fn().mockResolvedValue([

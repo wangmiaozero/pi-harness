@@ -2,6 +2,24 @@
 
 Release notes describe user-visible additions and fixes.
 
+## 2.4.32 — 2026-12-10
+
+### Fixed
+
+#### Chat
+
+- Switch between project conversations without waiting for file lists or Git status to refresh.
+- An unrelated error no longer pauses the queue when you use Send now. If sending fails, the message returns to the front of the queue.
+
+#### Voice calls
+
+- Fixed skipped reply openings and dropped calls when audio arrives in bursts. A single unreadable audio chunk no longer ends the call.
+
+#### Settings
+
+- Clearing the pet sleep timer and typing a new value now saves the minutes you enter.
+- Out-of-range no-progress timeouts now revert to 30 minutes in Workspace settings.
+
 ## 2.4.31 — 2026-12-07
 
 ### Fixed

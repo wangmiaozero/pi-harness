@@ -108,7 +108,7 @@ const workspaceSidebarWidth = ref<number | null>(readStoredSidebarWidth())
 const workspaceSidebarResizing = ref(false)
 let refreshTimer: ReturnType<typeof setTimeout> | null = null
 let unsubWorkspaceChanged: (() => void) | null = null
-let sessionSwitchQueue: Promise<void> = Promise.resolve()
+let workspaceRestoreQueue: Promise<void> = Promise.resolve()
 let sessionSwitchSequence = 0
 let stopSidebarResize: (() => void) | null = null
 
@@ -469,11 +469,7 @@ onActivated(() => {
       sessions.currentId === inactiveSessionId &&
       sessions.current?.modified !== inactiveModified
     ) {
-      const sequence = ++sessionSwitchSequence
-      sessionSwitchQueue = sessionSwitchQueue
-        .catch(() => undefined)
-        .then(() => switchSession(sessions.currentId, sequence))
-      await sessionSwitchQueue
+      await switchSession(sessions.currentId)
     }
     if (viewActive.value) scheduleContentRefresh()
   })()
@@ -490,41 +486,35 @@ function openRecent(item: RecentWorkspace) {
   void workspaceSidebar.value?.openRecent(item)
 }
 
-async function switchSession(id: string | null, sequence: number) {
-  // Rapid selections queue several switches. Only the newest one matters;
-  // running a stale switch to completion would re-select an old session at
-  // the end and make the UI bounce back and forth between sessions.
-  if (sequence !== sessionSwitchSequence) return
+async function switchSession(id: string | null) {
+  const sequence = ++sessionSwitchSequence
+  const isCurrent = () => sequence === sessionSwitchSequence && sessions.currentId === id
   if (id && !sessions.items.some((session) => session.id === id)) {
     workspace.pruneUnavailableSessionTabs()
     sessions.selectSession(null)
     await Promise.all([agent.load(null), harness.load(null)])
     return
   }
-  // Session data loads are generation-guarded, so they can overlap the
-  // workspace restore; the newest switch still decides the final state.
-  const sessionLoads = Promise.all([agent.load(id), harness.load(id)])
-  sessionLoads.catch(() => undefined)
-  if (id) await workspace.restoreSessionWorkspace(id)
-  else {
+  // Only workspace mutations must run in order. Both conversation stores
+  // discard stale responses, so the latest selection can start reading now.
+  workspaceRestoreQueue = workspaceRestoreQueue.catch(() => undefined).then(async () => {
+    if (!isCurrent()) return
+    if (id) return workspace.restoreSessionWorkspace(id)
     await workspace.restoreDraftWorkspace()
-    if (!workspace.canChat) {
+    if (isCurrent() && !workspace.canChat) {
       await workspace.ensureDefaultWorkspace(t('workspace.defaultWorkspace'))
     }
-  }
-  if (sequence !== sessionSwitchSequence || sessions.currentId !== id) return
-  await sessionLoads
-  // A newer selection superseded this queued switch while it was awaiting.
-  // Re-activating the stale session here would queue yet another switch and
-  // ping-pong forever, so leave the selection alone instead.
-  if (sequence !== sessionSwitchSequence || sessions.currentId !== id) return
+  })
+  await Promise.all([agent.load(id), harness.load(id), workspaceRestoreQueue])
+  if (!isCurrent()) return
   if (id) {
     const session = sessions.current
     workspace.ensureChatTab(id, session?.name || session?.firstMessage?.slice(0, 32) || id)
   } else {
     workspace.ensureChatTab('new', t('workspace.newSession'))
   }
-  await Promise.all([workspace.loadFiles(), workspace.loadGit()])
+  void workspace.loadFiles()
+  void workspace.loadGit({ reusePending: true })
 }
 
 watch(
@@ -533,10 +523,7 @@ watch(
     // A continuation may already be selected before this route mounts.
     // Initial draft restoration remains owned by onMounted above.
     if (id === null && previousId === undefined) return
-    const sequence = ++sessionSwitchSequence
-    sessionSwitchQueue = sessionSwitchQueue
-      .catch(() => undefined)
-      .then(() => switchSession(id, sequence))
+    return switchSession(id)
   },
   { immediate: true }
 )
