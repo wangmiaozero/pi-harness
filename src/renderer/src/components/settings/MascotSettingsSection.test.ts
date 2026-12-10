@@ -42,6 +42,26 @@ function mountSection() {
   return wrapper
 }
 
+function mountSleepSection() {
+  const draft = ref({
+    mascotUnlocked: true,
+    mascotStyle: 'maidWhite' as const,
+    customSkinId: null,
+    petAnimations: true,
+    petStatusText: true,
+    petAutoSleep: true,
+    petSleepMinutes: 10
+  })
+  const wrapper = mount(MascotSettingsSection, {
+    global: {
+      provide: { [SETTINGS_DRAFT_KEY as symbol]: draft },
+      mocks: { $t: (key: string) => key },
+      stubs: { RouterLink }
+    }
+  })
+  return { wrapper, draft }
+}
+
 afterEach(() => {
   setInstalledThemeAssets(null)
 })
@@ -95,6 +115,24 @@ describe('MascotSettingsSection', () => {
 
     await wrapper.get('[data-mascot-option="none"]').trigger('click')
     expect(pack.get('[data-mascot-option]').attributes('aria-pressed')).toBe('false')
+    wrapper.unmount()
+  })
+
+  it('keeps the typed digits when the pet sleep field is cleared digit by digit', async () => {
+    setInstalledThemeAssets([{ packId: 'maid-white', styles: ['maidWhite'] }])
+    const { wrapper, draft } = mountSleepSection()
+    const input = wrapper.get('input[data-testid="pet-sleep-minutes-input"]')
+    expect((input.element as HTMLInputElement).value).toBe('10')
+    await input.setValue('45')
+    expect(draft.value.petSleepMinutes).toBe(45)
+    await input.setValue('')
+    expect((input.element as HTMLInputElement).value).toBe('')
+    expect(draft.value.petSleepMinutes).toBe(45)
+    await input.setValue('9')
+    expect((input.element as HTMLInputElement).value).toBe('9')
+    await input.setValue('90')
+    expect((input.element as HTMLInputElement).value).toBe('90')
+    expect(draft.value.petSleepMinutes).toBe(90)
     wrapper.unmount()
   })
 })
