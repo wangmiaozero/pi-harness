@@ -47,6 +47,15 @@ describe('agent store new-session handshake', () => {
     expect(setActive).not.toHaveBeenCalled()
   })
 
+  it('returns null when its own send fails so a caller can tell this failure apart', async () => {
+    window.piSwitch = {
+      agent: { state: vi.fn().mockRejectedValue(new Error('Runtime unavailable')) }
+    } as unknown as PiSwitchAPI
+    const agent = useAgentStore()
+    await expect(agent.send('existing', '/code/project', 'hello', 'default')).resolves.toBeNull()
+    expect(agent.error).toBeTruthy()
+  })
+
   it('starts a new chat with the recommended untested model for a connected account', async () => {
     const start = vi.fn<PiSwitchAPI['agent']['start']>().mockResolvedValue({
       sessionId: 'account-session',

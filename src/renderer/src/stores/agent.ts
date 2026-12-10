@@ -629,7 +629,10 @@ export const useAgentStore = defineStore('agent', () => {
         composerSelections.delete(createdSessionId)
         useSessionStore().removeTransientSession(createdSessionId)
       }
-      return sessionId
+      // Signal this send's own failure through a falsy return value so callers
+      // such as the composer queue do not have to read the shared `error` slot,
+      // which unrelated events of the same session also write.
+      return null
     } finally {
       sending.value = false
       sendingSessionId.value = null
