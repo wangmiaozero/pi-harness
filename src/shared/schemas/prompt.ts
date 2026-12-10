@@ -2,6 +2,10 @@
 
 import { z } from 'zod'
 import { APP_LANGUAGES, type AppLocale } from '../constants/language'
+import {
+  MAX_PROMPT_STUDIO_PROMPT_LIMIT,
+  MIN_PROMPT_STUDIO_PROMPT_LIMIT
+} from '../prompt-studio/limits'
 import { MAX_PROMPT_STUDIO_IMAGES, PROMPT_STUDIO_IMAGE_MIME_TYPES } from '../prompt-studio/types'
 import { isBase64ImageWithinLimits } from '../workspace/image-attachments'
 
@@ -49,6 +53,14 @@ const draftSchema = z.strictObject({
   reply: z.string().max(MAX_INSTRUCTION)
 })
 
+/** Per-target-model prompt ceiling; omitted falls back to the 2500 default. */
+const maxPromptLengthSchema = z
+  .number()
+  .int()
+  .min(MIN_PROMPT_STUDIO_PROMPT_LIMIT)
+  .max(MAX_PROMPT_STUDIO_PROMPT_LIMIT)
+  .optional()
+
 const historySchema = z
   .array(
     z.strictObject({
@@ -63,7 +75,8 @@ export const promptStudioGenerateSchema = z.strictObject({
   description: z.string().trim().min(1).max(MAX_DESCRIPTION),
   targetLanguage: appLocaleSchema,
   images: imagesSchema.optional(),
-  writer: writerSchema.optional()
+  writer: writerSchema.optional(),
+  maxPromptLength: maxPromptLengthSchema
 })
 
 export const promptStudioAdjustSchema = z.strictObject({
@@ -74,7 +87,8 @@ export const promptStudioAdjustSchema = z.strictObject({
   instruction: z.string().trim().min(1).max(MAX_INSTRUCTION),
   history: historySchema.optional(),
   images: imagesSchema.optional(),
-  writer: writerSchema.optional()
+  writer: writerSchema.optional(),
+  maxPromptLength: maxPromptLengthSchema
 })
 
 export type PromptStudioGeneratePayload = z.infer<typeof promptStudioGenerateSchema>

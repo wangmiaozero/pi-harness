@@ -11,6 +11,7 @@ const en = {
   sourceHint: 'With an image this becomes image-to-video; without one, text-to-video.',
   blockedT2v: 'This model is text-to-video only. Remove the reference image or pick another model.',
   blockedI2v: 'This model is image-to-video only. Add a reference image to continue.',
+  i2vDisabled: 'This model is text-to-video only, so the reference image is unavailable.',
   selectImage: 'Choose image',
   replaceImage: 'Replace image',
   clearImage: 'Remove image',
@@ -24,6 +25,15 @@ const en = {
   libraryError: 'Could not read the local video tasks.',
   resume: 'Check again',
   retryDownload: 'Retry download',
+  regenerate: 'I checked the usage log — generate again',
+  regenerateNeedsImage: 'Attach the reference image again before regenerating.',
+  promptCount: '{used} / {limit}',
+  promptTooLong: 'The prompt is longer than this model’s {limit}-character limit. Shorten it to generate.',
+  constraints: {
+    duration: 'Length: {values}',
+    aspectRatio: 'Aspect: {values}',
+    resolution: 'Resolution: {values}'
+  },
   progress: 'Progress',
   savedTo: 'Saved to',
   sourceImageMissing: 'Choose a source image for image-to-video.',
@@ -42,6 +52,9 @@ const en = {
     check_usage_logs: 'Check the provider usage log before generating again.',
     retry_download: 'The video exists upstream; retry the download instead of generating again.'
   },
+  submitForm: { json: 'JSON body', multipart: 'multipart upload' },
+  submitFields: 'Create request: {form} · fields: {fields}',
+  submitNoFields: 'none',
   fields: {
     aspectRatio: 'Aspect ratio',
     resolution: 'Resolution',
@@ -64,6 +77,7 @@ const zh: typeof en = {
   sourceHint: '上传图片后按「图生视频」生成；不上传则按「文生视频」生成。',
   blockedT2v: '当前模型只支持文生视频，请移除参考图或更换模型。',
   blockedI2v: '当前模型只支持图生视频，请上传一张参考图。',
+  i2vDisabled: '当前模型只支持文生视频，参考图已停用。',
   selectImage: '选择图片',
   replaceImage: '更换图片',
   clearImage: '移除图片',
@@ -77,6 +91,15 @@ const zh: typeof en = {
   libraryError: '无法读取本地视频任务。',
   resume: '再查一次',
   retryDownload: '重试下载',
+  regenerate: '我已核对使用记录，重新生成',
+  regenerateNeedsImage: '重新生成前请再次附上参考图。',
+  promptCount: '{used} / {limit}',
+  promptTooLong: '提示词超过该模型 {limit} 字符上限，请缩短后再生成。',
+  constraints: {
+    duration: '时长：{values}',
+    aspectRatio: '画幅：{values}',
+    resolution: '分辨率：{values}'
+  },
   progress: '进度',
   savedTo: '保存到',
   sourceImageMissing: '图生视频需要选择一张源图。',
@@ -95,6 +118,9 @@ const zh: typeof en = {
     check_usage_logs: '再次生成前请先核对供应商使用记录。',
     retry_download: '上游已生成成功，请重试下载，不要重新生成。'
   },
+  submitForm: { json: 'JSON 请求体', multipart: 'multipart 文件上传' },
+  submitFields: '创建请求：{form} · 字段：{fields}',
+  submitNoFields: '无可识别字段',
   fields: {
     aspectRatio: '画面比例',
     resolution: '分辨率',
@@ -118,6 +144,7 @@ const ja: typeof en = {
   sourceHint: '画像を追加すると「画像から動画」、追加しなければ「テキストから動画」になります。',
   blockedT2v: 'このモデルはテキストから動画のみ対応です。参照画像を外すかモデルを変更してください。',
   blockedI2v: 'このモデルは画像から動画のみ対応です。参照画像を追加してください。',
+  i2vDisabled: 'このモデルはテキストから動画のみ対応のため、参照画像は使えません。',
   selectImage: '画像を選択',
   replaceImage: '画像を変更',
   clearImage: '画像を削除',
@@ -131,6 +158,15 @@ const ja: typeof en = {
   libraryError: 'ローカルの動画タスクを読み込めません。',
   resume: '再確認',
   retryDownload: 'ダウンロードを再試行',
+  regenerate: '利用履歴を確認済み — 再生成',
+  regenerateNeedsImage: '再生成する前に参照画像を付け直してください。',
+  promptCount: '{used} / {limit}',
+  promptTooLong: 'このモデルの上限 {limit} 文字を超えています。短くしてから生成してください。',
+  constraints: {
+    duration: '長さ: {values}',
+    aspectRatio: 'アスペクト比: {values}',
+    resolution: '解像度: {values}'
+  },
   progress: '進捗',
   savedTo: '保存先',
   sourceImageMissing: '画像から動画を作るには元画像が必要です。',
@@ -149,6 +185,9 @@ const ja: typeof en = {
     check_usage_logs: '再生成する前に利用履歴を確認してください。',
     retry_download: '上流では生成済みです。再生成せずダウンロードを再試行してください。'
   },
+  submitForm: { json: 'JSON ボディ', multipart: 'multipart アップロード' },
+  submitFields: '作成リクエスト：{form} · フィールド：{fields}',
+  submitNoFields: 'なし',
   fields: {
     aspectRatio: 'アスペクト比',
     resolution: '解像度',
@@ -172,6 +211,7 @@ const ko: typeof en = {
   sourceHint: '이미지를 추가하면 이미지로 동영상, 추가하지 않으면 텍스트로 동영상으로 생성됩니다.',
   blockedT2v: '이 모델은 텍스트로 동영상만 지원합니다. 참조 이미지를 제거하거나 모델을 변경하세요.',
   blockedI2v: '이 모델은 이미지로 동영상만 지원합니다. 참조 이미지를 추가하세요.',
+  i2vDisabled: '이 모델은 텍스트로 동영상만 지원하므로 참조 이미지를 사용할 수 없습니다.',
   selectImage: '이미지 선택',
   replaceImage: '이미지 교체',
   clearImage: '이미지 제거',
@@ -185,6 +225,15 @@ const ko: typeof en = {
   libraryError: '로컬 동영상 작업을 읽을 수 없습니다.',
   resume: '다시 확인',
   retryDownload: '다운로드 재시도',
+  regenerate: '사용 기록 확인함 — 다시 생성',
+  regenerateNeedsImage: '다시 생성하기 전에 참조 이미지를 다시 첨부하세요.',
+  promptCount: '{used} / {limit}',
+  promptTooLong: '이 모델의 {limit}자 한도를 넘었습니다. 줄인 뒤 생성하세요.',
+  constraints: {
+    duration: '길이: {values}',
+    aspectRatio: '화면비: {values}',
+    resolution: '해상도: {values}'
+  },
   progress: '진행률',
   savedTo: '저장 위치',
   sourceImageMissing: '이미지로 동영상을 만들려면 원본 이미지가 필요합니다.',
@@ -203,6 +252,9 @@ const ko: typeof en = {
     check_usage_logs: '다시 생성하기 전에 사용 기록을 확인하세요.',
     retry_download: '이미 생성되었습니다. 다시 생성하지 말고 다운로드를 재시도하세요.'
   },
+  submitForm: { json: 'JSON 본문', multipart: 'multipart 업로드' },
+  submitFields: '생성 요청: {form} · 필드: {fields}',
+  submitNoFields: '없음',
   fields: {
     aspectRatio: '화면 비율',
     resolution: '해상도',
@@ -226,6 +278,7 @@ const de: typeof en = {
   sourceHint: 'Mit Bild wird daraus Bild zu Video, ohne Bild Text zu Video.',
   blockedT2v: 'Dieses Modell unterstützt nur Text zu Video. Quellbild entfernen oder Modell wechseln.',
   blockedI2v: 'Dieses Modell unterstützt nur Bild zu Video. Quellbild hinzufügen.',
+  i2vDisabled: 'Dieses Modell unterstützt nur Text zu Video, das Referenzbild ist daher nicht verfügbar.',
   selectImage: 'Bild wählen',
   replaceImage: 'Bild ersetzen',
   clearImage: 'Bild entfernen',
@@ -239,6 +292,15 @@ const de: typeof en = {
   libraryError: 'Lokale Videoaufgaben konnten nicht gelesen werden.',
   resume: 'Erneut prüfen',
   retryDownload: 'Download wiederholen',
+  regenerate: 'Nutzungsprotokoll geprüft – erneut erzeugen',
+  regenerateNeedsImage: 'Vor dem erneuten Erzeugen das Referenzbild erneut anhängen.',
+  promptCount: '{used} / {limit}',
+  promptTooLong: 'Der Prompt überschreitet das Limit von {limit} Zeichen. Bitte kürzen.',
+  constraints: {
+    duration: 'Länge: {values}',
+    aspectRatio: 'Seitenverhältnis: {values}',
+    resolution: 'Auflösung: {values}'
+  },
   progress: 'Fortschritt',
   savedTo: 'Gespeichert in',
   sourceImageMissing: 'Für Bild zu Video wird ein Quellbild benötigt.',
@@ -257,6 +319,9 @@ const de: typeof en = {
     check_usage_logs: 'Vor erneutem Erzeugen die Nutzungsprotokolle prüfen.',
     retry_download: 'Das Video existiert bereits. Download wiederholen, nicht neu erzeugen.'
   },
+  submitForm: { json: 'JSON-Body', multipart: 'Multipart-Upload' },
+  submitFields: 'Erzeugungsanfrage: {form} · Felder: {fields}',
+  submitNoFields: 'keine',
   fields: {
     aspectRatio: 'Seitenverhältnis',
     resolution: 'Auflösung',
@@ -280,6 +345,7 @@ const fr: typeof en = {
   sourceHint: 'Avec une image : image vers vidéo. Sans image : texte vers vidéo.',
   blockedT2v: 'Ce modèle ne gère que le texte vers vidéo. Retirez l’image ou changez de modèle.',
   blockedI2v: 'Ce modèle ne gère que l’image vers vidéo. Ajoutez une image.',
+  i2vDisabled: 'Ce modèle ne gère que le texte vers vidéo : l’image de référence est indisponible.',
   selectImage: 'Choisir une image',
   replaceImage: 'Remplacer l’image',
   clearImage: 'Retirer l’image',
@@ -293,6 +359,15 @@ const fr: typeof en = {
   libraryError: 'Impossible de lire les tâches vidéo locales.',
   resume: 'Vérifier à nouveau',
   retryDownload: 'Relancer le téléchargement',
+  regenerate: 'Journaux d’usage vérifiés — régénérer',
+  regenerateNeedsImage: 'Réattachez l’image de référence avant de régénérer.',
+  promptCount: '{used} / {limit}',
+  promptTooLong: 'Le prompt dépasse la limite de {limit} caractères. Raccourcissez-le.',
+  constraints: {
+    duration: 'Durée : {values}',
+    aspectRatio: 'Format : {values}',
+    resolution: 'Résolution : {values}'
+  },
   progress: 'Progression',
   savedTo: 'Enregistré dans',
   sourceImageMissing: 'Une image source est nécessaire pour image vers vidéo.',
@@ -311,6 +386,9 @@ const fr: typeof en = {
     check_usage_logs: 'Vérifiez les journaux d’usage avant de régénérer.',
     retry_download: 'La vidéo existe déjà. Relancez le téléchargement, ne régénérez pas.'
   },
+  submitForm: { json: 'corps JSON', multipart: 'envoi multipart' },
+  submitFields: 'Requête de création : {form} · champs : {fields}',
+  submitNoFields: 'aucun',
   fields: {
     aspectRatio: 'Format',
     resolution: 'Résolution',
@@ -334,6 +412,7 @@ const ru: typeof en = {
   sourceHint: 'С изображением — из изображения в видео, без него — из текста в видео.',
   blockedT2v: 'Модель поддерживает только текст в видео. Уберите изображение или выберите другую модель.',
   blockedI2v: 'Модель поддерживает только изображение в видео. Добавьте изображение.',
+  i2vDisabled: 'Модель поддерживает только текст в видео, поэтому изображение недоступно.',
   selectImage: 'Выбрать изображение',
   replaceImage: 'Заменить изображение',
   clearImage: 'Убрать изображение',
@@ -347,6 +426,15 @@ const ru: typeof en = {
   libraryError: 'Не удалось прочитать локальные видеозадачи.',
   resume: 'Проверить снова',
   retryDownload: 'Повторить загрузку',
+  regenerate: 'Журнал проверен — сгенерировать снова',
+  regenerateNeedsImage: 'Перед повторной генерацией прикрепите опорное изображение.',
+  promptCount: '{used} / {limit}',
+  promptTooLong: 'Промпт длиннее лимита {limit} символов. Сократите его.',
+  constraints: {
+    duration: 'Длительность: {values}',
+    aspectRatio: 'Пропорции: {values}',
+    resolution: 'Разрешение: {values}'
+  },
   progress: 'Прогресс',
   savedTo: 'Сохранено в',
   sourceImageMissing: 'Для «изображение в видео» нужно исходное изображение.',
@@ -365,6 +453,9 @@ const ru: typeof en = {
     check_usage_logs: 'Проверьте журнал использования перед повторной генерацией.',
     retry_download: 'Видео уже создано. Повторите загрузку, не генерируйте снова.'
   },
+  submitForm: { json: 'тело JSON', multipart: 'multipart-загрузка' },
+  submitFields: 'Запрос создания: {form} · поля: {fields}',
+  submitNoFields: 'нет',
   fields: {
     aspectRatio: 'Соотношение',
     resolution: 'Разрешение',
@@ -388,6 +479,7 @@ const zhTW: typeof en = {
   sourceHint: '上傳圖片後按「圖生影片」生成；不上傳則按「文生影片」生成。',
   blockedT2v: '目前模型只支援文生影片，請移除參考圖片或更換模型。',
   blockedI2v: '目前模型只支援圖生影片，請上傳一張參考圖片。',
+  i2vDisabled: '目前模型只支援文字轉影片，參考圖已停用。',
   selectImage: '選擇圖片',
   replaceImage: '更換圖片',
   clearImage: '移除圖片',
@@ -401,6 +493,15 @@ const zhTW: typeof en = {
   libraryError: '無法讀取本機影片任務。',
   resume: '再查一次',
   retryDownload: '重試下載',
+  regenerate: '我已核對使用記錄，重新生成',
+  regenerateNeedsImage: '重新生成前請再次附上參考圖。',
+  promptCount: '{used} / {limit}',
+  promptTooLong: '提示詞超過該模型 {limit} 字元上限，請縮短後再生成。',
+  constraints: {
+    duration: '時長：{values}',
+    aspectRatio: '畫幅：{values}',
+    resolution: '解析度：{values}'
+  },
   progress: '進度',
   savedTo: '儲存到',
   sourceImageMissing: '圖生影片需要選擇一張來源圖片。',
@@ -419,6 +520,9 @@ const zhTW: typeof en = {
     check_usage_logs: '再次生成前請先核對供應商使用記錄。',
     retry_download: '上游已生成成功，請重試下載，不要重新生成。'
   },
+  submitForm: { json: 'JSON 請求內容', multipart: 'multipart 檔案上傳' },
+  submitFields: '建立請求：{form} · 欄位：{fields}',
+  submitNoFields: '無可辨識欄位',
   fields: {
     aspectRatio: '畫面比例',
     resolution: '解析度',

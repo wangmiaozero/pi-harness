@@ -10,7 +10,7 @@ import { IMAGE_MODEL_SIZES, IMAGE_QUALITIES } from '../models/image-model'
 import { providerAdvancedSchema } from '../providers/advanced-settings'
 import { piApiTypeSchema, piInputTypeSchema, piThinkingLevelSchema } from './pi'
 import { providerKeySchema } from './common'
-import { modelMediaFormSchema, videoProtocolIdSchema } from './video'
+import { mediaTimeoutSchema, modelMediaFormSchema, videoProtocolIdSchema } from './video'
 
 export { providerKeySchema }
 
@@ -89,7 +89,7 @@ export const modelFormSchema = z.object({
   maxOutputTokens: z.number().int().positive().nullable(),
   input: z.array(piInputTypeSchema).optional(),
   thinkingLevels: z.partialRecord(piThinkingLevelSchema, z.union([z.string(), z.null()])).optional(),
-  /** Pi-Harness-only media capabilities; never written into Pi models.json. */
+  /** Media capabilities and routing; serialised as the model's models.json `video` block. */
   media: modelMediaFormSchema.optional()
 })
 
@@ -117,7 +117,9 @@ export const modelCapabilitiesPatchSchema = z
       .nullable()
       .optional(),
     /** Video routing, applied to every selected model; `null` clears it. */
-    videoProtocol: videoProtocolIdSchema.nullable().optional()
+    videoProtocol: videoProtocolIdSchema.nullable().optional(),
+    /** Paid image/video request timeout; `null` restores the default. */
+    timeoutMs: mediaTimeoutSchema.nullable().optional()
   })
   .strict()
 

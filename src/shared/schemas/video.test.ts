@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { videoCustomJsonSchema, videoGenerationRequestSchema } from './video'
+import {
+  modelMediaFormSchema,
+  videoCustomJsonSchema,
+  videoGenerationRequestSchema,
+  videoModelMediaSchema
+} from './video'
 
 const base = {
   providerKey: 'relay',
@@ -102,6 +107,19 @@ describe('custom JSON mapping schema', () => {
     expect(videoCustomJsonSchema.safeParse({ ...mapping, queryPath: '/videos' }).success).toBe(false)
   })
 
+  it('accepts a content path that names the task, and only that', () => {
+    expect(
+      videoCustomJsonSchema.safeParse({ ...mapping, contentPath: '/videos/{taskId}/content' })
+        .success
+    ).toBe(true)
+    expect(videoCustomJsonSchema.safeParse({ ...mapping, contentPath: '/videos/content' }).success)
+      .toBe(false)
+    expect(
+      videoCustomJsonSchema.safeParse({ ...mapping, contentPath: 'https://evil.test/{taskId}' })
+        .success
+    ).toBe(false)
+  })
+
   it('rejects credentials and routed parameters inside literal bodies', () => {
     expect(
       videoCustomJsonSchema.safeParse({
@@ -132,6 +150,29 @@ describe('custom JSON mapping schema', () => {
         ...mapping,
         states: { completed: ['DONE'], failed: ['done'] }
       }).success
+    ).toBe(false)
+  })
+})
+
+describe('openai-videos reference form schema', () => {
+  it('accepts the two documented shapes and rejects anything else', () => {
+    expect(
+      modelMediaFormSchema.parse({ protocol: 'openai-videos', openaiReference: 'json' })
+    ).toEqual({ protocol: 'openai-videos', openaiReference: 'json' })
+    expect(
+      modelMediaFormSchema.parse({ protocol: 'openai-videos', openaiReference: 'multipart' })
+    ).toEqual({ protocol: 'openai-videos', openaiReference: 'multipart' })
+    expect(
+      modelMediaFormSchema.safeParse({ protocol: 'openai-videos', openaiReference: 'url' }).success
+    ).toBe(false)
+  })
+
+  it('keeps it optional in the stored metadata so older models still parse', () => {
+    expect(videoModelMediaSchema.parse({ protocol: 'openai-videos' })).toEqual({
+      protocol: 'openai-videos'
+    })
+    expect(
+      videoModelMediaSchema.safeParse({ protocol: 'openai-videos', openaiReference: 1 }).success
     ).toBe(false)
   })
 })

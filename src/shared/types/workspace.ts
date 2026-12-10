@@ -612,6 +612,7 @@ export type ProjectContextAction =
   | 'open'
   | 'edit'
   | 'rename'
+  | 'instructions'
   | 'export-html'
   | 'export-md'
   | 'reveal'

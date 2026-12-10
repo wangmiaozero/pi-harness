@@ -1,8 +1,9 @@
 /**
  * Pi Config Adapter — Domain ↔ Pi native config translation.
  *
- * Writes ONLY fields Pi understands into models.json / settings.json.
- * Pi-Harness-only metadata stays in the metadata store.
+ * Writes only fields Pi understands into models.json / settings.json, plus one
+ * Pi-Harness block on a model entry (`video`) that Pi tolerates and ignores.
+ * Every other Pi-Harness-only value stays in the metadata store.
  */
 
 import type { ProtocolId } from '@shared/constants/protocols'
@@ -11,6 +12,13 @@ import type { PiModelConfig, PiProviderConfig } from '@shared/types/pi'
 import { isProtocolId } from '@shared/constants/protocols'
 import { isLocalOllamaEndpoint, isOllamaPlaceholder } from '@shared/providers/local-ollama'
 import { resolveModelInput, findProviderPreset } from '@shared/constants/provider-presets'
+import type { ModelForm } from '@shared/schemas/domain'
+import { parseVideoModelConfig } from '@shared/schemas/video'
+import {
+  declaredVideoCapabilities,
+  mergeVideoModelConfig,
+  videoMediaFromConfig
+} from '@shared/video/model-config'
 import type { ModelMeta, ProviderMeta } from '../services/metadata-store'
 import { modelMetaKey } from '../services/metadata-store'
 import {
@@ -141,6 +149,15 @@ export function modelToDomain(
   const tools = meta?.capabilities?.tools
   const reasoning = meta?.capabilities?.reasoning ?? pi.reasoning ?? false
   const streaming = meta?.capabilities?.streaming
+  // models.json owns the video configuration; the legacy metadata copy is only
+  // used for a model that has no `video` block yet.
+  const videoConfig = mergeVideoModelConfig(parseVideoModelConfig(pi.video), {
+    media: meta?.media,
+    t2v: meta?.capabilities?.video?.t2v,
+    i2v: meta?.capabilities?.video?.i2v
+  })
+  const videoCapability = declaredVideoCapabilities(videoConfig)
+  const media = videoConfig ? videoMediaFromConfig(videoConfig) : undefined
   const now = Date.now()
   return {
     id: `${providerKey}::${pi.id}`,
@@ -156,14 +173,7 @@ export function modelToDomain(
       reasoning: meta?.capabilities?.reasoning ?? pi.reasoning,
       streaming,
       ...(meta?.capabilities?.image !== undefined ? { image: meta.capabilities.image } : {}),
-      ...(meta?.capabilities?.video
-        ? {
-            video: {
-              t2v: meta.capabilities.video.t2v === true,
-              i2v: meta.capabilities.video.i2v === true
-            }
-          }
-        : {})
+      ...(videoCapability ? { video: videoCapability } : {})
     },
     contextWindow: pi.contextWindow ?? null,
     maxOutputTokens: pi.maxTokens ?? null,
@@ -172,8 +182,9 @@ export function modelToDomain(
     tools: tools ?? false,
     streaming: streaming ?? false,
     thinkingLevels: pi.thinkingLevelMap ?? null,
+    ...(videoConfig ? { video: videoConfig } : {}),
     metadata: {
-      ...(meta?.media ? { media: meta.media } : {}),
+      ...(media && Object.keys(media).length ? { media } : {}),
       capabilitySources: {
         vision: catalogInput ? 'catalog' : pi.input ? 'configuration' : 'unknown',
         reasoning:
@@ -264,6 +275,7 @@ export function domainModelToPi(
     contextWindow: number | null
     maxOutputTokens: number | null
     thinkingLevels?: Partial<Record<string, string | null>>
+    media?: ModelForm['media']
   },
   providerProtocol: ProtocolId
 ): PiModelConfig {
@@ -280,6 +292,61 @@ export function domainModelToPi(
   }
   if (form.protocol === providerProtocol) delete next.api
   else next.api = form.protocol
+  return applyVideoFormToPiModel(next, form.media)
+}
+
+/** Media form fields that live under the model's models.json `video` block. */
+const VIDEO_MEDIA_FORM_KEYS = [
+  'protocol',
+  'timeoutMs',
+  'maxPromptLength',
+  'generationDefaults',
+  'overrides',
+  'customJson',
+  'openaiReference',
+  'constraints'
+] as const
+
+/**
+ * The model's video configuration is a `video` block on its own models.json
+ * entry. Building it from the form keeps one entry self-describing, so a model
+ * that a provider never lists is configured exactly like an imported one.
+ *
+ * `undefined` leaves the block alone, `null` clears the field, and a value sets
+ * it. Keys this build does not manage are preserved.
+ */
+export function applyVideoFormToPiModel(
+  model: PiModelConfig,
+  media: ModelForm['media'] | undefined
+): PiModelConfig {
+  if (!media) return model
+  const next: PiModelConfig = { ...model }
+  const block: Record<string, unknown> = {
+    ...(model.video && typeof model.video === 'object' ? (model.video as Record<string, unknown>) : {})
+  }
+  if (media.video !== undefined) {
+    if (media.video) {
+      block.t2v = media.video.t2v === true
+      block.i2v = media.video.i2v === true
+    } else {
+      // Turning video off also drops its routing, so no orphan protocol or
+      // mapping survives a model that no longer generates video. The timeout
+      // stays: image models share it.
+      delete block.t2v
+      delete block.i2v
+      delete block.protocol
+      delete block.openaiReference
+      delete block.customJson
+    }
+  }
+  for (const key of VIDEO_MEDIA_FORM_KEYS) {
+    const value = media[key]
+    if (value === undefined) continue
+    if (value === null) delete block[key]
+    else block[key] = value
+  }
+  if (Object.keys(block).length) next.video = block
+  else delete next.video
   return next
 }
 

@@ -2,9 +2,10 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { promises as fs } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import type { AppMetadata } from '../metadata-store'
-import { VideoService } from './video-service'
+import { VideoService, sanitizeError } from './video-service'
 import { VideoTaskStore } from './video-task-store'
+import { mergeVideoModelConfig } from '@shared/video/model-config'
+import type { VideoModelConfig } from '@shared/video/types'
 
 const dirs: string[] = []
 
@@ -19,10 +20,16 @@ async function tempDir(prefix: string): Promise<string> {
 }
 
 interface HarnessOptions {
-  respond?: (url: string, method: string) => Response | Promise<Response>
+  respond?: (
+    url: string,
+    method: string,
+    init?: RequestInit
+  ) => Response | Promise<Response>
   capabilities?: { t2v: boolean; i2v: boolean }
   waitTimeoutMs?: number
   media?: Record<string, unknown>
+  /** models.json `video` block; when set it wins over the legacy media fixture. */
+  video?: VideoModelConfig
   apiKey?: string | null
   /** Project folders the app knows about; only these may receive media. */
   projects?: string[]
@@ -47,18 +54,10 @@ async function harness(options: HarnessOptions = {}) {
   const store = new VideoTaskStore(taskDir)
   await store.init()
 
-  const modelId = options.modelId ?? 'sora-2'
-  const metadata = {
-    read: async () =>
-      ({
-        providers: {},
-        models: {
-          [`relay::${modelId}`]: {
-            capabilities: { text: true, video: options.capabilities ?? { t2v: true, i2v: false } },
-            media: options.media ?? { protocol: 'openai-videos' }
-          }
-        }
-      }) as unknown as AppMetadata
+  const legacy = {
+    media: options.media ?? { protocol: 'openai-videos' as const },
+    t2v: (options.capabilities ?? { t2v: true, i2v: false }).t2v,
+    i2v: (options.capabilities ?? { t2v: true, i2v: false }).i2v
   }
 
   const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
@@ -71,7 +70,7 @@ async function harness(options: HarnessOptions = {}) {
       form: init?.body instanceof FormData ? init.body : undefined,
       headers: (init?.headers ?? {}) as Record<string, string>
     })
-    if (options.respond) return options.respond(url, method)
+    if (options.respond) return options.respond(url, method, init)
     if (method === 'POST' && url.endsWith('/videos'))
       return json({ id: 'video_1', status: 'queued' })
     if (url.endsWith('/videos/video_1')) return json({ id: 'video_1', status: 'running' })
@@ -100,9 +99,10 @@ async function harness(options: HarnessOptions = {}) {
           updatedAt: 0
         }) as never,
       resolveProviderCredential: async () =>
-        options.apiKey === undefined ? 'test-key' : options.apiKey
+        options.apiKey === undefined ? 'test-key' : options.apiKey,
+      readVideoModelConfig: async () =>
+        mergeVideoModelConfig(options.video, legacy)
     },
-    metadata: metadata as never,
     store,
     settings: { read: async () => ({ media: { videoFolder: '' } }) } as never,
     access: {
@@ -119,9 +119,9 @@ async function harness(options: HarnessOptions = {}) {
   return { service, calls, store, workspaceDir, appRoot }
 }
 
-function json(payload: unknown): Response {
+function json(payload: unknown, status = 200): Response {
   return new Response(JSON.stringify(payload), {
-    status: 200,
+    status,
     headers: { 'content-type': 'application/json' }
   })
 }
@@ -215,6 +215,112 @@ describe('VideoService', () => {
     expect(result.task.failedStage).toBe('submit')
     expect(result.task.nextAction).toBe('check_usage_logs')
     expect(calls.filter((call) => call.method === 'POST')).toHaveLength(1)
+  })
+
+  it('keeps the network cause of a failed create request', async () => {
+    const { service, calls } = await harness({
+      respond: () => {
+        const failure = new TypeError('fetch failed')
+        Object.assign(failure, {
+          cause: Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' })
+        })
+        throw failure
+      }
+    })
+    const result = await service.generate(request)
+    expect(result.task.error).toContain('fetch failed')
+    expect(result.task.error).toContain('ECONNRESET')
+    expect(result.task.error).toContain('read ECONNRESET')
+    expect(result.task.status).toBe('submission_unknown')
+    expect(calls.filter((call) => call.method === 'POST')).toHaveLength(1)
+  })
+
+  it('refuses to re-query a task that never got an upstream id', async () => {
+    const { service, calls } = await harness({
+      respond: () => new Response('upstream exploded', { status: 502 })
+    })
+    const result = await service.generate(request)
+    expect(result.task.taskId).toBeNull()
+    const before = calls.length
+
+    await expect(service.query(result.task.operationId)).rejects.toThrow(/usage log/)
+    expect(calls).toHaveLength(before)
+  })
+
+  it('gives the create call the model media timeout instead of a fixed 120s', async () => {
+    const { service, calls } = await harness({
+      media: { protocol: 'openai-videos', timeoutMs: 2_000 },
+      respond: (_url, _method, init) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () =>
+            reject(new Error('This operation was aborted'))
+          )
+        })
+    })
+
+    const started = Date.now()
+    const result = await service.generate(request)
+    // The create POST is never retried and the record says so.
+    expect(Date.now() - started).toBeGreaterThanOrEqual(1_900)
+    expect(calls.filter((call) => call.method === 'POST')).toHaveLength(1)
+    expect(result.task.status).toBe('submission_unknown')
+    expect(result.task.error).toContain('This operation was aborted')
+    expect(result.task.nextAction).toBe('check_usage_logs')
+  })
+
+  it('refuses an over-long prompt before paying for the task', async () => {
+    const { service, calls } = await harness({
+      respond: () => json({ id: 'never', status: 'queued' })
+    })
+
+    await expect(service.generate({ ...request, prompt: 'x'.repeat(2_501) })).rejects.toThrow(
+      /accepts at most 2500/
+    )
+    expect(calls).toHaveLength(0)
+  })
+
+  it('accepts a prompt at the default limit and honours a model override', async () => {
+    const { service, calls } = await harness({
+      waitTimeoutMs: 5,
+      respond: (url, method) =>
+        method === 'POST'
+          ? json({ id: 'video_1', status: 'queued' })
+          : json({ id: 'video_1', status: 'running' })
+    })
+
+    await service.generate({ ...request, prompt: 'x'.repeat(2_500) })
+    expect(calls.filter((call) => call.method === 'POST')).toHaveLength(1)
+
+    const wide = await harness({
+      media: { protocol: 'openai-videos', maxPromptLength: 4_000 },
+      waitTimeoutMs: 5,
+      respond: (url, method) =>
+        method === 'POST'
+          ? json({ id: 'video_2', status: 'queued' })
+          : json({ id: 'video_2', status: 'running' })
+    })
+    await wide.service.generate({ ...request, prompt: 'y'.repeat(3_200) })
+    expect(wide.calls.filter((call) => call.method === 'POST')).toHaveLength(1)
+  })
+
+  it('puts an upstream rejection in the error line, not twice in the turn', async () => {
+    const { service } = await harness({
+      respond: (_url, method) =>
+        method === 'POST'
+          ? json({ id: 'video_bad', status: 'queued' })
+          : json({
+              id: 'video_bad',
+              status: 'failed',
+              error: { message: 'prompt: size must be between 0 and 2500' }
+            })
+    })
+
+    const result = await service.generate(request)
+    expect(result.task.status).toBe('failed')
+    expect(result.task.failedStage).toBe('poll')
+    expect(result.task.error).toContain('prompt: size must be between 0 and 2500')
+    expect(result.task.message).toBe('The upstream service reported a failure')
+    expect(result.task.message).not.toBe(result.task.error)
   })
 
   it('returns pending when the wait window closes without inventing success', async () => {
@@ -335,6 +441,80 @@ describe('VideoService', () => {
     expect((form.get('input_reference') as File).type).toBe('image/png')
   })
 
+  it('sends the reference frame as a JSON input_reference when the model says so', async () => {
+    const { service, calls } = await harness({
+      capabilities: { t2v: true, i2v: true },
+      media: { protocol: 'openai-videos', openaiReference: 'json' },
+      waitTimeoutMs: 5
+    })
+
+    const result = await service.generate({
+      ...request,
+      mode: 'i2v',
+      sourceImage: { mimeType: 'image/png', base64: 'AAAA', fileName: 'frame.png' },
+      duration: 8
+    })
+    expect(result.task.status).not.toBe('submission_unknown')
+
+    const submit = calls.find((call) => call.method === 'POST' && call.url.endsWith('/videos'))!
+    // A relay that proxies a vendor model behind `/v1/videos` often rejects the
+    // multipart file part, so the body stays JSON and carries the data URL.
+    expect(submit.form).toBeUndefined()
+    expect(JSON.parse(submit.body!)).toMatchObject({
+      model: 'sora-2',
+      prompt: request.prompt,
+      seconds: '8',
+      input_reference: 'data:image/png;base64,AAAA'
+    })
+    expect(result.task.submit).toEqual({
+      form: 'json',
+      fields: ['model', 'prompt', 'seconds', 'input_reference']
+    })
+  })
+
+  it('records the create request field names without the image or prompt bytes', async () => {
+    const { service, store } = await harness({
+      capabilities: { t2v: true, i2v: true },
+      waitTimeoutMs: 5
+    })
+
+    const result = await service.generate({
+      ...request,
+      mode: 'i2v',
+      sourceImage: { mimeType: 'image/png', base64: 'AAAB', fileName: 'frame.png' }
+    })
+    expect(result.task.submit).toEqual({ form: 'multipart', fields: ['model', 'prompt', 'input_reference'] })
+
+    // The record is on disk: it may name the fields but must never hold the
+    // prompt or the base64 image.
+    const persisted = JSON.stringify(await store.get(result.task.operationId))
+    expect(persisted).toContain('input_reference')
+    expect(persisted).not.toContain('AAAB')
+    expect(persisted).not.toContain(request.prompt)
+  })
+
+  it('records the field names of a rejected create request too', async () => {
+    const { service } = await harness({
+      capabilities: { t2v: true, i2v: true },
+      respond: (url, method) =>
+        method === 'POST' && url.endsWith('/videos')
+          ? new Response(JSON.stringify({ error: { message: 'unsupported field input_reference' } }), {
+              status: 400,
+              headers: { 'content-type': 'application/json' }
+            })
+          : new Response('nope', { status: 404 }),
+      waitTimeoutMs: 5
+    })
+
+    const result = await service.generate({
+      ...request,
+      mode: 'i2v',
+      sourceImage: { mimeType: 'image/png', base64: 'AAAB', fileName: 'frame.png' }
+    })
+    expect(result.task.status).toBe('submission_unknown')
+    expect(result.task.submit?.fields).toContain('input_reference')
+  })
+
   it('sends a DashScope wan3 image as input.media first_frame', async () => {
     const { service, calls } = await harness({
       modelId: 'wan3.0-i2v',
@@ -374,6 +554,126 @@ describe('VideoService', () => {
       }
     })
     expect(JSON.parse(submit!.body!).input).not.toHaveProperty('img_url')
+  })
+
+  // The gateway's own video API nests the task under `data` on a status read,
+  // so one mapping has to serve both the flat submit answer and the envelope.
+  it('drives the New API gateway video API through one custom-json mapping', async () => {
+    const { service, calls } = await harness({
+      media: {
+        protocol: 'custom-json',
+        customJson: {
+          createPath: '/video/generations',
+          queryPath: '/video/generations/{taskId}',
+          auth: 'bearer',
+          fields: {
+            model: 'model',
+            prompt: 'prompt',
+            duration: 'duration',
+            sourceImage: 'image'
+          },
+          response: {
+            taskId: 'task_id',
+            status: 'data.status',
+            progress: 'data.progress',
+            resultUrl: 'data.result_url',
+            error: 'data.fail_reason'
+          },
+          states: { completed: ['SUCCESS'], failed: ['FAILURE'] }
+        }
+      },
+      capabilities: { t2v: true, i2v: true },
+      respond: (url, method) => {
+        if (method === 'POST' && url.endsWith('/video/generations'))
+          return json({ id: 'abcd1234', task_id: 'abcd1234', status: 'queued' })
+        if (url.endsWith('/video/generations/abcd1234'))
+          return json({
+            code: 'success',
+            data: {
+              task_id: 'abcd1234',
+              status: 'SUCCESS',
+              progress: '100%',
+              result_url: 'https://cdn.test/clip.mp4',
+              fail_reason: ''
+            }
+          })
+        if (url === 'https://cdn.test/clip.mp4') return new Response(new Uint8Array([9]))
+        return new Response('nope', { status: 404 })
+      }
+    })
+
+    const result = await service.generate({
+      ...request,
+      mode: 'i2v',
+      duration: 5,
+      sourceImage: { mimeType: 'image/png', base64: 'AAAA', fileName: 'frame.png' }
+    })
+    expect(result.task.status).toBe('completed')
+
+    const submit = calls.find((call) => call.method === 'POST')
+    expect(JSON.parse(submit!.body!)).toEqual({
+      model: 'sora-2',
+      prompt: request.prompt,
+      duration: 5,
+      image: 'data:image/png;base64,AAAA'
+    })
+  })
+
+  // A relay can hand back only the task and serve the bytes from its own
+  // endpoint; that endpoint needs the credential, so it cannot be a plain URL.
+  it('downloads a custom-json artifact from contentPath when the status carries no URL', async () => {
+    const { service, calls } = await harness({
+      media: {
+        protocol: 'custom-json',
+        customJson: {
+          createPath: '/video-generations',
+          queryPath: '/video-tasks/{taskId}',
+          contentPath: '/video-tasks/{taskId}/file',
+          auth: 'bearer',
+          fields: {
+            model: 'model',
+            prompt: 'prompt',
+            duration: 'duration',
+            aspectRatio: 'aspect_ratio',
+            resolution: 'resolution',
+            sourceImage: 'image.url'
+          },
+          response: { taskId: 'request_id', status: 'status' },
+          states: { completed: ['done'], failed: ['failed'], cancelled: ['expired'] }
+        }
+      },
+      capabilities: { t2v: true, i2v: true },
+      respond: (url, method) => {
+        if (method === 'POST') return json({ request_id: 'rq-1' })
+        if (url.endsWith('/video-tasks/rq-1/file')) return new Response(new Uint8Array([4, 5]))
+        if (url.endsWith('/video-tasks/rq-1')) return json({ status: 'done' })
+        return new Response('nope', { status: 404 })
+      }
+    })
+
+    const result = await service.generate({
+      ...request,
+      mode: 'i2v',
+      duration: 8,
+      aspectRatio: '16:9',
+      resolution: '720p',
+      sourceImage: { mimeType: 'image/png', base64: 'AAAA', fileName: 'frame.png' }
+    })
+    expect(result.task.status).toBe('completed')
+
+    const submit = calls.find((call) => call.method === 'POST')
+    expect(JSON.parse(submit!.body!)).toEqual({
+      model: 'sora-2',
+      prompt: request.prompt,
+      duration: 8,
+      aspect_ratio: '16:9',
+      resolution: '720p',
+      image: { url: 'data:image/png;base64,AAAA' }
+    })
+
+    const download = calls.find((call) => call.url.endsWith('/file'))
+    expect(download).toBeDefined()
+    expect(download!.headers).toMatchObject({ Authorization: 'Bearer test-key' })
   })
 
   it('keeps the legacy wan2 input.img_url shape for older DashScope image models', async () => {
@@ -487,6 +787,42 @@ describe('VideoService', () => {
       { rejection: 'rejected', httpStatus: status }
     )
     expect(calls).toHaveLength(1)
+  })
+
+  // A gateway on New API answers a missing task with 400, not 404, and only the
+  // body code proves the credential was accepted.
+  it('counts a 400 task_not_exist body as a reachable task endpoint', async () => {
+    const { service } = await harness({
+      respond: () => json({ code: 'task_not_exist', message: 'task not exist' }, 400)
+    })
+    await expect(service.test({ providerKey: 'relay', modelId: 'sora-2' })).resolves.toMatchObject(
+      { rejection: 'rejected', httpStatus: 400 }
+    )
+  })
+
+  it.each([
+    [400, { code: 'invalid_request', message: 'model is required' }],
+    [422, { code: 'task_not_exist' }],
+    [400, 'not json']
+  ] as const)('does not treat a %s answer without the task_not_exist code as reachable', async (status, body) => {
+    const { service } = await harness({
+      // Only New API's exact 400 is recognised; a 422 never is.
+      respond: () =>
+        new Response(typeof body === 'string' ? body : JSON.stringify(body), { status })
+    })
+    await expect(service.test({ providerKey: 'relay', modelId: 'sora-2' })).resolves.toMatchObject({
+      rejection: 'unreadable'
+    })
+  })
+
+  it('keeps a 400 unreadable for protocols that do not report a missing task that way', async () => {
+    const { service } = await harness({
+      media: { protocol: 'dashscope' },
+      respond: () => json({ output: { task_status: 'FAILED', code: 'task_not_exist' } }, 400)
+    })
+    await expect(service.test({ providerKey: 'relay', modelId: 'sora-2' })).resolves.toMatchObject({
+      rejection: 'unreadable'
+    })
   })
 
   it.each([
@@ -760,5 +1096,66 @@ describe('VideoService', () => {
     const text = JSON.parse(submit.body!).content[0].text as string
     expect(text).toContain('--rs 1280x720')
     expect(text).not.toContain('--ratio')
+  })
+})
+
+describe('sanitizeError', () => {
+  it('keeps the cause code and message behind a bare fetch failure', () => {
+    const failure = new TypeError('fetch failed')
+    Object.assign(failure, {
+      cause: Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:7890'), {
+        code: 'ECONNREFUSED'
+      })
+    })
+
+    // The message already carries the code, so it is not prefixed twice.
+    expect(sanitizeError(failure)).toBe(
+      'fetch failed <- connect ECONNREFUSED 127.0.0.1:7890'
+    )
+  })
+
+  it('prefixes a cause code the message does not spell out', () => {
+    const failure = new TypeError('fetch failed')
+    Object.assign(failure, {
+      cause: Object.assign(new Error('Connect Timeout Error'), {
+        code: 'UND_ERR_CONNECT_TIMEOUT'
+      })
+    })
+
+    expect(sanitizeError(failure)).toBe(
+      'fetch failed <- UND_ERR_CONNECT_TIMEOUT: Connect Timeout Error'
+    )
+  })
+
+  it('still redacts credentials found in the cause chain', () => {
+    const failure = new Error('fetch failed')
+    Object.assign(failure, {
+      cause: new Error('proxy rejected Authorization: Bearer abcdef0123456789')
+    })
+
+    expect(sanitizeError(failure)).toBe(
+      'fetch failed <- proxy rejected Authorization: Bearer [redacted]'
+    )
+  })
+
+  it('keeps plain strings and objects readable', () => {
+    expect(sanitizeError('HTTP 502: boom')).toBe('HTTP 502: boom')
+    expect(sanitizeError({ error: { code: 'task_not_found' } })).toBe(
+      '{"error":{"code":"task_not_found"}}'
+    )
+  })
+
+  it('stops walking a deep cause chain and stays under the cap', () => {
+    let node: Error = new Error('depth-five')
+    for (const name of ['four', 'three', 'two', 'one']) {
+      const outer: Error = new Error(`depth-${name}`)
+      Object.assign(outer, { cause: node })
+      node = outer
+    }
+
+    const text = sanitizeError(node)
+    expect(text).toContain('depth-four')
+    expect(text).not.toContain('depth-five')
+    expect(sanitizeError(new Error('x'.repeat(2_000)))).toHaveLength(800)
   })
 })

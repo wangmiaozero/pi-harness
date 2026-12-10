@@ -213,7 +213,8 @@ describe('ProviderService image models', () => {
 
   function imageService(
     fallbackModels: string[] = [],
-    baseUrl = 'https://api.stepfun.com/step_plan/v1'
+    baseUrl = 'https://api.stepfun.com/step_plan/v1',
+    modelMeta?: Record<string, unknown>
   ) {
     const config = {
       read: vi.fn(async () => ({
@@ -238,7 +239,7 @@ describe('ProviderService image models', () => {
     const metadata = {
       read: vi.fn(async () => ({
         providers: { stepfun: { enabled: true } },
-        models: {},
+        models: modelMeta ? { 'stepfun::step-image-edit-2': modelMeta } : {},
         capabilities: {},
         builtinSkills: { schemaVersion: 1, installed: {} }
       }))
@@ -273,6 +274,30 @@ describe('ProviderService image models', () => {
       seed: 1,
       text_mode: false
     })
+  })
+
+  it('honours the model media timeout instead of a fixed 120s', async () => {
+    const fetchMock = vi.fn(
+      async (_input: string | URL | Request, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            const error = new Error('This operation was aborted')
+            error.name = 'AbortError'
+            reject(error)
+          })
+        })
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    const started = Date.now()
+    await expect(
+      imageService([], undefined, { media: { timeoutMs: 1_000 } }).invokeImageModel({
+        providerKey: 'stepfun',
+        modelId: 'step-image-edit-2',
+        prompt: 'ink landscape'
+      })
+    ).rejects.toThrow('Image request timed out')
+    expect(Date.now() - started).toBeGreaterThanOrEqual(950)
   })
 
   it('stores a downloaded image with the type its bytes name, not a generic header', async () => {
@@ -1319,4 +1344,55 @@ it('blocks saved credentials on a changed model catalog origin and redacts echoe
   } finally {
     vi.unstubAllGlobals()
   }
+})
+
+it('reads a model video configuration from its models.json entry first', async () => {
+  const config = {
+    read: async () => ({
+      models: {
+        providers: {
+          relay: {
+            api: 'openai-completions',
+            baseUrl: 'https://relay.test/v1',
+            models: [
+              {
+                id: 'manxue-2.5',
+                video: {
+                  t2v: false,
+                  i2v: true,
+                  protocol: 'openai-videos',
+                  constraints: { duration: { values: [30] } }
+                }
+              },
+              { id: 'plain', video: { t2v: true, i2v: false, protocol: 'dashscope' } }
+            ]
+          }
+        }
+      }
+    })
+  }
+  const metadata = {
+    read: async () => ({
+      providers: {},
+      models: {
+        // A stale mirror must not win over the model's own block.
+        'relay::manxue-2.5': {
+          capabilities: { video: { t2v: true, i2v: true } },
+          media: { protocol: 'vidu', timeoutMs: 60_000 }
+        }
+      }
+    })
+  }
+  const service = new ProviderService(config as never, metadata as never)
+  expect(await service.readVideoModelConfig('relay', 'manxue-2.5')).toMatchObject({
+    t2v: false,
+    i2v: true,
+    protocol: 'openai-videos',
+    constraints: { duration: { values: [30] } }
+  })
+  expect(await service.readVideoModelConfig('relay', 'plain')).toMatchObject({
+    protocol: 'dashscope'
+  })
+  // No block and no mirror: the model simply has no video configuration.
+  expect(await service.readVideoModelConfig('relay', 'missing')).toBeUndefined()
 })

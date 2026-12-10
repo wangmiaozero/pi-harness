@@ -24,17 +24,30 @@ import { toast } from 'vue-sonner'
 import type { ModelDefinition, ConnectionTestResult, ProviderProfile } from '@shared/ipc/api-types'
 import type { ModelForm, ModelCapabilitiesPatch, ProviderForm } from '@shared/schemas/domain'
 import { videoCustomJsonSchema } from '@shared/schemas/video'
+import {
+  DEFAULT_MEDIA_TIMEOUT_MS,
+  MAX_MEDIA_TIMEOUT_MS,
+  MIN_MEDIA_TIMEOUT_MS
+} from '@shared/media/timeout'
+import {
+  DEFAULT_VIDEO_PROMPT_LIMIT,
+  MAX_VIDEO_PROMPT_LIMIT,
+  MIN_VIDEO_PROMPT_LIMIT
+} from '@shared/video/prompt-limit'
 import { toIpcModelMedia } from '@renderer/utils/model-media-patch'
 import { PROTOCOLS } from '@shared/constants/protocols'
 import { VIDEO_PROTOCOL_IDS, VIDEO_PARAMETER_NAMES } from '@shared/video/types'
 import type {
   VideoModelMedia,
+  VideoNumberConstraint,
+  VideoParameterConstraints,
   VideoParameterDefaults,
   VideoParameterMode,
   VideoParameterName,
   VideoParameterOverrides,
   VideoParameterValue,
-  VideoProtocolId
+  VideoProtocolId,
+  VideoStringConstraint
 } from '@shared/video/types'
 import {
   findProviderPreset,
@@ -55,12 +68,13 @@ import Checkbox from '@renderer/components/ui/Checkbox.vue'
 import EmptyState from '@renderer/components/ui/EmptyState.vue'
 import IconButton from '@renderer/components/ui/IconButton.vue'
 import SearchField from '@renderer/components/ui/SearchField.vue'
+import FilterMenu from '@renderer/components/ui/FilterMenu.vue'
 import { useModelsStore } from '@renderer/stores/models'
 import { useProvidersStore } from '@renderer/stores/providers'
 import { formatRelativeTime } from '@renderer/utils/format'
 import { chooseModelCreateProvider } from '@renderer/utils/model-provider-selection'
 import { isImageGenerationModel } from '@shared/models/image-model'
-import { isVideoStudioModel } from '@shared/models/video-model'
+import { isOpenAiVideosModel, isVideoStudioModel } from '@shared/models/video-model'
 import { latestModelIds, pickNewestModel } from '@shared/providers/latest-models'
 
 const props = withDefaults(
@@ -93,7 +107,7 @@ const providerKeyDraft = ref('')
 
 const listGrid = {
   gridTemplateColumns:
-    '28px 34px minmax(8rem, 1.2fr) minmax(6rem, 1fr) max-content max-content 4.75rem max-content 21.5rem'
+    '28px 34px minmax(8rem, 1.2fr) minmax(6rem, 1fr) max-content max-content max-content max-content 21.5rem'
 } as const
 const actionGrid = {
   gridTemplateColumns: '2.75rem 6rem 3.5rem 3.5rem 3.5rem'
@@ -123,7 +137,13 @@ const defaultForm = (): ModelForm => ({
   contextWindow: null,
   maxOutputTokens: null,
   thinkingLevels: undefined,
-  media: { image: false, video: null, protocol: null }
+  media: {
+    image: false,
+    video: null,
+    protocol: null,
+    timeoutMs: null,
+    maxPromptLength: null
+  }
 })
 
 const form = ref<ModelForm>(defaultForm())
@@ -132,6 +152,39 @@ const videoCapability = computed(() => form.value.media?.video ?? null)
 const imageCapability = computed(() => form.value.media?.image === true)
 const videoProtocol = ref('')
 const videoCustomJson = ref('')
+/** How an `openai-videos` create request carries the reference image. */
+const videoOpenaiReference = ref<'' | 'multipart' | 'json'>('')
+/** Paid media timeout, typed in seconds; empty keeps the shared default. */
+const mediaTimeoutStr = ref('')
+/** Video prompt ceiling, typed in characters; empty keeps the shared default. */
+const promptLimitStr = ref('')
+
+const mediaTimeoutSeconds = computed(() => ({
+  min: Math.round(MIN_MEDIA_TIMEOUT_MS / 1000),
+  max: Math.round(MAX_MEDIA_TIMEOUT_MS / 1000),
+  fallback: Math.round(DEFAULT_MEDIA_TIMEOUT_MS / 1000)
+}))
+
+/** `null` = use the default; `undefined` = the field holds an unusable value. */
+function parseMediaTimeoutMs(raw: string): number | null | undefined {
+  const text = raw.trim()
+  if (!text) return null
+  const seconds = Number(text)
+  if (!Number.isFinite(seconds)) return undefined
+  const ms = Math.round(seconds * 1000)
+  if (ms < MIN_MEDIA_TIMEOUT_MS || ms > MAX_MEDIA_TIMEOUT_MS) return undefined
+  return ms
+}
+
+/** `null` = use the default; `undefined` = the field holds an unusable value. */
+function parsePromptLimit(raw: string): number | null | undefined {
+  const text = raw.trim()
+  if (!text) return null
+  const limit = Number(text)
+  if (!Number.isFinite(limit) || !Number.isInteger(limit)) return undefined
+  if (limit < MIN_VIDEO_PROMPT_LIMIT || limit > MAX_VIDEO_PROMPT_LIMIT) return undefined
+  return limit
+}
 
 interface VideoParamDraft {
   /** Model-level default, as typed; empty means "no default". */
@@ -148,6 +201,74 @@ function emptyVideoParams(): Record<VideoParameterName, VideoParamDraft> {
 }
 
 const videoParams = ref<Record<VideoParameterName, VideoParamDraft>>(emptyVideoParams())
+
+/**
+ * Accepted values, typed as text: `30`, `4-15` or `4, 8, 12` for the duration,
+ * comma separated values for aspect ratio and resolution. Empty means "this
+ * model does not narrow the shared default".
+ */
+interface ConstraintDraft {
+  duration: string
+  aspectRatio: string
+  resolution: string
+}
+
+function emptyConstraints(): ConstraintDraft {
+  return { duration: '', aspectRatio: '', resolution: '' }
+}
+
+const videoConstraints = ref<ConstraintDraft>(emptyConstraints())
+
+function parseValuesConstraint(raw: string): VideoStringConstraint | undefined {
+  const values = raw
+    .split(/[,，\s]+/)
+    .map((value) => value.trim())
+    .filter(Boolean)
+  return values.length ? { values } : undefined
+}
+
+function parseDurationConstraint(raw: string): VideoNumberConstraint | undefined {
+  const text = raw.trim()
+  if (!text) return undefined
+  const range = /^(\d{1,3})\s*[-~–]\s*(\d{1,3})$/.exec(text)
+  if (range) {
+    const min = Number(range[1])
+    const max = Number(range[2])
+    if (!Number.isInteger(min) || !Number.isInteger(max) || min < 1 || max < min)
+      throw new Error('duration')
+    return { min, max }
+  }
+  const values = text.split(/[,，\s]+/).filter(Boolean).map(Number)
+  if (values.some((value) => !Number.isInteger(value) || value < 1))
+    throw new Error('duration')
+  return { values }
+}
+
+/** `null` clears the block; unusable text is reported by parameter name. */
+function buildVideoConstraints(): VideoParameterConstraints | null {
+  const duration = parseDurationConstraint(videoConstraints.value.duration)
+  const aspectRatio = parseValuesConstraint(videoConstraints.value.aspectRatio)
+  const resolution = parseValuesConstraint(videoConstraints.value.resolution)
+  const constraints: VideoParameterConstraints = {
+    ...(duration ? { duration } : {}),
+    ...(aspectRatio ? { aspectRatio } : {}),
+    ...(resolution ? { resolution } : {})
+  }
+  return Object.keys(constraints).length ? constraints : null
+}
+
+function loadVideoConstraints(constraints: VideoParameterConstraints | undefined): void {
+  const duration = constraints?.duration
+  videoConstraints.value = {
+    duration: duration?.values?.length
+      ? duration.values.join(', ')
+      : duration?.min !== undefined && duration.max !== undefined
+        ? `${duration.min}-${duration.max}`
+        : '',
+    aspectRatio: constraints?.aspectRatio?.values?.join(', ') ?? '',
+    resolution: constraints?.resolution?.values?.join(', ') ?? ''
+  }
+}
 
 /**
  * The form keeps every value as text; only `duration`/`seed` are numbers and
@@ -214,6 +335,25 @@ const videoParamModeOptions = computed(() =>
     value: mode,
     label: t(`models.videoParamMode_${mode}`)
   }))
+)
+
+const openaiReferenceOptions = computed(() =>
+  (['multipart', 'json'] as const).map((form) => ({
+    value: form,
+    label: t(`models.openaiReference_${form}`)
+  }))
+)
+
+/**
+ * `/v1/videos` is Sora's own shape. A relay that serves Kling, Vidu or Seedance
+ * on the same path may reject or drop the multipart reference image, so the
+ * model form says so instead of leaving the mismatch to a paid failure.
+ */
+const openaiRelayWarning = computed(
+  () =>
+    !!videoCapability.value &&
+    videoProtocol.value === 'openai-videos' &&
+    !isOpenAiVideosModel(form.value.modelId.trim())
 )
 
 function patchMedia(patch: Partial<NonNullable<ModelForm['media']>>): void {
@@ -386,10 +526,38 @@ const filterProviders = computed(() =>
 )
 const query = ref('')
 
+/** Capability keys the column filter can narrow the table down to. */
+const capabilityFilter = ref<string[]>([])
+const capabilityFilterOptions = computed(() =>
+  BATCH_CAPABILITIES.map(({ key, label }) => ({ value: key, label: t(label) }))
+)
+
+/** Mirrors the icons the capability column renders for each model. */
+function hasCapability(model: ModelDefinition, key: string): boolean {
+  switch (key) {
+    case 'image':
+      return isImageGenerationModel(model)
+    case 'video':
+      return isVideoStudioModel(model)
+    case 'vision':
+      return model.vision
+    case 'tools':
+      return model.tools
+    case 'reasoning':
+      return model.reasoning
+    case 'streaming':
+      return model.streaming
+    default:
+      return false
+  }
+}
+
 const filteredModels = computed(() => {
   const q = query.value.trim().toLowerCase()
   return modelsStore.items.filter((m) => {
     if (providerFilter.value !== 'all' && m.providerId !== providerFilter.value) return false
+    // Each selected capability is required, so the filter narrows while it stacks.
+    if (!capabilityFilter.value.every((key) => hasCapability(m, key))) return false
     if (!q) return true
     const pk = providerKeyFor(m)?.toLowerCase() ?? ''
     return (
@@ -492,6 +660,10 @@ const batchDraft = ref<Record<BatchCapabilityKey, boolean | null>>({
 })
 /** Video routing is applied to every selected model; empty string keeps it. */
 const batchVideoProtocol = ref<VideoProtocolId | ''>('')
+/** `null` keeps each model's i2v flag; when set it overrides the whole video patch. */
+const batchVideoI2v = ref<boolean | null>(null)
+/** Paid media timeout typed in seconds; empty keeps each model's own value. */
+const batchTimeoutStr = ref('')
 const batchProtocolOptions = computed(() => [
   { value: '', label: t('models.batchKeep') },
   ...VIDEO_PROTOCOL_IDS.map((id) => ({ value: id, label: id }))
@@ -532,6 +704,8 @@ function openBatchCapabilities(): void {
     video: null
   }
   batchVideoProtocol.value = ''
+  batchVideoI2v.value = null
+  batchTimeoutStr.value = ''
   batchOpen.value = true
 }
 
@@ -546,25 +720,46 @@ function cycleBatchCapability(key: BatchCapabilityKey): void {
 
 /** Routing only makes sense on models the batch marks as video-capable. */
 const batchVideoRoutingVisible = computed(() => batchDraft.value.video === true)
+/** The timeout belongs to whichever media capability the batch turns on. */
+const batchTimeoutVisible = computed(
+  () => batchDraft.value.image === true || batchDraft.value.video === true
+)
+
+/** Cycles i2v: keep → on → off → keep, so "leave alone" stays reachable. */
+function cycleBatchVideoI2v(): void {
+  batchVideoI2v.value =
+    batchVideoI2v.value === null ? true : batchVideoI2v.value ? false : null
+}
 
 const batchChangedCount = computed(
   () =>
     Object.values(batchDraft.value).filter((value) => value !== null).length +
-    (batchVideoRoutingVisible.value && batchVideoProtocol.value ? 1 : 0)
+    (batchVideoRoutingVisible.value && batchVideoProtocol.value ? 1 : 0) +
+    (batchVideoRoutingVisible.value && batchVideoI2v.value !== null ? 1 : 0) +
+    (batchTimeoutVisible.value && batchTimeoutStr.value.trim() ? 1 : 0)
 )
 
 async function applyBatchCapabilities(): Promise<void> {
   if (!batchChangedCount.value || batchSaving.value) return
+  const mediaTimeout = parseMediaTimeoutMs(batchTimeoutStr.value)
+  if (mediaTimeout === undefined) {
+    toast.error(t('models.mediaTimeoutInvalid', mediaTimeoutSeconds.value))
+    return
+  }
   const patch: ModelCapabilitiesPatch = {}
   for (const { key } of BATCH_CAPABILITIES) {
     const value = batchDraft.value[key]
     if (value === null) continue
-    if (key === 'video') patch.video = value ? { t2v: true } : null
-    else patch[key] = value
+    if (key === 'video') {
+      patch.video = value
+        ? { t2v: true, ...(batchVideoI2v.value === null ? {} : { i2v: batchVideoI2v.value }) }
+        : null
+    } else patch[key] = value
   }
   if (batchVideoRoutingVisible.value) {
     if (batchVideoProtocol.value) patch.videoProtocol = batchVideoProtocol.value
   }
+  if (batchTimeoutVisible.value && mediaTimeout !== null) patch.timeoutMs = mediaTimeout
   batchSaving.value = true
   try {
     const ids = [...selectedIds.value]
@@ -601,7 +796,11 @@ function openCreate() {
   form.value = defaultForm()
   videoProtocol.value = ''
   videoCustomJson.value = ''
+  videoOpenaiReference.value = ''
+  mediaTimeoutStr.value = ''
+  promptLimitStr.value = ''
   videoParams.value = emptyVideoParams()
+  videoConstraints.value = emptyConstraints()
   contextWindowStr.value = ''
   maxOutputStr.value = ''
   useProviderProtocol.value = true
@@ -630,19 +829,30 @@ function openEdit(model: ModelDefinition) {
     thinkingLevels: model.thinkingLevels as ModelForm['thinkingLevels'],
     media: {
       image: model.capabilities.image === true,
-      video: model.capabilities.video
-        ? { t2v: model.capabilities.video.t2v, i2v: model.capabilities.video.i2v }
-        : null,
-      protocol: (model.metadata.media as VideoModelMedia | undefined)?.protocol ?? null
+      video: model.video
+        ? { t2v: model.video.t2v === true, i2v: model.video.i2v === true }
+        : model.capabilities.video
+          ? { t2v: model.capabilities.video.t2v, i2v: model.capabilities.video.i2v }
+          : null,
+      protocol: model.video?.protocol ?? null,
+      timeoutMs: model.video?.timeoutMs ?? null
     }
   }
-  const media = model.metadata.media as VideoModelMedia | undefined
+  // models.json is the source of truth; the metadata mirror only covers models
+  // saved by a build that kept video routing there.
+  const media = model.video ?? (model.metadata.media as VideoModelMedia | undefined)
   // A protocol this build no longer ships is treated as "not set" so the select
   // starts empty instead of holding a value the save-time schema would reject.
   videoProtocol.value =
     media?.protocol && VIDEO_PROTOCOL_IDS.includes(media.protocol) ? media.protocol : ''
   videoCustomJson.value = media?.customJson ? JSON.stringify(media.customJson, null, 2) : ''
+  videoOpenaiReference.value = media?.openaiReference ?? ''
+  mediaTimeoutStr.value =
+    typeof media?.timeoutMs === 'number' ? String(Math.round(media.timeoutMs / 1000)) : ''
+  promptLimitStr.value =
+    typeof media?.maxPromptLength === 'number' ? String(media.maxPromptLength) : ''
   loadVideoParameters(media)
+  loadVideoConstraints(media?.constraints)
   contextWindowStr.value = model.contextWindow != null ? String(model.contextWindow) : ''
   maxOutputStr.value = model.maxOutputTokens != null ? String(model.maxOutputTokens) : ''
   providerKeyDraft.value = provider?.key ?? model.providerId
@@ -711,6 +921,28 @@ async function save() {
       toast.error(t('models.videoParamInvalid', { name: (error as Error).message }))
       return
     }
+    let videoConstraintValues: VideoParameterConstraints | null
+    try {
+      videoConstraintValues = buildVideoConstraints()
+    } catch (error) {
+      toast.error(t('models.videoConstraintsInvalid', { name: (error as Error).message }))
+      return
+    }
+    const mediaTimeout = parseMediaTimeoutMs(mediaTimeoutStr.value)
+    if (mediaTimeout === undefined) {
+      toast.error(t('models.mediaTimeoutInvalid', mediaTimeoutSeconds.value))
+      return
+    }
+    const promptLimit = parsePromptLimit(promptLimitStr.value)
+    if (promptLimit === undefined) {
+      toast.error(
+        t('models.promptLimitInvalid', {
+          min: MIN_VIDEO_PROMPT_LIMIT,
+          max: MAX_VIDEO_PROMPT_LIMIT
+        })
+      )
+      return
+    }
     const payload: ModelForm = {
       ...form.value,
       ...(media
@@ -721,7 +953,16 @@ async function save() {
               protocol: (videoProtocol.value || null) as VideoProtocolId | null,
               customJson: customJson ?? null,
               generationDefaults: videoParameters.generationDefaults,
-              overrides: videoParameters.overrides
+              overrides: videoParameters.overrides,
+              timeoutMs: imageCapability.value || videoCapability.value ? mediaTimeout : null,
+              maxPromptLength: videoCapability.value ? promptLimit : null,
+              openaiReference:
+                videoCapability.value && videoProtocol.value === 'openai-videos'
+                  ? ((videoOpenaiReference.value || 'multipart') as
+                      | 'multipart'
+                      | 'json')
+                  : null,
+              constraints: videoCapability.value ? videoConstraintValues : null
             })
           }
         : {}),
@@ -1086,7 +1327,16 @@ onMounted(async () => {
             <span class="min-w-0 truncate">{{ $t('models.fieldModelId') }}</span>
             <span class="min-w-0 truncate">{{ $t('models.colProvider') }}</span>
             <span class="min-w-0 truncate">{{ $t('models.colProtocol') }}</span>
-            <span class="min-w-0 truncate">{{ $t('models.colCapabilities') }}</span>
+            <span class="flex min-w-0 items-center gap-1">
+              <span class="min-w-0 truncate">{{ $t('models.colCapabilities') }}</span>
+              <FilterMenu
+                v-model="capabilityFilter"
+                :label="$t('models.capabilityFilter')"
+                :clear-label="$t('models.capabilityFilterClear')"
+                :options="capabilityFilterOptions"
+                test-id="models-capability-filter"
+              />
+            </span>
             <span class="min-w-0 truncate">{{ $t('models.colUpdated') }}</span>
             <span
               class="sticky right-0 z-20 grid self-stretch items-center border-l border-[var(--border-subtle)] table-sticky-cell pl-2 pr-3"
@@ -1456,6 +1706,46 @@ onMounted(async () => {
             </label>
           </div>
 
+          <div
+            v-if="imageCapability || videoCapability"
+            class="rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3"
+          >
+            <Input
+              v-model="mediaTimeoutStr"
+              :label="$t('models.mediaTimeout')"
+              :hint="
+                $t('models.mediaTimeoutHint', {
+                  fallback: mediaTimeoutSeconds.fallback,
+                  min: mediaTimeoutSeconds.min,
+                  max: mediaTimeoutSeconds.max
+                })
+              "
+              :placeholder="String(mediaTimeoutSeconds.fallback)"
+              data-testid="model-media-timeout"
+              mono
+            />
+          </div>
+
+          <div
+            v-if="videoCapability"
+            class="rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3"
+          >
+            <Input
+              v-model="promptLimitStr"
+              :label="$t('models.promptLimit')"
+              :hint="
+                $t('models.promptLimitHint', {
+                  fallback: DEFAULT_VIDEO_PROMPT_LIMIT,
+                  min: MIN_VIDEO_PROMPT_LIMIT,
+                  max: MAX_VIDEO_PROMPT_LIMIT
+                })
+              "
+              :placeholder="String(DEFAULT_VIDEO_PROMPT_LIMIT)"
+              data-testid="model-prompt-limit"
+              mono
+            />
+          </div>
+
           <div v-if="videoCapability" class="space-y-2 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
             <p class="text-[10.5px] text-[var(--text-tertiary)]">{{ $t('models.videoHint') }}</p>
             <div class="flex flex-wrap gap-1.5">
@@ -1484,8 +1774,28 @@ onMounted(async () => {
               :label="$t('models.videoProtocol')"
               :options="videoProtocolOptions"
               :hint="$t('models.videoProtocolHint')"
+              data-testid="model-video-protocol"
               size="sm"
             />
+            <Select
+              v-if="videoProtocol === 'openai-videos'"
+              :model-value="videoOpenaiReference || 'multipart'"
+              :label="$t('models.openaiReference')"
+              :options="openaiReferenceOptions"
+              :hint="$t('models.openaiReferenceHint')"
+              data-testid="model-video-openai-reference"
+              size="sm"
+              @update:model-value="
+                (value) => (videoOpenaiReference = value as 'multipart' | 'json')
+              "
+            />
+            <p
+              v-if="openaiRelayWarning"
+              class="text-[10.5px] text-[var(--text-tertiary)]"
+              data-testid="model-video-relay-hint"
+            >
+              {{ $t('models.openaiReferenceRelayHint') }}
+            </p>
             <label v-if="videoProtocol === 'custom-json'" class="block space-y-1">
               <span class="text-[11.5px] text-[var(--text-secondary)]">
                 {{ $t('models.videoCustomJson') }}
@@ -1530,6 +1840,37 @@ onMounted(async () => {
                   v-model="videoParams[name].override"
                   :label="$t('models.videoParamValue')"
                   :data-testid="'model-video-override-' + name"
+                  mono
+                />
+              </div>
+            </div>
+            <div
+              v-if="videoCapability"
+              class="space-y-1.5 border-t border-[var(--border-subtle)] pt-2"
+            >
+              <p class="text-[10.5px] text-[var(--text-tertiary)]">
+                {{ $t('models.videoConstraintsHint') }}
+              </p>
+              <div class="grid grid-cols-3 gap-2">
+                <Input
+                  v-model="videoConstraints.duration"
+                  :label="$t('models.videoConstraintsDuration')"
+                  :placeholder="$t('models.videoConstraintsDurationPlaceholder')"
+                  data-testid="model-video-constraint-duration"
+                  mono
+                />
+                <Input
+                  v-model="videoConstraints.aspectRatio"
+                  :label="$t('models.videoConstraintsAspectRatio')"
+                  :placeholder="$t('models.videoConstraintsAspectRatioPlaceholder')"
+                  data-testid="model-video-constraint-aspect-ratio"
+                  mono
+                />
+                <Input
+                  v-model="videoConstraints.resolution"
+                  :label="$t('models.videoConstraintsResolution')"
+                  :placeholder="$t('models.videoConstraintsResolutionPlaceholder')"
+                  data-testid="model-video-constraint-resolution"
                   mono
                 />
               </div>
@@ -1615,6 +1956,26 @@ onMounted(async () => {
           {{ $t('models.batchCycleHint') }}
         </p>
         <div v-if="batchVideoRoutingVisible" class="grid gap-3">
+          <button
+            type="button"
+            class="inline-flex h-[26px] w-fit items-center gap-1.5 rounded-[var(--radius-sm)] border px-2.5 text-[11.5px] transition-colors duration-[var(--motion-fast)] ease-[var(--ease-out)]"
+            :class="
+              batchVideoI2v === true
+                ? 'border-[var(--accent-border)] bg-[var(--accent-tint)] text-[var(--accent)]'
+                : batchVideoI2v === false
+                  ? 'border-[var(--border-strong)] bg-[var(--bg-hover)] text-[var(--text-primary)] line-through'
+                  : 'border-[var(--border-default)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]'
+            "
+            data-testid="models-batch-video-i2v"
+            :aria-label="$t('models.videoMode_i2v')"
+            :aria-pressed="batchVideoI2v === true"
+            @click="cycleBatchVideoI2v"
+          >
+            {{ $t('models.videoMode_i2v') }}
+            <span v-if="batchVideoI2v !== null" class="text-[10.5px] tabular-nums opacity-70">
+              {{ batchVideoI2v ? $t('models.batchOn') : $t('models.batchOff') }}
+            </span>
+          </button>
           <Select
             v-model="batchVideoProtocol"
             :label="$t('models.videoProtocol')"
@@ -1624,6 +1985,21 @@ onMounted(async () => {
             data-testid="models-batch-video-protocol"
           />
         </div>
+        <Input
+          v-if="batchTimeoutVisible"
+          v-model="batchTimeoutStr"
+          :label="$t('models.mediaTimeout')"
+          :hint="
+            $t('models.batchTimeoutHint', {
+              fallback: mediaTimeoutSeconds.fallback,
+              min: mediaTimeoutSeconds.min,
+              max: mediaTimeoutSeconds.max
+            })
+          "
+          :placeholder="String(mediaTimeoutSeconds.fallback)"
+          data-testid="models-batch-timeout"
+          mono
+        />
       </div>
       <template #footer>
         <Button variant="ghost" @click="batchOpen = false">

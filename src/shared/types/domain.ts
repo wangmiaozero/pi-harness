@@ -27,7 +27,7 @@ export interface ModelCapabilities {
   reasoning?: boolean
   audio?: boolean
   image?: boolean
-  /** Declared video generation modes; Pi-Harness-only, never written to Pi config. */
+  /** Declared video generation modes, read from the model's models.json `video` block. */
   video?: import('../video/types').VideoCapabilities
   streaming?: boolean
 }
@@ -101,6 +101,8 @@ export interface ModelDefinition {
   tools: boolean
   streaming: boolean
   thinkingLevels: Partial<Record<PiThinkingLevel, string | null>> | null
+  /** Video routing/parameters from models.json; absent for non-video models. */
+  video?: import('../video/types').VideoModelConfig
   metadata: Record<string, unknown>
   createdAt: number
   updatedAt: number

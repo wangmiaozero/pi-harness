@@ -18,6 +18,7 @@ import {
   Pin,
   Plus,
   RefreshCw,
+  Trash2,
   X
 } from '@lucide/vue'
 import { toast } from 'vue-sonner'
@@ -36,6 +37,7 @@ import { useHarnessStore } from '@renderer/stores/harness'
 import HarnessContextGauge from '@renderer/features/harness/HarnessContextGauge.vue'
 import { askConfirm } from '@renderer/composables/useConfirmDialog'
 import { callApi, getApi, getErrorMessage } from '@renderer/composables/useApi'
+import { useProjectInstructions } from '@renderer/composables/useProjectInstructions'
 import type {
   ProjectContextAction,
   RecentWorkspace,
@@ -78,6 +80,7 @@ type SidebarMenuEntry =
   | { type: 'separator'; id: string }
 
 const pet = usePetStore()
+const { openProjectInstructions } = useProjectInstructions()
 
 const props = withDefaults(
   defineProps<{
@@ -261,6 +264,7 @@ const sidebarMenuEntries = computed<SidebarMenuEntry[]>(() => {
     { type: 'action', id: 'open', label: labels.open },
     { type: 'action', id: 'edit', label: labels.edit },
     { type: 'action', id: 'rename', label: labels.rename },
+    { type: 'action', id: 'instructions', label: labels.instructions },
     { type: 'action', id: 'archive-chats', label: labels.archiveChats },
     { type: 'action', id: 'create-worktree', label: labels.createWorktree },
     { type: 'separator', id: 'exports' },
@@ -489,6 +493,8 @@ async function runProjectContextAction(group: SessionProjectGroup, action: Proje
   } else if (action === 'rename') {
     renaming.value = { project: group }
     renameValue.value = group.name
+  } else if (action === 'instructions') {
+    await openProjectInstructions(group.projectRoot)
   } else if (action === 'archive-chats') {
     const confirmed = await askConfirm({
       title: t('workspace.archiveProjectTitle'),
@@ -860,6 +866,25 @@ async function deleteSession(session: SessionInfo) {
   await sessions.refresh(true)
 }
 
+/** Only the session area's own conversations are cleared: project sessions stay untouched. */
+async function clearNonProjectSessions() {
+  const targets = chatSessions.value
+  if (!targets.length) return
+  const ok = await askConfirm({
+    title: t('workspace.clearNonProjectSessionsHint'),
+    description: t('workspace.clearNonProjectSessionsConfirm', { count: targets.length }),
+    confirmLabel: t('workspace.clearNonProjectSessions'),
+    tone: 'danger'
+  })
+  if (!ok) return
+  for (const session of targets) {
+    await callApi(() => getApi().sessions.delete(session.id))
+    workspace.forgetSession(session.id)
+  }
+  await sessions.refresh(true)
+  toast.success(t('workspace.clearNonProjectSessionsDone'))
+}
+
 async function removeFolder(session: SessionInfo, folder: WorkspaceFolder) {
   const folders = sessionFolders(session)
   if (folders.length <= 1) return
@@ -1107,6 +1132,18 @@ defineExpose({
               >
                 {{ $t('workspace.sessions') }}
               </p>
+              <button
+                v-if="chatSessions.length"
+                type="button"
+                data-testid="workspace-clear-non-project-sessions"
+                class="inline-flex shrink-0 items-center gap-1 rounded-[6px] px-1.5 py-0.5 text-[11px] text-[var(--text-tertiary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+                :title="$t('workspace.clearNonProjectSessionsHint')"
+                :aria-label="$t('workspace.clearNonProjectSessionsHint')"
+                @click="clearNonProjectSessions"
+              >
+                <Trash2 class="size-3" :stroke-width="1.75" aria-hidden="true" />
+                <span>{{ $t('workspace.clearNonProjectSessions') }}</span>
+              </button>
             </div>
             <EmptyState
               v-if="!hasDefaultDraftSession && !visibleChatSessions.length"

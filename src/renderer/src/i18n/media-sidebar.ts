@@ -3,6 +3,8 @@ import type { AppLocale } from '@shared/constants/language'
 const en = {
   search: 'Search sessions and projects',
   sessions: 'Sessions',
+  sessionClearAction: 'Clear',
+  sessionClear: 'Clear all temporary sessions',
   projects: 'Projects',
   noSessions: 'No media sessions yet',
   noProjects: 'No projects yet',
@@ -25,6 +27,8 @@ const en = {
 const zh: typeof en = {
   search: '搜索会话和项目',
   sessions: '会话',
+  sessionClearAction: '清空',
+  sessionClear: '清空全部临时会话',
   projects: '项目',
   noSessions: '暂无媒体会话',
   noProjects: '暂无项目',
@@ -50,6 +54,8 @@ export const mediaSidebarMessages: Record<AppLocale, typeof en> = {
   'zh-TW': {
     search: '搜尋工作階段和專案',
     sessions: '工作階段',
+    sessionClearAction: '清空',
+    sessionClear: '清空全部臨時工作階段',
     projects: '專案',
     noSessions: '尚無媒體工作階段',
     noProjects: '尚無專案',
@@ -71,6 +77,8 @@ export const mediaSidebarMessages: Record<AppLocale, typeof en> = {
   'ja-JP': {
     search: 'セッションとプロジェクトを検索',
     sessions: 'セッション',
+    sessionClearAction: 'クリア',
+    sessionClear: '一時セッションをすべて消去',
     projects: 'プロジェクト',
     noSessions: 'メディアセッションはまだありません',
     noProjects: 'プロジェクトがありません',
@@ -92,6 +100,8 @@ export const mediaSidebarMessages: Record<AppLocale, typeof en> = {
   'ko-KR': {
     search: '세션 및 프로젝트 검색',
     sessions: '세션',
+    sessionClearAction: '비우기',
+    sessionClear: '임시 세션 모두 지우기',
     projects: '프로젝트',
     noSessions: '아직 미디어 세션이 없습니다',
     noProjects: '프로젝트가 없습니다',
@@ -113,6 +123,8 @@ export const mediaSidebarMessages: Record<AppLocale, typeof en> = {
   'de-DE': {
     search: 'Sitzungen und Projekte durchsuchen',
     sessions: 'Sitzungen',
+    sessionClearAction: 'Leeren',
+    sessionClear: 'Alle temporären Sitzungen leeren',
     projects: 'Projekte',
     noSessions: 'Noch keine Mediensitzungen',
     noProjects: 'Noch keine Projekte',
@@ -134,6 +146,8 @@ export const mediaSidebarMessages: Record<AppLocale, typeof en> = {
   'fr-FR': {
     search: 'Rechercher des sessions et projets',
     sessions: 'Sessions',
+    sessionClearAction: 'Vider',
+    sessionClear: 'Effacer toutes les sessions temporaires',
     projects: 'Projets',
     noSessions: 'Aucune session média',
     noProjects: 'Aucun projet',
@@ -155,6 +169,8 @@ export const mediaSidebarMessages: Record<AppLocale, typeof en> = {
   'ru-RU': {
     search: 'Поиск сессий и проектов',
     sessions: 'Сессии',
+    sessionClearAction: 'Очистить',
+    sessionClear: 'Удалить все временные сессии',
     projects: 'Проекты',
     noSessions: 'Медиасессий пока нет',
     noProjects: 'Проектов пока нет',

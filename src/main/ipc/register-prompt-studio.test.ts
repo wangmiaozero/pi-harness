@@ -50,6 +50,11 @@ it('validates prompt studio input before calling the model', async () => {
       writer: { providerKey: '', modelId: 'gpt-5' }
     })
   ).rejects.toThrow('Invalid prompt request')
+  for (const maxPromptLength of [99, 8_001, 1200.5, '1200']) {
+    await expect(
+      runGenerate({ modelSlug: 'flux', description: 'x', targetLanguage: 'zh-CN', maxPromptLength })
+    ).rejects.toThrow('Invalid prompt request')
+  }
   expect(generate).not.toHaveBeenCalled()
   expect(adjust).not.toHaveBeenCalled()
 
@@ -58,13 +63,15 @@ it('validates prompt studio input before calling the model', async () => {
       modelSlug: 'flux',
       description: '一只猫',
       targetLanguage: 'zh-CN',
-      writer: { providerKey: 'anthropic', modelId: 'claude-sonnet-4' }
+      writer: { providerKey: 'anthropic', modelId: 'claude-sonnet-4' },
+      maxPromptLength: 1200
     })
   ).resolves.toEqual(result)
   expect(generate).toHaveBeenCalledWith({
     modelSlug: 'flux',
     description: '一只猫',
     targetLanguage: 'zh-CN',
-    writer: { providerKey: 'anthropic', modelId: 'claude-sonnet-4' }
+    writer: { providerKey: 'anthropic', modelId: 'claude-sonnet-4' },
+    maxPromptLength: 1200
   })
 })

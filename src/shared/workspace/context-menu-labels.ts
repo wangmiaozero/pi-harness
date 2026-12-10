@@ -21,6 +21,7 @@ export interface ProjectContextMenuLabels {
   open: string
   edit: string
   rename: string
+  instructions: string
   exportHtml: string
   exportMarkdown: string
   reveal: string
@@ -69,6 +70,7 @@ export function getProjectContextMenuLabels(
     open: isChinese ? '打开' : 'Open',
     edit: isChinese ? '编辑' : 'Edit',
     rename: isChinese ? '重命名' : 'Rename',
+    instructions: isChinese ? '指令' : 'Instructions',
     exportHtml: isChinese ? '导出 HTML' : 'Export HTML',
     exportMarkdown: isChinese ? '导出 Markdown' : 'Export Markdown',
     reveal: revealLabel(isChinese, platform),

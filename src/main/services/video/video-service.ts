@@ -15,18 +15,23 @@ import path from 'node:path'
 import { homedir } from 'node:os'
 import type { AppSettings } from '@shared/ipc/api-types'
 import type { ProviderTransport } from '@shared/providers/connection-diagnostics'
-import type { AppMetadata } from '../metadata-store'
 import type { JsonStore } from '../storage'
 import type { FileAccessService } from '../../files/file-access-service'
 import type { ProviderService } from '../provider-service'
 import { NotFoundError, ValidationError } from '../errors'
 import { userDataDir } from '../app-paths'
 import { videoGenerationRequestSchema } from '@shared/schemas/video'
+import { resolveMediaTimeoutMs } from '@shared/media/timeout'
+import { resolveVideoPromptLimit, videoPromptLength } from '@shared/video/prompt-limit'
 import {
   inferVideoProtocol,
   isVideoProtocolId,
   resolveVideoCapabilities
 } from '@shared/models/video-model'
+import {
+  declaredVideoCapabilities,
+  videoMediaFromConfig
+} from '@shared/video/model-config'
 import {
   VIDEO_PARAMETER_NAMES,
   type VideoGenerationResult,
@@ -42,6 +47,7 @@ import {
   buildVideoQuery,
   buildVideoSubmit,
   describeUpstreamState,
+  describeVideoSubmit,
   parseVideoProbeResponse,
   parseVideoQuery,
   parseVideoSubmit,
@@ -65,8 +71,7 @@ const PROBE_TIMEOUT_MS = 30_000
 export const GENERATED_MEDIA_DIRECTORY = 'generate'
 
 export interface VideoServiceOptions {
-  providers: Pick<ProviderService, 'get' | 'resolveProviderCredential'>
-  metadata: JsonStore<AppMetadata>
+  providers: Pick<ProviderService, 'get' | 'resolveProviderCredential' | 'readVideoModelConfig'>
   store: VideoTaskStore
   settings: JsonStore<AppSettings>
   access: FileAccessService
@@ -101,17 +106,20 @@ export class VideoService {
     const provider = await this.options.providers.get(input.providerKey)
     if (!provider) throw new NotFoundError(`Provider not found: ${input.providerKey}`)
 
-    const meta = (await this.options.metadata.read()).models[`${input.providerKey}::${input.modelId}`]
+    const video = await this.options.providers.readVideoModelConfig(
+      input.providerKey,
+      input.modelId
+    )
     const capabilities = resolveVideoCapabilities({
       modelId: input.modelId,
-      capabilities: { video: meta?.capabilities?.video }
+      capabilities: { video: declaredVideoCapabilities(video) }
     })
     if (input.mode === 't2v' && !capabilities.t2v)
       throw new ValidationError('This model is not declared text-to-video capable')
     if (input.mode === 'i2v' && !capabilities.i2v)
       throw new ValidationError('This model is not declared image-to-video capable')
 
-    const media = meta?.media ?? {}
+    const media = videoMediaFromConfig(video)
     const protocol = requireVideoProtocol(media.protocol, provider.baseUrl)
     if (protocol === 'custom-json' && !media.customJson)
       throw new ValidationError(
@@ -137,7 +145,8 @@ export class VideoService {
         protocol,
         mode: input.mode,
         capabilities,
-        values: resolution.values
+        values: resolution.values,
+        constraints: media.constraints
       })
     ]
     if (parameterErrors.length)
@@ -160,7 +169,11 @@ export class VideoService {
       apiKey,
       headers: { ...provider.headers },
       authHeader: provider.authHeader,
-      ...(media.customJson ? { customJson: media.customJson } : {})
+      timeoutMs: resolveMediaTimeoutMs(media.timeoutMs, provider.timeout),
+      ...(media.customJson ? { customJson: media.customJson } : {}),
+      ...(protocol === 'openai-videos' && media.openaiReference
+        ? { openaiReference: media.openaiReference }
+        : {})
     }
 
     const fingerprint = sha256(
@@ -184,7 +197,10 @@ export class VideoService {
       mode: input.mode,
       route: {
         protocol,
-        ...(media.customJson ? { customJson: media.customJson } : {})
+        ...(media.customJson ? { customJson: media.customJson } : {}),
+        ...(protocol === 'openai-videos' && media.openaiReference
+          ? { openaiReference: media.openaiReference }
+          : {})
       },
       taskId: null,
       submitted: false,
@@ -196,6 +212,7 @@ export class VideoService {
       message: null,
       error: null,
       nextAction: 'query_video_task',
+      submit: null,
       savedTo: null,
       bytes: null,
       mediaUrl: null,
@@ -215,15 +232,28 @@ export class VideoService {
       return { task: toView(resumed, input.prompt), resolved: resolvedView }
     }
 
+    // The vendor validates the prompt only after the paid task is created, so
+    // an over-long prompt costs money and then fails. Refuse it here instead.
+    const promptLength = videoPromptLength(input.prompt)
+    const promptLimit = resolveVideoPromptLimit(media.maxPromptLength, true)
+    if (promptLimit !== null && promptLength > promptLimit)
+      throw new ValidationError(
+        `The prompt is ${promptLength} characters; this model accepts at most ${promptLimit}`,
+        { errors: [`prompt: size must be between 0 and ${promptLimit}`], limit: promptLimit }
+      )
+
     const submitPlan = buildVideoSubmit(route, {
       prompt: input.prompt,
       parameters: resolution.values,
       ...(source ? { sourceImageDataUrl: source.dataUrl } : {})
     })
+    // Field names only: this record is persisted, so it must never hold the
+    // base64 reference image or the prompt.
+    const submit = describeVideoSubmit(submitPlan)
 
     let payload: unknown
     try {
-      payload = (await this.requestJson(submitPlan, cancellation, 120_000)).payload
+      payload = (await this.requestJson(submitPlan, cancellation, requestTimeout(route))).payload
     } catch (failure) {
       return {
         task: toView(
@@ -231,6 +261,7 @@ export class VideoService {
             submitted: true,
             status: 'submission_unknown',
             failedStage: 'submit',
+            submit,
             error: sanitizeError(failure),
             nextAction: 'check_usage_logs',
             message:
@@ -249,6 +280,7 @@ export class VideoService {
             submitted: true,
             status: 'submission_unknown',
             failedStage: 'submit',
+            submit,
             error: sanitizeError(payload),
             nextAction: 'check_usage_logs',
             message:
@@ -264,6 +296,7 @@ export class VideoService {
       taskId: outcome.taskId,
       status: outcome.status === 'completed' ? 'download_pending' : 'running',
       lastKnownStatus: outcome.status,
+      submit,
       nextAction: 'query_video_task'
     })
 
@@ -282,10 +315,23 @@ export class VideoService {
         task: toView(record),
         resolved: emptyResolved(record)
       }
+    // Nothing upstream to read without a task id: the create request never
+    // returned one. Say so instead of answering with the unchanged record,
+    // which would look like a click that did nothing.
+    if (!record.taskId)
+      throw new ValidationError(
+        record.status === 'submission_unknown'
+          ? 'This task has no upstream id: check the provider usage log before generating again'
+          : 'This task has no upstream id yet; there is nothing to query'
+      )
 
     const provider = await this.options.providers.get(record.providerKey)
     if (!provider) throw new NotFoundError(`Provider not found: ${record.providerKey}`)
     const apiKey = await this.options.providers.resolveProviderCredential(provider)
+    const video = await this.options.providers.readVideoModelConfig(
+      record.providerKey,
+      record.modelId
+    )
     const route: VideoRoute = {
       protocol: record.route.protocol,
       baseUrl: normalizeRoot(provider.baseUrl),
@@ -293,9 +339,10 @@ export class VideoService {
       apiKey,
       headers: { ...provider.headers },
       authHeader: provider.authHeader,
-      ...(record.route.customJson ? { customJson: record.route.customJson } : {})
+      timeoutMs: resolveMediaTimeoutMs(video?.timeoutMs, provider.timeout),
+      ...(record.route.customJson ? { customJson: record.route.customJson } : {}),
+      ...(record.route.openaiReference ? { openaiReference: record.route.openaiReference } : {})
     }
-    if (!record.taskId) return { task: toView(record), resolved: emptyResolved(record) }
     const resumed = await this.poll(record, route)
     return { task: toView(resumed), resolved: emptyResolved(resumed) }
   }
@@ -326,8 +373,8 @@ export class VideoService {
       throw new ValidationError('A video test needs a provider and a model')
     const provider = await this.options.providers.get(providerKey)
     if (!provider) throw new NotFoundError(`Provider not found: ${providerKey}`)
-    const meta = (await this.options.metadata.read()).models[`${providerKey}::${modelId}`]
-    const media = meta?.media ?? {}
+    const video = await this.options.providers.readVideoModelConfig(providerKey, modelId)
+    const media = videoMediaFromConfig(video)
     const protocol = requireVideoProtocol(media.protocol, provider.baseUrl)
     if (protocol === 'custom-json' && !media.customJson)
       throw new ValidationError(
@@ -342,6 +389,7 @@ export class VideoService {
       headers: { ...provider.headers },
       authHeader: provider.authHeader,
       localNoAuth: provider.localNoAuth || (!apiKey && isLoopbackBaseUrl(provider.baseUrl)),
+      timeoutMs: resolveMediaTimeoutMs(media.timeoutMs, provider.timeout),
       ...(media.customJson ? { customJson: media.customJson } : {})
     }
     const plan = buildVideoProbe(route, PROBE_TASK_ID)
@@ -363,7 +411,11 @@ export class VideoService {
           Object.keys(plan.headers).some((name) => name.toLowerCase() === 'authorization')
       )
       let payload: unknown
-      if (response.status === 200 && !plan.binaryResult) {
+      // A 400 still carries the body code that decides whether the answer
+      // proves the credential (see parseVideoProbeResponse).
+      const bodyMatters =
+        !plan.binaryResult && (response.status === 200 || response.status === 400)
+      if (bodyMatters) {
         const text = await response.text()
         payload = text.length <= 64 * 1024 ? parseJson(text) : undefined
       } else await response.body?.cancel().catch(() => undefined)
@@ -398,7 +450,7 @@ export class VideoService {
       const response = await this.requestJson(
         buildVideoQuery(route, record.taskId),
         cancellation,
-        60_000
+        requestTimeout(route)
       ).catch(() => null)
       const outcome = response
         ? parseVideoQuery(route, response.payload, {
@@ -434,7 +486,7 @@ export class VideoService {
         const response = await this.requestJson(
           buildVideoQuery(route, record.taskId),
           cancellation,
-          60_000
+          requestTimeout(route)
         )
         outcome = parseVideoQuery(route, response.payload, {
           httpStatus: response.status,
@@ -470,12 +522,14 @@ export class VideoService {
       }
 
       if (status === 'failed' || status === 'cancelled') {
+        // The vendor's own words belong in `error`; a copy in `message` would
+        // render the same sentence twice in the timeline.
         return this.options.store.update(record.operationId, {
           status,
           lastKnownStatus: status,
           failedStage: 'poll',
           error: outcome.error,
-          message: outcome.error ?? describeUpstreamState(status),
+          message: describeUpstreamState(status),
           nextAction: 'none'
         })
       }
@@ -753,6 +807,11 @@ function normalizeRoot(baseUrl: string): string {
   return baseUrl.trim().replace(/\/+$/, '')
 }
 
+/** Paid create/status calls share one model-level timeout. */
+function requestTimeout(route: VideoRoute): number {
+  return resolveMediaTimeoutMs(route.timeoutMs)
+}
+
 function parseJson(text: string): unknown {
   try {
     return JSON.parse(text) as unknown
@@ -788,14 +847,52 @@ function authHeader(route: VideoRoute): Record<string, string> {
   return authorizationHeader(route)
 }
 
+/**
+ * `fetch failed` alone says nothing about why. Keep the cause chain (code +
+ * message) so a network reset, DNS failure or TLS error stays diagnosable.
+ */
+function describeFailure(failure: unknown): string {
+  const parts: string[] = []
+  let current: unknown = failure
+  for (let depth = 0; current !== undefined && current !== null && depth < 4; depth += 1) {
+    const text = describeNode(current)
+    if (text && !parts.includes(text)) parts.push(text)
+    current = current instanceof Error ? current.cause : undefined
+  }
+  return parts.join(' <- ')
+}
+
+function describeNode(node: unknown): string {
+  const message =
+    node instanceof Error
+      ? node.message
+      : typeof node === 'string'
+        ? node
+        : stringifyNode(node)
+  const code = errorCode(node)
+  if (!code) return message
+  return message.includes(code) ? message : `${code}: ${message}`.trim()
+}
+
+function errorCode(node: unknown): string | undefined {
+  if (!node || typeof node !== 'object') return undefined
+  const code = (node as { code?: unknown }).code
+  return typeof code === 'string' && code ? code : undefined
+}
+
+function stringifyNode(node: unknown): string {
+  if (typeof node === 'object') {
+    try {
+      return JSON.stringify(node ?? {}) ?? ''
+    } catch {
+      return String(node)
+    }
+  }
+  return String(node ?? '')
+}
+
 export function sanitizeError(failure: unknown): string {
-  const raw =
-    failure instanceof Error
-      ? failure.message
-      : typeof failure === 'string'
-        ? failure
-        : JSON.stringify(failure ?? {})
-  return raw
+  return describeFailure(failure)
     .replace(/\bBearer\s+[A-Za-z0-9._-]{8,}/gi, 'Bearer [redacted]')
     .replace(/\bsk-[A-Za-z0-9]{8,}/g, '[redacted]')
     .replace(/api[-_]?key["']?\s*[:=]\s*["']?[^"'\s,}]+/gi, 'apiKey=[redacted]')
@@ -825,6 +922,7 @@ export function toView(record: VideoTaskRecord, prompt = ''): VideoTaskView {
     message: rest.message,
     error: rest.error,
     nextAction: rest.nextAction,
+    submit: rest.submit ?? null,
     mediaUrl: rest.mediaUrl,
     savedTo: rest.savedTo,
     bytes: rest.bytes,

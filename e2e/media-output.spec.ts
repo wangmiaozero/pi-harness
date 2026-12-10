@@ -129,6 +129,16 @@ test('image studio writes to the default folder and to an imported project', asy
     await expect(sessionRows).toHaveCount(1)
     await expect(sessionRows.first()).toHaveAttribute('aria-pressed', 'true')
     await expect(studio.getByTestId('studio-image')).toHaveCount(0)
+
+    // The session heading carries one action: clear every temporary session at once.
+    await sidebar.getByTestId('media-new-session').click()
+    await expect(sessionRows).toHaveCount(2)
+    const clearSessions = sidebar.getByTestId('media-session-clear')
+    await expect(clearSessions).toHaveAttribute('aria-label', '清空全部临时会话')
+    await clearSessions.click()
+    await expect(sessionRows).toHaveCount(0)
+    await expect(clearSessions).toHaveCount(0)
+    await expect(studio.getByTestId('studio-image')).toHaveCount(0)
   } finally {
     server.closeAllConnections()
     await new Promise<void>((resolve) => server.close(() => resolve()))
@@ -190,6 +200,38 @@ test('the media panel keeps its own project list, separate from Home', async ({
   await expect(
     page.locator('[data-testid^="media-project-row-"]').filter({ hasText: 'media-only-project' })
   ).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('a media project menu opens the instructions editor with that project selected', async ({
+  page,
+  electronApp,
+  workspaceRoot
+}) => {
+  const root = path.join(workspaceRoot, 'media-instructions-project')
+  fs.mkdirSync(root, { recursive: true })
+  await page.locator('a[href="#/media"]').click()
+  await page.getByTestId('media-tab-image').click()
+  await electronApp.evaluate(({ dialog }, target) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [target] })
+  }, root)
+  const sidebar = page.getByTestId('media-sidebar')
+  await sidebar.getByTestId('media-import-project').click()
+  const project = sidebar
+    .locator('[data-testid^="media-project-row-"]')
+    .filter({ hasText: 'media-instructions-project' })
+  await expect(project).toHaveCount(1)
+
+  // The image and video tabs list the same projects and offer the same action.
+  for (const tab of ['media-tab-image', 'media-tab-video']) {
+    await page.getByTestId(tab).click()
+    await project.click({ button: 'right' })
+    const menu = page.getByTestId('media-project-context-menu')
+    await expect(menu).toBeVisible()
+    await menu.getByTestId('media-project-context-action-instructions').click()
+    await expect(page).toHaveURL(/#\/settings\/instructions/)
+    await expect(page.getByTestId('agent-settings-instructions')).toContainText(root)
+    await page.locator('a[href="#/media"]').click()
+  }
 })
 
 test('an image generated for a media project lands in its ./generate/image', async ({

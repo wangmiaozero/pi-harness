@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   inferVideoProtocol,
+  isOpenAiVideosModel,
   isVideoOnlyModel,
   isVideoStudioModel,
   resolveVideoCapabilities
@@ -59,5 +60,16 @@ describe('video routing inference', () => {
     expect(inferVideoProtocol('https://api.openai.com/v1')).toBe('openai-videos')
     expect(inferVideoProtocol('https://relay.example.test/v1')).toBe('openai-videos')
     expect(inferVideoProtocol(null)).toBe('openai-videos')
+  })
+})
+
+describe('openai-videos native models', () => {
+  it('recognises the Sora family and nothing else', () => {
+    expect(isOpenAiVideosModel('sora-2')).toBe(true)
+    expect(isOpenAiVideosModel('openai/sora-2-pro')).toBe(true)
+    expect(isOpenAiVideosModel('SORA')).toBe(true)
+    expect(isOpenAiVideosModel('kling-o1-720p')).toBe(false)
+    expect(isOpenAiVideosModel('vidu-q3-turbo-540p')).toBe(false)
+    expect(isOpenAiVideosModel('manxue-2.5')).toBe(false)
   })
 })

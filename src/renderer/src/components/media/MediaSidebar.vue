@@ -16,8 +16,10 @@ import {
 import { useI18n } from 'vue-i18n'
 import IconButton from '@renderer/components/ui/IconButton.vue'
 import EmptyState from '@renderer/components/ui/EmptyState.vue'
+import ContextMenu from '@renderer/components/ui/ContextMenu.vue'
 import { callApi, getApi, getErrorMessage } from '@renderer/composables/useApi'
-import { useMediaProjects } from '@renderer/features/media-projects/store'
+import { useProjectInstructions } from '@renderer/composables/useProjectInstructions'
+import { useMediaProjects, type MediaProject } from '@renderer/features/media-projects/store'
 import { useMediaSessions, type MediaSession } from '@renderer/features/media-sessions/store'
 import { usePromptStudio } from '@renderer/features/prompt-studio/store'
 import type { PromptHistoryEntry } from '@renderer/features/prompt-studio/history'
@@ -36,12 +38,14 @@ const { t } = useI18n()
 const sessions = useMediaSessions()
 const projects = useMediaProjects()
 const promptStudio = usePromptStudio()
+const { openProjectInstructions } = useProjectInstructions()
 
 const query = ref('')
 const importing = ref(false)
 const refreshing = ref(false)
 const editingId = ref('')
 const editingName = ref('')
+const projectMenu = ref<{ project: MediaProject; x: number; y: number } | null>(null)
 
 const mediaKind = computed(() => (props.kind === 'video' ? 'video' : 'image'))
 const isPrompt = computed(() => props.kind === 'prompt')
@@ -54,10 +58,12 @@ const tabs = computed(() => [
 
 const search = computed(() => query.value.trim().toLowerCase())
 
+const kindSessions = computed(() => sessions.list(mediaKind.value))
+
 const mediaSessions = computed(() =>
-  sessions
-    .list(mediaKind.value)
-    .filter((session) => !search.value || session.name.toLowerCase().includes(search.value))
+  kindSessions.value.filter(
+    (session) => !search.value || session.name.toLowerCase().includes(search.value)
+  )
 )
 
 const mediaProjects = computed(() =>
@@ -70,6 +76,15 @@ const mediaProjects = computed(() =>
 )
 
 const activeSessionId = computed(() => sessions.active[mediaKind.value] ?? null)
+
+const projectMenuEntries = computed(() => [
+  {
+    type: 'action' as const,
+    id: 'instructions',
+    label: t('agentSettings.instructions'),
+    testId: 'media-project-context-action-instructions'
+  }
+])
 
 const historyEntries = computed(() =>
   promptStudio.historyEntries.filter((entry) => {
@@ -124,6 +139,12 @@ function removeSession(id: string): void {
   sessions.remove(id)
 }
 
+/** The media tabs keep disposable sessions: clearing them leaves their files in place. */
+function clearSessions(): void {
+  sessions.clear(mediaKind.value)
+  selectDefaultDestination()
+}
+
 function startRename(session: MediaSession): void {
   editingId.value = session.id
   editingName.value = session.name
@@ -171,6 +192,19 @@ async function importProject(): Promise<void> {
 async function removeProject(root: string): Promise<void> {
   if (projectRoot.value === root) selectDefaultDestination()
   await projects.remove(root).catch(() => undefined)
+}
+
+function onProjectContextMenu(project: MediaProject, event: MouseEvent): void {
+  event.preventDefault()
+  event.stopPropagation()
+  projectMenu.value = { project, x: event.clientX, y: event.clientY }
+}
+
+async function runProjectMenuAction(id: string): Promise<void> {
+  const menu = projectMenu.value
+  projectMenu.value = null
+  if (!menu) return
+  if (id === 'instructions') await openProjectInstructions(menu.project.root)
 }
 
 function restoreHistory(entry: PromptHistoryEntry): void {
@@ -324,7 +358,21 @@ function historyTime(entry: PromptHistoryEntry): string {
 
       <template v-else>
         <section data-testid="media-session-section">
-          <p class="media-sidebar__heading">{{ $t('mediaSidebar.sessions') }}</p>
+          <div class="media-sidebar__heading-row">
+            <p class="media-sidebar__heading">{{ $t('mediaSidebar.sessions') }}</p>
+            <button
+              v-if="kindSessions.length"
+              type="button"
+              class="media-sidebar__heading-action"
+              data-testid="media-session-clear"
+              :title="$t('mediaSidebar.sessionClear')"
+              :aria-label="$t('mediaSidebar.sessionClear')"
+              @click="clearSessions"
+            >
+              <Trash2 class="size-3.5" :stroke-width="1.75" aria-hidden="true" />
+              <span>{{ $t('mediaSidebar.sessionClearAction') }}</span>
+            </button>
+          </div>
           <EmptyState
             v-if="!mediaSessions.length"
             :title="$t('mediaSidebar.noSessions')"
@@ -404,6 +452,7 @@ function historyTime(entry: PromptHistoryEntry): string {
               :title="project.root"
               :aria-pressed="projectRoot === project.root"
               @click="selectProject(project.root)"
+              @contextmenu="onProjectContextMenu(project, $event)"
             >
               <Folder class="size-3.5 shrink-0" :stroke-width="1.7" aria-hidden="true" />
               <span class="min-w-0 flex-1 truncate">{{ project.name }}</span>
@@ -433,6 +482,17 @@ function historyTime(entry: PromptHistoryEntry): string {
         </p>
       </template>
     </div>
+
+    <ContextMenu
+      :open="Boolean(projectMenu)"
+      :x="projectMenu?.x ?? 0"
+      :y="projectMenu?.y ?? 0"
+      :label="projectMenu?.project.name ?? ''"
+      :entries="projectMenu ? projectMenuEntries : []"
+      test-id="media-project-context-menu"
+      @close="projectMenu = null"
+      @select="runProjectMenuAction"
+    />
   </aside>
 </template>
 

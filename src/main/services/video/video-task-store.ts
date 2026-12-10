@@ -11,12 +11,14 @@ import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import type {
+  OpenAiVideoReferenceForm,
   VideoCustomJsonConfig,
   VideoMode,
   VideoNextAction,
   VideoOutputTarget,
   VideoProtocolId,
   VideoTaskStatus,
+  VideoSubmitShape,
   VideoUpstreamStatus,
   VideoFailedStage
 } from '@shared/video/types'
@@ -34,6 +36,8 @@ export interface VideoTaskRecord {
   route: {
     protocol: VideoProtocolId
     customJson?: VideoCustomJsonConfig
+    /** How the create request carried the reference image (`openai-videos`). */
+    openaiReference?: OpenAiVideoReferenceForm
   }
   taskId: string | null
   /** Media session the artifact belongs to; absent on records from older builds. */
@@ -47,6 +51,8 @@ export interface VideoTaskRecord {
   message: string | null
   error: string | null
   nextAction: VideoNextAction
+  /** Field names the create request carried; never values. */
+  submit?: VideoSubmitShape | null
   savedTo: string | null
   bytes: number | null
   mediaUrl: string | null

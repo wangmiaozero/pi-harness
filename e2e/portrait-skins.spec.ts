@@ -441,7 +441,7 @@ test('ming portrait themes render full figures beside parchment conversation sur
     const projectMenu = page.getByTestId('project-context-menu')
     await expect(projectMenu).toBeVisible()
     await expect(projectMenu).toHaveCSS('background-color', menuPaper)
-    await expect(projectMenu.getByRole('menuitem')).toHaveCount(10)
+    await expect(projectMenu.getByRole('menuitem')).toHaveCount(11)
     await expect(projectMenu.getByRole('separator')).toHaveCount(2)
     await expect(projectMenu.getByTestId('project-context-action-pin')).toBeFocused()
     await projectMenu.getByTestId('project-context-action-edit').hover()

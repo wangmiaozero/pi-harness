@@ -487,7 +487,6 @@ async function bootstrap(): Promise<void> {
   access.allowMediaRoot(userData())
   const video = new VideoService({
     providers,
-    metadata,
     store: videoTasks,
     settings: settingsStore,
     access,

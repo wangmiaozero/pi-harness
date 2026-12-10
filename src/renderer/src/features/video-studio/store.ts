@@ -34,6 +34,8 @@ export interface VideoPromptInput {
   generateAudio?: boolean
   /** Passed straight through: the media sidebar chose it. */
   target?: VideoOutputTarget
+  /** Only set when the user confirmed a second paid attempt (usage log checked). */
+  resubmit?: boolean
 }
 
 /**
@@ -206,6 +208,7 @@ export const useVideoStudio = defineStore('video-studio', () => {
         // The switch is an instruction: `false` means "ask for a silent
         // video", so the boolean is forwarded as sent.
         ...(input.generateAudio === undefined ? {} : { generateAudio: input.generateAudio }),
+        ...(input.resubmit ? { resubmit: true } : {}),
         ...(input.target ? { target: input.target } : {})
       }
       const result = await callApi(() => getApi().video.generate(request))

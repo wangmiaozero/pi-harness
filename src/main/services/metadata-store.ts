@@ -36,10 +36,10 @@ export interface ModelMeta {
     streaming?: boolean
     audio?: boolean
     image?: boolean
-    /** Pi-Harness-only; never serialised into Pi models.json. */
+    /** Mirror of the model's models.json `video` block, read only when that block is absent. */
     video?: { t2v?: boolean; i2v?: boolean }
   }
-  /** Video routing and parameter defaults; Pi-Harness-only. */
+  /** Mirror of the model's models.json `video` block; written for older builds. */
   media?: import('@shared/video/types').VideoModelMedia
   createdAt?: number
   updatedAt?: number

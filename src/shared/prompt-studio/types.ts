@@ -95,6 +95,8 @@ export interface PromptStudioGenerateInput {
   images?: PromptStudioImage[]
   /** Chat model that writes the prompt; omitted means the active chat model. */
   writer?: PromptStudioWriterModel
+  /** Prompt character ceiling for this target model; omitted means 2500. */
+  maxPromptLength?: number
 }
 
 export interface PromptStudioAdjustInput extends PromptStudioGenerateInput {

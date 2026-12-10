@@ -94,14 +94,23 @@ it('shows and hides models without touching Pi config or other model metadata', 
     capabilities: {},
     builtinSkills: { schemaVersion: 1, installed: {} }
   } as AppMetadata
-  const service = new ModelService(
-    { read: async () => ({ models: { providers }, settings: {} }) } as never,
-    {
-      read: async () => meta,
-      mutate: async ({ apply }: { apply: (current: AppMetadata) => AppMetadata }) =>
-        (meta = apply(meta))
-    } as never
-  )
+  const config = {
+    read: async () => ({ models: { providers }, settings: {} }),
+    patchModels: async (
+      update: (current: { providers: Record<string, PiProviderConfig> }) => {
+        providers: Record<string, PiProviderConfig>
+      }
+    ) => {
+      const next = update({ providers })
+      for (const key of Object.keys(providers)) delete providers[key]
+      Object.assign(providers, next.providers)
+    }
+  }
+  const service = new ModelService(config as never, {
+    read: async () => meta,
+    mutate: async ({ apply }: { apply: (current: AppMetadata) => AppMetadata }) =>
+      (meta = apply(meta))
+  } as never)
 
   await expect(service.setVisibility([{ id: 'openai::missing', enabled: true }])).rejects.toThrow(
     'Model not found'
@@ -231,14 +240,23 @@ it('batch routing fills the video protocol and request format without touching d
     capabilities: {},
     builtinSkills: { schemaVersion: 1, installed: {} }
   } as AppMetadata
-  const service = new ModelService(
-    { read: async () => ({ models: { providers }, settings: {} }) } as never,
-    {
-      read: async () => meta,
-      mutate: async ({ apply }: { apply: (current: AppMetadata) => AppMetadata }) =>
-        (meta = apply(meta))
-    } as never
-  )
+  const config = {
+    read: async () => ({ models: { providers }, settings: {} }),
+    patchModels: async (
+      update: (current: { providers: Record<string, PiProviderConfig> }) => {
+        providers: Record<string, PiProviderConfig>
+      }
+    ) => {
+      const next = update({ providers })
+      for (const key of Object.keys(providers)) delete providers[key]
+      Object.assign(providers, next.providers)
+    }
+  }
+  const service = new ModelService(config as never, {
+    read: async () => meta,
+    mutate: async ({ apply }: { apply: (current: AppMetadata) => AppMetadata }) =>
+      (meta = apply(meta))
+  } as never)
 
   await service.setCapabilities(['acme::veo'], {
     video: { t2v: true, i2v: true },
@@ -247,6 +265,12 @@ it('batch routing fills the video protocol and request format without touching d
   expect(meta.models['acme::veo']).toMatchObject({
     capabilities: { video: { t2v: true, i2v: true } },
     media: { protocol: 'google' }
+  })
+  // The same routing is written to the model's own models.json entry.
+  expect(providers.acme.models?.[0].video).toMatchObject({
+    t2v: true,
+    i2v: true,
+    protocol: 'google'
   })
 
   // Routing-only request keeps the capability and any unrelated media fields.
@@ -260,6 +284,11 @@ it('batch routing fills the video protocol and request format without touching d
     } as never
   }
   await service.setCapabilities(['acme::veo'], { videoProtocol: 'dashscope' })
+  expect(providers.acme.models?.[0].video).toMatchObject({
+    t2v: true,
+    i2v: true,
+    protocol: 'dashscope'
+  })
   expect(meta.models['acme::veo']?.capabilities?.video).toEqual({ t2v: true, i2v: true })
   expect(meta.models['acme::veo']?.media).toMatchObject({
     protocol: 'dashscope',
@@ -267,6 +296,66 @@ it('batch routing fills the video protocol and request format without touching d
   })
   // The protocol now decides the request shape, so the stale key is dropped.
   expect(meta.models['acme::veo']?.media).not.toHaveProperty('parameterFormat')
+})
+
+it('batches a media timeout and keeps it when video is cleared', async () => {
+  const providers: Record<string, PiProviderConfig> = {
+    acme: {
+      api: 'openai-completions',
+      baseUrl: 'https://api.acme.test/v1',
+      models: [{ id: 'veo' }]
+    }
+  }
+  let meta = {
+    providers: {},
+    models: {},
+    capabilities: {},
+    builtinSkills: { schemaVersion: 1, installed: {} }
+  } as AppMetadata
+  const config = {
+    read: async () => ({ models: { providers }, settings: {} }),
+    patchModels: async (
+      update: (current: { providers: Record<string, PiProviderConfig> }) => {
+        providers: Record<string, PiProviderConfig>
+      }
+    ) => {
+      const next = update({ providers })
+      for (const key of Object.keys(providers)) delete providers[key]
+      Object.assign(providers, next.providers)
+    }
+  }
+  const service = new ModelService(config as never, {
+    read: async () => meta,
+    mutate: async ({ apply }: { apply: (current: AppMetadata) => AppMetadata }) =>
+      (meta = apply(meta))
+  } as never)
+
+  await expect(service.setCapabilities(['acme::veo'], { timeoutMs: 100 })).rejects.toThrow(
+    'Invalid capability patch'
+  )
+
+  await service.setCapabilities(['acme::veo'], {
+    video: { t2v: true, i2v: false },
+    videoProtocol: 'openai-videos',
+    timeoutMs: 240_000
+  })
+  expect(meta.models['acme::veo']).toMatchObject({
+    capabilities: { video: { t2v: true, i2v: false } },
+    media: { protocol: 'openai-videos', timeoutMs: 240_000 }
+  })
+
+  // One paid-request timeout covers image models too, so dropping the video
+  // routing must not take it with it.
+  await service.setCapabilities(['acme::veo'], { image: true, video: null })
+  expect(meta.models['acme::veo']?.capabilities?.video).toBeUndefined()
+  expect(meta.models['acme::veo']?.media).toEqual({ timeoutMs: 240_000 })
+  // Clearing the capability drops the model's video flags, and the timeout it
+  // shares with image models stays in the models.json block.
+  expect(providers.acme.models?.[0].video).toEqual({ timeoutMs: 240_000 })
+
+  // Null restores the default (no stored value at all).
+  await service.setCapabilities(['acme::veo'], { timeoutMs: null })
+  expect(meta.models['acme::veo']?.media).toBeUndefined()
 })
 
 it('fills preset thinking levels only for imported models that never declared reasoning', async () => {
@@ -434,5 +523,95 @@ describe('media metadata merge', () => {
     )
     expect(merged.media?.generationDefaults).toEqual({ duration: 5 })
     expect(merged.media?.overrides).toEqual({ size: { mode: 'omit' } })
+  })
+})
+
+it('writes the video configuration onto the model entry in models.json', async () => {
+  const providers: Record<string, PiProviderConfig> = {
+    relay: {
+      api: 'openai-completions',
+      baseUrl: 'https://relay.test/v1',
+      models: [{ id: 'manxue-2.5', name: 'manxue-2.5', input: ['text'] }]
+    }
+  }
+  const config = {
+    read: async () => ({ models: { providers }, settings: {} }),
+    getActiveModel: async () => ({ providerKey: null, modelId: null }),
+    patchProvider: async (
+      key: string,
+      update: (current: PiProviderConfig) => PiProviderConfig
+    ) => {
+      providers[key] = update(providers[key])
+    },
+    patchModels: async (
+      update: (current: { providers: Record<string, PiProviderConfig> }) => {
+        providers: Record<string, PiProviderConfig>
+      }
+    ) => {
+      const next = update({ providers })
+      for (const key of Object.keys(providers)) delete providers[key]
+      Object.assign(providers, next.providers)
+    }
+  }
+  let meta = {
+    providers: {},
+    models: {},
+    capabilities: {},
+    builtinSkills: { schemaVersion: 1, installed: {} }
+  } as AppMetadata
+  const service = new ModelService(config as never, {
+    read: async () => meta,
+    write: async (next: AppMetadata) => {
+      meta = next
+    }
+  } as never)
+
+  await service.update('relay::manxue-2.5', {
+    providerId: 'relay',
+    modelId: 'manxue-2.5',
+    displayName: 'manxue-2.5',
+    protocol: 'openai-completions',
+    enabled: true,
+    reasoning: false,
+    vision: false,
+    tools: false,
+    streaming: false,
+    contextWindow: null,
+    maxOutputTokens: null,
+    media: {
+      video: { t2v: false, i2v: true },
+      protocol: 'openai-videos',
+      openaiReference: 'json',
+      maxPromptLength: 1200,
+      generationDefaults: { duration: 30, aspectRatio: '16:9' },
+      constraints: {
+        duration: { values: [30] },
+        aspectRatio: { values: ['16:9', '9:16'] }
+      }
+    }
+  })
+
+  // The block is self-describing, so Pi and a hand edit read the same fields.
+  expect(providers.relay.models?.[0]).toMatchObject({
+    video: {
+      t2v: false,
+      i2v: true,
+      protocol: 'openai-videos',
+      openaiReference: 'json',
+      maxPromptLength: 1200,
+      generationDefaults: { duration: 30, aspectRatio: '16:9' },
+      constraints: {
+        duration: { values: [30] },
+        aspectRatio: { values: ['16:9', '9:16'] }
+      }
+    }
+  })
+
+  // What the model list hands back is read from the same block.
+  const listed = await service.list()
+  expect(listed.find((model) => model.modelId === 'manxue-2.5')?.video).toMatchObject({
+    t2v: false,
+    i2v: true,
+    constraints: { duration: { values: [30] } }
   })
 })

@@ -164,6 +164,17 @@ export const useMediaSessions = defineStore('media-sessions', () => {
     persist()
   }
 
+  /** Removes every session of one kind; its items stay on disk but are no longer shown. */
+  function clear(kind: MediaSessionKind): void {
+    const removed = new Set(list(kind).map((session) => session.id))
+    if (!removed.size) return
+    sessions.value = sessions.value.filter((session) => !removed.has(session.id))
+    const nextActive = { ...active.value }
+    delete nextActive[kind]
+    active.value = nextActive
+    persist()
+  }
+
   /**
    * Resolves the session an item is shown under. A record with no session was
    * written before sessions existed and belongs to the oldest one; a record
@@ -177,5 +188,5 @@ export const useMediaSessions = defineStore('media-sessions', () => {
     return kindSessions.some((session) => session.id === sessionId) ? sessionId : null
   }
 
-  return { sessions, active, list, create, ensure, select, rename, remove, ownerOf }
+  return { sessions, active, list, create, ensure, select, rename, remove, clear, ownerOf }
 })

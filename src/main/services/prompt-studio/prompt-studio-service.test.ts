@@ -67,6 +67,31 @@ describe('PromptStudioService', () => {
     })
   })
 
+  it('passes the per-model prompt ceiling into the system prompt', async () => {
+    const { fn, calls } = completerOf([JSON.stringify(draft)])
+    const service = new PromptStudioService({ ...config, modelsPath: () => '' } as never, fn)
+
+    await service.generate({
+      modelSlug: 'flux',
+      description: '一只猫',
+      targetLanguage: 'zh-CN',
+      maxPromptLength: 1600
+    })
+    expect(calls[0]!.system).toContain('提示词正文硬上限：1600 个字符')
+    expect(calls[0]!.user).toContain('prompt 不能超过 1600 个字符')
+
+    await service.adjust({
+      modelSlug: 'flux',
+      description: '一只猫',
+      targetLanguage: 'zh-CN',
+      result: draft,
+      instruction: '再短一点',
+      maxPromptLength: 900
+    })
+    expect(calls[1]!.system).toContain('提示词正文硬上限：900 个字符')
+    expect(calls[1]!.user).toContain('prompt 不能超过 900 个字符')
+  })
+
   it('falls back to the generic rules for an unknown model', async () => {
     const { fn, calls } = completerOf([JSON.stringify(draft)])
     const service = new PromptStudioService({ ...config, modelsPath: () => '' } as never, fn)
@@ -274,6 +299,18 @@ describe('parsePromptOutput', () => {
     const line = parsePromptOutput('{"prompt":"a cat","params":"--ar 16:9 --raw"}')
     expect(line.params).toBe('--ar 16:9 --raw')
   })
+
+  it('recovers a parameter object wrapped in a string without escaping', () => {
+    // A real reply to a video target: the writer inlined the params object
+    // inside the string and left its quotes unescaped.
+    const parsed = parsePromptOutput(
+      '{"prompt":"a cat","translation":"一只猫","negative":"","params":"{"aspect_ratio":"16:9","duration":10,"seed":12345}","note":"补全了场景"}'
+    )
+    expect(parsed.prompt).toBe('a cat')
+    expect(parsed.translation).toBe('一只猫')
+    expect(parsed.note).toBe('补全了场景')
+    expect(JSON.parse(parsed.params)).toEqual({ aspect_ratio: '16:9', duration: 10, seed: 12345 })
+  })
 })
 
 describe('prompt spec library', () => {
@@ -411,12 +448,27 @@ describe('buildPromptSystem', () => {
     expect(official).not.toContain('规范未确认的部分')
   })
 
+  it('asks every target model for params as an object, not a quoted string', () => {
+    for (const spec of PROMPT_STUDIO_SPECS) {
+      const system = buildPromptSystem(spec, '简体中文')
+      expect(system, spec.slug).toContain('"params":{"aspect_ratio"')
+      expect(system, spec.slug).toContain('params 必须是 JSON 对象')
+    }
+  })
+
   it('asks for an expanded prompt and one JSON with every field', () => {
     const system = buildPromptSystem(resolvePromptSpec('flux'), '简体中文')
     // Expansion is the default: sparse briefs still get a full frame.
     expect(system).toContain('扩写要求')
-    expect(system).toContain('400-500')
+    // Density is bounded by the character ceiling, not by a word count.
+    expect(system).not.toContain('400-500')
+    expect(system).toContain('在上面的字符上限内写到接近上限')
     expect(system).toContain('枚举，不要概括')
+    // The ceiling default is 2500 characters unless the user overrides it.
+    expect(system).toContain('提示词正文硬上限：2500 个字符')
+    const narrowed = buildPromptSystem(resolvePromptSpec('flux'), '简体中文', false, 1200)
+    expect(narrowed).toContain('提示词正文硬上限：1200 个字符')
+    expect(narrowed).not.toContain('提示词正文硬上限：2500 个字符')
     // Nothing may tell the writer to trim instead of completing.
     expect(system).not.toContain('必须补充的只补最小值')
     expect(system).not.toContain('不要硬加')

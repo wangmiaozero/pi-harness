@@ -105,6 +105,7 @@ test('project actions belong to the project row; chats only rename and delete', 
       'open',
       'edit',
       'rename',
+      'instructions',
       'archive-chats',
       'create-worktree',
       'export-html',
@@ -153,6 +154,35 @@ test('project actions belong to the project row; chats only rename and delete', 
   await openOverflowPage(page, 'git')
   await expect(page.getByTestId('git-repository-sidebar')).toContainText('skills')
   await page.locator('a[href="#/workspace"]').click()
+})
+
+test('a project menu opens the instructions editor with that project selected', async ({
+  page,
+  electronApp,
+  piAgentDir,
+  workspaceRoot
+}) => {
+  const root = path.join(workspaceRoot, 'instructions-project')
+  fs.mkdirSync(root)
+  seedSession(piAgentDir, root, '01a026a4-0796-73ff-990a-a2be219835bb', 'hi')
+  await page.locator('a[href="#/workspace"]').click()
+  await page.getByTestId('workspace-section-workspace').click()
+  await page.getByTestId('workspace-refresh').click()
+  const project = page.getByTestId('workspace-project-0')
+  await expect(project).toContainText('instructions-project')
+
+  await chooseAction(electronApp, 'instructions')
+  await project.click({ button: 'right' })
+  await expect(page).toHaveURL(/#\/settings\/instructions/)
+  const instructions = page.getByTestId('agent-settings-instructions')
+  await expect(instructions).toContainText(root)
+  const editor = instructions.getByRole('textbox', { name: '指令', exact: true })
+  await editor.fill('Project instruction from the menu.')
+  await instructions.getByRole('button', { name: '保存更改' }).click()
+  await expect(instructions.getByRole('status')).toContainText('更改已保存')
+  expect(fs.readFileSync(path.join(root, 'AGENTS.md'), 'utf8')).toBe(
+    'Project instruction from the menu.'
+  )
 })
 
 test('a chat without its first turn only offers delete in the home menu', async ({

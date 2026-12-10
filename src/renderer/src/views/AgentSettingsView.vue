@@ -37,7 +37,12 @@ const view = computed(() => views[props.section])
       </div></PageHeader
     >
     <div class="min-h-0 flex-1 overflow-y-auto">
-      <div class="mx-auto max-w-[1080px] p-6"><component :is="view" :key="section" /></div>
+      <div
+        class="mx-auto max-w-[1080px] p-6"
+        :class="section === 'instructions' ? 'flex min-h-full flex-col' : ''"
+      >
+        <component :is="view" :key="section" />
+      </div>
     </div>
   </div>
 </template>
@@ -49,6 +54,21 @@ const view = computed(() => views[props.section])
   display: flex;
   flex-direction: column;
   gap: 18px;
+}
+/* Instructions editor: let the textarea take the remaining viewport height. */
+.agent-settings .feature-stack.fill {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.agent-settings .feature-card.fill {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+.agent-settings .feature-card.fill .feature-textarea {
+  flex: 1 1 auto;
+  min-height: 200px;
 }
 .agent-settings .feature-card {
   border: 1px solid var(--border-subtle);

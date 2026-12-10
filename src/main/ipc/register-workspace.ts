@@ -771,6 +771,11 @@ function showProjectMenu(
       { id: 'open', label: labels.open, click: () => finish('open') },
       { id: 'edit', label: labels.edit, click: () => finish('edit') },
       { id: 'rename', label: labels.rename, click: () => finish('rename') },
+      {
+        id: 'instructions',
+        label: labels.instructions,
+        click: () => finish('instructions')
+      },
       { id: 'archive-chats', label: labels.archiveChats, click: () => finish('archive-chats') },
       {
         id: 'create-worktree',

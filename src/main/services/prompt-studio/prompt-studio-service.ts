@@ -16,6 +16,10 @@ import { APP_LANGUAGE_LABELS, type AppLocale } from '@shared/constants/language'
 import { resolveModelInput } from '@shared/constants/provider-presets'
 import { getSupportedThinkingLevels } from '@shared/thinking/levels'
 import { resolvePromptSpec, PROMPT_SPEC_VERIFICATION_LABELS } from '@shared/prompt-studio/specs'
+import {
+  DEFAULT_PROMPT_STUDIO_PROMPT_LIMIT,
+  resolvePromptStudioPromptLimit
+} from '@shared/prompt-studio/limits'
 import type {
   PromptModelSpec,
   PromptStudioAdjustInput,
@@ -66,9 +70,10 @@ export class PromptStudioService {
     const spec = resolvePromptSpec(input.modelSlug)
     const target = targetLanguage(input.targetLanguage)
     const images = input.images ?? []
+    const promptLimit = resolvePromptStudioPromptLimit(input.maxPromptLength)
     const completion = await this.complete({
-      system: buildPromptSystem(spec, target, images.length > 0),
-      user: `【需求】\n${input.description.trim()}\n\n按上面的规范把画面写完整（不要压缩成摘要），只输出 JSON。`,
+      system: buildPromptSystem(spec, target, images.length > 0, promptLimit),
+      user: `【需求】\n${input.description.trim()}\n\n按上面的规范把画面写完整（不要压缩成摘要），prompt 不能超过 ${promptLimit} 个字符，只输出 JSON。`,
       images,
       ...(input.writer ? { model: input.writer } : {})
     })
@@ -80,9 +85,10 @@ export class PromptStudioService {
     const spec = resolvePromptSpec(input.modelSlug)
     const target = targetLanguage(input.targetLanguage)
     const images = input.images ?? []
+    const promptLimit = resolvePromptStudioPromptLimit(input.maxPromptLength)
     const completion = await this.complete({
-      system: `${buildPromptSystem(spec, target, images.length > 0)}${ADJUST_RULES}`,
-      user: buildAdjustUser(input),
+      system: `${buildPromptSystem(spec, target, images.length > 0, promptLimit)}${ADJUST_RULES}`,
+      user: `${buildAdjustUser(input)}\n\nprompt 不能超过 ${promptLimit} 个字符。`,
       images,
       ...(input.writer ? { model: input.writer } : {})
     })
@@ -105,8 +111,10 @@ export class PromptStudioService {
 export function buildPromptSystem(
   spec: PromptModelSpec,
   languageLabel: string,
-  hasImages = false
+  hasImages = false,
+  maxPromptLength = DEFAULT_PROMPT_STUDIO_PROMPT_LIMIT
 ): string {
+  const promptLimit = resolvePromptStudioPromptLimit(maxPromptLength)
   return [
     '你是一名提示词工程师。用户会给你一段中文或英文的画面描述，你要按目标模型的原生语法写出一条可以直接粘贴使用的提示词。',
     '',
@@ -120,7 +128,8 @@ export function buildPromptSystem(
     '',
     '扩写要求（默认是补全，不是缩写）：',
     '- 用户只给一两句话时，画面里缺的部分由你按规范定下来：背景、光线、构图、材质、配色都要落到具体。留白等于把控制权交回去。',
-    '- 目标密度：图片提示词写到规范允许的上限附近——通常是约 20 句、400-500 词的完整段落；视频按该模型的分层公式把每一层写满。用户没提到的东西按规范补全，不要只补最小值。',
+    `- 提示词正文硬上限：${promptLimit} 个字符（只算 prompt，含空格和标点；translation、params、note 不计入）。这是硬性约束，超过上限的结果不可用：输出前自己数一遍 prompt 的字符数，写到接近上限就停，绝不能超；估算会超就优先删空泛形容词，保留具体信息。`,
+    '- 目标密度：在上面的字符上限内写到接近上限——图片提示词通常是一段约 20 句的完整描述，不要为了凑字数越过上限；视频按该模型的分层公式把每一层写满。用户没提到的东西按规范补全，不要只补最小值。',
     '- 只有规范给了硬上限（如 wan 800 字符、kolors 256 token、hailuo 2000 字符、recraft 1000 字符、ideogram 3.0 约 150 词）时才压缩，并且优先删空泛形容词，保留具体信息。',
     '- 枚举，不要概括：不写「若干装饰」「各种元素」，写清每样东西是什么、有几个。',
     '- 抽象形容词换具体名词：「漂亮」-> 白色蕾丝、柔和侧光的浅景深；「8K 超清」-> 光线方向、材质、景深。',
@@ -133,11 +142,11 @@ export function buildPromptSystem(
     '- 生成类模型用观察者语气描述完成的画面（现在时、第三人称，不写 you / 请 / 让 AI）；只有规范明确要写编辑指令的模型（Kontext、Qwen-Image-Edit、Nano Banana 多轮）才写成指令。',
     '- 补充了什么要在 note 里用一句中文说清，不要把补充内容藏起来。',
     '',
-    '输出：只输出一个 JSON 对象，不要代码块、不要前言后语、不要提纲或摘要。字段固定这五个，每次都要出现，没内容也给空串：',
-    '{"prompt":"提示词正文","translation":"译文","negative":"负面词或空串","params":"一行 JSON 或空串","note":"一句补充说明或空串"}',
+    '输出：只输出一个 JSON 对象，不要代码块、不要前言后语、不要提纲或摘要。字段固定这五个，每次都要出现；字符串字段没有内容就写空串，params 没有内容就写空对象 {}：',
+    '{"prompt":"提示词正文","translation":"译文","negative":"负面词或空串","params":{"aspect_ratio":"16:9","duration":5},"note":"一句补充说明或空串"}',
     'prompt 必须是成品全文：不能只给要点、不能用「…」占位、不能因为长就截断。',
     `translation 是 prompt 的${languageLabel}完整直译，长度与 prompt 相当，不是摘要；标签串也要逐项译出，方便对照。`,
-    'negative 只在该模型支持负面词时填写，不支持就留空串。params 把这次请求要传的参数写成一行 JSON 对象，键用规范里的参数名，把规范明确支持的项全写上（如 {"aspect_ratio":"16:9","duration":5,"camera_fixed":false}）；一个支持的参数都没有就留空串。',
+    'negative 只在该模型支持负面词时填写，不支持就留空串。params 必须是 JSON 对象，不能是字符串；键用规范里的参数名，把规范明确支持的项全写上；一个支持的参数都没有就写 {}。',
     '',
     `### 目标模型：${spec.name}`,
     `### 提示词风格：${spec.style}`,
@@ -165,6 +174,7 @@ const ADJUST_RULES = [
   '### 本轮是修改，不是重写',
   '- 输出更新后的完整结果（字段与上面一模一样的 JSON），不要只给差异；没被要求改的部分原样保留。',
   '- 保留原有细节的密度：不要为了省字数删掉没被点名的描写，修改后长度应与原来相当或更长。',
+  '- 但提示词正文仍须遵守上面的字符上限；两者冲突时先满足上限。',
   '- 额外增加一个字段 reply，用一句中文说清这次改了什么；如果用户只是在提问，就在 reply 里直接回答。',
   '- 只在被点名的地方改动，其余部分不要顺手重写。'
 ].join('\n')
@@ -198,13 +208,9 @@ export function parsePromptOutput(text: string): PromptStudioDraft {
   const candidate = source.slice(start, end + 1)
   let parsed: unknown
   try {
-    parsed = JSON.parse(candidate)
+    parsed = parseCandidate(candidate)
   } catch {
-    try {
-      parsed = JSON.parse(candidate.replace(/\r?\n/g, ' ').replace(/,\s*}/g, '}').replace(/,\s*]/g, ']'))
-    } catch {
-      throw new AgentError('The model did not return a usable prompt.')
-    }
+    throw new AgentError('The model did not return a usable prompt.')
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     throw new AgentError('The model did not return a usable prompt.')
@@ -224,10 +230,72 @@ export function parsePromptOutput(text: string): PromptStudioDraft {
   }
 }
 
+/** JSON.parse with the small repairs a hand-written reply needs. */
+function parseCandidate(candidate: string): unknown {
+  const normalized = (text: string): string =>
+    text.replace(/\r?\n/g, ' ').replace(/,\s*}/g, '}').replace(/,\s*]/g, ']')
+  const variants = [
+    candidate,
+    repairWrappedParams(candidate),
+    normalized(candidate),
+    normalized(repairWrappedParams(candidate))
+  ]
+  for (const variant of variants) {
+    try {
+      return JSON.parse(variant)
+    } catch {
+      /* try the next shape */
+    }
+  }
+  throw new AgentError('The model did not return a usable prompt.')
+}
+
 /**
- * `params` is asked for as a one-line JSON object, but a model may answer with a
- * real object or with a plain line. Both are kept, and a nested object is
- * flattened back to one line so nothing the model decided is dropped.
+ * Models sometimes wrap the parameter object in a string without escaping the
+ * inner quotes — `"params":"{"aspect_ratio":"16:9"}"` — which is not valid JSON.
+ * Turn that one field back into a real object so the rest of the reply parses.
+ */
+function repairWrappedParams(source: string): string {
+  const match = /"params"\s*:\s*"/.exec(source)
+  if (!match) return source
+  const open = match.index + match[0].length
+  if (source[open] !== '{') return source
+  let depth = 0
+  let inString = false
+  let escaped = false
+  for (let index = open; index < source.length; index += 1) {
+    const char = source[index]
+    if (escaped) {
+      escaped = false
+      continue
+    }
+    if (char === '\\') {
+      escaped = true
+      continue
+    }
+    if (char === '"') {
+      inString = !inString
+      continue
+    }
+    if (inString) continue
+    if (char === '{') depth += 1
+    else if (char === '}') {
+      depth -= 1
+      if (depth === 0) {
+        if (source[index + 1] !== '"') return source
+        const before = source.slice(0, match.index)
+        const after = source.slice(index + 2)
+        return `${before}"params":${source.slice(open, index + 1)}${after}`
+      }
+    }
+  }
+  return source
+}
+
+/**
+ * `params` is asked for as a JSON object, but a model may answer with a string
+ * or with a plain line. All three are kept, and an object is flattened back to
+ * one line so nothing the model decided is dropped.
  */
 function readParams(value: unknown): string {
   if (typeof value === 'string') return clip(value.trim(), MAX_FIELD)

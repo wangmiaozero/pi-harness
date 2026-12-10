@@ -1,13 +1,17 @@
 import {
   VIDEO_PARAMETER_NAMES,
+  DEFAULT_VIDEO_DURATION_MAX,
+  DEFAULT_VIDEO_DURATION_MIN,
   type VideoCapabilities,
   type VideoMode,
+  type VideoParameterConstraints,
   type VideoParameterDefaults,
   type VideoParameterName,
   type VideoParameterOverrides,
   type VideoParameterValue,
   type VideoProtocolId
 } from '@shared/video/types'
+import { durationBounds, isParameterAllowed } from '@shared/video/model-config'
 
 export type VideoParameterSource = 'default' | 'model' | 'call'
 
@@ -36,14 +40,42 @@ const VALUE_SCHEMAS: Record<VideoParameterName, (value: VideoParameterValue) => 
       ? null
       : 'aspect ratio must look like 16:9',
   duration: (value) =>
-    typeof value === 'number' && Number.isInteger(value) && value >= 2 && value <= 30
+    typeof value === 'number' &&
+    Number.isInteger(value) &&
+    value >= DEFAULT_VIDEO_DURATION_MIN &&
+    value <= DEFAULT_VIDEO_DURATION_MAX
       ? null
-      : 'duration must be a whole number of seconds between 2 and 30',
+      : `duration must be a whole number of seconds between ${DEFAULT_VIDEO_DURATION_MIN} and ${DEFAULT_VIDEO_DURATION_MAX}`,
   generateAudio: (value) => (typeof value === 'boolean' ? null : 'generateAudio must be a boolean'),
   seed: (value) =>
     typeof value === 'number' && Number.isInteger(value) && value >= 0
       ? null
       : 'seed must be a non-negative integer'
+}
+
+/**
+ * What one model accepts. The message names the model's own values, so a
+ * vendor that only takes 30 seconds says so instead of repeating a shared
+ * default the model does not follow.
+ */
+function constraintError(
+  name: VideoParameterName,
+  value: VideoParameterValue,
+  constraints: VideoParameterConstraints
+): string | null {
+  if (name === 'duration') {
+    if (typeof value !== 'number' || isParameterAllowed('duration', value, constraints)) return null
+    const bounds = durationBounds(constraints.duration)
+    return bounds.values.length
+      ? `duration must be one of ${bounds.values.join(', ')} for this model`
+      : `duration must be between ${bounds.min} and ${bounds.max} for this model`
+  }
+  if (name !== 'aspectRatio' && name !== 'resolution' && name !== 'size') return null
+  if (typeof value !== 'string' || isParameterAllowed(name, value, constraints)) return null
+  const values = constraints[name]?.values ?? []
+  return values.length
+    ? `${name} must be one of ${values.join(', ')} for this model`
+    : null
 }
 
 /**
@@ -119,9 +151,20 @@ export function validateVideoParameters(input: {
   mode: VideoMode
   capabilities: VideoCapabilities
   values: Partial<Record<VideoParameterName, VideoParameterValue>>
+  /** Accepted values declared by this model; absent means "no restriction". */
+  constraints?: VideoParameterConstraints
 }): string[] {
   const errors: string[] = []
-  const { protocol, mode, capabilities } = input
+  const { protocol, mode, capabilities, constraints } = input
+
+  if (constraints) {
+    for (const name of VIDEO_PARAMETER_NAMES) {
+      const value = input.values[name]
+      if (value === undefined) continue
+      const problem = constraintError(name, value, constraints)
+      if (problem) errors.push(problem)
+    }
+  }
 
   if (mode === 'i2v' && !capabilities.i2v)
     errors.push('This model is declared text-to-video only; enable image-to-video in its media settings.')

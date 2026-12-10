@@ -162,3 +162,49 @@ describe('video studio error placement', () => {
     })
   })
 })
+
+describe('video studio resubmit', () => {
+  beforeEach(() => {
+    generate.mockReset()
+    query.mockReset()
+    list.mockReset().mockResolvedValue([])
+    readVideoTurns.mockReset().mockResolvedValue([])
+    writeVideoTurn.mockReset().mockResolvedValue(undefined)
+    localStorage.clear()
+  })
+
+  const submitted = {
+    task: { operationId: 'op-1', status: 'submission_unknown', mode: 't2v', createdAt: 1 },
+    resolved: { providerKey: 'fixture', modelId: 'sora-2' }
+  }
+
+  it('does not ask for a second paid attempt on its own', async () => {
+    generate.mockResolvedValue(submitted)
+    const studio = setup()
+
+    await studio.run({
+      providerKey: 'fixture',
+      modelId: 'sora-2',
+      prompt: 'a slow push-in',
+      mode: 't2v'
+    })
+
+    expect(generate).toHaveBeenCalledTimes(1)
+    expect(generate.mock.calls[0]![0]).not.toHaveProperty('resubmit')
+  })
+
+  it('forwards an explicit resubmit after the usage log was checked', async () => {
+    generate.mockResolvedValue(submitted)
+    const studio = setup()
+
+    await studio.run({
+      providerKey: 'fixture',
+      modelId: 'sora-2',
+      prompt: 'a slow push-in',
+      mode: 't2v',
+      resubmit: true
+    })
+
+    expect(generate.mock.calls[0]![0]).toMatchObject({ resubmit: true, prompt: 'a slow push-in' })
+  })
+})

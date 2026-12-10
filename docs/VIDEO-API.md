@@ -13,11 +13,50 @@ model      → model id + 媒体能力（t2v / i2v）
 protocol   → 这条 model 的上游异步任务 API 家族（显式选择，可从端点推断）
 ```
 
-协议是**独立的显式选择**，因为同一个 provider 可能同时托管聊天模型和说不同异步任务 API 的视频模型。视频路由只存在于 Pi-Harness 元数据中，**不会写入 Pi 的 `models.json`**，因此 Pi 的 agent loop 不可能被指向视频端点。
+协议是**独立的显式选择**，因为同一个 provider 可能同时托管聊天模型和说不同异步任务 API 的视频模型。
+
+**视频配置写在模型自己的 `models.json` 条目里**，键名 `video`：
+
+```json
+{
+  "providers": {
+    "geeknow": {
+      "baseUrl": "https://api.geeknow.ai/v1",
+      "api": "openai-completions",
+      "models": [
+        {
+          "id": "manxue-2.5",
+          "name": "manxue-2.5",
+          "video": {
+            "t2v": false,
+            "i2v": true,
+            "protocol": "openai-videos",
+            "openaiReference": "json",
+            "timeoutMs": 600000,
+            "maxPromptLength": 2500,
+            "generationDefaults": { "duration": 30, "aspectRatio": "16:9" },
+            "constraints": {
+              "duration": { "values": [30] },
+              "aspectRatio": { "values": ["1:1", "3:4", "4:3", "9:16", "16:9", "21:9"] }
+            }
+          }
+        }
+      ]
+    }
+  }
+}
+```
+
+要点：
+
+- Pi 的 models.json 校验不会拒绝未知字段（TypeBox Object 未设 `additionalProperties: false`），所以这个块不会让 Pi 起不来；Pi-Harness 读写时也会保留不认识的键。实测：`name` 写成数字会让 Pi 报 `Invalid models.json schema`，而 `video` 块（含写错的子键）不会——写错的项只是不生效。
+- 模型列表仍按 provider 的模型拉取接口获取，**没有第二条发现通道**。中转站不返回的模型，直接在 `models.json` 里手写一条（带 `video`）就能出现在「模型 › 视频模型」和「媒体 › 视频生成」里。
+- 旧版本把同一份配置存在 Pi-Harness 元数据（`metadata.models[...].media` + `capabilities.video`）。读取时 `models.json` 优先，没有 `video` 块才回退到那份镜像；写入时两处一起更新，降级回旧版本仍然可用。
+- Pi 的 agent loop 仍不会把聊天请求发到视频端点：它只读 `api` / `baseUrl` / `models[].id`，`video` 对它没有意义。
 
 **协议就是请求形状**：没有第二层「请求格式」需要配置，协议自身决定发什么字段。唯一的例外是 `custom-json`，它需要用户自己声明映射。
 
-协议解析顺序：模型显式设置 `media.protocol` → 按 `provider.baseUrl` 推断 → 回退 `openai-videos`。
+协议解析顺序：模型显式设置 `video.protocol` → 按 `provider.baseUrl` 推断 → 回退 `openai-videos`。
 
 ---
 
@@ -25,7 +64,7 @@ protocol   → 这条 model 的上游异步任务 API 家族（显式选择，�
 
 | protocol | 创建请求 | 状态查询 | 认证 | 图生视频 |
 |---|---|---|---|---|
-| `openai-videos` | `POST /videos` | `GET /videos/{taskId}` | `Authorization: Bearer` | ✅ 源图走 multipart 文件字段 |
+| `openai-videos` | `POST /videos` | `GET /videos/{taskId}` | `Authorization: Bearer` | ✅ 源图默认 multipart 文件字段；`video.openaiReference = json` 时改为 JSON 字符串 |
 | `dashscope` | `POST /services/aigc/video-generation/video-synthesis` | `GET /tasks/{taskId}` | Bearer + `X-DashScope-Async: enable` | ✅ `input.media[]` |
 | `volcengine` | `POST /contents/generations/tasks` | `GET /contents/generations/tasks/{taskId}` | Bearer | ✅ `content[]` 图片项 |
 | `google` | `POST /models/{model}:predictLongRunning` | `GET /operations/{taskId}` | `x-goog-api-key` | ✅ `instances[].image` |
@@ -64,6 +103,15 @@ input_reference=<二进制文件，文件名 reference.png，类型 image/png>
 ```
 
 `seconds` / `size` / `seed` 在 multipart 里都是字符串字段。`size` 由 `size` 参数直出，或从 `resolution` + `aspectRatio` 查表得到（720p / 1080p × 16:9 / 9:16 / 1:1）。
+
+用中转站转发 Kling / Vidu / Seedance / MiniMax 时，`/v1/videos` 只是中转站的约定路径，`input_reference` 的文件分片常被拒绝（`400 unsupported field input_reference`）或静默忽略。模型的 `video.openaiReference` 就是为这一情形准备的显式开关：
+
+| 取值 | 请求体 | 适用 |
+|---|---|---|
+| `multipart`（默认） | `multipart/form-data`，`input_reference` 为文件分片 | Sora 官方接口 |
+| `json` | `application/json`，`input_reference` 为 `data:image/png;base64,…` 字符串 | 只吃 JSON 的中转站 |
+
+`/v1/videos` 本身是 Sora 的形状：为非 Sora 模型选择该协议时，模型表单会提示这一点——中转提供厂商协议（`vidu` / `minimax` / `custom-json` 等）时应改选厂商协议，参考图才会落到厂商认识的字段里。**例外是 New API 这类网关**：它的 `/v1/videos` 由各家插件分别解码，Kling / Vidu / 即梦等都能吃同一套字段，见 §9。
 
 ### 3.2 `dashscope`（万相 / 可灵 / Vidu）
 
@@ -204,7 +252,8 @@ Runway 的 `ratio` 是**像素比例**，所以路由会把宽高比翻译成像
 ```json
 {
   "createPath": "/v1/videos/generations",
-  "queryPath": "/v1/videos/generations/{taskId}",
+  "queryPath": "/v1/videos/{taskId}",
+  "contentPath": "/v1/videos/{taskId}/content",
   "auth": "bearer",
   "fixedHeaders": { "X-Foo": "bar" },
   "fixedBody": { "seed_mode": "fixed" },
@@ -216,9 +265,11 @@ Runway 的 `ratio` 是**像素比例**，所以路由会把宽高比翻译成像
 
 `fields` 可写的键：`model`、`prompt`、`duration`、`resolution`、`aspectRatio`、`generateAudio`、`seed`、`size`、`sourceImage`。
 
+`contentPath`（可选）是**产物地址**：状态体里没有结果 URL、字节只能从上游自己的接口取时用它（例如 sub2api 的 `/v1/videos/{taskId}/content`）。它必须含 `{taskId}`，命中后按「需要凭据的结果地址」下载；`response.resultUrl` 存在时优先用它。
+
 校验要点：
 
-- `createPath` / `queryPath` 必须是**同源相对路径**（以 `/` 开头），禁止 `#`、反斜杠、协议前缀、`..`、编码分隔符（`%2e` `%2f` `%5c`）；query 段走白名单正则。
+- `createPath` / `queryPath` / `contentPath` 必须是**同源相对路径**（以 `/` 开头），禁止 `#`、反斜杠、协议前缀、`..`、编码分隔符（`%2e` `%2f` `%5c`）；query 段走白名单正则。
 - `fixedHeaders` / `fixedBody` 禁止任何形如 `apiKey` / `authorization` / `token` / `secret` 的键。
 - `fixedBody` 不得固化路由器负责的输入（`model`、`prompt`、`duration`、`resolution`、`ratio`、`seed`、`image` 等），否则报"不得冻结参数"。
 - `fields` 的路径不可互相前缀；`response.taskId` 必填。
@@ -231,7 +282,7 @@ Runway 的 `ratio` 是**像素比例**，所以路由会把宽高比翻译成像
 路由器只认 6 个参数：`size`、`resolution`、`aspectRatio`、`duration`、`generateAudio`、`seed`。
 
 ```text
-model media.generationDefaults  ←  model media.overrides  ←  调用参数
+model video.generationDefaults  ←  model video.overrides  ←  调用参数
 ```
 
 - `overrides.<param>.mode`：`inherit` / `override`（必须带 `value`）/ `omit`。
@@ -239,13 +290,32 @@ model media.generationDefaults  ←  model media.overrides  ←  调用参数
 - `size` 与 `resolution` / `aspectRatio` 互斥。
 - 生成结果里的 `resolved.sources` 记录每个参数来源（`default` / `model` / `call`），`resolved.omitted` 记录被关闭的参数——用于预览和排错。
 
+### 4.1 模型自己声明可用取值（`video.constraints`）
+
+代码里没有厂商规则：一条模型接受哪些值，由它自己的 `constraints` 决定；没有这个块就沿用通用默认（时长 1–60 秒整点、画幅与分辨率不限）。
+
+```json
+"constraints": {
+  "duration": { "values": [30] },
+  "aspectRatio": { "values": ["16:9", "9:16"] },
+  "resolution": { "values": ["480p"] },
+  "size": { "values": ["1280x720"] }
+}
+```
+
+- `duration` 支持 `values`（精确集合）或 `min` / `max`（整数秒区间）；两者同时存在时以 `values` 为准。
+- `aspectRatio` / `resolution` / `size` 只支持 `values`，比较时大小写不敏感（`480P` 命中 `480p`）。
+- 提示词解析（`parseVideoPrompt`）按同一份约束取值：模型只接受 30 秒时，提示词里的「8 秒」不会发出；`竖屏` 之类映射出的画幅不在集合里也会被丢弃，改由模型默认值生效。
+- 发送前 `validateVideoParameters` 再校验一次，错误信息直接说这个模型接受什么（例如 `duration must be one of 30 for this model`）。
+- 「媒体 › 视频生成」把这些取值显示在输入框下方，避免对着只接受 30 秒的模型写 8 秒。
+
 协议级硬约束（能力开关无法绕过）：
 
 | protocol | 约束 |
 |---|---|
 | `stability` | 只接受图生视频；文生视频直接报错 |
 
-其余参数约束由两处统一处理：`resolveVideoParameters` 负责值形状与 `size` / `resolution` 互斥，`overrides.<param>.omit` 负责「这个模型永远不发这个参数」。能力解析（`resolveVideoCapabilities`）：显式 `capabilities.video` 优先；未声明时按 model id 模式（`sora` / `veo` / `kling` / `seedance` / `wanx` / `vidu` / `runway` 等）判定；都不命中即"不是视频模型"。
+其余参数约束由三处统一处理：`resolveVideoParameters` 负责值形状与 `size` / `resolution` 互斥，`overrides.<param>.omit` 负责「这个模型永远不发这个参数」，`video.constraints` 负责「这个模型只接受哪些值」。能力解析（`resolveVideoCapabilities`）：`models.json` 的 `video.t2v` / `video.i2v` 优先；未声明时按 model id 模式（`sora` / `veo` / `kling` / `seedance` / `wanx` / `vidu` / `runway` 等）判定；都不命中即"不是视频模型"。
 
 ---
 
@@ -281,13 +351,17 @@ fingerprint = SHA256(providerKey, baseUrl, protocol, modelId,
 - 只有 `resubmit: true` 才绕过指纹（用户明确要求再付一次）。`sessionId` 不参与指纹。
 - 协议从「协议 + 请求格式」简化为「协议」后，指纹不再包含格式字段，旧版本记录的指纹与新记录不会匹配。已提交的任务仍能按记录里的 protocol 查询 / 重试下载（不会重复付费），但用同样的参数重新点一次生成会视为新任务。
 
+每次创建请求还会在任务记录里留下 `submit: { form, fields }`——**只有字段名**（`model`、`prompt`、`input_reference` …），从不含 prompt 或 base64 图片。生成记录会在结果里显示这行字段列表，中转站悄悄丢掉参考图时能直接看出来；提交失败（含 400）时同样会记录。
+
 ### 6.2 重试纪律
 
 | 请求 | 策略 |
 |---|---|
-| 创建 POST | **从不重试**。失败 / 无 taskId / 响应非法一律记 `submission_unknown` + `nextAction: check_usage_logs`，绝不自动重提 |
+| 创建 POST | **从不重试**。失败 / 无 taskId / 响应非法 / 超时一律记 `submission_unknown` + `nextAction: check_usage_logs`，绝不自动重提 |
 | 状态查询 | 只读，可重试 |
 | 下载 | 手动跟随重定向 ≤5 次；重定向跨域不转发凭据 |
+
+创建与状态查询共用一个**模型级超时** `video.timeoutMs`（模型表单与批量能力设置里都能改，默认 300s，范围 5s–600s；图片模型的付费请求也用这个字段）。慢中转站会把「排队」拖过默认窗口，所以超时不再是写死的 120s；比上限更大的手改值会被夹到 600s。真正的取字节（下载）仍走独立的 10 分钟窗口。
 
 ### 6.3 任务状态
 
@@ -307,7 +381,7 @@ fingerprint = SHA256(providerKey, baseUrl, protocol, modelId,
 
 `video.test()` 只发一次**只读**状态查询，task id 固定为账号不可能拥有的 `pi-harness-connection-probe`，因此测试永远不会产生费用。可接受答案只有两种：
 
-- `rejected`：401 / 403 / 404（MiniMax 额外认 400 / 422），或 200 但 body 级 code 表示“无此任务”。
+- `rejected`：401 / 403 / 404（MiniMax 额外认 400 / 422），或 200 但 body 级 code 表示“无此任务”。New API 网关对不存在的任务回 400 + `task_not_exist`，只有这个 body code 算作 `rejected`，其余 400 / 422 仍判为 `unreadable`。
 - `unreadable`：其他一切。
 
 请求未携带凭据（且不是本地免鉴权端点）时，404 不证明密钥有效，直接判 `unreadable`。
@@ -341,16 +415,200 @@ fingerprint = SHA256(providerKey, baseUrl, protocol, modelId,
 | 智谱 CogVideoX | `zhipu` | `video_result[0].url` |
 | SiliconFlow | `siliconflow` | 状态查询是 POST + `requestId` |
 | Stability | `stability` | 只有图生视频；结果就是视频字节 |
-| Grok Imagine | `custom-json` | 返回 `request_id`，用 `response.taskId = "request_id"` 映射 |
+| Grok Imagine | `custom-json` | xAI 视频形状：`request_id` + `video.url`，配方见 §10.3 |
 | MiniMax H3 | `minimax` | `content[]` + 必填 `resolution`/`duration`/`ratio` |
 | PixVerse | — | 上游暂无可用接口文档，本版未接入；需要时用 `custom-json` |
+| New API 中转站（`/v1/videos`） | `openai-videos` | 结果固定走 `/v1/videos/{id}/content`，需凭据（见 §9） |
+| New API 中转站（`/v1/video/generations`） | `custom-json` | `{code,data}` 信封 + 大写状态字面量（见 §9.4） |
+| sub2api 中转站 | `custom-json` | xAI 形状：`request_id` + `contentPath` 取字节（见 §10） |
 
 ---
 
-## 9. 已知边界
+## 9. New API 中转站
+
+New API（`QuantumNous/new-api` 及同族网关）把多家厂商的视频模型收进同一个 `baseUrl`，对外同时暴露**OpenAI 视频形状**（`/v1/videos`）和**网关自有统一形状**（`/v1/video/generations`）。通用化方案已经覆盖它，不需要新协议：用 `openai-videos` 即可。
+
+### 9.1 接口面
+
+| 路由 | 形状 | 响应 |
+|---|---|---|
+| `POST /v1/videos` | OpenAI 视频（JSON 或 multipart） | `{id, object:"video", model, status, progress, created_at}` |
+| `GET /v1/videos/{id}` | 同上 | 只有状态，**没有结果 URL** |
+| `GET` / `HEAD /v1/videos/{id}/content` | 视频字节 | 需要同一凭据 |
+| `POST /v1/video/generations` | 网关自有 | `{id, task_id, status:"queued", model, created_at}` |
+| `GET /v1/video/generations/{task_id}` | 网关自有 | `{code:"success", data:{…}}` |
+| `POST /kling/v1/videos/text2video`、`/jimeng/?Action=…` | 厂商原生 | 厂商自己的格式与错误码 |
+
+`/v1/videos` 由网关的 host 协议注册，请求要能路由到一个声明了 `openai_video` 的任务插件渠道：内置的 sora / kling / vidu / jimeng / hailuo / doubao / alibaba / google / vertex-ai / xai 都声明了它，没绑定插件的模型在这里选不到渠道。
+
+### 9.2 为什么 `openai-videos` 就是答案
+
+逐字段对得上（对方解码器：New API 仓库的 `plugins/tasks/sora/plugin.js` → `protocols.openai_video.decodeRequest`）：
+
+| 我们发送 | 对方读取 | 说明 |
+|---|---|---|
+| `model` | 被网关路由到的模型覆盖 | 请求体里的 model 会被替换 |
+| `prompt` | `prompt` | 也接受 Responses 形状的 `input` |
+| `seconds` | `seconds`，其次 `duration` | 1–3600；JSON 里可以是字符串 |
+| `size`（`1280x720`） | `size` 透传 | Kling 渠道会映射到最接近的官方比例 |
+| `input_reference` 文件分片 | 显式允许的**唯一**文件字段 | 其它文件字段一律 400 |
+| `input_reference` 字符串（data URL） | `image` / `input_reference` | 需要 `openaiReference: "json"` |
+
+查询侧同样对齐：`/v1/videos/{id}` 只返回 `id` / `status`（`queued` / `in_progress` / `completed` / `failed`）/ `progress`，**不带结果 URL**，于是路由器回落到 `/v1/videos/{id}/content`，按「需要凭据的结果地址」下载；创建响应里的 `id` + `status` 也被直接解析。默认的 multipart 是首选，因为 New API 的每个 `openai_video` 插件都收这个文件字段。
+
+`/v1/videos` 的请求体（文件分片除外）会被原样转发给上游的同一个 `/v1/videos`：我们发的 `seconds` / `size` / `seed` 都会到达上游，接不接受由上游决定——官方 Sora 用 `seconds` + `size`，Kling 渠道会把 `size` 映射成最接近的官方比例。
+
+### 9.3 配置
+
+`baseUrl` 要带 `/v1`（与官方 OpenAI 一致），协议显式写 `openai-videos`——自建网关域名推断不出来：
+
+```json
+{
+  "providers": {
+    "my-newapi": {
+      "baseUrl": "https://gw.example.com/v1",
+      "api": "openai-completions",
+      "models": [
+        {
+          "id": "kling-v2",
+          "name": "kling-v2",
+          "video": {
+            "t2v": true,
+            "i2v": true,
+            "protocol": "openai-videos",
+            "timeoutMs": 600000,
+            "constraints": { "duration": { "values": [5, 10] } }
+          }
+        }
+      ]
+    }
+  }
+}
+```
+
+### 9.4 网关自有接口（`/v1/video/generations`）
+
+**不要照文档页的响应示例写映射。** 文档给的 `{task_id, status:"completed", url, format, metadata, error}` 在当前实现里没有产出路径；实际是提交 `{id, task_id, status:"queued"}`，查询 `{code:"success", data:{task_id, status, progress, result_url, fail_reason}}`，`status` 为 `NOT_START` / `SUBMITTED` / `QUEUED` / `IN_PROGRESS` / `SUCCESS` / `FAILURE` / `UNKNOWN`。
+
+`custom-json` 配方（同一份路径同时服务提交与查询，靠「读不到就回落」兼容两种信封）：
+
+```json
+{
+  "protocol": "custom-json",
+  "customJson": {
+    "createPath": "/v1/video/generations",
+    "queryPath": "/v1/video/generations/{taskId}",
+    "auth": "bearer",
+    "fields": {
+      "model": "model",
+      "prompt": "prompt",
+      "duration": "duration",
+      "seed": "seed",
+      "sourceImage": "image"
+    },
+    "response": {
+      "taskId": "task_id",
+      "status": "data.status",
+      "progress": "data.progress",
+      "resultUrl": "data.result_url",
+      "error": "data.fail_reason"
+    },
+    "states": { "completed": ["SUCCESS"], "failed": ["FAILURE"] }
+  }
+}
+```
+
+- 提交响应的 `task_id` 在顶层、查询的在 `data` 下。一份 mapping 能同时用：查询不读 `taskId`，提交时 `data.status` 读不到就按「刚提交」处理。
+- 大写状态必须写进 `states`：`SUCCESS` / `FAILURE` 不在通用表里（`IN_PROGRESS` / `QUEUED` 通用表已覆盖）。
+- `result_url` 是直出地址，下载不带凭据；只有 `/v1/videos/{id}/content` 才需要凭据。
+- 后端是 Gemini / Vertex 渠道时，实时查询走另一条 `data` 形状：结果在 `data.url`、状态简化成 `succeeded` / `failed` / `queued`。这类模型把 `resultUrl` 改成 `data.url`（小写状态通用表已覆盖，`states` 仍可保留）。
+- 这条接口用 `duration` / `width` / `height`，不是 `size`；要固定画幅就写 `fixedBody`。
+
+### 9.5 已知边界
+
+- 鉴权只认 `Authorization: Bearer <token>`（`TokenAuth` 只裁 `Bearer ` 前缀）。所以**厂商原生路由透传**这条捷径只对用 Bearer 的协议成立；`vidu` 协议发的是 `Authorization: Token`，直连 New API 会 401。
+- 即梦的 `/jimeng/?Action=…` 是 POST + query 参数、查询也用 POST；`custom-json` 的状态查询固定 GET，接不了这条路由。
+- 连接测试：New API 对不存在的任务回 **400** + `{"code":"task_not_exist"}`（不是 404）。路由器只把这一个 body code 当作「凭据有效」，其余 400 / 422 仍判为不可读。
+
+---
+
+## 10. sub2api 中转站
+
+sub2api（`Wei-Shaw/sub2api`，v0.2.x）把它自己的密钥摆在一层 Grok 渠道前面，视频接口是 **xAI Grok Imagine 的形状**，与 New API 完全不是一套。直连 xAI 也是这个形状，所以下面的配方两边通用。
+
+### 10.1 接口面
+
+| 路由 | 说明 |
+|---|---|
+| `POST /v1/videos/generations`（也收 `POST /v1/videos`） | 创建，返回 `{request_id}` |
+| `GET /v1/videos/{request_id}` | 状态：`{status, video:{url,…}}`；`pending` / `done` / `failed` / `expired` |
+| `GET /v1/videos/{request_id}/content` | 视频字节，要同一个密钥 |
+| `POST /v1/videos/edits`、`/v1/videos/extensions` | 异步改片 / 续片，本版未接 |
+
+请求体是 xAI 形状：`prompt`、`duration`（秒，整数）、`aspect_ratio`、`resolution`，参考素材放在 `image` / `images` / `reference_images` / `mask` 的 `{ "url": … }` 对象里（旧字段 `image_url` 仍被接受并归一成 `url`）。**没有 `size`、没有 `seconds`、没有 `input_reference`。**
+
+### 10.2 为什么用 `custom-json` 而不是 `openai-videos`
+
+路径虽然重合（`POST /v1/videos` 它也收），但三处不合，选 `openai-videos` 会静默降级：
+
+- 创建响应是 `request_id`，`openai-videos` 读 `id` → 拿不到任务号，直接落 `submission_unknown`。
+- 字段名不同：我们发 `seconds` + `size`，它读 `duration` + `aspect_ratio` + `resolution` → 选的时长和画幅被丢掉，上游用默认值，费用照算。
+- 状态体是 `{status:"done", video:{url}}`，不是 OpenAI 的 `id`/`status`/`progress`。
+
+### 10.3 配置
+
+```json
+{
+  "id": "MiniMax-H3",
+  "name": "MiniMax-H3",
+  "video": {
+    "t2v": true,
+    "i2v": true,
+    "protocol": "custom-json",
+    "timeoutMs": 600000,
+    "customJson": {
+      "createPath": "/v1/videos/generations",
+      "queryPath": "/v1/videos/{taskId}",
+      "contentPath": "/v1/videos/{taskId}/content",
+      "auth": "bearer",
+      "fields": {
+        "model": "model",
+        "prompt": "prompt",
+        "duration": "duration",
+        "aspectRatio": "aspect_ratio",
+        "resolution": "resolution",
+        "sourceImage": "image.url"
+      },
+      "response": { "taskId": "request_id", "status": "status" },
+      "states": { "completed": ["done"], "failed": ["failed"], "cancelled": ["expired"] }
+    },
+    "constraints": {
+      "duration": { "min": 4, "max": 15 },
+      "resolution": { "values": ["480p", "720p", "1080p"] }
+    }
+  }
+}
+```
+
+`baseUrl` 写 `https://<sub2api 域名>/v1`。要点：
+
+- **不映射 `response.resultUrl`。** 状态体里的 `video.url` 是上游 CDN 地址，不保证直连能取；`contentPath` 才按站长的密钥取字节——这也正是 sub2api 教程演示的下载方式。两个都写时 `resultUrl` 优先。
+- `duration` / `aspect_ratio` / `resolution` 三个一起就够了，`size` 在这个形状里不存在（`resolveVideoParameters` 已禁止 `size` 与 `resolution` 同时出现）。
+- `resolution` 档位与上游清晰度的对应关系（480p→H3 480p、720p→H3 768P、1080p→H3 1080P）由站长在 sub2api 分组里配置；H3 的 2K 需要 `metaso_resolution: "2K"`，它不属于路由器掌握的参数，可以用 `fixedBody` 写死——想要 1080P 与 2K 并存就建两条模型条目，各带自己的 `fixedBody`。
+
+### 10.4 已知边界
+
+- **参考图是 URL，不是文件。** `sourceImage: "image.url"` 把本地首帧写成 `{ "image": { "url": "data:…" } }`；sub2api 会把它原样转给上游，而 xAI / 秘塔按 URL 取图，data URL 未必被接受。图生视频能不能用取决于上游，纯文生视频不受影响（这也是本项目“只用本地文件”与这类“上游自取 URL”接口的结构性冲突，与 §11 第二条同源）。
+- 一次生成只送一张参考图；`reference_images[]`、首尾帧、`metaso_reference_videos` / `metaso_reference_audios` 都无法用一份 `fields` 表达（多值数组 + 顺序引用）。
+- sub2api 不向上游传递幂等头，也不支持自定义幂等键。重复提交会创建新的计费任务——创建请求“从不重试”的纪律（§6.2）在这里尤其关键。
+- sub2api v0.2.22 在**查询或下载**观察到成功时才记视频用量：只提交不轮询可能不结算。我们的轮询是默认行为，不需要额外配置。
+
+---
+
+## 11. 已知边界
 
 - `custom-json` 不支持自定义 HMAC / OAuth、多步骤素材上传、WebSocket，也不支持非 GET 的状态查询和值模板（例如 `"5s"` 这类需要单位后缀的字段、`Token ` 这类需要值前缀的认证）——这些情形需要专用协议。
-- 只接受**本地文件 / 对话附件**作为参考图；不能直接使用仅接受公网 URL 的参考素材接口（`openai-videos` 的 data URL 会被转成上传文件，其他协议直接把 data URL 传给上游）。
+- 只接受**本地文件 / 对话附件**作为参考图；不能直接使用仅接受公网 URL 的参考素材接口（`openai-videos` 默认把 data URL 转成上传文件、`openaiReference: json` 时作为 JSON 字符串，其他协议直接把 data URL 传给上游）。
 - 一次生成只支持**一张**参考图，因此 DashScope 的 `last_frame` / `reference_image` 与 Veo 的 `referenceImages[]`（最多 3 张）暂未开放。
 - `stability` 只支持图生视频；`custom-json` 的状态查询固定 GET。
 - 能力勾选不能绕过接口限制：勾了 i2v 但协议不支持时仍然报错（例如 `stability` + t2v）。

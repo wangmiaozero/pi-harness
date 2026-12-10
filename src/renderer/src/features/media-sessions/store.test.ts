@@ -53,6 +53,25 @@ describe('media sessions', () => {
     expect(sessions.ownerOf('image', old.id)).toBeNull()
   })
 
+  it('clears every session of one kind and keeps the other kind', () => {
+    const sessions = useMediaSessions()
+    sessions.create('image')
+    sessions.create('image')
+    const video = sessions.create('video')
+
+    sessions.clear('image')
+    expect(sessions.list('image')).toEqual([])
+    expect(sessions.active.image).toBeUndefined()
+    expect(sessions.list('video').map((session) => session.id)).toEqual([video.id])
+    expect(sessions.active.video).toBe(video.id)
+
+    setActivePinia(createPinia())
+    const restored = useMediaSessions()
+    expect(restored.list('image')).toEqual([])
+    expect(restored.active.image).toBeUndefined()
+    expect(restored.list('video')).toHaveLength(1)
+  })
+
   it('renames a session and ignores an empty name', () => {
     const sessions = useMediaSessions()
     const session = sessions.create('image')

@@ -14,7 +14,12 @@ import type { AppMetadata, ModelMeta } from '../services/metadata-store'
 import { modelMetaKey } from '../services/metadata-store'
 import { NotFoundError, ValidationError } from '../services/errors'
 import type { PiConfigService, WriteOptions } from '../pi/config-service'
-import { domainModelToPi, modelToDomain, providerProtocolFromPi } from '../pi/adapter'
+import {
+  applyVideoFormToPiModel,
+  domainModelToPi,
+  modelToDomain,
+  providerProtocolFromPi
+} from '../pi/adapter'
 import type { PiModelConfig, PiModelsConfig } from '@shared/types/pi'
 import { PI_THINKING_LEVELS } from '@shared/constants/index'
 import {
@@ -327,6 +332,37 @@ export class ModelService {
       )
     }
 
+    // Video routing lives on the model's own models.json entry, so a batch that
+    // flips the capability also writes there instead of only to the metadata
+    // mirror. `i2v` follows the model's current value when the patch omits it.
+    if (next.video !== undefined || next.videoProtocol !== undefined || next.timeoutMs !== undefined) {
+      await this.config.patchModels(
+        (models) => {
+          const providers = { ...models.providers }
+          for (const [key, provider] of Object.entries(providers)) {
+            let touched = false
+            const entries = (provider.models ?? []).map((model) => {
+              if (!targets.has(`${key}::${model.id}`)) return model
+              touched = true
+              const current = (model.video ?? {}) as { t2v?: boolean; i2v?: boolean }
+              const media: NonNullable<ModelForm['media']> = {}
+              if (next.video !== undefined) {
+                media.video = next.video
+                  ? { t2v: next.video.t2v, i2v: next.video.i2v ?? current.i2v === true }
+                  : null
+              }
+              if (next.videoProtocol !== undefined) media.protocol = next.videoProtocol
+              if (next.timeoutMs !== undefined) media.timeoutMs = next.timeoutMs
+              return applyVideoFormToPiModel(model, media)
+            })
+            if (touched) providers[key] = { ...provider, models: entries }
+          }
+          return { ...models, providers }
+        },
+        { reason: `batch set video routing for ${ids.length} model(s)` }
+      )
+    }
+
     const now = Date.now()
     await this.metadata.mutate({
       apply: (meta) => {
@@ -348,21 +384,33 @@ export class ModelService {
           }
 
           // Turning video off drops the routing too, so no orphan protocol
-          // survives a model that no longer generates video.
+          // survives a model that no longer generates video. A timeout set by
+          // the same batch survives, because image models use it as well.
           const clearsVideo = next.video === null
           const routingChanged = next.videoProtocol !== undefined
-          let media = prev?.media
-          if (clearsVideo) {
-            media = undefined
-          } else if (routingChanged || capabilities.video) {
-            const routing = { ...(prev?.media ?? {}) }
+          const timeoutChanged = next.timeoutMs !== undefined
+          // Clearing video drops its routing, but a media timeout is shared with
+          // image models, so it survives on its own.
+          const keptTimeout = prev?.media?.timeoutMs
+          let media = clearsVideo
+            ? keptTimeout === undefined
+              ? undefined
+              : { timeoutMs: keptTimeout }
+            : prev?.media
+          if (media || routingChanged || timeoutChanged || capabilities.video) {
+            const routing = { ...(media ?? {}) }
             // Older builds stored a separate request format; the protocol now
             // decides the shape, so the stale key is dropped instead of kept.
             delete (routing as { parameterFormat?: unknown }).parameterFormat
             if (next.videoProtocol !== undefined) {
               routing.protocol = next.videoProtocol ?? undefined
             }
-            media = routing
+            if (timeoutChanged) {
+              if (next.timeoutMs === null || next.timeoutMs === undefined)
+                delete routing.timeoutMs
+              else routing.timeoutMs = next.timeoutMs
+            }
+            media = Object.keys(routing).length ? routing : undefined
           }
 
           models[key] = {
@@ -464,12 +512,24 @@ export function mergeMediaMeta(
     ? {
         ...prevMedia,
         ...(media.protocol !== undefined ? { protocol: media.protocol ?? undefined } : {}),
+        ...(media.timeoutMs !== undefined ? { timeoutMs: media.timeoutMs ?? undefined } : {}),
+        ...(media.maxPromptLength !== undefined
+          ? { maxPromptLength: media.maxPromptLength ?? undefined }
+          : {}),
         ...(media.generationDefaults !== undefined
           ? { generationDefaults: media.generationDefaults ?? undefined }
           : {}),
         ...(media.overrides !== undefined ? { overrides: media.overrides ?? undefined } : {}),
         ...(media.customJson !== undefined
           ? { customJson: media.customJson ?? undefined }
+          : {}),
+        ...(media.openaiReference !== undefined
+          ? { openaiReference: media.openaiReference ?? undefined }
+          : {}),
+        // models.json is the source of truth for video configuration; this
+        // mirror only keeps an older build's read path working.
+        ...(media.constraints !== undefined
+          ? { constraints: media.constraints ?? undefined }
           : {})
       }
     : prevMedia

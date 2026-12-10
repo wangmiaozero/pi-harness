@@ -12,6 +12,20 @@ export function isVideoModelId(modelId: string): boolean {
   return VIDEO_MODEL_ID.test(modelId)
 }
 
+/** Model ids whose own API is the `/v1/videos` shape this app speaks. */
+const OPENAI_VIDEOS_MODEL_ID = /(?:^|[^a-z0-9])sora(?:[^a-z0-9]|$)/i
+
+/**
+ * True for the models that natively serve `openai-videos`.
+ *
+ * A relay can expose Kling, Vidu or Seedance on the same `/v1/videos` path, but
+ * that path is then only a relay convention: the vendor-shaped reference image
+ * field the relay accepts (or drops) is not Sora's multipart upload.
+ */
+export function isOpenAiVideosModel(modelId: string): boolean {
+  return OPENAI_VIDEOS_MODEL_ID.test(modelId)
+}
+
 type VideoAwareModel =
   | {
       modelId: string

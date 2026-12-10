@@ -6,8 +6,9 @@ import type { DiscoveredProviderModel, ProviderProfile } from '@shared/types/dom
 import type { ProviderForm, ProviderModelDiscoveryInput } from '@shared/schemas/domain'
 import { providerFormSchema, providerModelDiscoverySchema } from '@shared/schemas/domain'
 import { FREE_PROVIDER_KEY } from '@shared/providers/free-models'
+import { resolveMediaTimeoutMs } from '@shared/media/timeout'
 import type { JsonStore } from '../services/storage'
-import type { AppMetadata } from '../services/metadata-store'
+import type { AppMetadata, ModelMeta } from '../services/metadata-store'
 import { NetworkError, NotFoundError, ValidationError } from '../services/errors'
 import {
   managedProviderApiKey,
@@ -66,6 +67,9 @@ import {
 import { isProtocolId } from '@shared/constants/protocols'
 import type { ProtocolId } from '@shared/constants/protocols'
 import { isVideoStudioModel } from '@shared/models/video-model'
+import { declaredVideoCapabilities, mergeVideoModelConfig } from '@shared/video/model-config'
+import { parseVideoModelConfig } from '@shared/schemas/video'
+import type { VideoModelConfig } from '@shared/video/types'
 import {
   findModelPreset,
   findProviderPreset,
@@ -80,7 +84,7 @@ import {
 } from '@shared/utils/base-url'
 import { gatewayAccountKey } from '@shared/providers/gateway'
 import { GatewayModelError, gatewayEndpoint, gatewayModel } from './gateway-models'
-import type { PiProviderConfig } from '@shared/types/pi'
+import type { PiModelsConfig, PiProviderConfig } from '@shared/types/pi'
 import {
   extractChatCompletionText,
   sanitizeGeneratedSvg,
@@ -88,6 +92,27 @@ import {
 } from './svg-image-fallback'
 
 const OPENAI_API_ORIGIN = 'https://api.openai.com'
+
+/**
+ * The video configuration of one model inside a models.json snapshot.
+ *
+ * A connection test already holds one snapshot, so it reads the block from
+ * there instead of re-reading the file: an endpoint and its credential stay
+ * bound to the same configuration.
+ */
+function videoConfigFromSnapshot(
+  providers: PiModelsConfig['providers'],
+  providerKey: string,
+  modelId: string,
+  meta: ModelMeta | undefined
+): VideoModelConfig | undefined {
+  const entry = providers[providerKey]?.models?.find((model) => model.id === modelId)
+  return mergeVideoModelConfig(parseVideoModelConfig(entry?.video), {
+    media: meta?.media,
+    t2v: meta?.capabilities?.video?.t2v,
+    i2v: meta?.capabilities?.video?.i2v
+  })
+}
 
 /** What the provider connection test needs from the video router. */
 export interface ProviderServiceVideoProbe {
@@ -112,6 +137,23 @@ export class ProviderService {
 
   useVideoProbe(probe: ProviderServiceVideoProbe): void {
     this.videoProbe = probe
+  }
+
+  /**
+   * The video configuration of one model.
+   *
+   * models.json is the source of truth (`models[].video`), so a model that the
+   * provider never lists is configured exactly like an imported one. The
+   * Pi-Harness metadata mirror is read only when the entry has no block yet.
+   */
+  async readVideoModelConfig(
+    providerKey: string,
+    modelId: string
+  ): Promise<VideoModelConfig | undefined> {
+    if (!providerKey || !modelId) return undefined
+    const { models } = await this.config.read()
+    const meta = (await this.metadata.read()).models[`${providerKey}::${modelId}`]
+    return videoConfigFromSnapshot(models.providers, providerKey, modelId, meta)
   }
 
   /** ChatGPT accounts are not models.json providers; their token is resolved here. */
@@ -1101,11 +1143,13 @@ export class ProviderService {
     }
 
     const stepPlan = !gptImage && isStepPlanImageApi(root)
+    const modelTimeout = (await this.readVideoModelConfig(input.providerKey, input.modelId))
+      ?.timeoutMs
     const controller = new AbortController()
     const unbind = bindImageCancellation(controller, cancellation)
     const timer = setTimeout(
       () => controller.abort(),
-      Math.min(provider.timeout ?? 120_000, 300_000)
+      resolveMediaTimeoutMs(modelTimeout, provider.timeout)
     )
     try {
       for (let attempt = 1; attempt <= IMAGE_REQUEST_MAX_ATTEMPTS; attempt += 1) {
@@ -1384,11 +1428,22 @@ export class ProviderService {
     // A video model speaks an async task API, not Chat Completions. Probing it
     // through the chat path reports a false `model_not_found`, so the video
     // router answers instead — read-only, using the same route it generates with.
-    const videoMeta = metadata.models[`${providerKey}::${modelId}`]
+    // The block comes from this test's own snapshot, so one read covers both the
+    // endpoint and what the model expects.
+    const videoConfig = videoConfigFromSnapshot(
+      snapshot.models.providers,
+      providerKey,
+      modelId,
+      metadata.models[`${providerKey}::${modelId}`]
+    )
+    const declaredVideo = declaredVideoCapabilities(videoConfig)
     if (
       !input.draft &&
       this.videoProbe &&
-      isVideoStudioModel({ modelId, capabilities: videoMeta?.capabilities })
+      isVideoStudioModel({
+        modelId,
+        capabilities: { video: declaredVideo }
+      })
     ) {
       const deadline = AbortSignal.timeout(Math.min(provider.timeout ?? 30_000, 120_000))
       const signal = cancellation ? AbortSignal.any([cancellation, deadline]) : deadline

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { onBeforeRouteLeave } from 'vue-router'
+import { onBeforeRouteLeave, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import type { InstructionDocument } from '@shared/agent-settings/schema'
 import { getApi } from '@renderer/composables/useApi'
@@ -10,7 +10,10 @@ import ScopePicker from './ScopePicker.vue'
 import SettingsFeedback from './SettingsFeedback.vue'
 import { useSettingsAction } from './useSettingsAction'
 const { t } = useI18n()
-const root = ref<string>(),
+const route = useRoute()
+// Entry from a project's context menu selects that project here.
+const requestedRoot = typeof route.query.root === 'string' ? route.query.root : undefined
+const root = ref<string | undefined>(requestedRoot),
   document = ref<InstructionDocument | null>(null),
   content = ref('')
 const { busy, error, message, run } = useSettingsAction()
@@ -53,10 +56,10 @@ onMounted(load)
 onBeforeRouteLeave(canLeave)
 </script>
 <template>
-  <div class="feature-stack">
+  <div class="feature-stack fill">
     <ScopePicker v-model="root" :disabled="busy" :before-change="canLeave" />
     <SettingsFeedback :busy="busy" :error="error" :message="message" />
-    <div class="feature-card">
+    <div class="feature-card fill">
       <h2>{{ t(root ? 'agentSettings.project' : 'agentSettings.global') }} · AGENTS.md</h2>
       <p class="feature-hint mb-2">
         {{
@@ -66,7 +69,7 @@ onBeforeRouteLeave(canLeave)
       <p v-if="document" class="feature-hint break-all mb-4 font-mono">{{ document.path }}</p>
       <textarea
         v-model="content"
-        class="feature-textarea min-h-[360px]"
+        class="feature-textarea"
         :aria-label="t('agentSettings.instructions')"
         :disabled="busy || !document"
         spellcheck="false"

@@ -1,11 +1,27 @@
 import { z } from 'zod'
 import {
+  OPENAI_VIDEO_REFERENCE_FORMS,
   VIDEO_FIELD_NAMES,
   VIDEO_MODES,
   VIDEO_PARAMETER_NAMES,
-  VIDEO_PROTOCOL_IDS
+  VIDEO_PROTOCOL_IDS,
+  type VideoModelConfig
 } from '../video/types'
 import { providerKeySchema } from './common'
+import { MAX_MEDIA_TIMEOUT_MS, MIN_MEDIA_TIMEOUT_MS } from '../media/timeout'
+import { MAX_VIDEO_PROMPT_LIMIT, MIN_VIDEO_PROMPT_LIMIT } from '../video/prompt-limit'
+
+export const mediaTimeoutSchema = z
+  .number()
+  .int()
+  .min(MIN_MEDIA_TIMEOUT_MS)
+  .max(MAX_MEDIA_TIMEOUT_MS)
+
+export const videoPromptLimitSchema = z
+  .number()
+  .int()
+  .min(MIN_VIDEO_PROMPT_LIMIT)
+  .max(MAX_VIDEO_PROMPT_LIMIT)
 
 const MAX_PROMPT = 8_000
 const MAX_SOURCE_IMAGE_BASE64 = 28_000_000
@@ -17,6 +33,7 @@ const ROUTED_PARAMETER_KEY =
   /^(model|prompt|duration|resolution|ratio|aspect_?ratio|generate_?audio|seed|size|image|img_?url|input_?reference|source_?image|first_?frame)$/i
 
 export const videoProtocolIdSchema = z.enum(VIDEO_PROTOCOL_IDS)
+export const openaiVideoReferenceSchema = z.enum(OPENAI_VIDEO_REFERENCE_FORMS)
 export const videoModeSchema = z.enum(VIDEO_MODES)
 
 /**
@@ -139,6 +156,9 @@ export const videoCustomJsonSchema = z
       (value) => value.includes('{taskId}'),
       'queryPath must contain {taskId}'
     ),
+    contentPath: sameOriginPathSchema
+      .refine((value) => value.includes('{taskId}'), 'contentPath must contain {taskId}')
+      .optional(),
     auth: z.enum(['bearer', 'header', 'query']).optional(),
     authName: z
       .string()
@@ -228,29 +248,102 @@ export const videoCapabilitySchema = z
   .object({ t2v: z.boolean(), i2v: z.boolean() })
   .strict()
 
+/**
+ * What one model accepts for a parameter. `values` lists the exact accepted
+ * values; `min`/`max` describe a range. Nothing here names a vendor: the
+ * model's own block decides, and an absent block keeps the shared default.
+ */
+export const videoNumberConstraintSchema = z
+  .object({
+    values: z.array(z.number().int().min(1).max(600)).max(64).optional(),
+    min: z.number().int().min(1).max(600).optional(),
+    max: z.number().int().min(1).max(600).optional()
+  })
+  .strict()
+  .superRefine((value, context) => {
+    if (value.min !== undefined && value.max !== undefined && value.min > value.max)
+      context.addIssue({ code: 'custom', message: 'min must not exceed max' })
+  })
+
+export const videoStringConstraintSchema = z
+  .object({
+    values: z.array(z.string().trim().min(1).max(32)).max(32).optional()
+  })
+  .strict()
+
+export const videoConstraintsSchema = z
+  .object({
+    duration: videoNumberConstraintSchema.optional(),
+    aspectRatio: videoStringConstraintSchema.optional(),
+    resolution: videoStringConstraintSchema.optional(),
+    size: videoStringConstraintSchema.optional()
+  })
+  .strict()
+
 /** Model form fields that describe media generation (Pi-Harness metadata only). */
 export const modelMediaFormSchema = z
   .object({
     image: z.boolean().optional(),
     video: videoCapabilitySchema.nullable().optional(),
     protocol: videoProtocolIdSchema.nullable().optional(),
+    /** Paid request timeout for this model's image/video calls; null uses the default. */
+    timeoutMs: mediaTimeoutSchema.nullable().optional(),
+    /** Video prompt ceiling for this model; null uses the default limit. */
+    maxPromptLength: videoPromptLimitSchema.nullable().optional(),
     /** Model-level parameter defaults; null clears them. */
     generationDefaults: videoParameterDefaultsSchema.nullable().optional(),
     /** Per-parameter override/omit rules; null clears them. */
     overrides: videoParameterOverridesSchema.nullable().optional(),
     /** Required when `protocol` is custom-json; null clears it. */
-    customJson: videoCustomJsonSchema.nullable().optional()
+    customJson: videoCustomJsonSchema.nullable().optional(),
+    /** How `openai-videos` carries the reference image; null uses `multipart`. */
+    openaiReference: openaiVideoReferenceSchema.nullable().optional(),
+    /** Accepted values for the routed parameters; null clears them. */
+    constraints: videoConstraintsSchema.nullable().optional()
   })
   .strict()
 
 export const videoModelMediaSchema = z
   .object({
     protocol: videoProtocolIdSchema.optional(),
+    timeoutMs: mediaTimeoutSchema.optional(),
+    maxPromptLength: videoPromptLimitSchema.optional(),
     generationDefaults: videoParameterDefaultsSchema.optional(),
     overrides: videoParameterOverridesSchema,
-    customJson: videoCustomJsonSchema.optional()
+    customJson: videoCustomJsonSchema.optional(),
+    openaiReference: openaiVideoReferenceSchema.optional(),
+    constraints: videoConstraintsSchema.optional()
   })
   .strict()
+
+/**
+ * `models[].video` in Pi's models.json. It is Pi-Harness's own block inside a
+ * Pi file, so unknown keys are preserved instead of rejected: an older or newer
+ * build may have written fields this one does not read.
+ */
+export const videoModelConfigSchema = z.looseObject({
+  t2v: z.boolean().optional(),
+  i2v: z.boolean().optional(),
+  protocol: videoProtocolIdSchema.optional(),
+  timeoutMs: mediaTimeoutSchema.optional(),
+  maxPromptLength: videoPromptLimitSchema.optional(),
+  generationDefaults: videoParameterDefaultsSchema.optional(),
+  overrides: videoParameterOverridesSchema,
+  customJson: videoCustomJsonSchema.optional(),
+  openaiReference: openaiVideoReferenceSchema.optional(),
+  constraints: videoConstraintsSchema.optional()
+})
+
+/**
+ * Reads a models.json `video` block. A malformed block is ignored rather than
+ * failing the whole file: Pi must still start, and the model simply behaves as
+ * if it had no video configuration.
+ */
+export function parseVideoModelConfig(raw: unknown): VideoModelConfig | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined
+  const parsed = videoModelConfigSchema.safeParse(raw)
+  return parsed.success ? (parsed.data as VideoModelConfig) : undefined
+}
 
 const sourceImageSchema = z
   .object({

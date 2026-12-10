@@ -34,8 +34,8 @@ describe('resolveVideoParameters', () => {
   })
 
   it('validates value shapes and the size/resolution exclusivity', () => {
-    expect(resolveVideoParameters({ call: { duration: 1 } }).errors).toEqual([
-      'duration must be a whole number of seconds between 2 and 30'
+    expect(resolveVideoParameters({ call: { duration: 0 } }).errors).toEqual([
+      'duration must be a whole number of seconds between 1 and 60'
     ])
     expect(resolveVideoParameters({ call: { seed: -1 } }).errors).toEqual([
       'seed must be a non-negative integer'
@@ -94,5 +94,63 @@ describe('validateVideoParameters', () => {
     ).toEqual([
       'The Stability video API only animates a source image; text-to-video is unavailable.'
     ])
+  })
+
+  it('checks the values a model declares instead of a shared range', () => {
+    expect(
+      validateVideoParameters({
+        protocol: 'openai-videos',
+        mode: 't2v',
+        capabilities: { t2v: true, i2v: false },
+        values: { duration: 8 },
+        constraints: { duration: { values: [30] } }
+      })
+    ).toEqual(['duration must be one of 30 for this model'])
+    expect(
+      validateVideoParameters({
+        protocol: 'openai-videos',
+        mode: 't2v',
+        capabilities: { t2v: true, i2v: false },
+        values: { duration: 30 },
+        constraints: { duration: { values: [30] } }
+      })
+    ).toEqual([])
+    expect(
+      validateVideoParameters({
+        protocol: 'openai-videos',
+        mode: 't2v',
+        capabilities: { t2v: true, i2v: false },
+        values: { duration: 20 },
+        constraints: { duration: { min: 4, max: 15 } }
+      })
+    ).toEqual(['duration must be between 4 and 15 for this model'])
+  })
+
+  it('refuses an aspect ratio or resolution the model does not accept', () => {
+    const constraints = {
+      aspectRatio: { values: ['16:9', '9:16'] },
+      resolution: { values: ['480p'] }
+    }
+    expect(
+      validateVideoParameters({
+        protocol: 'openai-videos',
+        mode: 't2v',
+        capabilities: { t2v: true, i2v: false },
+        values: { aspectRatio: '21:9', resolution: '1080p' },
+        constraints
+      })
+    ).toEqual([
+      'resolution must be one of 480p for this model',
+      'aspectRatio must be one of 16:9, 9:16 for this model'
+    ])
+    expect(
+      validateVideoParameters({
+        protocol: 'openai-videos',
+        mode: 't2v',
+        capabilities: { t2v: true, i2v: false },
+        values: { aspectRatio: '9:16', resolution: '480P' },
+        constraints
+      })
+    ).toEqual([])
   })
 })

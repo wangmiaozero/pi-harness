@@ -10,9 +10,14 @@ import {
   X
 } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
-import type { VideoSourceImage, VideoTaskView } from '@shared/video/types'
+import type {
+  VideoParameterConstraints,
+  VideoSourceImage,
+  VideoTaskView
+} from '@shared/video/types'
 import { isVideoStudioModel, resolveVideoCapabilities } from '@shared/models/video-model'
 import { parseVideoPrompt, videoPromptMatches } from '@shared/video/prompt-parameters'
+import { resolveVideoPromptLimit, videoPromptLength } from '@shared/video/prompt-limit'
 import {
   normalizeAssistantName,
   normalizeUserName
@@ -25,6 +30,7 @@ import { useVideoStudio, type VideoTimelineEntry } from '@renderer/features/vide
 import { useMediaSessions } from '@renderer/features/media-sessions/store'
 import {
   readVideoSourceImage,
+  sourceImageFromDataUrl,
   VIDEO_SOURCE_MIME_TYPES
 } from '@renderer/features/video-studio/source-image'
 import ComposerModelPicker from '@renderer/components/chat/ComposerModelPicker.vue'
@@ -98,7 +104,8 @@ const mode = computed<'t2v' | 'i2v'>(() => (studio.source ? 'i2v' : 't2v'))
 const modeAllowed = computed(() =>
   mode.value === 'i2v' ? capabilities.value.i2v : capabilities.value.t2v
 )
-const parsed = computed(() => parseVideoPrompt(studio.prompt))
+const selectedConstraints = computed(() => selectedDefinition.value?.video?.constraints)
+const parsed = computed(() => parseVideoPrompt(studio.prompt, selectedConstraints.value))
 const parsedChips = computed(() =>
   videoPromptMatches(parsed.value).map((match) => ({
     key: match.key,
@@ -108,16 +115,65 @@ const parsedChips = computed(() =>
         : match.value
   }))
 )
+/**
+ * The model's own accepted values, taken from its models.json `video` block.
+ * Absent blocks show nothing: there is no shared list to advertise.
+ */
+const constraintHints = computed(() => {
+  const constraints = selectedConstraints.value
+  if (!constraints) return []
+  const hints: { key: string; label: string }[] = []
+  const duration = constraints.duration
+  const durationText = duration?.values?.length
+    ? duration.values.join(' / ')
+    : duration?.min !== undefined || duration?.max !== undefined
+      ? `${duration?.min ?? ''}-${duration?.max ?? ''}`
+      : ''
+  if (durationText)
+    hints.push({
+      key: 'duration',
+      label: t('videoStudio.constraints.duration', {
+        values: `${durationText}${t('videoStudio.fields.durationUnit')}`
+      })
+    })
+  if (constraints.aspectRatio?.values?.length)
+    hints.push({
+      key: 'aspectRatio',
+      label: t('videoStudio.constraints.aspectRatio', {
+        values: constraints.aspectRatio.values.join(' / ')
+      })
+    })
+  if (constraints.resolution?.values?.length)
+    hints.push({
+      key: 'resolution',
+      label: t('videoStudio.constraints.resolution', {
+        values: constraints.resolution.values.join(' / ')
+      })
+    })
+  return hints
+})
 const blockedReason = computed(() => {
   if (!selectedDefinition.value || modeAllowed.value) return ''
   // Name the mode the model actually supports, not the one that was requested.
   return mode.value === 'i2v' ? 'videoStudio.blockedT2v' : 'videoStudio.blockedI2v'
 })
+/** Precheck: no attach button on a model that would only pay for text-to-video. */
+const i2vUnavailable = computed(() => !!selectedDefinition.value && !capabilities.value.i2v)
+/** Vendors reject a long prompt only after the paid task exists, so it is blocked here. */
+const promptLimit = computed(() =>
+  resolveVideoPromptLimit(selectedDefinition.value?.video?.maxPromptLength, true)
+)
+const promptLength = computed(() => videoPromptLength(studio.prompt))
+const promptOverLimit = computed(
+  () => promptLimit.value !== null && promptLength.value > promptLimit.value
+)
+
 const canSend = computed(
   () =>
     !!activeModel.value &&
     !studio.running &&
     !!studio.prompt.trim() &&
+    !promptOverLimit.value &&
     modeAllowed.value &&
     !!selectedProviderKey.value
 )
@@ -160,6 +216,15 @@ function modeLabel(entry: VideoTimelineEntry): string {
   return t(`videoStudio.modes.${entry.task?.mode ?? entry.mode}`)
 }
 
+/** What the create request actually carried, so a silent relay drop is visible. */
+function submitLabel(task: VideoTaskView): string {
+  const fields = task.submit?.fields ?? []
+  return t('videoStudio.submitFields', {
+    form: t(`videoStudio.submitForm.${task.submit?.form ?? 'json'}`),
+    fields: fields.length ? fields.join(', ') : t('videoStudio.submitNoFields')
+  })
+}
+
 async function scrollToLatest(): Promise<void> {
   await nextTick()
   const element = thread.value
@@ -200,6 +265,75 @@ function send(): void {
   // The turn keeps its own copy of the prompt and thumbnail.
   studio.prompt = ''
   clearSource()
+  void scrollToLatest()
+}
+
+/** The accepted values of a model that a restored turn refers to. */
+function constraintsFor(
+  providerKey: string,
+  modelId: string
+): VideoParameterConstraints | undefined {
+  const providerId = providers.items.find((provider) => provider.key === providerKey)?.id
+  if (!providerId) return undefined
+  return models.items.find(
+    (model) => model.providerId === providerId && model.modelId === modelId
+  )?.video?.constraints
+}
+
+/**
+ * A create request that never answered leaves a record without a task id, and
+ * the fingerprint guard refuses to pay twice for it. The only way forward is
+ * an explicit second attempt, so the turn offers one after the user has checked
+ * the provider's usage log.
+ */
+function canRegenerate(entry: VideoTimelineEntry): boolean {
+  return entry.task?.nextAction === 'check_usage_logs' && !studio.running
+}
+
+/**
+ * A turn can only be re-queried once the provider handed back a task id. A
+ * create request with an unknown outcome has none, so offering the read-only
+ * resume for it would be a button that cannot do anything.
+ */
+function canQuery(entry: VideoTimelineEntry): boolean {
+  return !!entry.task?.taskId
+}
+
+/** A hint without an action it can start is noise, so the block needs a button. */
+function hasReplyActions(entry: VideoTimelineEntry): boolean {
+  return canRegenerate(entry) || canQuery(entry)
+}
+
+async function regenerate(entry: VideoTimelineEntry): Promise<void> {
+  const task = entry.task
+  if (!task || studio.running) return
+  const prompt = (task.prompt || entry.prompt).trim()
+  if (!prompt) return
+  const hints = parseVideoPrompt(prompt, constraintsFor(task.providerKey, task.modelId))
+  // The composer was cleared when the turn was sent; the entry kept the picture.
+  const source = sourceImageFromDataUrl(entry.imageUrl) ?? studio.source
+  if (task.mode === 'i2v' && !source) {
+    studio.prompt = prompt
+    sourceError.value = 'videoStudio.regenerateNeedsImage'
+    return
+  }
+  await studio.run({
+    providerKey: task.providerKey,
+    modelId: task.modelId,
+    prompt,
+    mode: task.mode,
+    ...(source ? { sourceImage: source } : {}),
+    ...(entry.imageUrl ? { imageUrl: entry.imageUrl } : {}),
+    ...(hints.size ? { size: hints.size } : {}),
+    ...(hints.aspectRatio ? { aspectRatio: hints.aspectRatio } : {}),
+    ...(hints.resolution ? { resolution: hints.resolution } : {}),
+    ...(hints.duration !== undefined ? { duration: hints.duration } : {}),
+    generateAudio: studio.generateAudio,
+    ...(output.scope.value === 'project' && output.projectRoot.value
+      ? { target: { scope: 'project' as const, projectRoot: output.projectRoot.value } }
+      : { target: { scope: 'session' as const } }),
+    resubmit: true
+  })
   void scrollToLatest()
 }
 
@@ -290,6 +424,13 @@ onMounted(() => {
                 {{ entry.task.message }}
               </p>
               <p v-if="entry.task.error" class="video-studio__error">{{ entry.task.error }}</p>
+              <p
+                v-if="entry.task.submit"
+                class="video-studio__turn-meta"
+                :data-testid="`video-studio-submit-${entry.task.operationId}`"
+              >
+                {{ submitLabel(entry.task) }}
+              </p>
 
               <figure v-if="entry.task.mediaUrl" class="video-studio__video">
                 <video
@@ -306,12 +447,23 @@ onMounted(() => {
                 </figcaption>
               </figure>
 
-              <div v-if="entry.task.nextAction !== 'none'" class="video-studio__reply-actions">
+              <div v-if="hasReplyActions(entry)" class="video-studio__reply-actions">
                 <p v-if="nextActionLabel(entry.task)" class="video-studio__reply-copy">
                   {{ nextActionLabel(entry.task) }}
                 </p>
                 <Button
-                  v-if="entry.task.operationId"
+                  v-if="canRegenerate(entry)"
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  :data-testid="`video-studio-regenerate-${entry.task.operationId}`"
+                  @click="regenerate(entry)"
+                >
+                  <RefreshCw class="size-3.5" aria-hidden="true" />
+                  {{ t('videoStudio.regenerate') }}
+                </Button>
+                <Button
+                  v-if="canQuery(entry) && entry.task.operationId"
                   type="button"
                   variant="ghost"
                   size="sm"
@@ -355,8 +507,17 @@ onMounted(() => {
             type="button"
             variant="ghost"
             size="sm"
-            :aria-label="t(studio.source ? 'videoStudio.replaceImage' : 'videoStudio.selectImage')"
-            :title="t(studio.source ? 'videoStudio.replaceImage' : 'videoStudio.selectImage')"
+            :disabled="!capabilities.i2v"
+            :aria-label="
+              capabilities.i2v
+                ? t(studio.source ? 'videoStudio.replaceImage' : 'videoStudio.selectImage')
+                : t('videoStudio.blockedT2v')
+            "
+            :title="
+              capabilities.i2v
+                ? t(studio.source ? 'videoStudio.replaceImage' : 'videoStudio.selectImage')
+                : t('videoStudio.blockedT2v')
+            "
             data-testid="video-studio-attach"
             @click="fileInput?.click()"
           >
@@ -431,8 +592,34 @@ onMounted(() => {
           </Button>
         </div>
 
+        <p
+          v-if="i2vUnavailable"
+          class="video-studio__hint"
+          data-testid="video-studio-i2v-unavailable"
+        >
+          {{ t('videoStudio.i2vDisabled') }}
+        </p>
         <p v-if="blockedReason" class="video-studio__error" data-testid="video-studio-mode-blocked">
           {{ t(blockedReason) }}
+        </p>
+        <p v-if="promptOverLimit" class="video-studio__error" data-testid="video-studio-prompt-limit">
+          {{ t('videoStudio.promptTooLong', { limit: promptLimit }) }}
+        </p>
+        <p
+          v-else-if="promptLimit !== null && promptLength > 0"
+          class="video-studio__hint"
+          data-testid="video-studio-prompt-count"
+        >
+          {{ t('videoStudio.promptCount', { used: promptLength, limit: promptLimit }) }}
+        </p>
+        <p
+          v-if="constraintHints.length"
+          class="video-studio__hint"
+          data-testid="video-studio-constraints"
+        >
+          <span v-for="hint in constraintHints" :key="hint.key" class="video-studio__constraint">
+            {{ hint.label }}
+          </span>
         </p>
         <p v-if="sourceError" class="video-studio__error">{{ t(sourceError) }}</p>
       </form>
@@ -465,6 +652,11 @@ onMounted(() => {
 .video-studio__empty {
   font-size: 12.5px;
   color: var(--text-secondary);
+}
+.video-studio__constraint + .video-studio__constraint::before {
+  content: '·';
+  margin: 0 6px;
+  color: var(--text-tertiary);
 }
 .video-studio__empty {
   display: flex;

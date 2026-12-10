@@ -1,8 +1,15 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Check, Copy, Plus, Sparkles, Wand2, X } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 import { PROMPT_STUDIO_SPECS } from '@shared/prompt-studio/specs'
+import {
+  DEFAULT_PROMPT_STUDIO_PROMPT_LIMIT,
+  MAX_PROMPT_STUDIO_PROMPT_LIMIT,
+  MIN_PROMPT_STUDIO_PROMPT_LIMIT,
+  isValidPromptStudioPromptLimit,
+  promptCharacterLength
+} from '@shared/prompt-studio/limits'
 import { composeFinalPrompt } from '@shared/prompt-studio/final-output'
 import { resolveAppLocale } from '@shared/constants/language'
 import { promptStyleLabel } from '@renderer/i18n/prompt-studio-styles'
@@ -17,6 +24,7 @@ import {
 import { usePromptStudio } from '@renderer/features/prompt-studio/store'
 import { callApi, getApi } from '@renderer/composables/useApi'
 import Button from '@renderer/components/ui/Button.vue'
+import Input from '@renderer/components/ui/Input.vue'
 import Select from '@renderer/components/ui/Select.vue'
 import Textarea from '@renderer/components/ui/Textarea.vue'
 
@@ -26,6 +34,43 @@ const studio = usePromptStudio()
 const fileInput = ref<HTMLInputElement | null>(null)
 const copied = ref('')
 let copyTimer: ReturnType<typeof setTimeout> | undefined
+
+/** The limit field is typed as text so an empty box can mean "use the default". */
+const limitDraft = ref(String(studio.modelPromptLimit))
+const limitInvalid = ref(false)
+
+watch(
+  () => [studio.modelSlug, studio.modelPromptLimit] as const,
+  () => {
+    limitDraft.value = String(studio.modelPromptLimit)
+    limitInvalid.value = false
+  },
+  { immediate: true }
+)
+
+function commitPromptLimit(): void {
+  const text = String(limitDraft.value ?? '').trim()
+  if (!text) {
+    limitInvalid.value = false
+    studio.setPromptLimit(null)
+    limitDraft.value = String(studio.modelPromptLimit)
+    return
+  }
+  const value = Number(text)
+  if (!isValidPromptStudioPromptLimit(value)) {
+    limitInvalid.value = true
+    return
+  }
+  limitInvalid.value = false
+  studio.setPromptLimit(value)
+}
+
+const resultPromptLength = computed(() =>
+  studio.result ? promptCharacterLength(studio.result.prompt) : 0
+)
+const promptOverLimit = computed(
+  () => !!studio.result && resultPromptLength.value > studio.modelPromptLimit
+)
 
 const canAddImages = computed(() => studio.images.length < MAX_PROMPT_STUDIO_IMAGES)
 
@@ -159,6 +204,46 @@ onBeforeUnmount(() => {
           />
           <p v-if="activeSpec" class="prompt-studio__spec" data-testid="prompt-studio-spec-style">
             {{ activeStyleLabel }}
+          </p>
+        </div>
+
+        <div class="prompt-studio__limit">
+          <Input
+            v-model="limitDraft"
+            type="text"
+            inputmode="numeric"
+            :pattern="'[0-9]*'"
+            :label="t('promptStudio.promptLimit')"
+            :hint="t('promptStudio.promptLimitHint', { default: DEFAULT_PROMPT_STUDIO_PROMPT_LIMIT })"
+            :error="
+              limitInvalid
+                ? t('promptStudio.promptLimitInvalid', {
+                    min: MIN_PROMPT_STUDIO_PROMPT_LIMIT,
+                    max: MAX_PROMPT_STUDIO_PROMPT_LIMIT
+                  })
+                : undefined
+            "
+            data-testid="prompt-studio-prompt-limit"
+            @blur="commitPromptLimit"
+            @keydown.enter.prevent="commitPromptLimit"
+          />
+          <p
+            v-if="studio.result"
+            class="prompt-studio__limit-count"
+            :class="{ 'is-over': promptOverLimit }"
+            data-testid="prompt-studio-prompt-count"
+          >
+            {{
+              promptOverLimit
+                ? t('promptStudio.promptTooLong', {
+                    used: resultPromptLength,
+                    limit: studio.modelPromptLimit
+                  })
+                : t('promptStudio.promptCount', {
+                    used: resultPromptLength,
+                    limit: studio.modelPromptLimit
+                  })
+            }}
           </p>
         </div>
 
@@ -386,6 +471,21 @@ onBeforeUnmount(() => {
   font-size: 11px;
   line-height: 1.5;
   color: var(--text-tertiary);
+}
+.prompt-studio__limit {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+.prompt-studio__limit-count {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--text-tertiary);
+}
+.prompt-studio__limit-count.is-over {
+  color: var(--error);
 }
 /* Fill the rest of the left panel; the pickers above never shrink for it. */
 .prompt-studio__description {

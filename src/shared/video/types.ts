@@ -10,8 +10,12 @@
  * format" setting to keep in sync with it. Only `custom-json` needs extra
  * configuration, because the user describes that mapping themselves.
  *
- * These types never reach Pi's models.json: video routing is Pi-Harness-only
- * metadata, so Pi's agent loop cannot be pointed at a video endpoint.
+ * A model's configuration is stored as the `video` block on its own models.json
+ * entry (`VideoModelConfig`), so a model that a provider never lists is
+ * configured exactly like an imported one. Pi ignores that block: it only reads
+ * `api` / `baseUrl` / `models[].id`, so its agent loop cannot be pointed at a
+ * video endpoint. Older builds kept the same block in Pi-Harness metadata and
+ * that copy is still read as a fallback.
  */
 
 export const VIDEO_PROTOCOL_IDS = [
@@ -33,6 +37,23 @@ export type VideoProtocolId = (typeof VIDEO_PROTOCOL_IDS)[number]
 
 export const VIDEO_MODES = ['t2v', 'i2v'] as const
 export type VideoMode = (typeof VIDEO_MODES)[number]
+
+/**
+ * How an `openai-videos` create request carries the reference image.
+ *
+ * `multipart` is Sora's own shape: `/v1/videos` takes `input_reference` as an
+ * uploaded file part. Relays that proxy Kling/Vidu/Seedance behind the same
+ * path often reject or drop that field, so the image may instead be sent as a
+ * JSON `input_reference` string in the same body.
+ */
+export const OPENAI_VIDEO_REFERENCE_FORMS = ['multipart', 'json'] as const
+export type OpenAiVideoReferenceForm = (typeof OPENAI_VIDEO_REFERENCE_FORMS)[number]
+
+/** What a create request actually carried: field names only, never values. */
+export interface VideoSubmitShape {
+  form: 'json' | 'multipart'
+  fields: string[]
+}
 
 export interface VideoCapabilities {
   t2v: boolean
@@ -86,6 +107,12 @@ export interface VideoCustomJsonConfig {
   createPath: string
   /** Same-origin relative path, must contain `{taskId}`. */
   queryPath: string
+  /**
+   * Same-origin relative path holding the finished artifact, must contain
+   * `{taskId}`. Used when a completed status carries no result URL — an
+   * OpenAI-style relay that only serves the bytes back from its own endpoint.
+   */
+  contentPath?: string
   auth?: 'bearer' | 'header' | 'query'
   /** Header or query parameter name carrying the credential. Defaults per auth. */
   authName?: string
@@ -111,12 +138,61 @@ export interface VideoCustomJsonConfig {
   }
 }
 
-/** Model-scoped media routing/parameters. Pi-Harness metadata only. */
+/**
+ * What a model accepts for one parameter, as declared in its own config.
+ *
+ * The app has no opinion of its own: a vendor that only takes 30 seconds, or
+ * only 16:9 and 9:16, says so here. An absent block keeps the shared default.
+ */
+export interface VideoNumberConstraint {
+  /** Exact accepted values; when present, `min`/`max` are only documentation. */
+  values?: number[]
+  min?: number
+  max?: number
+}
+
+export interface VideoStringConstraint {
+  /** Exact accepted values, compared case-insensitively. */
+  values?: string[]
+}
+
+export interface VideoParameterConstraints {
+  duration?: VideoNumberConstraint
+  aspectRatio?: VideoStringConstraint
+  resolution?: VideoStringConstraint
+  size?: VideoStringConstraint
+}
+
+/** Defaults used only when a model's config declares no constraint at all. */
+export const DEFAULT_VIDEO_DURATION_MIN = 1
+export const DEFAULT_VIDEO_DURATION_MAX = 60
+
+/**
+ * Model-scoped media routing/parameters, stored in models.json under the
+ * model's `video` key and mirrored in Pi-Harness metadata for older builds.
+ */
 export interface VideoModelMedia {
   protocol?: VideoProtocolId
+  /** Paid request timeout in ms, shared by image and video models. */
+  timeoutMs?: number
+  /** Vendor prompt ceiling for this video model; absent uses the shared default. */
+  maxPromptLength?: number
   generationDefaults?: VideoParameterDefaults
   overrides?: VideoParameterOverrides
   customJson?: VideoCustomJsonConfig
+  /** How `openai-videos` carries the reference image; absent means `multipart`. */
+  openaiReference?: OpenAiVideoReferenceForm
+  /** Accepted values for the parameters this model routes. */
+  constraints?: VideoParameterConstraints
+}
+
+/**
+ * The model's complete video configuration: its capabilities plus everything
+ * needed to send one request, written to models.json as `models[].video`.
+ */
+export interface VideoModelConfig extends VideoModelMedia {
+  t2v?: boolean
+  i2v?: boolean
 }
 
 export type VideoUpstreamStatus = 'queued' | 'running' | 'completed' | 'failed' | 'cancelled' | 'unknown'
@@ -153,6 +229,8 @@ export interface VideoTaskView {
   message: string | null
   error: string | null
   nextAction: VideoNextAction
+  /** Field names the create request carried; null before one was built. */
+  submit: VideoSubmitShape | null
   /** `pi-media://video/<operationId>` once saved and served by Main. */
   mediaUrl: string | null
   savedTo: string | null

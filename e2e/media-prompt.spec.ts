@@ -47,6 +47,19 @@ test('media tabs put Prompt before Images and list every model family', async ({
   await page.getByRole('option', { name: 'Veo' }).click()
   await expect(studio.getByTestId('prompt-studio-spec-style')).toContainText('摄影段在最前')
 
+  // Every target model starts at 2500 characters and keeps its own ceiling.
+  const limit = studio.getByTestId('prompt-studio-prompt-limit')
+  await expect(limit).toHaveValue('2500')
+  await limit.fill('1200')
+  await limit.blur()
+  await expect(limit).toHaveValue('1200')
+  await model.click()
+  await page.getByRole('option', { name: 'Midjourney' }).click()
+  await expect(limit).toHaveValue('2500')
+  await model.click()
+  await page.getByRole('option', { name: 'Veo' }).click()
+  await expect(limit).toHaveValue('1200')
+
   await studio.getByTestId('prompt-studio-description').fill('一只猫在窗台上看雨')
   await expect(studio.getByTestId('prompt-studio-generate')).toBeEnabled()
   await studio.getByTestId('prompt-studio-generate').click()
@@ -139,6 +152,8 @@ test('writes the prompt with the LLM picked in the writer list', async ({ page, 
     await expect(studio.getByTestId('prompt-studio-field-prompt')).toContainText(
       'a cat on a windowsill watching the rain'
     )
+    // The counter shows the prompt length against its per-model ceiling.
+    await expect(studio.getByTestId('prompt-studio-prompt-count')).toContainText('/ 2500')
     // The first card is the one-shot paste target: one complete JSON payload.
     const final = studio.getByTestId('prompt-studio-field-final')
     await expect(final).toContainText('"prompt": "a cat on a windowsill watching the rain"')

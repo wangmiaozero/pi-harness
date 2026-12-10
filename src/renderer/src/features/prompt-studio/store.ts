@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
-import { ref, shallowRef } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 import { PROMPT_STUDIO_SPECS } from '@shared/prompt-studio/specs'
+import { isValidPromptStudioPromptLimit } from '@shared/prompt-studio/limits'
 import {
   MAX_PROMPT_STUDIO_IMAGES,
   type PromptStudioImage,
@@ -11,6 +12,12 @@ import type { AppLocale } from '@shared/constants/language'
 import { callApi, getApi, getErrorMessage } from '@renderer/composables/useApi'
 import { i18n } from '@renderer/i18n'
 import { readPromptImage } from './image-files'
+import {
+  promptLimitForModel,
+  readPromptLimits,
+  writePromptLimits,
+  type PromptLimitOverrides
+} from './prompt-limits'
 import {
   MAX_PROMPT_HISTORY,
   clearPromptHistory,
@@ -39,6 +46,10 @@ export interface PromptWriterModel {
  */
 export const usePromptStudio = defineStore('prompt-studio', () => {
   const modelSlug = ref(PROMPT_STUDIO_SPECS[0]!.slug)
+  /** Per-target-model prompt ceilings; a missing key means the default 2500. */
+  const promptLimits = ref<PromptLimitOverrides>(readPromptLimits())
+  /** The ceiling applied to the currently selected target model. */
+  const modelPromptLimit = computed(() => promptLimitForModel(promptLimits.value, modelSlug.value))
   /** `providerKey/modelId` of the writer model; empty means the active model. */
   const writerModelKey = ref('')
   const writerModels = shallowRef<PromptWriterModel[]>([])
@@ -176,6 +187,19 @@ export const usePromptStudio = defineStore('prompt-studio', () => {
     return i18n.global.locale.value as AppLocale
   }
 
+  /** `null` restores the default; an unusable value is ignored. */
+  function setPromptLimit(value: number | null): void {
+    const next = { ...promptLimits.value }
+    if (value === null) {
+      delete next[modelSlug.value]
+    } else {
+      if (!isValidPromptStudioPromptLimit(value)) return
+      next[modelSlug.value] = value
+    }
+    promptLimits.value = next
+    writePromptLimits(next)
+  }
+
   function reset(): void {
     description.value = ''
     instruction.value = ''
@@ -224,6 +248,7 @@ export const usePromptStudio = defineStore('prompt-studio', () => {
           modelSlug: modelSlug.value,
           description: text,
           targetLanguage: locale(),
+          maxPromptLength: modelPromptLimit.value,
           ...(images.value.length ? { images: images.value } : {}),
           ...(writer ? { writer } : {})
         })
@@ -252,6 +277,7 @@ export const usePromptStudio = defineStore('prompt-studio', () => {
           modelSlug: modelSlug.value,
           description: description.value.trim(),
           targetLanguage: locale(),
+          maxPromptLength: modelPromptLimit.value,
           result: {
             prompt: current.prompt,
             translation: current.translation,
@@ -283,6 +309,9 @@ export const usePromptStudio = defineStore('prompt-studio', () => {
 
   return {
     modelSlug,
+    promptLimits,
+    modelPromptLimit,
+    setPromptLimit,
     writerModelKey,
     writerModels,
     description,

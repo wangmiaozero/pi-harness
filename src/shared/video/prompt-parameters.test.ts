@@ -37,10 +37,32 @@ describe('parseVideoPrompt', () => {
     })
   })
 
-  it('clamps out-of-range durations instead of sending them', () => {
-    expect(parseVideoPrompt('a one second flash').duration).toBeUndefined()
-    expect(parseVideoPrompt('45 秒长镜头').duration).toBeUndefined()
+  it('drops a duration the model does not accept instead of sending it', () => {
+    expect(parseVideoPrompt('0 秒长镜头').duration).toBeUndefined()
+    expect(parseVideoPrompt('90 秒长镜头').duration).toBeUndefined()
     expect(parseVideoPrompt('30s').duration).toBe(30)
+  })
+
+  it('follows a model-declared duration list', () => {
+    const constraints = { duration: { values: [30] } }
+    expect(parseVideoPrompt('8 秒，镜头缓慢推进', constraints).duration).toBeUndefined()
+    expect(parseVideoPrompt('30 秒，镜头缓慢推进', constraints).duration).toBe(30)
+    expect(parseVideoPrompt('45 秒', { duration: { min: 4, max: 15 } }).duration).toBeUndefined()
+    expect(parseVideoPrompt('12 秒', { duration: { min: 4, max: 15 } }).duration).toBe(12)
+  })
+
+  it('follows a model-declared aspect ratio and resolution list', () => {
+    const constraints = { aspectRatio: { values: ['16:9', '9:16'] }, resolution: { values: ['480p'] } }
+    expect(parseVideoPrompt('竖屏 1080p', constraints)).toEqual({ aspectRatio: '9:16' })
+    expect(parseVideoPrompt('cinematic 4k', constraints)).toEqual({})
+    expect(parseVideoPrompt('21:9 480p', constraints)).toEqual({ resolution: '480p' })
+  })
+
+  it('drops a size the model does not accept', () => {
+    expect(parseVideoPrompt('1280x720', { size: { values: ['1920x1080'] } })).toEqual({})
+    expect(parseVideoPrompt('1920x1080', { size: { values: ['1920x1080'] } })).toEqual({
+      size: '1920x1080'
+    })
   })
 
   it('returns nothing when the prompt has no hints', () => {

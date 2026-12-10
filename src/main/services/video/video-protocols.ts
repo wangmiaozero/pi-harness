@@ -10,10 +10,12 @@
  */
 
 import type {
+  OpenAiVideoReferenceForm,
   VideoCustomJsonConfig,
   VideoParameterName,
   VideoParameterValue,
   VideoProtocolId,
+  VideoSubmitShape,
   VideoUpstreamStatus
 } from '@shared/video/types'
 
@@ -28,7 +30,11 @@ export interface VideoRoute {
   authHeader: boolean
   /** The provider is meant to run without a credential (local endpoints). */
   localNoAuth?: boolean
+  /** Resolved paid-request timeout (create/status); set by VideoService. */
+  timeoutMs?: number
   customJson?: VideoCustomJsonConfig
+  /** How `openai-videos` carries the reference image; absent means `multipart`. */
+  openaiReference?: OpenAiVideoReferenceForm
 }
 
 export interface VideoSubmitInput {
@@ -54,6 +60,30 @@ export interface VideoRequestPlan {
 export interface VideoSubmitOutcome {
   taskId: string | null
   status: VideoUpstreamStatus
+}
+
+/**
+ * Field names a create request carried, for the task record.
+ *
+ * Only names are returned: a body holds the base64 reference image and the
+ * prompt, and a record is persisted to disk under the user's profile.
+ */
+export function describeVideoSubmit(plan: VideoRequestPlan): VideoSubmitShape {
+  const body = plan.body
+  if (body instanceof FormData) {
+    return { form: 'multipart', fields: [...new Set([...body.keys()])] }
+  }
+  if (typeof body === 'string') {
+    try {
+      const parsed: unknown = JSON.parse(body)
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return { form: 'json', fields: Object.keys(parsed) }
+      }
+    } catch {
+      /* a body that is not JSON carries no field names to report */
+    }
+  }
+  return { form: 'json', fields: [] }
 }
 
 export interface VideoQueryOutcome {
@@ -323,6 +353,17 @@ export function buildVideoSubmit(route: VideoRoute, input: VideoSubmitInput): Vi
       if (typeof p.duration === 'number') fields.seconds = String(p.duration)
       if (size) fields.size = size
       if (typeof p.seed === 'number') fields.seed = String(p.seed)
+      // A relay that proxies Kling/Vidu behind `/v1/videos` may only accept the
+      // image as a JSON string, so the shape is a model setting, not a guess.
+      if (input.sourceImageDataUrl && route.openaiReference === 'json') {
+        fields.input_reference = input.sourceImageDataUrl
+        return {
+          url: root(route, '/videos'),
+          method: 'POST',
+          headers,
+          body: JSON.stringify(fields)
+        }
+      }
       const reference = input.sourceImageDataUrl ? splitDataUrl(input.sourceImageDataUrl) : null
       // A local frame cannot be a JSON string here: `/v1/videos` takes
       // `input_reference` as an uploaded file part, so the whole body becomes
@@ -341,7 +382,6 @@ export function buildVideoSubmit(route: VideoRoute, input: VideoSubmitInput): Vi
         }
         return { url: root(route, '/videos'), method: 'POST', headers: uploadHeaders, body: form }
       }
-      if (input.sourceImageDataUrl) fields.input_reference = input.sourceImageDataUrl
       return {
         url: root(route, '/videos'),
         method: 'POST',
@@ -635,6 +675,23 @@ export function buildVideoProbe(route: VideoRoute, taskId: string): VideoRequest
 }
 
 /**
+ * Body-level codes that mean "this task does not exist".
+ *
+ * A vendor answering one of these has already accepted the credential, so the
+ * answer proves the route is reachable. Anything else proves nothing.
+ */
+function notFoundCodes(route: VideoRoute): string[] {
+  return [
+    ...GENERIC_STATES.failed,
+    'not_found',
+    'task_not_found',
+    'task_not_exist',
+    'invalid_task_id',
+    ...(route.customJson?.states?.failed ?? [])
+  ]
+}
+
+/**
  * Classify a probe answer. Never invents a success from an unknown body.
  *
  * A rejection only proves the video route when the request actually carried a
@@ -651,8 +708,13 @@ export function parseVideoProbeResponse(
   if (httpStatus === 401 || httpStatus === 403 || httpStatus === 404) return 'rejected'
   // MiniMax reports an unknown task id as a client error rather than a 404.
   if (route.protocol === 'minimax' && (httpStatus === 400 || httpStatus === 422)) return 'rejected'
-  if (httpStatus !== 200) return 'unreadable'
-  // Some vendors answer an unknown task id with 200 and a body-level code.
+  // A gateway built on New API answers a missing task with 400 and
+  // `{"code":"task_not_exist"}` instead of a 404, so only that body code — not
+  // the status code alone — is allowed to prove the credential was accepted.
+  if (httpStatus !== 200) {
+    if (route.protocol !== 'openai-videos' || httpStatus !== 400) return 'unreadable'
+  }
+  // Some vendors answer an unknown task id with a body-level code.
   const config = route.customJson
   const code = asString(
     readPath(payload, 'error.code') ??
@@ -661,9 +723,7 @@ export function parseVideoProbeResponse(
       (config?.response.error ? readPath(payload, config.response.error) : undefined)
   )
   if (!code) return 'unreadable'
-  const declared = config?.states?.failed ?? []
-  const rejections = [...GENERIC_STATES.failed, 'not_found', 'task_not_found', 'invalid_task_id', ...declared]
-  return rejections.some((entry) => entry.toLowerCase() === code.toLowerCase())
+  return notFoundCodes(route).some((entry) => entry.toLowerCase() === code.toLowerCase())
     ? 'rejected'
     : 'unreadable'
 }
@@ -1003,15 +1063,25 @@ export function parseVideoQuery(
         config.response.status ? readPath(payload, config.response.status) : undefined,
         config.states
       )
+      const direct = safeResultUrl(
+        config.response.resultUrl ? readPath(payload, config.response.resultUrl) : undefined
+      )
+      // A relay may hand back only the task, never an artifact URL, and serve
+      // the bytes from its own endpoint. That endpoint still needs the key.
+      const taskId =
+        context.taskId ?? asString(readPath(payload, config.response.taskId))
+      const contentUrl =
+        status === 'completed' && !direct && taskId && config.contentPath
+          ? root(route, config.contentPath.replace('{taskId}', encodeURIComponent(taskId)))
+          : null
       return {
         ...none,
         status,
         progress: progressOf(
           config.response.progress ? readPath(payload, config.response.progress) : undefined
         ),
-        resultUrl: safeResultUrl(
-          config.response.resultUrl ? readPath(payload, config.response.resultUrl) : undefined
-        ),
+        resultUrl: direct ?? contentUrl,
+        resultRequiresAuth: Boolean(contentUrl),
         error: asString(
           config.response.error ? readPath(payload, config.response.error) : undefined
         )
