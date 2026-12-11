@@ -34,7 +34,7 @@ function toGitPath(filePath: string): string {
 export class GitService {
   constructor(private readonly access: FileAccessService) {}
 
-  async status(cwd: string): Promise<GitStatusResponse> {
+  async status(cwd: string, options: { pathsOnly?: boolean } = {}): Promise<GitStatusResponse> {
     const realCwd = await this.access.assertAllowed(cwd, { mustExist: true })
     let repositoryRoot: string | null = null
     try {
@@ -52,21 +52,34 @@ export class GitService {
     let numstat: string
     let branch: string | null
     try {
-      ;[porcelain, numstat, branch] = await Promise.all([
-        gitExec(repositoryRoot, ['status', '--porcelain=v1', '-z', '--untracked-files=all']),
-        gitExec(repositoryRoot, [
-          'diff',
-          '--no-color',
-          '--no-ext-diff',
-          '--numstat',
-          'HEAD',
+      if (options.pathsOnly) {
+        porcelain = await gitExec(realCwd, [
+          'status',
+          '--porcelain=v1',
+          '-z',
+          '--untracked-files=all',
           '--',
           '.'
-        ]).catch(() => ''),
-        gitExec(repositoryRoot, ['rev-parse', '--abbrev-ref', 'HEAD'])
-          .then((value) => value.trim() || null)
-          .catch(() => null)
-      ])
+        ])
+        numstat = ''
+        branch = null
+      } else {
+        ;[porcelain, numstat, branch] = await Promise.all([
+          gitExec(repositoryRoot, ['status', '--porcelain=v1', '-z', '--untracked-files=all']),
+          gitExec(repositoryRoot, [
+            'diff',
+            '--no-color',
+            '--no-ext-diff',
+            '--numstat',
+            'HEAD',
+            '--',
+            '.'
+          ]).catch(() => ''),
+          gitExec(repositoryRoot, ['rev-parse', '--abbrev-ref', 'HEAD'])
+            .then((value) => value.trim() || null)
+            .catch(() => null)
+        ])
+      }
     } catch (error) {
       if (isNotAGitRepository(error)) {
         return {
@@ -83,7 +96,7 @@ export class GitService {
     const entries = parseGitPorcelainV1(porcelain)
     const files = entries.flatMap((entry) => {
       const filePath = path.resolve(repositoryRoot!, entry.path)
-      if (!isPathWithin(filePath, realCwd) && !isPathWithin(filePath, repositoryRoot!)) return []
+      if (!isPathWithin(filePath, options.pathsOnly ? realCwd : repositoryRoot!)) return []
       const classified = classifyGitStatus(entry)
       return [
         {

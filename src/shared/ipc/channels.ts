@@ -284,6 +284,7 @@ export const IPC_INVOKE = {
   workspaceOpenFile: invoke('workspace:open-file'),
   workspaceSave: invoke('workspace:save'),
   workspaceSearch: invoke('workspace:search'),
+  workspaceSearchMentions: invoke('workspace:search-mentions'),
   workspaceOpenTerminal: invoke('workspace:open-terminal'),
   workspaceRelocateFolder: invoke('workspace:relocate-folder'),
   workspaceListRecent: invoke('workspace:list-recent'),

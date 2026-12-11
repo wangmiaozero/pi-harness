@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
-import type { AgentImageAttachment } from '@shared/types/workspace'
+import type { DraftProjectReference } from '../components/chat/composer-mention'
+import type { AgentImageAttachment, PromptAgentInput } from '@shared/types/workspace'
 import type { AgentMode } from '@shared/workspace/agent-mode'
 import type { ToolPreset } from '@shared/workspace/tool-presets'
 import { useAgentStore } from './agent'
@@ -13,6 +14,7 @@ export interface QueuedComposerDraft {
   skill: string | null
   images: ChatDraftImage[]
   mode: AgentMode
+  references?: { cwd: string; items: DraftProjectReference[] }
 }
 
 /** The prompt exactly as it will be sent to Pi. */
@@ -21,6 +23,7 @@ export interface QueuedComposerRequest {
   displayText: string
   images: AgentImageAttachment[]
   preset: ToolPreset
+  projectReferences?: PromptAgentInput['projectReferences']
 }
 
 export interface QueuedComposerMessage {
@@ -108,7 +111,8 @@ export const useComposerQueueStore = defineStore('composerQueue', () => {
         item.request.images,
         item.request.displayText,
         permission.modeFor(sessionId),
-        busyBehavior
+        busyBehavior,
+        ...(item.request.projectReferences ? [item.request.projectReferences] : [])
       )
     } catch {
       // A thrown send is this send's own failure; do not read the shared error,

@@ -195,6 +195,11 @@ export class PiHarnessAdapter implements HarnessAdapter {
     return mapHarnessSession(this.requireLive(sessionId).inner)
   }
 
+  getSessionCwd(sessionId: string): string | undefined {
+    const wrapper = this.agent.get(sessionId)
+    return wrapper?.isAlive() ? wrapper.inner.sessionManager.getCwd() : undefined
+  }
+
   async getSessionLeaf(sessionId: string): Promise<string | null | undefined> {
     const wrapper = this.agent.get(sessionId)
     return wrapper?.isAlive() ? wrapper.inner.sessionManager.getLeafId() : undefined

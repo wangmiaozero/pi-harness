@@ -96,6 +96,7 @@ import type {
 } from '../types/workspace'
 import type { FixedToolPreset } from '../workspace/tool-presets'
 import type { PermissionMode } from '../workspace/permission-mode'
+import type { ProjectMentionSearch, ProjectMentionResult } from '../workspace/project-reference'
 import type { AgentMode } from '../workspace/agent-mode'
 import type {
   AgentHandoff,
@@ -1285,6 +1286,7 @@ export interface PiSwitchAPI {
       workspaceFile?: string | null
     }): Promise<AgentWorkspace>
     search(query: string, scope?: FileSearchScope, folderId?: string): Promise<FileSearchHit[]>
+    searchMentions(input: ProjectMentionSearch): Promise<ProjectMentionResult[]>
     openInTerminal(directory: string): Promise<void>
     relocateFolder(folderId: string, path: string): Promise<AgentWorkspace>
     listRecent(): Promise<RecentWorkspace[]>

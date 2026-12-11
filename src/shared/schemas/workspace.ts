@@ -13,6 +13,7 @@ import {
 } from '../workspace/image-attachments'
 import { TEXT_EDIT_MAX_BYTES } from '../workspace/file-types'
 import { chatGptVerifySchema } from './ipc'
+import { isProjectReferencePath, MAX_PROJECT_REFERENCES } from '../workspace/project-reference'
 import { isChatSlashCommandName } from '../workspace/slash-command'
 
 export const sessionIdSchema = z.string().min(1).max(128)
@@ -80,12 +81,35 @@ export const startAgentSessionSchema = z
     'ChatGPT default routing is only available for a new session'
   )
 
+const projectReferenceKindSchema = z.enum(['file', 'directory'])
+const projectReferenceSchema = z.strictObject({
+  kind: projectReferenceKindSchema,
+  path: z.string().refine(isProjectReferencePath, 'Expected a project-relative path')
+})
+
+export const projectMentionSearchSchema = z.strictObject({
+  cwd: cwdSchema,
+  sessionId: sessionIdSchema.optional(),
+  query: z
+    .string()
+    .max(512)
+    .refine((value) => !value.includes('\0')),
+  kind: projectReferenceKindSchema.optional(),
+  recent: z.array(projectReferenceSchema).max(MAX_PROJECT_REFERENCES).optional()
+})
+
 export const promptAgentSchema = z
   .object({
     sessionId: sessionIdSchema,
     message: z.string().max(200_000),
     images: z.array(agentImageSchema).max(MAX_ATTACHED_IMAGES).optional(),
-    streamingBehavior: z.enum(['steer', 'followUp']).optional()
+    streamingBehavior: z.enum(['steer', 'followUp']).optional(),
+    projectReferences: z
+      .strictObject({
+        cwd: cwdSchema,
+        items: z.array(projectReferenceSchema).min(1).max(MAX_PROJECT_REFERENCES)
+      })
+      .optional()
   })
   .refine((input) => input.message.trim().length > 0 || Boolean(input.images?.length), {
     message: 'message or image is required'

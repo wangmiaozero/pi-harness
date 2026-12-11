@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
@@ -245,5 +245,58 @@ it('reports only missing folders among roots the app already knows', async () =>
     ])
   } finally {
     await rm(base, { recursive: true, force: true })
+  }
+})
+
+it('scopes mention search and prompt references to the runtime working directory', async () => {
+  const cwd = await realpath(await mkdtemp(path.join(tmpdir(), 'pi-harness-mention-ipc-')))
+  try {
+    await writeFile(path.join(cwd, 'file.txt'), 'fixture')
+    const handlers = new Map<string, (...args: unknown[]) => Promise<unknown>>()
+    const prompt = vi.fn<WorkspaceServices['agent']['prompt']>(async () => undefined)
+    registerWorkspaceIpc(
+      {
+        handle: (channel: string, handler: (...args: unknown[]) => Promise<unknown>) =>
+          handlers.set(channel, handler)
+      } as unknown as IpcHandleRegistrar,
+      async (fn) => ({ ok: true, data: await fn() }),
+      {
+        agent: { getSessionCwd: () => cwd, prompt },
+        access: { assertAllowed: realpath },
+        git: { status: async () => null }
+      } as unknown as WorkspaceServices
+    )
+    const search = handlers.get(IPC_INVOKE.workspaceSearchMentions)!
+    const send = handlers.get(IPC_INVOKE.agentPrompt)!
+    const sessionId = 'fixture-session'
+    await expect(search(null, { cwd, sessionId, query: '', extra: true })).rejects.toThrow(
+      'Invalid project reference search'
+    )
+    await expect(search(null, { cwd: path.dirname(cwd), sessionId, query: '' })).rejects.toThrow(
+      'does not match'
+    )
+    await expect(search(null, { cwd, sessionId, query: 'file' })).resolves.toEqual({
+      ok: true,
+      data: [{ kind: 'file', path: 'file.txt', group: 'project' }]
+    })
+    const projectReferences = { cwd, items: [{ kind: 'file', path: 'file.txt' }] }
+    for (const relative of ['../file.txt', '/file.txt', 'C:\\file.txt']) {
+      await expect(
+        send(null, {
+          sessionId,
+          message: 'Check',
+          projectReferences: { cwd, items: [{ kind: 'file', path: relative }] }
+        })
+      ).rejects.toThrow('Invalid prompt')
+    }
+    expect(prompt).not.toHaveBeenCalled()
+    await send(null, { sessionId, message: '/skill:review Check @file.txt', projectReferences })
+    expect(prompt).toHaveBeenCalledExactlyOnceWith(
+      sessionId,
+      '/skill:review Check @file.txt\n\nProject references (relative to the working directory):\n- File: "file.txt"',
+      { images: undefined, streamingBehavior: undefined }
+    )
+  } finally {
+    await rm(cwd, { recursive: true, force: true })
   }
 })

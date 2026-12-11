@@ -1,3 +1,8 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import http from 'node:http'
+import { execFileSync } from 'node:child_process'
+import type { ElectronApplication, Page } from '@playwright/test'
 import { test, expect } from './fixtures'
 
 test('mentions installed Skills from the workspace composer', async ({ page }) => {
@@ -235,5 +240,203 @@ test('keeps maximum thinking effects inside the model panel without blank scroll
     expect(metrics.scrollHeight).toBeLessThanOrEqual(metrics.height + 1)
     await page.screenshot({ path: testInfo.outputPath(`thinking-panel-${size.width}.png`) })
     await page.keyboard.press('Escape')
+  }
+})
+
+async function importProject(page: Page, electronApp: ElectronApplication, root: string) {
+  await electronApp.evaluate(({ dialog }, selected) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [selected] })
+  }, root)
+  const button = page.getByTestId('workspace-import-project')
+  await button.click()
+  await expect(button).toBeEnabled()
+}
+
+test('selects project references with the keyboard and restores each project draft', async ({
+  page,
+  electronApp,
+  workspaceRoot
+}) => {
+  const first = path.join(workspaceRoot, 'alpha')
+  const second = path.join(workspaceRoot, 'beta')
+  fs.mkdirSync(path.join(first, 'app'), { recursive: true })
+  fs.mkdirSync(path.join(first, 'tools'))
+  fs.mkdirSync(second)
+  fs.writeFileSync(path.join(first, 'app', 'logic.ts'), 'alpha')
+  fs.writeFileSync(path.join(first, 'tools', 'logic.ts'), 'tools')
+  fs.writeFileSync(path.join(second, 'beta-only.md'), 'beta')
+  execFileSync('git', ['-C', first, 'init', '--quiet'])
+  execFileSync('git', ['-C', first, 'add', '--', 'app/logic.ts'])
+  await page.locator('a[href="#/workspace"]').click()
+  await importProject(page, electronApp, first)
+
+  const editor = page.getByTestId('composer-editor')
+  const menu = page.getByTestId('composer-skill-menu')
+  const chips = page.getByTestId('composer-reference-chip')
+  await editor.fill('@')
+  await expect(menu.locator('[data-mention-kind="file"]').first()).toBeVisible()
+  await expect(menu.locator('[data-mention-kind="directory"]').first()).toBeVisible()
+  await expect(menu.getByRole('option', { name: /^@demo-skill/ })).toBeVisible()
+  await expect(
+    menu
+      .getByRole('group', { name: /Git 变更|Git changes/ })
+      .locator('[data-mention-path="app/logic.ts"]')
+  ).toBeVisible()
+
+  await editor.fill('Compare  with this')
+  await editor.evaluate((node) => window.getSelection()?.collapse(node.firstChild!, 8))
+  await page.keyboard.insertText('@logic')
+  await expect(menu.getByRole('option')).toHaveCount(2)
+  await editor.press('ArrowDown')
+  await expect(menu.locator('[data-mention-path="tools/logic.ts"]')).toHaveAttribute(
+    'aria-selected',
+    'true'
+  )
+  await editor.press('Enter')
+  await expect(chips).toHaveCount(1)
+  await expect(editor).toHaveText('Compare @tools/logic.ts with this')
+  await expect(editor).toBeFocused()
+
+  await editor.press('End')
+  await page.keyboard.insertText(' @app/')
+  await expect(
+    menu.locator('[data-mention-path="app"][data-mention-kind="directory"]')
+  ).toBeVisible()
+  await editor.press('Tab')
+  await expect(chips).toHaveCount(2)
+  await expect(editor).toContainText('@app/')
+  // Exercise the focused editor's history without relying on macOS application menu focus.
+  expect(await editor.evaluate(() => document.execCommand('undo'))).toBe(true)
+  await expect(chips).toHaveCount(1)
+  await expect(editor).toContainText('@app/')
+  expect(await editor.evaluate(() => document.execCommand('redo'))).toBe(true)
+  await expect(chips).toHaveCount(2)
+  await chips.filter({ hasText: 'app/' }).getByRole('button').click()
+  await expect(chips).toHaveCount(1)
+  await expect(editor).toHaveText('Compare @tools/logic.ts with this')
+  await expect(editor).toBeFocused()
+
+  await importProject(page, electronApp, second)
+  await editor.fill('@beta')
+  await expect(menu.locator('[data-mention-path="beta-only.md"]')).toBeVisible()
+  await expect(menu.locator('[data-mention-path="tools/logic.ts"]')).toHaveCount(0)
+  await editor.press('Escape')
+  const projects = page.getByTestId('workspace-session-tree')
+  const alpha = projects.getByTestId(/^workspace-project-group-/).filter({ hasText: 'alpha' })
+  await alpha.getByTestId(/^workspace-new-project-session-/).click()
+  await expect(chips).toHaveCount(1)
+  await expect(editor).toHaveText('Compare @tools/logic.ts with this')
+})
+
+test('sends Skill, files and folders through Pi and preserves queued and failed references', async ({
+  page,
+  electronApp,
+  workspaceRoot,
+  piAgentDir
+}) => {
+  const app = path.join(workspaceRoot, 'app')
+  fs.mkdirSync(app)
+  fs.writeFileSync(path.join(app, 'logic.ts'), 'PRIVATE_FILE_SENTINEL')
+  const pendingFile = path.join(app, 'queued file.txt')
+  fs.writeFileSync(pendingFile, 'PRIVATE_QUEUE_SENTINEL')
+  const requests: string[] = []
+  const responses: http.ServerResponse[] = []
+  const finish = (index: number) =>
+    responses[index]?.end(
+      'data: {"id":"mention-fixture","object":"chat.completion.chunk","created":1,"model":"fixture","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n'
+    )
+  const upstream = http.createServer(async (request, response) => {
+    let body = ''
+    for await (const part of request) body += part
+    const data = JSON.parse(body) as { messages: { role: string; content: unknown }[] }
+    requests.push(JSON.stringify(data.messages.filter((message) => message.role === 'user').at(-1)))
+    responses.push(response)
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' })
+    response.write(
+      'data: {"id":"mention-fixture","object":"chat.completion.chunk","created":1,"model":"fixture","choices":[{"index":0,"delta":{"role":"assistant","content":"Local mention reply"},"finish_reason":null}]}\n\n'
+    )
+  })
+  await new Promise<void>((resolve) => upstream.listen(0, '127.0.0.1', resolve))
+  const { port } = upstream.address() as { port: number }
+  fs.writeFileSync(
+    path.join(piAgentDir, 'models.json'),
+    JSON.stringify({
+      providers: {
+        fixture: {
+          api: 'openai-completions',
+          apiKey: 'local-fixture-placeholder',
+          baseUrl: `http://127.0.0.1:${port}/v1`,
+          models: [
+            {
+              id: 'fixture',
+              name: 'Mention fixture',
+              input: ['text'],
+              contextWindow: 128000,
+              maxTokens: 4096
+            }
+          ]
+        }
+      }
+    })
+  )
+
+  try {
+    await page.evaluate(async () => {
+      await window.piSwitch.models.list()
+      await window.piSwitch.models.setActive({ providerKey: 'fixture', modelId: 'fixture' })
+    })
+    await page.locator('a[href="#/workspace"]').click()
+    await importProject(page, electronApp, workspaceRoot)
+    const composer = page.getByTestId('chat-composer')
+    const editor = composer.getByTestId('composer-editor')
+    const menu = page.getByTestId('composer-skill-menu')
+    const chips = composer.getByTestId('composer-reference-chip')
+    await editor.fill('Inspect @logic')
+    await menu.locator('[data-mention-path="app/logic.ts"]').click()
+    await page.keyboard.insertText('@app/')
+    await menu.locator('[data-mention-path="app"]').click()
+    await page.keyboard.insertText('@demo')
+    await menu.getByRole('option', { name: /^@demo-skill/ }).click()
+    await expect(chips).toHaveCount(2)
+    await expect(composer.getByTestId('composer-skill-chip')).toContainText('@demo-skill')
+    await editor.press('Enter')
+
+    await expect.poll(() => requests.length).toBe(1)
+    await expect(page.locator('.chat-scroller [data-message-role="user"]')).toHaveCount(1)
+    expect(requests[0]).toContain('# Demo Skill')
+    expect(requests[0]).toContain('Inspect @app/logic.ts @app/')
+    expect(requests[0]).toContain('File: \\"app/logic.ts\\"')
+    expect(requests[0]).toContain('Directory: \\"app/\\"')
+    expect(requests[0]).not.toContain('PRIVATE_FILE_SENTINEL')
+
+    await expect(editor).toBeEmpty()
+    await editor.fill('Follow up @queued')
+    await menu.locator('[data-mention-path="app/queued file.txt"]').click()
+    await editor.press('ControlOrMeta+Enter')
+    const queued = page.getByTestId('composer-queue-item')
+    await expect(queued).toContainText('app/queued file.txt')
+    finish(0)
+    await expect.poll(() => requests.length).toBe(2)
+    expect(requests[1]).toContain('File: \\"app/queued file.txt\\"')
+    expect(requests[1]).not.toContain('PRIVATE_QUEUE_SENTINEL')
+    finish(1)
+    await expect(composer.getByRole('button', { name: /终止|Abort/, exact: true })).toHaveCount(0)
+
+    await editor.fill('Review again @queued')
+    await menu.locator('[data-mention-path="app/queued file.txt"]').click()
+    fs.unlinkSync(pendingFile)
+    await editor.press('Enter')
+    await expect(page.getByText(/Project reference is unavailable/).first()).toBeVisible()
+    await expect(chips).toHaveCount(1)
+    expect(requests).toHaveLength(2)
+
+    await page.reload()
+    await expect(chips).toHaveCount(1)
+    await expect(editor).toContainText('Review again')
+    await expect(page.locator('.chat-scroller')).toContainText('app/logic.ts')
+  } finally {
+    for (const response of responses) response.end()
+    upstream.closeAllConnections()
+    await new Promise<void>((resolve) => upstream.close(() => resolve()))
   }
 })

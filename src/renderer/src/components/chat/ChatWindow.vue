@@ -33,6 +33,8 @@ import { useSkillsStore } from '@renderer/stores/skills'
 import { useComposerQueueStore } from '@renderer/stores/composer-queue'
 import { buildMessageFileChanges } from './message-file-changes'
 import { parseSkillInvocation, resolveSkillMention } from './skill-invocation'
+import { projectReferenceId } from '@shared/workspace/project-reference'
+import { referenceEnd } from './composer-mention'
 import {
   agentModeDirective,
   normalizeAgentMode,
@@ -316,6 +318,23 @@ function composeDraftRequest(
   literal: boolean
 ) {
   const text = workspace.draft.trim()
+  const references = imageModel ? undefined : workspace.draftReferences
+  const projectReferences = references && {
+    cwd: references.cwd,
+    items: [
+      ...new Map(
+        references.items.map(({ kind, path }) => {
+          const item = { kind, path }
+          return [projectReferenceId(item), item]
+        })
+      ).values()
+    ]
+  }
+  const leadingSpace = workspace.draft.length - workspace.draft.trimStart().length
+  const referenceRanges = references?.items.map((item) => ({
+    start: item.start - leadingSpace,
+    end: referenceEnd(item) - leadingSpace
+  }))
   const selectedSkillName = imageModel ? null : workspace.draftSkill
   const skillInvocation =
     imageModel || literal
@@ -331,7 +350,8 @@ function composeDraftRequest(
         : ((text.startsWith('/skill:') ? parseSkillInvocation(text) : null) ??
           resolveSkillMention(
             text,
-            skills.skills.filter((skill) => skill.isValid).map((skill) => skill.name)
+            skills.skills.filter((skill) => skill.isValid).map((skill) => skill.name),
+            referenceRanges
           ))
   const directive = agentModeDirective(normalizeAgentMode(mode))
   const prompt = [directive, skillInvocation?.prompt ?? text].filter(Boolean).join('\n\n')
@@ -348,20 +368,25 @@ function composeDraftRequest(
     data,
     mimeType
   }))
-  return { text, skillInvocation, runtimeText, displayText, images }
+  return { skillInvocation, runtimeText, displayText, images, projectReferences, references }
 }
 
 function onQueue(mode?: AgentMode) {
   const sessionId = sessions.currentId
   if (!sessionId || pendingDrafts.value.has(sessionId)) return
-  const { text, runtimeText, displayText, images } = composeDraftRequest(null, mode, false)
+  const { runtimeText, displayText, images, projectReferences, references } = composeDraftRequest(
+    null,
+    mode,
+    false
+  )
   if (!displayText && !images.length) return
   const selectedMode = normalizeAgentMode(mode)
   composerQueue.enqueue(
     sessionId,
     {
-      text,
+      text: workspace.draft,
       skill: workspace.draftSkill,
+      ...(references ? { references } : {}),
       images: [...workspace.draftImages],
       mode: selectedMode
     },
@@ -369,6 +394,7 @@ function onQueue(mode?: AgentMode) {
       runtimeText,
       displayText,
       images,
+      ...(projectReferences ? { projectReferences } : {}),
       preset: toolPresetForAgentMode(selectedMode, agent.activePreset())
     }
   )
@@ -380,16 +406,14 @@ async function sendDraft(
   mode: AgentMode | undefined,
   literal: boolean
 ) {
-  const { text, skillInvocation, runtimeText, displayText, images } = composeDraftRequest(
-    imageModel,
-    mode,
-    literal
-  )
+  const text = workspace.draft.trim()
+  const { skillInvocation, runtimeText, displayText, images, projectReferences } =
+    composeDraftRequest(imageModel, mode, literal)
   const draftKey = workspace.draftKey
   if (!displayText && !images.length) return
   stickToLatest()
   const celebration =
-    !imageModel && !skillInvocation && !images.length && !literal
+    !imageModel && !skillInvocation && !images.length && !literal && !projectReferences
       ? celebrationChatIntent(text)
       : null
   if (celebration) {
@@ -423,9 +447,10 @@ async function sendDraft(
         images,
         displayText,
         permissionMode,
-        'steer'
+        'steer',
+        ...(projectReferences ? [projectReferences] : [])
       )
-  if (agent.error) return
+  if (agent.error || !sessionId) return
   workspace.clearDraft(draftKey)
   if (sessionId && !permissionSessionId) permission.setMode(sessionId, permissionMode)
   if (sessionId && sessionId !== sessions.currentId && workspace.draftKey === draftKey) {

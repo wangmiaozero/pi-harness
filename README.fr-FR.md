@@ -482,6 +482,7 @@ Pi-Harness est construit autour des projets officiels [Pi Coding Agent et Pi Age
 <p>
   <a href="https://github.com/wangmiaozero/pi-harness/pull/8" title="HenryArch · PR #8"><img src="https://wsrv.nl/?url=avatars.githubusercontent.com/u/244436357&amp;w=128&amp;h=128&amp;fit=cover&amp;mask=circle" width="56" height="56" alt="HenryArch" /></a>
   <a href="https://github.com/wangmiaozero/pi-harness/pull/27" title="geycha · PR #27"><img src="https://wsrv.nl/?url=avatars.githubusercontent.com/u/74646460&amp;w=128&amp;h=128&amp;fit=cover&amp;mask=circle" width="56" height="56" alt="geycha" /></a>
+  <a href="https://github.com/wangmiaozero/pi-harness/pull/38" title="LilRind · PR #38"><img src="https://wsrv.nl/?url=avatars.githubusercontent.com/u/66501637&amp;w=128&amp;h=128&amp;fit=cover&amp;mask=circle" width="56" height="56" alt="LilRind" /></a>
 </p>
 
 Les PR pour améliorer Pi-Harness sont les bienvenues. Merci à toutes les personnes qui contribuent à faire progresser le projet !

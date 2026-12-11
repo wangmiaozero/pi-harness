@@ -1,5 +1,5 @@
 {
-  "reviewedAt": "2026-12-04",
+  "reviewedAt": "2026-12-11",
   "advisory": "https://nodejs.org/en/blog/vulnerability/october-2026-security-releases",
   "reviews": {
     "44.9.0": {
@@ -29,6 +29,20 @@
         "https://github.com/nodejs/node/releases/tag/v24.23.0",
         "https://raw.githubusercontent.com/electron/electron/v45.6.1/DEPS",
         "https://releases.electronjs.org/release/v45.6.1"
+      ]
+    },
+    "45.7.0": {
+      "status": "PASS",
+      "advisory": "https://nodejs.org/en/blog/vulnerability/october-2026-security-releases",
+      "node": "24.23.0",
+      "chromium": "156.0.8078.129",
+      "reviewedAt": "2026-12-11",
+      "sources": [
+        "https://nodejs.org/en/blog/vulnerability/october-2026-security-releases",
+        "https://github.com/nodejs/node/releases/tag/v24.22.1",
+        "https://github.com/nodejs/node/releases/tag/v24.23.0",
+        "https://raw.githubusercontent.com/electron/electron/v45.7.0/DEPS",
+        "https://releases.electronjs.org/release/v45.7.0"
       ]
     }
   },

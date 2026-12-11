@@ -25,6 +25,7 @@ import {
   gitStatusManySchema,
   gitStatusSchema,
   promptAgentSchema,
+  projectMentionSearchSchema,
   projectContextMenuSchema,
   sessionFolderContextMenuSchema,
   sessionContextMenuSchema,
@@ -56,7 +57,9 @@ import type { FileService } from '../files/file-service'
 import type { GitService } from '../git/git-service'
 import type { GitCommitMessageService } from '../git/commit-message-service'
 import type { WorktreeService } from '../git/worktree-service'
-import type { SessionService } from '../sessions/session-service'
+import { readSessionHeader, type SessionService } from '../sessions/session-service'
+import { ProjectMentionService } from '../workspace/project-mention-service'
+import { samePath } from '@shared/workspace/paths'
 import type { SessionCleanupService } from '../sessions/session-cleanup-service'
 import type { SessionExportService } from '../sessions/session-export-service'
 import type { AgentRuntime } from '../agent/runtime'
@@ -116,6 +119,17 @@ export function registerWorkspaceIpc(
     workspaceState,
     beforeAgentStart
   } = services
+
+  const mentions = new ProjectMentionService(access, git)
+  async function sessionCwd(sessionId: string): Promise<string> {
+    const live = agent.getSessionCwd?.(sessionId)
+    if (live) return live
+    const file = await sessions.resolvePath(sessionId)
+    const cwd = file && (await readSessionHeader(file))?.cwd
+    if (!cwd)
+      throw new ValidationError('The working directory for this conversation is unavailable.')
+    return cwd
+  }
 
   ipcMain.handle(IPC_INVOKE.workspaceListProjects, () =>
     wrap(async () => groupSessionsByProject(await sessions.list()))
@@ -227,6 +241,24 @@ export function registerWorkspaceIpc(
       return workspaceState.search(parsed.data.query, parsed.data.scope, parsed.data.folderId)
     })
   )
+  ipcMain.handle(IPC_INVOKE.workspaceSearchMentions, (_e, request: unknown) =>
+    wrap(async () => {
+      const parsed = projectMentionSearchSchema.safeParse(request)
+      if (!parsed.success)
+        throw new ValidationError('Invalid project reference search', {
+          issues: parsed.error.issues
+        })
+      const input = parsed.data
+      const root = await mentions.projectRoot(input.cwd)
+      if (
+        input.sessionId &&
+        !samePath(root, await mentions.projectRoot(await sessionCwd(input.sessionId)))
+      ) {
+        throw new ValidationError('The project search does not match the conversation.')
+      }
+      return mentions.search(input, root)
+    })
+  )
   ipcMain.handle(IPC_INVOKE.workspaceOpenTerminal, (_e, input: unknown) =>
     wrap(async () => {
       const parsed = workspaceOpenTerminalSchema.safeParse(input)
@@ -291,7 +323,13 @@ export function registerWorkspaceIpc(
       const missing: string[] = []
       for (const root of new Set(parsed.data.roots)) {
         // Only folders the app already knows are checked, so this is not a probe for arbitrary paths.
-        if (!(await access.assertAllowed(root).then(() => true, () => false))) continue
+        if (
+          !(await access.assertAllowed(root).then(
+            () => true,
+            () => false
+          ))
+        )
+          continue
         const found = await stat(root).then(
           (info) => info.isDirectory(),
           (error: NodeJS.ErrnoException) =>
@@ -461,7 +499,16 @@ export function registerWorkspaceIpc(
       const parsed = promptAgentSchema.safeParse(input)
       if (!parsed.success)
         throw new ValidationError('Invalid prompt', { issues: parsed.error.issues })
-      return agent.prompt(parsed.data.sessionId, parsed.data.message, {
+      const { sessionId, projectReferences } = parsed.data
+      const message = projectReferences
+        ? await mentions.prompt(
+            await sessionCwd(sessionId),
+            projectReferences.cwd,
+            parsed.data.message,
+            projectReferences.items
+          )
+        : parsed.data.message
+      return agent.prompt(sessionId, message, {
         images: parsed.data.images,
         streamingBehavior: parsed.data.streamingBehavior
       })

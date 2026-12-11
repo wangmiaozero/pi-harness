@@ -406,6 +406,7 @@ const api: PiSwitchAPI = {
     openInTerminal: (directory) => invoke(IPC_INVOKE.workspaceOpenTerminal, { directory }),
     relocateFolder: (folderId, path) =>
       invoke(IPC_INVOKE.workspaceRelocateFolder, { folderId, path }),
+    searchMentions: (input) => invoke(IPC_INVOKE.workspaceSearchMentions, input),
     listRecent: () => invoke(IPC_INVOKE.workspaceListRecent),
     bindSession: (sessionId, workspaceId, folders, mainFolderId) =>
       invoke(IPC_INVOKE.workspaceBindSession, { sessionId, workspaceId, folders, mainFolderId }),

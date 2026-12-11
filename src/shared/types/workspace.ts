@@ -515,6 +515,10 @@ export interface StartAgentSessionInput {
 }
 
 export interface PromptAgentInput {
+  projectReferences?: {
+    cwd: string
+    items: import('../workspace/project-reference').ProjectReference[]
+  }
   sessionId: string
   message: string
   images?: AgentImageAttachment[]

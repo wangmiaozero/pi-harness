@@ -934,6 +934,10 @@ export class PiRpcRuntime implements HarnessAdapter {
       }))
     }
   }
+  getSessionCwd(id: string): string | undefined {
+    return this.live.get(id)?.cwd
+  }
+
   async getSessionLeaf(id: string): Promise<string | null | undefined> {
     const live = this.live.get(id)
     if (!live || live.stopping) return undefined

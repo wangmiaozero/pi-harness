@@ -301,6 +301,10 @@ export class HarnessRuntime implements AgentRuntime {
     return this.adapter.getSession(sessionId)
   }
 
+  getSessionCwd(sessionId: string): string | undefined {
+    return this.adapter.getSessionCwd?.(sessionId)
+  }
+
   async getSessionLeaf(sessionId: string): Promise<string | null | undefined> {
     return this.adapter.getSessionLeaf?.(sessionId)
   }

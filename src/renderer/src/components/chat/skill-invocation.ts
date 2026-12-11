@@ -1,8 +1,5 @@
-export interface ActiveSkillMention {
-  start: number
-  end: number
-  query: string
-}
+import type { ActiveMention } from './composer-mention'
+export { findActiveMention as findActiveSkillMention } from './composer-mention'
 
 export interface ResolvedSkillInvocation {
   name: string
@@ -12,25 +9,9 @@ export interface ResolvedSkillInvocation {
 
 export { parseSkillInvocation } from '@shared/skills/skill-invocation'
 
-export function findActiveSkillMention(
-  text: string,
-  cursor: number | null
-): ActiveSkillMention | null {
-  if (cursor === null || cursor < 0 || cursor > text.length) return null
-  const beforeCursor = text.slice(0, cursor)
-  const match = beforeCursor.match(/(^|\s)@([a-zA-Z0-9._-]*)$/)
-  if (!match) return null
-
-  const query = match[2]
-  const start = cursor - query.length - 1
-  let end = cursor
-  while (end < text.length && /[a-zA-Z0-9._-]/.test(text[end])) end += 1
-  return { start, end, query }
-}
-
 export function replaceSkillMention(
   text: string,
-  mention: ActiveSkillMention,
+  mention: ActiveMention,
   skillName: string
 ): { text: string; cursor: number } {
   const suffix = text.slice(mention.end)
@@ -44,7 +25,7 @@ export function replaceSkillMention(
 
 export function removeSkillMention(
   text: string,
-  mention: ActiveSkillMention
+  mention: ActiveMention
 ): { text: string; cursor: number } {
   const before = text.slice(0, mention.start).trimEnd()
   const after = text.slice(mention.end).trimStart()
@@ -57,13 +38,18 @@ export function removeSkillMention(
 
 export function resolveSkillMention(
   text: string,
-  skillNames: readonly string[]
+  skillNames: readonly string[],
+  excludedRanges: readonly { start: number; end: number }[] = []
 ): ResolvedSkillInvocation | null {
   const names = [...new Set(skillNames)].sort((a, b) => b.length - a.length)
   let selected: { name: string; index: number } | null = null
   for (const name of names) {
     const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    const match = new RegExp(`(^|\\s)@${escaped}(?=\\s|$)`).exec(text)
+    const matches = text.matchAll(new RegExp(`(^|\\s)@${escaped}(?=\\s|$)`, 'g'))
+    const match = [...matches].find((item) => {
+      const start = item.index + item[1].length
+      return !excludedRanges.some((range) => start >= range.start && start < range.end)
+    })
     if (!match) continue
     const index = match.index + match[1].length
     if (!selected || index < selected.index) {

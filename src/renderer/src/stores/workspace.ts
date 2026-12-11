@@ -28,6 +28,14 @@ import { useSessionStore } from './sessions'
 import { useCompactionStore } from './compaction'
 import { forgetComposerCache } from './composer-cache'
 
+import {
+  reconcileReferences,
+  referencesInText,
+  restoreReferenceDrafts,
+  saveReferenceDraft,
+  type DraftProjectReference
+} from '../components/chat/composer-mention'
+
 const STORAGE_KEY = 'pi-harness.workspace.v1'
 
 interface WorkspaceSnapshot {
@@ -114,8 +122,21 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     }
   }
 
-  const drafts = ref<Record<string, string>>({})
-  const draftSkillMap = ref<Record<string, string>>({})
+  const restoredDrafts = restoreReferenceDrafts()
+  const drafts = ref<Record<string, string>>(
+    Object.fromEntries(Object.entries(restoredDrafts).map(([key, item]) => [key, item.text]))
+  )
+  const draftSkillMap = ref<Record<string, string | null>>(
+    Object.fromEntries(Object.entries(restoredDrafts).map(([key, item]) => [key, item.skill]))
+  )
+  const referenceDrafts = ref<Record<string, { cwd: string; items: DraftProjectReference[] }>>(
+    Object.fromEntries(
+      Object.entries(restoredDrafts).map(([key, item]) => [
+        key,
+        { cwd: item.cwd, items: item.references }
+      ])
+    )
+  )
   const draftImageMap = ref<Record<string, ChatDraftImage[]>>({})
   const fileEditBuffers = ref<Record<string, FileEditBuffer>>({})
   const diffPreviews = shallowRef<Record<string, string>>({})
@@ -413,11 +434,46 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     else if (filePanelMode.value === 'changes')
       filePanelMode.value = activeFileTab.value ? 'preview' : 'tree'
   })
-  const draftKey = computed(() => sessions.currentId ?? '__new__')
+  const referenceCwd = computed(() => sessions.current?.cwd || currentCwd.value)
+  const draftKey = computed(() => sessions.currentId ?? `__new__:${referenceCwd.value ?? ''}`)
+  const draftReferences = computed(() => referenceDrafts.value[draftKey.value])
+  function persistReferences(key: string) {
+    const entry = referenceDrafts.value[key]
+    saveReferenceDraft(
+      key,
+      entry
+        ? {
+            text: drafts.value[key] ?? '',
+            skill: draftSkillMap.value[key] ?? null,
+            cwd: entry.cwd,
+            references: entry.items
+          }
+        : null
+    )
+  }
+  function setReferenceDraft(
+    text: string,
+    cwd: string | null,
+    references: DraftProjectReference[]
+  ) {
+    const key = draftKey.value
+    const previous = referenceDrafts.value[key]
+    const items = referencesInText(references, text)
+    drafts.value = { ...drafts.value, [key]: text }
+    if (cwd && items.length) referenceDrafts.value[key] = { cwd, items }
+    else delete referenceDrafts.value[key]
+    if (previous || items.length) persistReferences(key)
+  }
+
   const draft = computed({
     get: () => drafts.value[draftKey.value] ?? '',
     set: (value: string) => {
-      drafts.value = { ...drafts.value, [draftKey.value]: value }
+      const current = draftReferences.value
+      setReferenceDraft(
+        value,
+        current?.cwd ?? null,
+        reconcileReferences(current?.items ?? [], drafts.value[draftKey.value] ?? '', value)
+      )
     }
   })
   const draftSkill = computed<string | null>({
@@ -427,6 +483,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       if (value) next[draftKey.value] = value
       else delete next[draftKey.value]
       draftSkillMap.value = next
+      if (draftReferences.value) persistReferences(draftKey.value)
     }
   })
   const draftImages = computed(() => draftImageMap.value[draftKey.value] ?? [])
@@ -1164,6 +1221,10 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   }
 
   function clearDraft(sessionId: string) {
+    if (referenceDrafts.value[sessionId]) {
+      delete referenceDrafts.value[sessionId]
+      persistReferences(sessionId)
+    }
     const next = { ...drafts.value }
     delete next[sessionId]
     drafts.value = next
@@ -1924,6 +1985,9 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     drafts,
     draft,
     draftSkill,
+    referenceCwd,
+    draftReferences,
+    setReferenceDraft,
     draftImages,
     draftKey,
     isRootMissing,

@@ -2,6 +2,15 @@
 
 Release notes describe user-visible additions and fixes.
 
+## 2.4.33 — 2026-12-11
+
+### Added
+
+#### Chat
+
+- Type @ in the composer to reference project files and folders, recently used items, and Git changes alongside Skills.
+- Slash commands show the rest of the best match as you type. Press Tab to accept it, and see a hint for commands that take an argument.
+
 ## 2.4.32 — 2026-12-10
 
 ### Fixed
