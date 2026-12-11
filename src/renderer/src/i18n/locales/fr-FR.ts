@@ -1554,6 +1554,7 @@ export const frFR: MessageTree = {
     slashSendLiteral: 'Envoyer comme texte',
     slashUnavailable: 'Cette commande est indisponible dans la session actuelle.',
     slashRenameHint: 'Saisissez un nouveau nom de session après /name.',
+    slashArgumentHint: 'Saisissez un argument après la commande.',
     slashNoArguments: 'Cette commande ne prend aucun argument.',
     queueRunNow: 'Envoyer maintenant',
     queueEdit: 'Modifier',

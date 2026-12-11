@@ -1546,6 +1546,7 @@ export const jaJP: MessageTree = {
     slashSendLiteral: 'テキストとして送信',
     slashUnavailable: '現在のセッションではこのコマンドを利用できません。',
     slashRenameHint: '/name の後に新しいセッション名を入力してください。',
+    slashArgumentHint: 'コマンドの後に引数を入力してください。',
     slashNoArguments: 'このコマンドに引数はありません。',
     queueRunNow: '今すぐ送信',
     queueEdit: '編集',

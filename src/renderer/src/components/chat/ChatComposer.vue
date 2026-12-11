@@ -90,6 +90,7 @@ import { PERMISSION_MODES, normalizePermissionMode } from '@shared/workspace/per
 import { usePermissionStore } from '@renderer/stores/permission'
 import { parseChatSlashInput, type NativeSlashCommand } from '@shared/workspace/slash-command'
 import {
+  commandCompletionSuffix,
   desktopChatCommands,
   findChatCommand,
   matchChatCommands,
@@ -658,7 +659,10 @@ const slashCommands = computed<ChatCommandOption[]>(() => {
     if (findChatCommand(commands, command.name)) continue
     commands.push({
       ...command,
-      disabled: command.source !== 'skill' && (busy.value || agentMode.value !== 'agent')
+      disabled: command.source !== 'skill' && (busy.value || agentMode.value !== 'agent'),
+      ...(command.source === 'prompt' || command.source === 'skill'
+        ? { argumentHintKey: 'workspace.slashArgumentHint' }
+        : {})
     })
   }
   for (const skill of mentionSkills.value) {
@@ -671,6 +675,37 @@ const slashCommands = computed<ChatCommandOption[]>(() => {
 const matchingSlashCommands = computed(() =>
   matchChatCommands(slashCommands.value, slashQuery.value ?? '')
 )
+const selectedSlashCommand = computed(() => matchingSlashCommands.value[slashIndex.value])
+const slashCompletionSuffix = computed(() =>
+  slashQuery.value !== null && !unknownSlash.value
+    ? commandCompletionSuffix(selectedSlashCommand.value, slashQuery.value)
+    : ''
+)
+/** Hint for a command that was accepted but still needs its argument. */
+const slashAcceptedHint = computed(() => {
+  if (slashQuery.value !== null || unknownSlash.value) return ''
+  const draft = workspace.draft
+  if (draft.includes('\n')) return ''
+  const parsed = parseChatSlashInput(draft)
+  if (!parsed || parsed.args) return ''
+  if (draft.trimEnd().toLowerCase() !== `/${parsed.name}`.toLowerCase()) return ''
+  const command = findChatCommand(slashCommands.value, parsed.name)
+  return command?.argumentHintKey ? t(command.argumentHintKey) : ''
+})
+const slashInlineHint = computed<{ prefix: string; text: string } | null>(() => {
+  if (slashCompletionSuffix.value)
+    return { prefix: workspace.draft, text: slashCompletionSuffix.value }
+  if (!slashAcceptedHint.value) return null
+  return {
+    prefix: workspace.draft,
+    text: `${/\s$/.test(workspace.draft) ? '' : ' '}${slashAcceptedHint.value}`
+  }
+})
+const slashArgumentHint = computed(() => {
+  if (unknownSlash.value) return ''
+  const key = selectedSlashCommand.value?.argumentHintKey
+  return key ? t(key) : ''
+})
 const supportsImages = computed(
   () =>
     selectedImageModel.value ||
@@ -1939,6 +1974,16 @@ onBeforeUnmount(() => {
             @click="updateSkillMention()"
             @paste="onPaste"
           ></div>
+          <span
+            v-if="slashInlineHint"
+            aria-hidden="true"
+            data-testid="composer-slash-ghost"
+            class="pointer-events-none absolute left-[var(--composer-padding)] top-[var(--composer-padding)] whitespace-pre text-[14px] leading-[1.65] text-[var(--text-tertiary)]"
+            ><span class="invisible">{{ slashInlineHint.prefix }}</span><span
+              data-testid="composer-slash-ghost-text"
+              >{{ slashInlineHint.text }}</span
+            ></span
+          >
         </div>
         <Teleport to="body">
           <div
@@ -1999,6 +2044,13 @@ onBeforeUnmount(() => {
                 class="px-2 py-1 text-xs text-[var(--text-tertiary)]"
               >
                 {{ t(loadingCommands ? 'common.loading' : 'workspace.slashNoMatches') }}
+              </p>
+              <p
+                v-if="slashArgumentHint"
+                data-testid="composer-slash-hint"
+                class="px-2 pt-1 text-[11px] leading-snug text-[var(--text-tertiary)]"
+              >
+                {{ slashArgumentHint }}
               </p>
             </template>
           </div>
