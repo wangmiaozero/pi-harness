@@ -2,6 +2,24 @@
 
 Release notes describe user-visible additions and fixes.
 
+## 2.4.35 — 2026-12-12
+
+### Added
+
+#### Images
+
+- Choose a creation mode for phone or desktop wallpapers, profile pictures, posters, or product photos. Save your own instructions and aspect ratio as a reusable custom mode.
+- Choose a style and adjust the aspect ratio, resolution, and quality on supported models. You can also select a chat model to enhance a text prompt before generation.
+- See which models can understand, generate, or edit images on the Models page.
+
+### Fixed
+
+#### Images
+
+- Image generation no longer switches to SVG drawing automatically. Choose SVG drawing explicitly to create vector illustrations with a compatible chat model.
+- SVG drawings saved as PNG now keep the selected portrait or landscape orientation.
+- Image errors now explain when a drawing was cut off, a model cannot edit an image, or a provider rejected the request.
+
 ## 2.4.34 — 2026-12-12
 
 ### Added
