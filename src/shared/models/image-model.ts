@@ -1,5 +1,6 @@
 import type { ModelDefinition } from '../types/domain'
 import type { ProtocolId } from '../constants/protocols'
+import { imageApiBaseUrl } from '../utils/base-url'
 
 export const DEFAULT_COMPATIBLE_IMAGE_SIZE = '1024x1024'
 export const IMAGE_MODEL_SIZES = [
@@ -9,7 +10,14 @@ export const IMAGE_MODEL_SIZES = [
   '1360x768',
   '768x1360',
   '1184x896',
-  '896x1184'
+  '896x1184',
+  '1536x864',
+  '864x1536',
+  '2048x2048',
+  '2560x1440',
+  '1440x2560',
+  '3840x2160',
+  '2160x3840'
 ] as const
 
 export type ImageModelSize = (typeof IMAGE_MODEL_SIZES)[number]
@@ -37,10 +45,7 @@ export function imageProviderApi(baseUrl: string, protocol: ProtocolId) {
   return 'compatible'
 }
 
-/**
- * Chat models the image page can render as an image. They stay selectable as chat models.
- * Order is the fallback order when a dedicated image endpoint is unavailable.
- */
+/** These chat models write SVG markup on explicit request. They do not output pixels. */
 export const CHAT_IMAGE_MODEL_IDS = ['step-5-preview', 'step-3.7-flash'] as const
 
 /**
@@ -74,6 +79,72 @@ export const IMAGE_TOOL_MODEL_IDS = [
 const DEDICATED_IMAGE_MODEL_ID =
   /image|dall|flux|sdxl|midjourney|seedream|cogview|ideogram|recraft|kolors|stable-diffusion|step-1x|step-2x|nano-banana|riverflow|wan\d[\w.-]*-t2i/i
 
+export type ImageApi = ReturnType<typeof imageProviderApi>
+export type ImageRoute = 'native' | 'tool' | 'svg' | 'custom'
+export interface ImageCapabilities {
+  route: ImageRoute
+  edit: 'supported' | 'unsupported' | 'unknown'
+  sizes: readonly ImageModelSize[]
+  quality: boolean
+  mask: boolean
+}
+
+const standard: ImageModelSize[] = ['1024x1024', '1536x1024', '1024x1536']
+const wide: ImageModelSize[] = ['1536x864', '864x1536']
+const large: ImageModelSize[] = ['2048x2048', '2560x1440', '1440x2560', '3840x2160', '2160x3840']
+
+/** UI controls and request routing must agree. Visibility alone does not imply edit support. */
+export function imageCapabilities(
+  modelId: string,
+  api: ImageApi,
+  explicitImage = false
+): ImageCapabilities {
+  const id = modelId.toLowerCase().replace(/^models\//, '')
+  const gpt = api === 'compatible' && isGptImageModel(id)
+  const tool = api === 'compatible' && isImageToolModel(id)
+  const svg = isChatImageModel(id)
+  const dedicated = explicitImage || DEDICATED_IMAGE_MODEL_ID.test(id)
+  const route = svg ? 'svg' : tool ? 'tool' : dedicated ? 'native' : 'custom'
+  const seedream = api === 'ark' && /seedream[-.]?[45]/.test(id)
+  const gemini = api === 'gemini' && /^gemini-3[.\d-].*image/.test(id)
+  let sizes: ImageModelSize[] = []
+  if (svg) sizes = [...standard, ...wide, ...large]
+  else if (seedream || gemini) sizes = large
+  else if (gpt && /^gpt-image-2(?:$|-|\.[56]-(?:sunburst|flare))/.test(id))
+    sizes = [...standard, ...wide, ...large]
+  else if (gpt || tool) sizes = standard
+  const generationOnly = /^(?:dall-e-3|step-1x|doubao-seedream-3)|-t2i(?:-|$)/.test(id)
+  const editable =
+    gpt ||
+    tool ||
+    seedream ||
+    /gemini-.*image|step-image-edit|grok-imagine-image|qwen-image-edit|^dall-e-2/.test(id)
+  return {
+    route,
+    edit: generationOnly ? 'unsupported' : editable ? 'supported' : 'unknown',
+    sizes,
+    quality: gpt || tool,
+    mask: gpt
+  }
+}
+
+export function canOptimizeImagePrompt(
+  modelId: string,
+  protocol: ProtocolId,
+  baseUrl = ''
+): boolean {
+  // The domestic Step Plan offers both protocols on the same account.
+  const compatible =
+    protocol === 'openai-completions' ||
+    (isChatImageModel(modelId) &&
+      imageApiBaseUrl(baseUrl) === 'https://api.stepfun.com/step_plan/v1')
+  return (
+    compatible &&
+    !DEDICATED_IMAGE_MODEL_ID.test(modelId) &&
+    !/audio|embedding|rerank|(?:^|-)tts|(?:^|-)asr|realtime|moderation|video/i.test(modelId)
+  )
+}
+
 export function isChatImageModel(modelId: string): boolean {
   const id = modelId.toLowerCase()
   return CHAT_IMAGE_MODEL_IDS.some((candidate) => candidate === id)
@@ -97,9 +168,10 @@ export function isImageStudioModel(
   model: Pick<ModelDefinition, 'modelId' | 'capabilities' | 'showInImages'> | null | undefined
 ): boolean {
   if (!model) return false
-  return model.showInImages ?? (
-    isImageGenerationModel(model) ||
-    isChatImageModel(model.modelId) ||
-    isImageToolModel(model.modelId)
+  return (
+    model.showInImages ??
+    (isImageGenerationModel(model) ||
+      isChatImageModel(model.modelId) ||
+      isImageToolModel(model.modelId))
   )
 }

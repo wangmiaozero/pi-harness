@@ -56,12 +56,12 @@ import type { ConnectionTestResult } from '@shared/ipc/api-types'
 import type { ImageModelRequest, ImageModelResult } from '@shared/ipc/api-types'
 import { imageModelRequestSchema } from '@shared/schemas/domain'
 import {
-  CHAT_IMAGE_MODEL_IDS,
+  canOptimizeImagePrompt,
+  imageCapabilities,
   DEFAULT_COMPATIBLE_IMAGE_SIZE,
   imageProviderApi,
   isChatImageModel,
-  isGptImageModel,
-  isImageToolModel
+  isGptImageModel
 } from '@shared/models/image-model'
 import { nativeImageRequest } from './image-provider-api'
 import { isProtocolId } from '@shared/constants/protocols'
@@ -94,8 +94,7 @@ export class ProviderService {
   private readonly queues = new Map<string, ProviderRequestQueue>()
   private readonly chatRoutes = new Map<string, ChatGatewayRoute>()
   private imageAccountToken:
-    | ((providerKey: string, modelId: string) => Promise<string | null>)
-    | null = null
+    ((providerKey: string, modelId: string) => Promise<string | null>) | null = null
   constructor(
     private readonly config: PiConfigService,
     private readonly metadata: JsonStore<AppMetadata>
@@ -1011,12 +1010,18 @@ export class ProviderService {
   async invokeImageModel(raw: unknown, cancellation?: AbortSignal): Promise<ImageModelResult> {
     const parsed = imageModelRequestSchema.safeParse(raw)
     if (!parsed.success) {
+      if (
+        parsed.error.issues.some((issue) => issue.path[0] === 'prompt' && issue.code === 'too_big')
+      ) {
+        throw new ValidationError('Prompt too long', { imageError: 'longPrompt' })
+      }
       throw new ValidationError('Invalid image model request', { issues: parsed.error.issues })
     }
     const input = parsed.data
     if (cancellation?.aborted) throw imageCancelled()
     const gptModel = isGptImageModel(input.modelId)
-    const configured = await this.get(input.providerKey)
+    const target = await this.imageTarget(input.providerKey, input.modelId)
+    const configured = target?.provider
     const accountToken =
       configured || !this.imageAccountToken
         ? null
@@ -1029,26 +1034,87 @@ export class ProviderService {
       )
     }
     const provider = configured ?? accountImageProvider(input.providerKey)
-    const protocol = configured
-      ? await this.resolveModelProtocol(input.providerKey, input.modelId, provider.protocol)
-      : provider.protocol
+    const protocol = target?.protocol ?? provider.protocol
     const api = imageProviderApi(provider.baseUrl, protocol)
-    const gptImage = api === 'compatible' && gptModel
-    if (input.quality && !gptImage) {
+    const caps = imageCapabilities(input.modelId, api)
+    const gptImage = caps.mask
+    if ((input.mode === 'svg') !== (caps.route === 'svg')) {
+      throw new ValidationError('Choose an image model or switch to SVG mode', {
+        imageError: 'wrongMode'
+      })
+    }
+    if (input.sourceImage && caps.edit === 'unsupported') {
+      throw new ValidationError('This model cannot edit images', { imageError: 'noEdit' })
+    }
+    if (
+      input.size &&
+      caps.sizes.length &&
+      !caps.sizes.includes(input.size) &&
+      input.size !== DEFAULT_COMPATIBLE_IMAGE_SIZE
+    ) {
+      throw new ValidationError('Unsupported image size', { imageError: 'size' })
+    }
+    if (input.quality && !caps.quality) {
       throw new ValidationError('This image model uses its default quality')
     }
     if (input.maskImage && !gptImage) {
       throw new ValidationError('This image model does not support edit masks')
     }
 
-    const apiKey = accountToken ?? (await resolveCredentialForTest(provider))
+    if (input.mode === 'svg') {
+      const [width, height] = (input.size ?? DEFAULT_COMPATIBLE_IMAGE_SIZE)
+        .split('x')
+        .map(Number) as [number, number]
+      const generated = await this.imageChatCompletion(
+        target,
+        svgFallbackPrompt(input.prompt, width, height),
+        'svg',
+        cancellation,
+        input.sourceImage
+      )
+      if (/<svg\b/i.test(generated) && !/<\/svg>/i.test(generated)) {
+        throw new ValidationError('Incomplete SVG', { imageError: 'truncated' })
+      }
+      try {
+        const svg = sanitizeGeneratedSvg(generated, width, height)
+        return {
+          mimeType: 'image/svg+xml',
+          base64: Buffer.from(svg, 'utf8').toString('base64'),
+          revisedPrompt: null,
+          fallbackModelId: input.modelId,
+          fallbackKind: 'svg'
+        }
+      } catch {
+        throw new ValidationError('Invalid SVG', { imageError: 'invalidSvg' })
+      }
+    }
+
+    const apiKey =
+      accountToken ?? (await resolveCredentialForTest(provider, target?.raw.apiKey, cancellation))
     if (!apiKey && provider.apiKey) {
-      throw new ValidationError('No API key resolved for this provider. Re-enter the key and save.')
+      throw new ValidationError(
+        'No API key resolved for this provider. Re-enter the key and save.',
+        { imageError: 'missingKey', modelId: input.modelId }
+      )
     }
 
     const root = imageApiBaseUrl(provider.baseUrl)
+    if (input.promptModel) {
+      const details = await this.imageChatCompletion(
+        await this.imageTarget(input.promptModel.providerKey, input.promptModel.modelId),
+        input.prompt,
+        'optimize',
+        cancellation
+      )
+      if (cancellation?.aborted) throw imageCancelled()
+      const combined = input.prompt + '\n\n' + details
+      if (combined.length > 8000) {
+        throw new ValidationError('Optimized prompt too long', { imageError: 'longPrompt' })
+      }
+      input.prompt = combined
+    }
     const native = api === 'compatible' ? null : nativeImageRequest(api, input)
-    const imageTool = !native && isImageToolModel(input.modelId)
+    const imageTool = caps.route === 'tool'
     const parseImage = native?.parse ?? (imageTool ? imageToolResultItem : imageResultItem)
     let endpoint: URL
     try {
@@ -1057,7 +1123,9 @@ export class ProviderService {
       if (api === 'openrouter') path = path.replace(/\/images$/, '')
       if (api === 'gemini') path = path.replace(/\/openai$/, '')
       if (api === 'dashscope') path = path.replace(/\/(?:compatible-mode|api)\/v1$/, '')
-      const method = imageTool ? '/responses' : `/images/${input.sourceImage ? 'edits' : 'generations'}`
+      const method = imageTool
+        ? '/responses'
+        : `/images/${input.sourceImage ? 'edits' : 'generations'}`
       endpoint.pathname = path + (native?.path ?? method)
     } catch {
       throw new ValidationError('Base URL must be a valid HTTP(S) URL')
@@ -1065,22 +1133,9 @@ export class ProviderService {
     if (!['http:', 'https:'].includes(endpoint.protocol)) {
       throw new ValidationError('Base URL must use HTTP or HTTPS')
     }
-    if (!native && isChatImageModel(input.modelId)) {
-      const image = await this.invokeSvgImageFallback(
-        input,
-        provider,
-        apiKey,
-        [input.modelId],
-        cancellation
-      )
-      if (image.failure) throw new ValidationError(image.failure)
-      if (!image.result) throw new ValidationError(`Image request failed for ${input.modelId}`)
-      return image.result
-    }
     const headers: Record<string, string> = { ...provider.headers }
     setHeaderIfMissing(headers, 'Accept', 'application/json')
-    if (apiKey && api === 'gemini')
-      setHeaderIfMissing(headers, 'x-goog-api-key', apiKey)
+    if (apiKey && api === 'gemini') setHeaderIfMissing(headers, 'x-goog-api-key', apiKey)
     else if (apiKey && provider.authHeader)
       setHeaderIfMissing(headers, 'Authorization', `Bearer ${apiKey}`)
 
@@ -1108,13 +1163,20 @@ export class ProviderService {
         if (cancellation?.aborted) throw imageCancelled()
         const body = sourceBytes
           ? createImageEditBody(input, sourceBytes, gptImage, stepPlan, maskBytes)
-          : JSON.stringify(native?.body ?? (imageTool ? responsesImageBody(input) : {
-              model: input.modelId,
-              prompt: input.prompt,
-              ...(size ? { size } : {}),
-              ...(input.quality ? { quality: input.quality } : {}),
-              ...(stepPlan ? { response_format: 'b64_json', ...stepPlanImageDefaults() } : {})
-            }))
+          : JSON.stringify(
+              native?.body ??
+                (imageTool
+                  ? responsesImageBody(input)
+                  : {
+                      model: input.modelId,
+                      prompt: input.prompt,
+                      ...(size ? { size } : {}),
+                      ...(input.quality ? { quality: input.quality } : {}),
+                      ...(stepPlan
+                        ? { response_format: 'b64_json', ...stepPlanImageDefaults() }
+                        : {})
+                    })
+            )
         const response = await fetch(endpoint, {
           method: 'POST',
           headers,
@@ -1141,16 +1203,20 @@ export class ProviderService {
           const message = detail
             ? `Image request failed${attempts} (HTTP ${response.status}): ${detail}`
             : `Image request failed${attempts} (HTTP ${response.status})`
-          if (isRetryableImageFailure(response.status, text)) throw new NetworkError(message)
-          throw new ValidationError(message)
+          const info = { imageError: 'provider', status: response.status, detail }
+          if (isRetryableImageFailure(response.status, text)) throw new NetworkError(message, info)
+          throw new ValidationError(message, info)
         }
-        if (text.length > 40_000_000) throw new ValidationError('Image response is too large')
+        if (text.length > 40_000_000)
+          throw new ValidationError('Image response is too large', { imageError: 'tooLarge' })
 
         let payload: unknown
         try {
           payload = JSON.parse(text)
         } catch {
-          throw new ValidationError('Image endpoint returned invalid JSON')
+          throw new ValidationError('Image endpoint returned invalid JSON', {
+            imageError: 'noImage'
+          })
         }
         const item = parseImage(payload)
         if (item.base64) {
@@ -1161,7 +1227,10 @@ export class ProviderService {
             revisedPrompt: item.revisedPrompt
           }
         }
-        if (!item.url) throw new ValidationError('Image endpoint returned no image data')
+        if (!item.url)
+          throw new ValidationError('Image endpoint returned no image data', {
+            imageError: 'noImage'
+          })
         const remote = await fetchImageResult(item.url, controller.signal)
         return { ...remote, revisedPrompt: item.revisedPrompt }
       }
@@ -1169,21 +1238,11 @@ export class ProviderService {
     } catch (error) {
       if (cancellation?.aborted) throw imageCancelled()
       if ((error as Error).name === 'AbortError')
-        throw new ValidationError('Image request timed out')
-      if (error instanceof NetworkError && !native && !input.sourceImage) {
-        clearTimeout(timer)
-        const fallback = await this.invokeSvgImageFallback(
-          input,
-          provider,
-          apiKey,
-          CHAT_IMAGE_MODEL_IDS,
-          cancellation
-        )
-        if (fallback.result) return fallback.result
-      }
+        throw new ValidationError('Image request timed out', { imageError: 'timeout' })
       if (error instanceof ValidationError || error instanceof NetworkError) throw error
       throw new ValidationError(
-        `Image request failed: ${redactSecretText((error as Error).message)}`
+        `Image request failed: ${redactSecretText((error as Error).message)}`,
+        { imageError: 'connection', modelId: input.modelId }
       )
     } finally {
       clearTimeout(timer)
@@ -1191,121 +1250,121 @@ export class ProviderService {
     }
   }
 
-  private async invokeSvgImageFallback(
-    input: ImageModelRequest,
-    provider: ProviderProfile,
-    apiKey: string | null,
-    preferredModelIds: readonly string[] = CHAT_IMAGE_MODEL_IDS,
-    cancellation?: AbortSignal
-  ): Promise<{ result: ImageModelResult | null; failure: string | null }> {
-    const snapshot = await this.config.read()
-    const configuredModels = new Set(
-      snapshot.models.providers[input.providerKey]?.models?.map((model) => model.id) ?? []
-    )
-    const candidates = preferredModelIds.filter((id) => configuredModels.has(id))
+  /** One explicitly chosen text model. Never pass the image provider's headers or key. */
+  private async imageChatCompletion(
+    target: Awaited<ReturnType<ProviderService['imageTarget']>>,
+    prompt: string,
+    operation: 'svg' | 'optimize',
+    cancellation?: AbortSignal,
+    sourceImage?: ImageModelRequest['sourceImage']
+  ): Promise<string> {
     if (cancellation?.aborted) throw imageCancelled()
-    if (candidates.length === 0) return { result: null, failure: null }
-
-    const root = imageApiBaseUrl(provider.baseUrl)
-    const endpoint = new URL(`${root}/chat/completions`)
+    const svg = operation === 'svg'
+    if (
+      !target?.model ||
+      !canOptimizeImagePrompt(target.model.id, target.protocol, target.provider.baseUrl) ||
+      (svg && !isChatImageModel(target.model.id))
+    ) {
+      throw new ValidationError('Select a configured chat model', { imageError: 'wrongMode' })
+    }
+    const { provider, model, raw } = target
+    const modelId = model.id
+    const endpoint = new URL(imageApiBaseUrl(provider.baseUrl))
+    if (!['http:', 'https:'].includes(endpoint.protocol))
+      throw new ValidationError('Base URL must use HTTP or HTTPS')
+    endpoint.pathname = endpoint.pathname.replace(/\/+$/, '') + '/chat/completions'
+    const apiKey = await resolveCredentialForTest(provider, raw.apiKey, cancellation)
+    if (!apiKey && provider.apiKey) {
+      throw new ValidationError('No API key resolved for this provider', {
+        imageError: 'missingKey',
+        modelId
+      })
+    }
     const headers: Record<string, string> = { ...provider.headers }
     setHeaderIfMissing(headers, 'Accept', 'application/json')
     removeHeader(headers, 'Content-Type')
     setHeaderIfMissing(headers, 'Content-Type', 'application/json')
     if (apiKey && provider.authHeader)
       setHeaderIfMissing(headers, 'Authorization', `Bearer ${apiKey}`)
-
-    const [height, width] = (input.size ?? DEFAULT_COMPATIBLE_IMAGE_SIZE)
-      .split('x')
-      .map(Number) as [number, number]
-    const prompt = svgFallbackPrompt(input.prompt, width, height)
-    const content = input.sourceImage
+    const content = sourceImage
       ? [
           { type: 'text', text: prompt },
           {
             type: 'image_url',
-            image_url: {
-              url: `data:${input.sourceImage.mimeType};base64,${input.sourceImage.base64}`
-            }
+            image_url: { url: `data:${sourceImage.mimeType};base64,${sourceImage.base64}` }
           }
         ]
       : prompt
-    let failure: string | null = null
-    for (const modelId of candidates) {
-      const controller = new AbortController()
-      const unbind = bindImageCancellation(controller, cancellation)
-      const timer = setTimeout(
-        () => controller.abort(),
-        Math.min(provider.timeout ?? 300_000, 300_000)
-      )
-      try {
-        if (cancellation?.aborted) throw imageCancelled()
-        log.provider.warn('image engine unavailable; trying local SVG fallback', { modelId })
-        const response = await fetch(endpoint, {
-          method: 'POST',
-          headers,
-          body: JSON.stringify({
-            model: modelId,
-            stream: false,
-            max_tokens: 16_000,
-            reasoning_effort: 'low',
-            messages: [
-              {
-                role: 'system',
-                content:
-                  'You create safe, self-contained SVG illustrations. Return SVG markup only.'
-              },
-              { role: 'user', content }
-            ]
-          }),
-          signal: controller.signal
+    const system = svg
+      ? 'You create safe, self-contained SVG illustrations. Return SVG markup only.'
+      : 'Write a short visual brief to complement the user’s image prompt. Preserve the requested subject, composition, style, dimensions, and constraints. Add only compatible details for lighting, color, materials, and framing. Reply in the user’s language with only the additional directions, under 120 words. Do not output code or SVG.'
+    const controller = new AbortController()
+    const unbind = bindImageCancellation(controller, cancellation)
+    const timer = setTimeout(
+      () => controller.abort(),
+      Math.min(provider.timeout ?? 300_000, 300_000)
+    )
+    try {
+      if (controller.signal.aborted) throw imageCancelled()
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          model: modelId,
+          stream: false,
+          max_tokens: Math.min(
+            raw.modelOverrides?.[modelId]?.maxTokens ?? model.maxTokens ?? Infinity,
+            svg ? 32_000 : 2048
+          ),
+          ...(isChatImageModel(modelId) ? { reasoning_effort: 'low' } : {}),
+          messages: [
+            { role: 'system', content: system },
+            { role: 'user', content }
+          ]
+        }),
+        signal: controller.signal
+      })
+      const text = await response.text()
+      if (cancellation?.aborted) throw imageCancelled()
+      if (!response.ok) {
+        throw new ValidationError('Chat request failed', {
+          imageError: 'provider',
+          status: response.status,
+          detail: summarizeErrorBody(text),
+          modelId
         })
-        const text = await response.text()
-        if (!response.ok) {
-          failure = imageFailure(modelId, summarizeErrorBody(text) || `HTTP ${response.status}`)
-          log.provider.warn('SVG fallback model request failed', {
-            modelId,
-            status: response.status,
-            detail: summarizeErrorBody(text)
-          })
-          continue
-        }
-        if (text.length > 2_000_000) {
-          failure = imageFailure(modelId, 'Image response is too large')
-          continue
-        }
-
-        const payload = JSON.parse(text) as unknown
-        const generated = extractChatCompletionText(payload)
-        if (!generated || !/<svg\b/i.test(generated)) {
-          failure = imageFailure(modelId, 'The model returned no image')
-          continue
-        }
-        const svg = sanitizeGeneratedSvg(generated, width, height)
-        return {
-          result: {
-            mimeType: 'image/svg+xml',
-            base64: Buffer.from(svg, 'utf8').toString('base64'),
-            revisedPrompt: null,
-            fallbackModelId: modelId,
-            fallbackKind: 'svg'
-          },
-          failure: null
-        }
-      } catch (error) {
-        if (cancellation?.aborted) throw imageCancelled()
-        const reason =
-          (error as Error).name === 'AbortError'
-            ? 'Image request timed out'
-            : redactSecretText((error as Error).message)
-        failure = imageFailure(modelId, reason)
-        log.provider.warn('SVG fallback model failed', { modelId, error: reason })
-      } finally {
-        clearTimeout(timer)
-        unbind()
       }
+      if (text.length > 2_000_000)
+        throw new ValidationError('Chat response too large', { imageError: 'tooLarge' })
+      const payload = JSON.parse(text) as unknown
+      const choices = asRecord(payload)?.choices
+      const reason = Array.isArray(choices) ? asRecord(choices[0])?.finish_reason : null
+      if (reason === 'length' || reason === 'max_tokens') {
+        throw new ValidationError('Model output truncated', {
+          imageError: svg ? 'truncated' : 'optimizeFailed'
+        })
+      }
+      if (reason === 'content_filter')
+        throw new ValidationError('Output filtered', { imageError: 'filtered' })
+      const generated = extractChatCompletionText(payload, svg)
+      if (!generated || (!svg && /<svg\b/i.test(generated))) {
+        throw new ValidationError('Missing output', {
+          imageError: svg ? 'invalidSvg' : 'optimizeFailed'
+        })
+      }
+      return generated
+    } catch (error) {
+      if (cancellation?.aborted) throw imageCancelled()
+      if (controller.signal.aborted)
+        throw new ValidationError('Request timed out', { imageError: 'timeout' })
+      if (error instanceof ValidationError) throw error
+      throw new ValidationError('Chat request failed', {
+        imageError: svg ? 'svgFailed' : 'optimizeFailed'
+      })
+    } finally {
+      clearTimeout(timer)
+      unbind()
     }
-    return { result: null, failure }
   }
 
   async testConnection(
@@ -1512,17 +1571,16 @@ export class ProviderService {
   }
 
   /** Pi streams with model.api; provider.api is only the fallback. */
-  private async resolveModelProtocol(
-    providerKey: string,
-    modelId: string | null,
-    fallback: ProtocolId
-  ): Promise<ProtocolId> {
-    if (!modelId) return fallback
-    const snap = await this.config.read()
-    const api = snap.models.providers[providerKey]?.models?.find(
-      (model) => model.id === modelId
-    )?.api
-    return api && isProtocolId(api) ? api : fallback
+  /** Keep the endpoint, credential and protocol bound to the same configuration snapshot. */
+  private async imageTarget(key: string, modelId: string) {
+    const { models } = await this.config.read()
+    if (key === FREE_PROVIDER_KEY || !Object.hasOwn(models.providers, key)) return null
+    const raw = models.providers[key]
+    if (!raw) return null
+    const provider = providerToDomain(key, raw, (await this.metadata.read()).providers[key])
+    const model = raw.models?.find((entry) => entry.id === modelId)
+    const protocol = model?.api && isProtocolId(model.api) ? model.api : provider.protocol
+    return { provider, model, protocol, raw }
   }
 
   private async persistSecret({
@@ -1659,14 +1717,16 @@ function removeHeader(headers: Record<string, string>, name: string): void {
   if (key) delete headers[key]
 }
 
-function responsesImageBody(input: {
-  modelId: string
-  prompt: string
-  sourceImage?: { mimeType: string; base64: string }
-}): Record<string, unknown> {
+function responsesImageBody(input: ImageModelRequest): Record<string, unknown> {
   const tool = {
     model: input.modelId,
-    tools: [{ type: 'image_generation' }],
+    tools: [
+      {
+        type: 'image_generation',
+        ...(input.size ? { size: input.size } : {}),
+        ...(input.quality ? { quality: input.quality } : {})
+      }
+    ],
     tool_choice: { type: 'image_generation' }
   }
   if (!input.sourceImage) return { ...tool, input: input.prompt }
@@ -1721,10 +1781,6 @@ function bindImageCancellation(controller: AbortController, cancellation?: Abort
   }
   cancellation.addEventListener('abort', abort, { once: true })
   return () => cancellation.removeEventListener('abort', abort)
-}
-
-function imageFailure(modelId: string, reason: string): string {
-  return `Image request failed for ${modelId}: ${reason}`
 }
 
 function imageResultItem(payload: unknown): {

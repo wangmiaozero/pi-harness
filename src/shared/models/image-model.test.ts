@@ -1,5 +1,41 @@
 import { describe, expect, it } from 'vitest'
-import { isImageGenerationModel, isImageStudioModel } from './image-model'
+import {
+  imageCapabilities,
+  canOptimizeImagePrompt,
+  isImageGenerationModel,
+  isImageStudioModel
+} from './image-model'
+
+describe('imageCapabilities', () => {
+  it('distinguishes output routes, image editing and masks', () => {
+    for (const id of ['step-3.7-flash', 'step-5-preview']) {
+      expect(imageCapabilities(id, 'compatible')).toMatchObject({
+        route: 'svg',
+        mask: false,
+        quality: false
+      })
+    }
+    expect(imageCapabilities('gpt-image-2', 'compatible')).toMatchObject({
+      route: 'native',
+      mask: true,
+      edit: 'supported',
+      sizes: expect.arrayContaining(['2160x3840'])
+    })
+    expect(imageCapabilities('gpt-6.2-sol', 'compatible')).toMatchObject({
+      route: 'tool',
+      mask: false,
+      quality: true
+    })
+    expect(imageCapabilities('endpoint-91', 'ark')).toMatchObject({
+      route: 'custom',
+      edit: 'unknown',
+      sizes: []
+    })
+    expect(imageCapabilities('dall-e-3', 'compatible').edit).toBe('unsupported')
+    expect(canOptimizeImagePrompt('step-3.7-flash', 'openai-completions')).toBe(true)
+    expect(canOptimizeImagePrompt('stepaudio-2.5-tts', 'openai-completions')).toBe(false)
+  })
+})
 
 describe('isImageGenerationModel', () => {
   it('recognizes explicit image capability and common dedicated image model ids', () => {

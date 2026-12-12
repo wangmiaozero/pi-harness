@@ -935,6 +935,9 @@ export interface ImageModelRequest {
   providerKey: string
   modelId: string
   prompt: string
+  /** Vector illustration is opt-in, never an automatic fallback. */
+  mode?: 'image' | 'svg'
+  promptModel?: { providerKey: string; modelId: string }
   size?: ImageModelSize
   quality?: ImageQuality
   sourceImage?: {

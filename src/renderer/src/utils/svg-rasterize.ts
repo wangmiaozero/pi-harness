@@ -7,7 +7,7 @@ export async function rasterizeSvgImageResult(
 ): Promise<ImageModelResult> {
   if (result.mimeType !== 'image/svg+xml') return result
 
-  const [height, width] = size.split('x').map(Number) as [number, number]
+  const [width, height] = size.split('x').map(Number) as [number, number]
   const bytes = Uint8Array.from(atob(result.base64), (character) => character.charCodeAt(0))
   const objectUrl = URL.createObjectURL(new Blob([bytes], { type: 'image/svg+xml' }))
   try {

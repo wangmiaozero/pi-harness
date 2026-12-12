@@ -119,6 +119,14 @@ export const imageModelRequestSchema = z
     providerKey: providerKeySchema,
     modelId: z.string().trim().min(1).max(256),
     prompt: z.string().trim().min(1).max(8_000),
+    mode: z.enum(['image', 'svg']).optional(),
+    promptModel: z
+      .object({
+        providerKey: providerKeySchema,
+        modelId: z.string().trim().min(1).max(256)
+      })
+      .strict()
+      .optional(),
     size: z.enum(IMAGE_MODEL_SIZES).optional(),
     quality: z.enum(IMAGE_QUALITIES).optional(),
     sourceImage: z
@@ -138,6 +146,10 @@ export const imageModelRequestSchema = z
       .optional()
   })
   .strict()
+  .refine((input) => !input.promptModel || (!input.sourceImage && input.mode !== 'svg'), {
+    message: 'Prompt optimization is only available for text-to-image requests',
+    path: ['promptModel']
+  })
   .refine((input) => !input.maskImage || input.sourceImage, {
     message: 'An edit mask requires a source image',
     path: ['maskImage']

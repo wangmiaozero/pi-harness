@@ -1,5 +1,5 @@
 import type { ImageModelRequest } from '@shared/ipc/api-types'
-import type { imageProviderApi } from '@shared/models/image-model'
+import { imageCapabilities, type imageProviderApi } from '@shared/models/image-model'
 
 type ImageApi = Exclude<ReturnType<typeof imageProviderApi>, 'compatible'>
 
@@ -9,13 +9,20 @@ interface ImageItem {
   revisedPrompt: string | null
 }
 
-export function nativeImageRequest(api: ImageApi, input: ImageModelRequest): {
+export function nativeImageRequest(
+  api: ImageApi,
+  input: ImageModelRequest
+): {
   path: string
   body: object
   parse?: (payload: unknown) => ImageItem
 } {
   const { modelId, prompt, sourceImage } = input
   const common = { model: modelId, prompt }
+  const size =
+    input.size && imageCapabilities(modelId, api).sizes.includes(input.size)
+      ? input.size
+      : undefined
   const sourceUrl = sourceImage && `data:${sourceImage.mimeType};base64,${sourceImage.base64}`
   switch (api) {
     case 'openrouter':
@@ -31,7 +38,12 @@ export function nativeImageRequest(api: ImageApi, input: ImageModelRequest): {
     case 'ark':
       return {
         path: '/images/generations',
-        body: { ...common, response_format: 'b64_json', ...(sourceUrl ? { image: sourceUrl } : {}) }
+        body: {
+          ...common,
+          response_format: 'b64_json',
+          ...(size ? { size } : {}),
+          ...(sourceUrl ? { image: sourceUrl } : {})
+        }
       }
     case 'grok':
       return {
@@ -48,10 +60,12 @@ export function nativeImageRequest(api: ImageApi, input: ImageModelRequest): {
         body: {
           model: modelId,
           input: {
-            messages: [{ role: 'user', content: [
-              ...(sourceUrl ? [{ image: sourceUrl }] : []),
-              { text: prompt }
-            ] }]
+            messages: [
+              {
+                role: 'user',
+                content: [...(sourceUrl ? [{ image: sourceUrl }] : []), { text: prompt }]
+              }
+            ]
           }
         }
       }
@@ -60,18 +74,31 @@ export function nativeImageRequest(api: ImageApi, input: ImageModelRequest): {
         path: `/models/${encodeURIComponent(modelId.replace(/^models\//, ''))}:generateContent`,
         parse: geminiImageResult,
         body: {
-          contents: [{
-            role: 'user',
-            parts: [
-              { text: prompt },
-              ...(sourceImage
-                ? [{ inlineData: { mimeType: sourceImage.mimeType, data: sourceImage.base64 } }]
-                : [])
-            ]
-          }],
-          generationConfig: { responseModalities: ['IMAGE', 'TEXT'] }
+          contents: [
+            {
+              role: 'user',
+              parts: [
+                { text: prompt },
+                ...(sourceImage
+                  ? [{ inlineData: { mimeType: sourceImage.mimeType, data: sourceImage.base64 } }]
+                  : [])
+              ]
+            }
+          ],
+          generationConfig: {
+            responseModalities: ['IMAGE', 'TEXT'],
+            ...(size ? { imageConfig: geminiImageConfig(size) } : {})
+          }
         }
       }
+  }
+}
+
+function geminiImageConfig(size: string) {
+  const [width, height] = size.split('x').map(Number) as [number, number]
+  return {
+    aspectRatio: width === height ? '1:1' : width > height ? '16:9' : '9:16',
+    imageSize: Math.max(width, height) === 3840 ? '4K' : '2K'
   }
 }
 
@@ -99,8 +126,7 @@ function geminiImageResult(payload: unknown): ImageItem {
       const item = record(part)
       const inline = record(item?.inlineData ?? item?.inline_data)
       const mimeType = inline?.mimeType ?? inline?.mime_type
-      if (item?.thought || typeof mimeType !== 'string' || !mimeType.startsWith('image/'))
-        continue
+      if (item?.thought || typeof mimeType !== 'string' || !mimeType.startsWith('image/')) continue
       if (typeof inline?.data === 'string' && inline.data) {
         return { base64: inline.data, url: null, revisedPrompt: null }
       }
