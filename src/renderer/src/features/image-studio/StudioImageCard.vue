@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { onBeforeUnmount } from 'vue'
-import { Download, ImagePlus, Trash2 } from '@lucide/vue'
+import { Download, ImagePlus, Pencil, Trash2 } from '@lucide/vue'
 import IconButton from '@renderer/components/ui/IconButton.vue'
 import type { StudioImage } from './library'
 import { imageDownloadName } from './image-files'
 
 const props = defineProps<{ work: StudioImage }>()
-const emit = defineEmits<{ preview: []; reference: []; remove: [] }>()
+const emit = defineEmits<{ preview: []; edit: []; reference: []; remove: [] }>()
 const url = URL.createObjectURL(props.work.image)
 const filename = imageDownloadName(props.work.modelId, props.work.createdAt, props.work.image.type)
 onBeforeUnmount(() => URL.revokeObjectURL(url))
@@ -25,8 +25,16 @@ onBeforeUnmount(() => URL.revokeObjectURL(url))
     <p class="image-card__prompt" :title="work.prompt">{{ work.prompt }}</p>
     <div class="image-card__actions">
       <span class="image-card__model" :title="work.fallbackModelId ?? work.modelId">
+        <template v-if="work.origin === 'chat'">{{ $t('imageStudio.fromChat') }} · </template>
         {{ work.fallbackModelId ?? work.modelId }}
       </span>
+      <IconButton
+        :label="$t('common.edit')"
+        data-testid="studio-image-edit"
+        @click="emit('edit')"
+      >
+        <Pencil class="size-4" />
+      </IconButton>
       <IconButton :label="$t('imageStudio.useAsReference')" @click="emit('reference')">
         <ImagePlus class="size-4" />
       </IconButton>

@@ -20,6 +20,12 @@ const router = createRouter({
       meta: { title: 'Images', i18nKey: 'imageStudio.title' }
     },
     {
+      path: '/images/edit/:id?',
+      name: 'image-editor',
+      component: () => import('@renderer/views/ImageEditorView.vue'),
+      meta: { title: 'Image editor', i18nKey: 'imageStudio.editor' }
+    },
+    {
       path: '/git',
       name: 'git',
       component: () => import('@renderer/views/GitView.vue'),

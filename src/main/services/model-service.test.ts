@@ -119,6 +119,14 @@ it('shows and hides models without touching Pi config or other model metadata', 
     enabled: true,
     createdAt: 1
   })
+  const imageVisibility = await service.setVisibility([
+    { id: 'openai::gpt-6.2-sol', showInImages: false },
+    { id: 'openai::gpt-4.1', showInImages: true }
+  ])
+  expect(imageVisibility.map(({ enabled, showInImages }) => [enabled, showInImages])).toEqual([
+    [true, false],
+    [false, true]
+  ])
   expect(JSON.stringify(providers)).toBe(before)
 })
 

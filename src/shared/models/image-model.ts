@@ -1,4 +1,5 @@
 import type { ModelDefinition } from '../types/domain'
+import type { ProtocolId } from '../constants/protocols'
 
 export const DEFAULT_COMPATIBLE_IMAGE_SIZE = '1024x1024'
 export const IMAGE_MODEL_SIZES = [
@@ -17,6 +18,23 @@ export type ImageQuality = (typeof IMAGE_QUALITIES)[number]
 
 export function isGptImageModel(modelId: string): boolean {
   return /^(gpt-image-[\w.-]+|chatgpt-image-latest)$/i.test(modelId)
+}
+
+export function imageProviderApi(baseUrl: string, protocol: ProtocolId) {
+  let host = ''
+  try {
+    host = new URL(baseUrl).hostname
+  } catch {
+    // The request handler reports an invalid Base URL.
+  }
+  if (host === 'openrouter.ai') return 'openrouter'
+  if (/^ark\.[a-z\d-]+\.(?:volces\.com|bytepluses\.com)$/.test(host)) return 'ark'
+  if (host === 'api.x.ai' || host === 'api.grok.com') return 'grok'
+  if (/^dashscope(?:-[a-z]+)?\.aliyuncs\.com$/.test(host) || host.endsWith('.maas.aliyuncs.com'))
+    return 'dashscope'
+  if (protocol === 'google-generative-ai' || host === 'generativelanguage.googleapis.com')
+    return 'gemini'
+  return 'compatible'
 }
 
 /**
@@ -53,7 +71,7 @@ export const IMAGE_TOOL_MODEL_IDS = [
 ] as const
 
 const DEDICATED_IMAGE_MODEL_ID =
-  /image|dall|flux|sdxl|midjourney|seedream|cogview|ideogram|recraft|kolors|stable-diffusion|step-1x|step-2x/i
+  /image|dall|flux|sdxl|midjourney|seedream|cogview|ideogram|recraft|kolors|stable-diffusion|step-1x|step-2x|nano-banana|riverflow|wan\d[\w.-]*-t2i/i
 
 export function isChatImageModel(modelId: string): boolean {
   const id = modelId.toLowerCase()
@@ -75,10 +93,10 @@ export function isImageGenerationModel(
 
 /** Models offered on the image page. Chat models that can also generate stay available in chat. */
 export function isImageStudioModel(
-  model: Pick<ModelDefinition, 'modelId' | 'capabilities'> | null | undefined
+  model: Pick<ModelDefinition, 'modelId' | 'capabilities' | 'showInImages'> | null | undefined
 ): boolean {
   if (!model) return false
-  return (
+  return model.showInImages ?? (
     isImageGenerationModel(model) ||
     isChatImageModel(model.modelId) ||
     isImageToolModel(model.modelId)

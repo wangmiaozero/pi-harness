@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import type { ModelDefinition, ActiveModel } from '@shared/ipc/api-types'
+import type { ModelVisibilityUpdate } from '@shared/types/domain'
 import type { ModelForm } from '@shared/schemas/domain'
 import { callApi, getApi } from '@renderer/composables/useApi'
 import { useProvidersStore } from '@renderer/stores/providers'
@@ -106,7 +107,7 @@ export const useModelsStore = defineStore('models', () => {
     return result
   }
 
-  async function setVisibility(entries: { id: string; enabled: boolean }[]) {
+  async function setVisibility(entries: ModelVisibilityUpdate[]) {
     if (entries.length) items.value = await callApi(() => getApi().models.setVisibility(entries))
   }
 

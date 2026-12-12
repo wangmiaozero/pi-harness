@@ -5,6 +5,7 @@ import { useAgentStore } from './agent'
 import { useChatGptAccounts } from './chatgpt-accounts'
 import { useModelsStore } from './models'
 import { useSessionStore } from './sessions'
+import { useImageStudio } from '@renderer/features/image-studio/store'
 import type { AgentMessage } from '@shared/types/workspace'
 describe('agent store new-session handshake', () => {
   beforeEach(() => {
@@ -636,15 +637,35 @@ describe('agent store new-session handshake', () => {
     } as unknown as PiSwitchAPI
 
     const agent = useAgentStore()
-    const result = await agent.sendImage(
-      'session-1',
-      '/code/project',
-      'draw a lighthouse',
-      'default',
-      { providerKey: 'step-plan', modelId: 'step-image-edit-2' }
-    )
+    let startWrite!: () => void
+    let finishWrite!: () => void
+    const writing = new Promise<void>((resolve) => {
+      startWrite = resolve
+    })
+    const saved = new Promise<void>((resolve) => {
+      finishWrite = resolve
+    })
+    const keep = vi.spyOn(useImageStudio(), 'keep').mockImplementation(() => {
+      startWrite()
+      return saved
+    })
+    const result = agent.sendImage('session-1', '/code/project', 'draw a lighthouse', 'default', {
+      providerKey: 'step-plan',
+      modelId: 'step-image-edit-2'
+    })
 
-    expect(result).toBe('session-1')
+    await writing
+    expect(agent.messages.map((message) => message.role)).toEqual(['user'])
+    expect(command).not.toHaveBeenCalled()
+    finishWrite()
+    expect(await result).toBe('session-1')
+    expect(keep).toHaveBeenCalledWith({
+      prompt: 'draw a lighthouse',
+      modelId: 'step-image-edit-2',
+      base64: 'TQ==',
+      mimeType: 'image/png',
+      origin: 'chat'
+    })
     expect(window.piSwitch.models.invokeImage).toHaveBeenCalledWith({
       providerKey: 'step-plan',
       modelId: 'step-image-edit-2',

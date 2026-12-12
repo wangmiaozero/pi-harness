@@ -2,6 +2,17 @@
 
 Release notes describe user-visible additions and fixes.
 
+## 2.4.34 — 2026-12-12
+
+### Added
+
+#### Images
+
+- Open a dedicated editor when generating a new image or editing an existing one. Mark areas with an adjustable brush, rectangle, ellipse, or numbered note, then switch between saved versions.
+- Find new images from the editor and chat alongside your other creations in My images.
+- Generate and edit images with more providers, including Gemini, Seedream, Grok, DashScope, and OpenRouter. Choose which configured models appear in Images from the Models page.
+- Browse eight new featured images and try rewritten prompts for the eight existing templates.
+
 ## 2.4.33 — 2026-12-11
 
 ### Added

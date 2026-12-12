@@ -28,6 +28,7 @@ export interface ProviderMeta {
 export interface ModelMeta {
   displayName?: string
   enabled?: boolean
+  showInImages?: boolean
   capabilities?: {
     text?: boolean
     vision?: boolean

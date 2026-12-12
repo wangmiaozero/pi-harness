@@ -53,15 +53,17 @@ import { randomBytes } from 'node:crypto'
 import fs from 'node:fs/promises'
 import { isLocalOllamaEndpoint } from '@shared/providers/local-ollama'
 import type { ConnectionTestResult } from '@shared/ipc/api-types'
-import type { ImageModelResult } from '@shared/ipc/api-types'
+import type { ImageModelRequest, ImageModelResult } from '@shared/ipc/api-types'
 import { imageModelRequestSchema } from '@shared/schemas/domain'
 import {
   CHAT_IMAGE_MODEL_IDS,
   DEFAULT_COMPATIBLE_IMAGE_SIZE,
+  imageProviderApi,
   isChatImageModel,
   isGptImageModel,
   isImageToolModel
 } from '@shared/models/image-model'
+import { nativeImageRequest } from './image-provider-api'
 import { isProtocolId } from '@shared/constants/protocols'
 import type { ProtocolId } from '@shared/constants/protocols'
 import {
@@ -1004,7 +1006,7 @@ export class ProviderService {
     return [...models.values()]
   }
 
-  /** Invoke an OpenAI-compatible Images API without exposing credentials to the renderer. */
+  /** Invoke the configured provider's image API without exposing credentials to the renderer. */
   async invokeImageModel(raw: unknown, cancellation?: AbortSignal): Promise<ImageModelResult> {
     const parsed = imageModelRequestSchema.safeParse(raw)
     if (!parsed.success) {
@@ -1012,11 +1014,7 @@ export class ProviderService {
     }
     const input = parsed.data
     if (cancellation?.aborted) throw imageCancelled()
-    const gptImage = isGptImageModel(input.modelId)
-    const size = input.size ?? (gptImage ? undefined : DEFAULT_COMPATIBLE_IMAGE_SIZE)
-    if (input.quality && !gptImage) {
-      throw new ValidationError('This image model uses its default quality')
-    }
+    const gptModel = isGptImageModel(input.modelId)
     const configured = await this.get(input.providerKey)
     const accountToken =
       configured || !this.imageAccountToken
@@ -1024,12 +1022,23 @@ export class ProviderService {
         : await this.imageAccountToken(input.providerKey, input.modelId)
     if (!configured && !accountToken)
       throw new NotFoundError(`Provider not found: ${input.providerKey}`)
-    if (!configured && accountToken && !gptImage) {
+    if (!configured && accountToken && !gptModel) {
       throw new ValidationError(
         'ChatGPT subscription models cannot generate images. Choose an image model from a provider with an API key.'
       )
     }
     const provider = configured ?? accountImageProvider(input.providerKey)
+    const protocol = configured
+      ? await this.resolveModelProtocol(input.providerKey, input.modelId, provider.protocol)
+      : provider.protocol
+    const api = imageProviderApi(provider.baseUrl, protocol)
+    const gptImage = api === 'compatible' && gptModel
+    if (input.quality && !gptImage) {
+      throw new ValidationError('This image model uses its default quality')
+    }
+    if (input.maskImage && !gptImage) {
+      throw new ValidationError('This image model does not support edit masks')
+    }
 
     const apiKey = accountToken ?? (await resolveCredentialForTest(provider))
     if (!apiKey && provider.apiKey) {
@@ -1037,16 +1046,25 @@ export class ProviderService {
     }
 
     const root = imageApiBaseUrl(provider.baseUrl)
+    const native = api === 'compatible' ? null : nativeImageRequest(api, input)
+    const imageTool = !native && isImageToolModel(input.modelId)
+    const parseImage = native?.parse ?? (imageTool ? imageToolResultItem : imageResultItem)
     let endpoint: URL
     try {
-      endpoint = new URL(`${root}/images/${input.sourceImage ? 'edits' : 'generations'}`)
+      endpoint = new URL(root)
+      let path = endpoint.pathname.replace(/\/+$/, '')
+      if (api === 'openrouter') path = path.replace(/\/images$/, '')
+      if (api === 'gemini') path = path.replace(/\/openai$/, '')
+      if (api === 'dashscope') path = path.replace(/\/(?:compatible-mode|api)\/v1$/, '')
+      const method = imageTool ? '/responses' : `/images/${input.sourceImage ? 'edits' : 'generations'}`
+      endpoint.pathname = path + (native?.path ?? method)
     } catch {
       throw new ValidationError('Base URL must be a valid HTTP(S) URL')
     }
     if (!['http:', 'https:'].includes(endpoint.protocol)) {
       throw new ValidationError('Base URL must use HTTP or HTTPS')
     }
-    if (isChatImageModel(input.modelId)) {
+    if (!native && isChatImageModel(input.modelId)) {
       const image = await this.invokeSvgImageFallback(
         input,
         provider,
@@ -1058,16 +1076,16 @@ export class ProviderService {
       if (!image.result) throw new ValidationError(`Image request failed for ${input.modelId}`)
       return image.result
     }
-    const imageTool = isImageToolModel(input.modelId)
-    if (imageTool) endpoint = new URL(`${root}/responses`)
-
     const headers: Record<string, string> = { ...provider.headers }
     setHeaderIfMissing(headers, 'Accept', 'application/json')
-    if (apiKey && provider.authHeader)
+    if (apiKey && api === 'gemini')
+      setHeaderIfMissing(headers, 'x-goog-api-key', apiKey)
+    else if (apiKey && provider.authHeader)
       setHeaderIfMissing(headers, 'Authorization', `Bearer ${apiKey}`)
 
     let sourceBytes: Uint8Array<ArrayBuffer> | null = null
-    if (imageTool) {
+    const maskBytes = input.maskImage ? decodeImageBase64(input.maskImage.base64) : null
+    if (native || imageTool) {
       setHeaderIfMissing(headers, 'Content-Type', 'application/json')
     } else if (input.sourceImage) {
       sourceBytes = decodeImageBase64(input.sourceImage.base64)
@@ -1077,6 +1095,7 @@ export class ProviderService {
     }
 
     const stepPlan = !gptImage && isStepPlanImageApi(root)
+    const size = input.size ?? (stepPlan ? DEFAULT_COMPATIBLE_IMAGE_SIZE : undefined)
     const controller = new AbortController()
     const unbind = bindImageCancellation(controller, cancellation)
     const timer = setTimeout(
@@ -1086,18 +1105,15 @@ export class ProviderService {
     try {
       for (let attempt = 1; attempt <= IMAGE_REQUEST_MAX_ATTEMPTS; attempt += 1) {
         if (cancellation?.aborted) throw imageCancelled()
-        const body = imageTool
-          ? JSON.stringify(responsesImageBody(input))
-          : input.sourceImage
-            ? createImageEditBody(input, sourceBytes!, gptImage, stepPlan)
-            : JSON.stringify({
-                model: input.modelId,
-                prompt: input.prompt,
-                ...(size ? { size } : {}),
-                ...(input.quality ? { quality: input.quality } : {}),
-                ...(gptImage ? {} : { response_format: 'b64_json' }),
-                ...(stepPlan ? stepPlanImageDefaults() : {})
-              })
+        const body = sourceBytes
+          ? createImageEditBody(input, sourceBytes, gptImage, stepPlan, maskBytes)
+          : JSON.stringify(native?.body ?? (imageTool ? responsesImageBody(input) : {
+              model: input.modelId,
+              prompt: input.prompt,
+              ...(size ? { size } : {}),
+              ...(input.quality ? { quality: input.quality } : {}),
+              ...(stepPlan ? { response_format: 'b64_json', ...stepPlanImageDefaults() } : {})
+            }))
         const response = await fetch(endpoint, {
           method: 'POST',
           headers,
@@ -1135,7 +1151,7 @@ export class ProviderService {
         } catch {
           throw new ValidationError('Image endpoint returned invalid JSON')
         }
-        const item = imageTool ? imageToolResultItem(payload) : imageResultItem(payload)
+        const item = parseImage(payload)
         if (item.base64) {
           const bytes = decodeImageBase64(item.base64)
           return {
@@ -1153,7 +1169,7 @@ export class ProviderService {
       if (cancellation?.aborted) throw imageCancelled()
       if ((error as Error).name === 'AbortError')
         throw new ValidationError('Image request timed out')
-      if (error instanceof NetworkError && !input.sourceImage) {
+      if (error instanceof NetworkError && !native && !input.sourceImage) {
         clearTimeout(timer)
         const fallback = await this.invokeSvgImageFallback(
           input,
@@ -1175,7 +1191,7 @@ export class ProviderService {
   }
 
   private async invokeSvgImageFallback(
-    input: { providerKey: string; prompt: string; size?: string },
+    input: ImageModelRequest,
     provider: ProviderProfile,
     apiKey: string | null,
     preferredModelIds: readonly string[] = CHAT_IMAGE_MODEL_IDS,
@@ -1201,6 +1217,18 @@ export class ProviderService {
     const [height, width] = (input.size ?? DEFAULT_COMPATIBLE_IMAGE_SIZE)
       .split('x')
       .map(Number) as [number, number]
+    const prompt = svgFallbackPrompt(input.prompt, width, height)
+    const content = input.sourceImage
+      ? [
+          { type: 'text', text: prompt },
+          {
+            type: 'image_url',
+            image_url: {
+              url: `data:${input.sourceImage.mimeType};base64,${input.sourceImage.base64}`
+            }
+          }
+        ]
+      : prompt
     let failure: string | null = null
     for (const modelId of candidates) {
       const controller = new AbortController()
@@ -1226,7 +1254,7 @@ export class ProviderService {
                 content:
                   'You create safe, self-contained SVG illustrations. Return SVG markup only.'
               },
-              { role: 'user', content: svgFallbackPrompt(input.prompt, width, height) }
+              { role: 'user', content }
             ]
           }),
           signal: controller.signal
@@ -1525,7 +1553,8 @@ function createImageEditBody(
   },
   bytes: Uint8Array<ArrayBuffer>,
   gptImage: boolean,
-  stepPlan: boolean
+  stepPlan: boolean,
+  maskBytes: Uint8Array<ArrayBuffer> | null = null
 ): FormData {
   const form = new FormData()
   form.set('model', input.modelId)
@@ -1535,10 +1564,11 @@ function createImageEditBody(
     new Blob([bytes], { type: input.sourceImage!.mimeType }),
     input.sourceImage!.fileName
   )
+  if (maskBytes) form.set('mask', new Blob([maskBytes], { type: 'image/png' }), 'mask.png')
   if (gptImage) {
     if (input.size) form.set('size', input.size)
     if (input.quality) form.set('quality', input.quality)
-  } else {
+  } else if (stepPlan) {
     form.set('response_format', 'b64_json')
   }
   if (stepPlan) {

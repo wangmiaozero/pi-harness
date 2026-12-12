@@ -48,6 +48,7 @@ import {
   type ComposerSelection
 } from './composer-cache'
 import { rasterizeSvgImageResult } from '@renderer/utils/svg-rasterize'
+import { useImageStudio } from '@renderer/features/image-studio/store'
 import { userInputText as userText } from '@shared/workspace/session-input'
 import { parseSkillInvocation } from '@shared/skills/skill-invocation'
 import { formatProjectReferencePrompt } from '@shared/workspace/project-reference'
@@ -718,6 +719,13 @@ export const useAgentStore = defineStore('agent', () => {
         })
       )
       const result = await rasterizeSvgImageResult(invoked, '1024x1024')
+      await useImageStudio().keep({
+        prompt: text,
+        modelId: result.fallbackModelId ?? target.modelId,
+        base64: result.base64,
+        mimeType: result.mimeType,
+        origin: 'chat'
+      })
 
       let activeSessionId = sessionId
       if (!activeSessionId) {

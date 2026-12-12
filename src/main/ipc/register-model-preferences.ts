@@ -14,9 +14,11 @@ const visibilitySchema = z
           .min(3)
           .max(512)
           .regex(/^[^:]+::.+$/),
-        enabled: z.boolean()
+        enabled: z.boolean().optional(),
+        showInImages: z.boolean().optional()
       })
       .strict()
+      .refine(({ enabled, showInImages }) => enabled !== undefined || showInImages !== undefined)
   )
   .min(1)
   .max(5000)

@@ -120,9 +120,20 @@ export const imageModelRequestSchema = z
         fileName: z.string().trim().min(1).max(255)
       })
       .strict()
+      .optional(),
+    maskImage: z
+      .object({
+        mimeType: z.literal('image/png'),
+        base64: z.string().min(1).max(28_000_000)
+      })
+      .strict()
       .optional()
   })
   .strict()
+  .refine((input) => !input.maskImage || input.sourceImage, {
+    message: 'An edit mask requires a source image',
+    path: ['maskImage']
+  })
 
 export const backupIdSchema = z
   .string()

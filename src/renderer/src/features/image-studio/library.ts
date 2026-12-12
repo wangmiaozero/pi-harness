@@ -5,6 +5,12 @@ export interface StudioImage {
   createdAt: number
   image: Blob
   fallbackModelId?: string
+  /** Where the image was made. Older records have no origin and came from the image page. */
+  origin?: 'studio' | 'chat'
+  /** The image this one was edited from. */
+  parentId?: string
+  /** The first image of an edit chain. Versions share it. */
+  rootId?: string
 }
 
 async function openLibrary(): Promise<IDBDatabase> {
@@ -41,3 +47,34 @@ export const writeStudioImage = (work: StudioImage) =>
 
 export const removeStudioImage = (id: string) =>
   libraryRequest('readwrite', (store) => store.delete(id))
+
+export function imageVersionRoot(work: Pick<StudioImage, 'id' | 'rootId'>): string {
+  return work.rootId ?? work.id
+}
+
+export function createStudioImage(input: {
+  prompt: string
+  modelId: string
+  base64: string
+  mimeType: string
+  fallbackModelId?: string
+  origin: NonNullable<StudioImage['origin']>
+  parent?: Pick<StudioImage, 'id' | 'rootId'> | null
+}): StudioImage {
+  const id = crypto.randomUUID()
+  return {
+    id,
+    prompt: input.prompt,
+    modelId: input.modelId,
+    createdAt: Date.now(),
+    image: new Blob(
+      [Uint8Array.from(atob(input.base64), (character) => character.charCodeAt(0))],
+      { type: input.mimeType }
+    ),
+    ...(input.fallbackModelId ? { fallbackModelId: input.fallbackModelId } : {}),
+    origin: input.origin,
+    ...(input.parent
+      ? { parentId: input.parent.id, rootId: imageVersionRoot(input.parent) }
+      : { rootId: id })
+  }
+}

@@ -149,6 +149,7 @@ export function modelToDomain(
     displayName: meta?.displayName ?? pi.name ?? pi.id,
     protocol,
     enabled: meta?.enabled ?? true,
+    ...(meta?.showInImages !== undefined ? { showInImages: meta.showInImages } : {}),
     capabilities: {
       text: true,
       vision: catalogInput || pi.input ? vision : undefined,

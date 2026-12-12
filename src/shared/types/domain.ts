@@ -90,6 +90,8 @@ export interface ModelDefinition {
   displayName: string
   protocol: ProtocolId
   enabled: boolean
+  /** Overrides automatic placement in the Images model picker. */
+  showInImages?: boolean
   capabilities: ModelCapabilities
   contextWindow: number | null
   maxOutputTokens: number | null
@@ -102,6 +104,12 @@ export interface ModelDefinition {
   metadata: Record<string, unknown>
   createdAt: number
   updatedAt: number
+}
+
+export interface ModelVisibilityUpdate {
+  id: string
+  enabled?: boolean
+  showInImages?: boolean
 }
 
 /** What it means to be the "active" model — mirrors Pi settings.json. */

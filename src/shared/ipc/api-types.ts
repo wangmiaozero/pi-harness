@@ -47,6 +47,7 @@ import type { ProjectIntelligenceAPI } from '../intelligence/schema'
 import type {
   ProviderProfile,
   ModelDefinition,
+  ModelVisibilityUpdate,
   ActiveModel,
   ApiKeySpec,
   DiscoveredProviderModel,
@@ -941,6 +942,11 @@ export interface ImageModelRequest {
     base64: string
     fileName: string
   }
+  /** Transparent pixels mark the area to change. It matches the source image size. */
+  maskImage?: {
+    mimeType: 'image/png'
+    base64: string
+  }
 }
 
 export interface ImageModelResult {
@@ -1113,7 +1119,7 @@ export interface PiSwitchAPI {
     delete(id: string, options?: { overwrite?: boolean }): Promise<void>
     setActive(input: unknown, options?: { overwrite?: boolean }): Promise<ActiveModel>
     getActive(): Promise<ActiveModel>
-    setVisibility(entries: { id: string; enabled: boolean }[]): Promise<ModelDefinition[]>
+    setVisibility(entries: ModelVisibilityUpdate[]): Promise<ModelDefinition[]>
     fastMode(): Promise<boolean>
     setFastMode(enabled: boolean): Promise<boolean>
     invokeImage(input: ImageModelRequest & { requestId?: string }): Promise<ImageModelResult>

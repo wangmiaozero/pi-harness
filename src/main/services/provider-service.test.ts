@@ -302,10 +302,111 @@ describe('ProviderService image models', () => {
     expect(body.get('model')).toBe('step-image-edit-2')
     expect(body.get('prompt')).toBe('add clouds')
     expect(body.get('image')).toBeInstanceOf(Blob)
+    expect(body.has('mask')).toBe(false)
     expect(body.get('cfg_scale')).toBe('1')
     expect(body.get('steps')).toBe('8')
     expect(body.get('seed')).toBe('1')
     expect(body.get('text_mode')).toBe('false')
+  })
+
+  it.each([
+    {
+      root: 'https://openrouter.ai/api/v1',
+      modelId: 'black-forest-labs/flux.2-pro',
+      path: '/images',
+      reference: {
+        input_references: [{ type: 'image_url', image_url: { url: 'data:image/png;base64,iVBORw==' } }]
+      }
+    },
+    {
+      root: 'https://ark.cn-beijing.volces.com/api/v3',
+      modelId: 'ep-custom-id',
+      path: '/images/generations',
+      reference: { image: 'data:image/png;base64,iVBORw==' }
+    },
+    {
+      root: 'https://api.x.ai/v1',
+      modelId: 'grok-imagine-image-2.0',
+      path: '/images/edits',
+      reference: { image: { type: 'image_url', url: 'data:image/png;base64,iVBORw==' } }
+    }
+  ])('sends an edit to the native image endpoint for $root', async ({ root, modelId, path, reference }) => {
+    const fetchMock = vi.fn(async (_url: URL, _init?: RequestInit) =>
+      Response.json({ data: [{ b64_json: 'iVBORw==' }] })
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    const result = await imageService([], root).invokeImageModel({
+      providerKey: 'stepfun',
+      modelId,
+      prompt: '1. Rectangular area at the top left: add a cloud',
+      sourceImage: { mimeType: 'image/png', base64: 'iVBORw==', fileName: 'source.png' }
+    })
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe(root + path)
+    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toMatchObject({
+      model: modelId,
+      prompt: '1. Rectangular area at the top left: add a cloud',
+      ...reference
+    })
+    expect(result).toMatchObject({ mimeType: 'image/png', base64: 'iVBORw==' })
+  })
+
+  it('reads a Gemini image from inline content and skips thought images', async () => {
+    const fetchMock = vi.fn(async (_url: URL, _init?: RequestInit) =>
+      Response.json({ candidates: [{ content: { parts: [
+        { text: 'Here is the brighter image.' },
+        { thought: true, inlineData: { mimeType: 'image/png', data: 'aWdub3Jl' } },
+        { inlineData: { mimeType: 'image/png', data: 'iVBORw==' } }
+      ] } }] })
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    const root = 'https://generativelanguage.googleapis.com/v1beta'
+    const result = await imageService([], root + '/openai').invokeImageModel({
+      providerKey: 'stepfun',
+      modelId: 'models/gemini-nano-banana-3',
+      prompt: 'Brighten this image',
+      sourceImage: { mimeType: 'image/png', base64: 'iVBORw==', fileName: 'source.png' }
+    })
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe(root + '/models/gemini-nano-banana-3:generateContent')
+    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({
+      contents: [{ role: 'user', parts: [
+        { text: 'Brighten this image' },
+        { inlineData: { mimeType: 'image/png', data: 'iVBORw==' } }
+      ] }],
+      generationConfig: { responseModalities: ['IMAGE', 'TEXT'] }
+    })
+    expect(result).toMatchObject({ mimeType: 'image/png', base64: 'iVBORw==' })
+  })
+
+  it('uses the configured DashScope origin to edit and decodes the signed image response', async () => {
+    const imageUrl = 'https://images.fixture.invalid/poster.png?signature=fixture'
+    const fetchMock = vi.fn(async (_url: URL, _init?: RequestInit) =>
+      new Response(Uint8Array.of(137, 80, 78, 71), {
+        headers: { 'Content-Type': 'image/png' }
+      })
+    ).mockResolvedValueOnce(Response.json({
+      output: { choices: [{ message: { content: [{ text: 'Done' }, { image: imageUrl }] } }] }
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+    const root = 'https://dashscope.aliyuncs.com'
+    const result = await imageService([], root + '/compatible-mode/v1').invokeImageModel({
+      providerKey: 'stepfun',
+      modelId: 'qwen-image-3.0',
+      prompt: 'Brighten this image',
+      sourceImage: { mimeType: 'image/png', base64: 'iVBORw==', fileName: 'source.png' }
+    })
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe(
+      root + '/api/v1/services/aigc/multimodal-generation/generation'
+    )
+    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({
+      model: 'qwen-image-3.0',
+      input: { messages: [{ role: 'user', content: [
+        { image: 'data:image/png;base64,iVBORw==' },
+        { text: 'Brighten this image' }
+      ] }] }
+    })
+    expect(String(fetchMock.mock.calls[1]?.[0])).toBe(imageUrl)
+    expect(fetchMock.mock.calls[1]?.[1]?.headers).toBeUndefined()
+    expect(result).toMatchObject({ mimeType: 'image/png', base64: 'iVBORw==' })
   })
 
   it('uses GPT Image generation and edit parameters with automatic base64 responses', async () => {
@@ -343,6 +444,60 @@ describe('ProviderService image models', () => {
     expect(fields.get('quality')).toBe('high')
     expect(fields.get('image')).toBeInstanceOf(Blob)
     expect(fields.has('response_format')).toBe(false)
+  })
+
+  it('sends a GPT Image edit mask with the source image', async () => {
+    const fetchMock = vi.fn(
+      async (_input: string | URL | Request, _init?: RequestInit) =>
+        new Response(JSON.stringify({ data: [{ b64_json: 'iVBORw==' }] }))
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    await imageService([], 'https://api.openai.com/v1').invokeImageModel({
+      providerKey: 'stepfun',
+      modelId: 'gpt-image-2-2026-04-21',
+      prompt: 'Replace the lamp',
+      sourceImage: { mimeType: 'image/png', base64: 'iVBORw==', fileName: 'room.png' },
+      maskImage: { mimeType: 'image/png', base64: 'iVBORw0=' }
+    })
+    const fields = fetchMock.mock.calls[0]?.[1]?.body as FormData
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('https://api.openai.com/v1/images/edits')
+    const mask = fields.get('mask') as File
+    expect(mask).toBeInstanceOf(Blob)
+    expect(mask.type).toBe('image/png')
+    expect(mask.name).toBe('mask.png')
+  })
+
+  it('rejects edit masks without a source image or for models without mask support', async () => {
+    const fetchMock = vi.fn(async () => new Response('{}'))
+    vi.stubGlobal('fetch', fetchMock)
+    const mask = { mimeType: 'image/png' as const, base64: 'iVBORw0=' }
+    await expect(
+      imageService([], 'https://api.openai.com/v1').invokeImageModel({
+        providerKey: 'stepfun',
+        modelId: 'gpt-image-2-2026-04-21',
+        prompt: 'Replace the lamp',
+        maskImage: mask
+      })
+    ).rejects.toThrow('Invalid image model request')
+    await expect(
+      imageService().invokeImageModel({
+        providerKey: 'stepfun',
+        modelId: 'step-image-edit-2',
+        prompt: 'Replace the lamp',
+        sourceImage: { mimeType: 'image/png', base64: 'iVBORw==', fileName: 'room.png' },
+        maskImage: mask
+      })
+    ).rejects.toThrow('This image model does not support edit masks')
+    await expect(
+      imageService([], 'https://api.openai.com/v1').invokeImageModel({
+        providerKey: 'stepfun',
+        modelId: 'gpt-image-2-2026-04-21',
+        prompt: 'Replace the lamp',
+        sourceImage: { mimeType: 'image/png', base64: 'iVBORw==', fileName: 'room.png' },
+        maskImage: { mimeType: 'image/jpeg', base64: 'iVBORw0=' }
+      })
+    ).rejects.toThrow('Invalid image model request')
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('sends a configured ChatGPT account image model through the OpenAI images API', async () => {
@@ -561,29 +716,32 @@ describe('ProviderService image models', () => {
     })
   })
 
-  it('renders a selected Step chat image model through that model', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(
-        JSON.stringify({
-          choices: [
-            {
-              message: {
-                content:
-                  '<svg width="10" height="10"><rect width="10" height="10" fill="#123456"/></svg>'
+  it('sends text for Step chat image generation and includes the source for editing', async () => {
+    const fetchMock = vi.fn(
+      async (_url: string | URL | Request, _init?: RequestInit) =>
+        new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content:
+                    '<svg width="10" height="10"><rect width="10" height="10" fill="#123456"/></svg>'
+                }
               }
-            }
-          ]
-        }),
-        { status: 200 }
-      )
+            ]
+          }),
+          { status: 200 }
+        )
     )
     vi.stubGlobal('fetch', fetchMock)
 
-    const result = await imageService(['step-3.7-flash']).invokeImageModel({
+    const service = imageService(['step-3.7-flash'])
+    const request = {
       providerKey: 'stepfun',
       modelId: 'step-3.7-flash',
       prompt: 'ink landscape'
-    })
+    }
+    const result = await service.invokeImageModel(request)
 
     expect(result.mimeType).toBe('image/svg+xml')
     expect(result.fallbackModelId).toBe('step-3.7-flash')
@@ -592,7 +750,26 @@ describe('ProviderService image models', () => {
       'https://api.stepfun.com/step_plan/v1/chat/completions'
     )
     expect(JSON.parse(String(fetchMock.mock.calls[0]![1]?.body))).toMatchObject({
-      model: 'step-3.7-flash'
+      model: 'step-3.7-flash',
+      messages: [
+        { role: 'system' },
+        { role: 'user', content: expect.stringContaining(request.prompt) }
+      ]
+    })
+
+    const edit = '1. Spot at the bottom right: Add a sailboat'
+    await service.invokeImageModel({
+      ...request,
+      prompt: edit,
+      sourceImage: { mimeType: 'image/png', base64: 'iVBORw==', fileName: 'coast.png' }
+    })
+    const message = JSON.parse(String(fetchMock.mock.calls[1]![1]?.body)).messages[1]
+    expect(message).toEqual({
+      role: 'user',
+      content: [
+        { type: 'text', text: expect.stringContaining(edit) },
+        { type: 'image_url', image_url: { url: 'data:image/png;base64,iVBORw==' } }
+      ]
     })
   })
 

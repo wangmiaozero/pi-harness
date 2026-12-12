@@ -21,6 +21,7 @@ import {
 } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import type { ModelDefinition, ConnectionTestResult, ProviderProfile } from '@shared/ipc/api-types'
+import type { ModelVisibilityUpdate } from '@shared/types/domain'
 import type { ModelForm, ProviderForm } from '@shared/schemas/domain'
 import { PROTOCOLS } from '@shared/constants/protocols'
 import {
@@ -45,7 +46,7 @@ import { useModelsStore } from '@renderer/stores/models'
 import { useProvidersStore } from '@renderer/stores/providers'
 import { formatRelativeTime } from '@renderer/utils/format'
 import { chooseModelCreateProvider } from '@renderer/utils/model-provider-selection'
-import { isImageGenerationModel } from '@shared/models/image-model'
+import { isImageGenerationModel, isImageStudioModel } from '@shared/models/image-model'
 import { latestModelIds, pickNewestModel } from '@shared/providers/latest-models'
 
 const props = withDefaults(
@@ -79,10 +80,10 @@ const providerKeyDraft = ref('')
 
 const listGrid = {
   gridTemplateColumns:
-    '20px minmax(8rem, 1.2fr) minmax(6rem, 1fr) max-content max-content 4.75rem max-content 21.5rem'
+    '20px minmax(8rem, 1.2fr) minmax(6rem, 1fr) max-content max-content 4.75rem max-content 24.5rem'
 } as const
 const actionGrid = {
-  gridTemplateColumns: '2.75rem 6rem 3.5rem 3.5rem 3.5rem'
+  gridTemplateColumns: '2.75rem 3rem 6rem 3.5rem 3.5rem 3.5rem'
 } as const
 
 const defaultForm = (): ModelForm => ({
@@ -272,7 +273,7 @@ const activeModel = computed(
 )
 
 const savingVisibility = ref(false)
-async function saveVisibility(entries: { id: string; enabled: boolean }[]) {
+async function saveVisibility(entries: ModelVisibilityUpdate[]) {
   savingVisibility.value = true
   try {
     await modelsStore.setVisibility(entries)
@@ -281,9 +282,9 @@ async function saveVisibility(entries: { id: string; enabled: boolean }[]) {
   }
 }
 
-async function setVisible(model: ModelDefinition, enabled: boolean) {
+async function setVisible(entry: ModelVisibilityUpdate) {
   try {
-    await saveVisibility([{ id: model.id, enabled }])
+    await saveVisibility([entry])
   } catch (e) {
     toast.error((e as { message?: string }).message ?? t('common.failed'))
   }
@@ -758,6 +759,9 @@ onMounted(async () => {
               <span class="truncate text-center" :title="$t('models.colVisibleHint')">
                 {{ $t('models.colVisible') }}
               </span>
+              <span class="flex justify-center" :title="$t('imageStudio.showModel')">
+                <ImageIcon class="size-3.5" />
+              </span>
               <span class="col-span-4 text-right">{{ $t('common.actions') }}</span>
             </span>
           </div>
@@ -896,7 +900,16 @@ onMounted(async () => {
                   :model-value="model.enabled"
                   :disabled="savingVisibility"
                   :label="`${$t('models.colVisible')} · ${model.displayName}`"
-                  @update:model-value="setVisible(model, $event)"
+                  @update:model-value="setVisible({ id: model.id, enabled: $event })"
+                />
+              </div>
+              <div class="flex items-center justify-center" :title="$t('imageStudio.showModel')">
+                <Switch
+                  data-testid="model-images-switch"
+                  :model-value="isImageStudioModel(model)"
+                  :disabled="savingVisibility"
+                  :label="`${$t('imageStudio.showModel')} · ${model.displayName}`"
+                  @update:model-value="setVisible({ id: model.id, showInImages: $event })"
                 />
               </div>
               <div class="flex min-w-0 items-center justify-center">
@@ -905,7 +918,7 @@ onMounted(async () => {
                   show-label
                   class="w-full"
                   :label="$t('models.imageUse')"
-                  :disabled="!model.enabled"
+                  :disabled="!isImageStudioModel(model)"
                   @click="openImageModel(model)"
                 >
                   <ImageIcon class="size-3.5 shrink-0" :stroke-width="1.75" />

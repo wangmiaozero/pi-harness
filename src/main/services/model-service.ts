@@ -2,7 +2,7 @@
  * ModelService — CRUD over models nested under providers in models.json.
  */
 
-import type { ActiveModel, ModelDefinition } from '@shared/types/domain'
+import type { ActiveModel, ModelDefinition, ModelVisibilityUpdate } from '@shared/types/domain'
 import type { ModelForm } from '@shared/schemas/domain'
 import { modelFormSchema, setActiveModelSchema } from '@shared/schemas/domain'
 import type { JsonStore } from '../services/storage'
@@ -272,8 +272,8 @@ export class ModelService {
     await this.metadata.write({ ...meta, models })
   }
 
-  /** Shows or hides models in the model picker; hidden models stay configured in Pi. */
-  async setVisibility(entries: { id: string; enabled: boolean }[]): Promise<ModelDefinition[]> {
+  /** Updates picker preferences without writing Pi's model configuration. */
+  async setVisibility(entries: ModelVisibilityUpdate[]): Promise<ModelDefinition[]> {
     const known = new Set((await this.list()).map((model) => model.id))
     const unknown = entries.find((entry) => !known.has(entry.id))
     if (unknown) throw new NotFoundError(`Model not found: ${unknown.id}`)
@@ -281,11 +281,21 @@ export class ModelService {
     await this.metadata.mutate({
       apply: (meta) => {
         const models = { ...meta.models }
-        for (const { id, enabled } of entries) {
+        for (const { id, ...visibility } of entries) {
           const [providerKey, ...rest] = id.split('::')
           const key = modelMetaKey(providerKey!, rest.join('::'))
-          if ((models[key]?.enabled ?? true) === enabled) continue
-          models[key] = { ...models[key], enabled, updatedAt: now }
+          const current = models[key]
+          const { enabled, showInImages } = visibility
+          if (
+            (enabled === undefined || enabled === (current?.enabled ?? true)) &&
+            (showInImages === undefined || showInImages === current?.showInImages)
+          ) continue
+          models[key] = {
+            ...current,
+            ...(enabled !== undefined ? { enabled } : {}),
+            ...(showInImages !== undefined ? { showInImages } : {}),
+            updatedAt: now
+          }
         }
         return { ...meta, models }
       }
