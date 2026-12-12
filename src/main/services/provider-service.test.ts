@@ -951,9 +951,18 @@ describe('ProviderService model discovery', () => {
               {
                 id: 'acme-chat',
                 name: 'Acme Chat',
+                context_length: 262144,
+                reasoning: { mandatory: true, supported_efforts: ['none', 'low', 'high', 'max'] },
+                top_provider: { max_completion_tokens: 32768 },
                 architecture: { input_modalities: ['text', 'image'] }
               },
-              { id: 'acme-reasoning' },
+              {
+                id: 'acme-reasoning',
+                context_size: -1,
+                max_output_tokens: 0.5,
+                input_modalities: 'text,image',
+                max_output: 8192
+              },
               { id: 'acme-chat', name: 'Duplicate' }
             ]
           }),
@@ -974,8 +983,28 @@ describe('ProviderService model discovery', () => {
     })
 
     expect(models).toEqual([
-      { id: 'acme-chat', name: 'Acme Chat', input: ['text', 'image'] },
-      { id: 'acme-reasoning', name: 'acme-reasoning' }
+      {
+        id: 'acme-chat',
+        name: 'Acme Chat',
+        input: ['text', 'image'],
+        contextWindow: 262144,
+        maxOutputTokens: 32768,
+        thinkingLevels: {
+          off: null,
+          minimal: null,
+          low: 'low',
+          medium: null,
+          high: 'high',
+          xhigh: null,
+          max: 'max'
+        }
+      },
+      {
+        id: 'acme-reasoning',
+        name: 'acme-reasoning',
+        input: ['text', 'image'],
+        maxOutputTokens: 8192
+      }
     ])
     const [url, init] = fetchMock.mock.calls[0]!
     expect(String(url)).toBe('https://api.acme.test/v1/models')
@@ -991,7 +1020,14 @@ describe('ProviderService model discovery', () => {
       .mockResolvedValueOnce(
         new Response(
           JSON.stringify({
-            models: [{ name: 'models/gemini-2.5-pro', displayName: 'Gemini 2.5 Pro' }],
+            models: [
+              {
+                name: 'models/gemini-2.5-pro',
+                displayName: 'Gemini 2.5 Pro',
+                inputTokenLimit: 1000000,
+                outputTokenLimit: 65536
+              }
+            ],
             nextPageToken: 'next-page'
           }),
           { status: 200 }
@@ -1015,6 +1051,8 @@ describe('ProviderService model discovery', () => {
     })
 
     expect(models.map((model) => model.id)).toEqual(['gemini-2.5-pro', 'gemini-2.5-flash'])
+    expect(models[0]?.maxOutputTokens).toBe(65536)
+    expect(models[0]?.contextWindow).toBeUndefined()
     expect(String(fetchMock.mock.calls[1]![0])).toContain('pageToken=next-page')
   })
 
@@ -1176,7 +1214,7 @@ describe('ProviderService model discovery', () => {
       discoveredModels: [
         { id: 'acme-chat', name: 'Acme Chat' },
         { id: 'acme-chat', name: 'Duplicate' },
-        { id: 'acme-reasoning', name: 'Acme Reasoning' }
+        { id: 'acme-reasoning', name: 'Acme Reasoning', contextWindow: 4096 }
       ]
     })
 
@@ -1185,6 +1223,10 @@ describe('ProviderService model discovery', () => {
       'acme-reasoning'
     ])
     expect(providers.acme?.models?.every((model) => model.api === undefined)).toBe(true)
+    expect(providers.acme?.models).toMatchObject([
+      { contextWindow: 128000, maxTokens: 8192 },
+      { contextWindow: 4096, maxTokens: 4096 }
+    ])
     expect(providers.acme?.models?.every((model) => model.input?.includes('image'))).toBe(false)
     expect(created.name).toBe('acme')
   })
@@ -1234,7 +1276,7 @@ describe('ProviderService model discovery', () => {
       timeout: null,
       defaultModelId: null,
       discoveredModels: [
-        { id: 'gpt-6.2-sol', name: 'gpt-6.2-sol' },
+        { id: 'gpt-6.2-sol', name: 'gpt-6.2-sol', maxOutputTokens: 64000 },
         { id: 'gpt-5-2025-08-07', name: 'gpt-5-2025-08-07' },
         { id: 'gpt-4.1', name: 'gpt-4.1' }
       ]
@@ -1244,6 +1286,9 @@ describe('ProviderService model discovery', () => {
       (providers.openai?.models ?? []).map((model) => [model.id, model])
     )
     expect(imported['gpt-6.2-sol']).toMatchObject({
+      contextWindow: 1050000,
+      maxTokens: 64000,
+      input: ['text', 'image'],
       reasoning: true,
       thinkingLevelMap: { low: 'low', high: 'high', max: 'max' }
     })

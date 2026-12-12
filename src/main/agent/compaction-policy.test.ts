@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent'
 import { installCompactionPolicy } from '../../../resources/desktop-extension/compaction.mjs'
+import { compactionDefaults } from './compaction-defaults'
 
 function fixture(model: Record<string, unknown>) {
   const handlers = new Map<string, (...args: unknown[]) => void>()
@@ -17,6 +18,48 @@ function fixture(model: Record<string, unknown>) {
 }
 
 describe('native automatic compaction policy', () => {
+  it.each([
+    ['openai', 'gpt-6.3-astra', 500000, 4096, 488000, 7904],
+    ['openai', 'gpt-6.2-sol', 272000, 4096, 260000, 7904],
+    ['openai', 'gpt-6.2-astra', 500000, 4096, 200000, 16384],
+    ['ark-agent-plan', 'minimax-m4', 64000, 4096, 52000, 7904],
+    ['ark-agent-plan', 'minimax-m4', 64000, 4096, 64000, 0],
+    ['custom', 'local', 64000, 48000, 16000, 16384]
+  ] as const)(
+    'budgets %s/%s using the live window and the summary prompt',
+    async (provider, id, contextWindow, maxTokens, inputTokens, expected) => {
+      const handlers = new Map<string, (...args: unknown[]) => unknown>()
+      const pi = {
+        on: (event: string, handler: (...args: unknown[]) => unknown) =>
+          handlers.set(event, handler),
+        getThinkingLevel: () => 'high',
+        setThinkingLevel: vi.fn()
+      }
+      const model = { provider, id, contextWindow, maxTokens }
+      const streamSimple = vi.fn()
+      installCompactionPolicy(pi as unknown as ExtensionAPI, compactionDefaults, {
+        estimateTokens: () => inputTokens,
+        compact: vi.fn(async (...args) => {
+          const stream = args[7]
+          return stream(args[1], { messages: [{}] }, {})
+        })
+      })
+      await handlers.get('session_before_compact')!(
+        { signal: new AbortController().signal, preparation: { tokensBefore: contextWindow + 1 } },
+        { model, modelRegistry: { streamSimple } }
+      )
+      if (expected === 0) {
+        expect(streamSimple).not.toHaveBeenCalled()
+        return
+      }
+      expect(streamSimple).toHaveBeenCalledWith(
+        expect.objectContaining({ contextWindow, maxTokens: expected }),
+        expect.anything(),
+        expect.objectContaining({ maxTokens: expected })
+      )
+      expect(model.maxTokens).toBe(maxTokens)
+    }
+  )
   it.each(['session_compact', 'session_compact_failed', 'session_shutdown'])(
     'restores the conversational level after %s',
     (event) => {

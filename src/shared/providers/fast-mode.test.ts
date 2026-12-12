@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
+import { CODEX_RECOMMENDED_MODELS } from './account-management'
 import { supportsFastMode, withFastServiceTier } from './fast-mode'
 import { latestModelIds } from './latest-models'
 
 describe('fast mode', () => {
   it('is offered on GPT models from OpenAI and ChatGPT accounts only', () => {
     const openai = { key: 'openai', baseUrl: 'https://api.openai.com/v1' }
+    expect(supportsFastMode(openai, 'gpt-6.3-astra')).toBe(true)
     expect(supportsFastMode(openai, 'gpt-6.2-sol')).toBe(true)
     expect(supportsFastMode(openai, 'o3')).toBe(true)
     expect(supportsFastMode(openai, 'text-embedding-3-large')).toBe(false)
@@ -34,18 +36,7 @@ describe('latest models', () => {
         protocol: 'openai-completions',
         baseUrl: 'https://api.openai.com/v1'
       })!
-    ]).toEqual([
-      'gpt-6.2-sol',
-      'gpt-6.2-astra',
-      'gpt-6.1-terra',
-      'gpt-6.1-sol',
-      'gpt-6-astra',
-      'gpt-6-sol',
-      'gpt-6-luna',
-      'gpt-5.6-sol',
-      'gpt-5.6-terra',
-      'gpt-5.6-luna'
-    ])
+    ]).toEqual(CODEX_RECOMMENDED_MODELS)
     expect(
       latestModelIds({
         key: 'deepseek',

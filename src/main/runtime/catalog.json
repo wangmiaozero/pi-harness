@@ -1,54 +1,54 @@
 {
   "schemaVersion": 1,
   "pi": {
-    "version": "1.9.1",
+    "version": "1.10.0",
     "license": "MIT",
-    "baseUrl": "https://github.com/earendil-works/pi/releases/download/v1.9.1/",
+    "baseUrl": "https://github.com/earendil-works/pi/releases/download/v1.10.0/",
     "checksumsFile": "SHA256SUMS",
-    "checksumsSha256": "50a5c4db4cc67ee6d7d778bbd5c56de5f1016bd954b15bd885f86f75f02c6949",
+    "checksumsSha256": "de756ac07637846601ae6e630b0723018938619d69c71ceb1de19a82378779e5",
     "assets": {
       "darwin-arm64": {
         "file": "pi-darwin-arm64.tar.gz",
-        "sha256": "583b9dfb0c676e9737961d992ce5b16bf364d3650b7a313fca023d7cf0529339",
-        "treeSha256": "c9d2555f975e381eabcf94811b19c49718571169e49c3b52c1044e21bccbd738",
+        "sha256": "f62b267c3f5a47b5cf2c560f883b599f530be1729e5a33b4df4769e9b32b1f8f",
+        "treeSha256": "79b38bd5fd50f0b21436c58924b40c2a728208bf1b17932a1e7c9fa1b62319e1",
         "signedFileContentSha256": {
           "native/darwin/prebuilds/darwin-arm64/darwin-platform.node": "f6704c32e9c601f4c8dadc950acb7bceb76ff4a1d01b6d2ff68820fabc45c3f7",
-          "pi": "be6818fab4f6787376144dc59ed814415975ba1ad3ebf3b191be77cdbb326544"
+          "pi": "a330b4fdc4135994ad04a33c5c6045f6a20e3cf5c0273c300c4c8cbc854f6723"
         }
       },
       "darwin-x64": {
         "file": "pi-darwin-x64.tar.gz",
-        "sha256": "4dd2b4211572806b786c0b556cb7a43effd62b007d7235394df1afcc335cc91f",
-        "treeSha256": "aaafc04e1c6afa8217fc6fe59abf005bca2d8a4f44f1c8efb6d563fb7f32de65",
+        "sha256": "ef00212bb6347f81c9c0ab1fde4d07ba958ffb26078e07e6c6202ab1907fe4e6",
+        "treeSha256": "e0cdf62c4fcfe3cddb4f2a2f581c8994110ba6c1e0c5153233c42e5850af800f",
         "signedFileContentSha256": {
           "native/darwin/prebuilds/darwin-x64/darwin-platform.node": "d2c16cc8dc69b8321f4b08cad4ea5bbe16867e4922692562bad51bf9bf677b68",
-          "pi": "7f456c1a0cdb84a64544e754b28b63b5c21eea0a5029014229c4bb9494a08890"
+          "pi": "20ad7d1081c9fdd5415f9eae1316c0d0d76a924bdbbf226148819ae6d0d803f0"
         }
       },
       "linux-arm64": {
         "file": "pi-linux-arm64.tar.gz",
-        "sha256": "b746a2f2b2f0bb1d6c6219ae370c23b91170b33652423d6f138fce703f00f225",
-        "treeSha256": "22605e2c96c57db89aef697a71b3ef00aae284418a783e73aa35e3434098dd95"
+        "sha256": "8a481b3a167f8442813e2263b1f6025a99480ac39b1d02f841b4627a8b2aaaba",
+        "treeSha256": "e1b1cb21be0e2445c598dfe281e7d22efc7a2639248435d4271952527f1e2eac"
       },
       "linux-x64": {
         "file": "pi-linux-x64.tar.gz",
-        "sha256": "14ec898a01f6d0b7ab5a7ce4f91727a34f643ad4061bf1da33bdf3b9a0b242a0",
-        "treeSha256": "3581e7f2439a8542f35bd054a106d307c02a377e486d735cd44c0223e42385d3"
+        "sha256": "9d3ab63c88f9974b74526b206592f50b2ef6e5858a5016d174a0234b28a6bd82",
+        "treeSha256": "d00685012eb6b67966df482d5ca77f55412428506bc9959f2df4fc1291009701"
       },
       "win32-arm64": {
         "file": "pi-windows-arm64.zip",
-        "sha256": "84f1715a5b7f6f0bac78ec28fb1ac99db98fec809478be662a4f421b66b3887e",
-        "treeSha256": "cbbbf14399c974470e2987f9377cd391b5eb213cfb392b9717d4d522795cf872"
+        "sha256": "28cd1c08118f53f643067af6f10b035cfa23138613da4356f67543400ed6f527",
+        "treeSha256": "8f796362730d4a429cc0608229f8a7e94c00f1f93683e9240e1046d4109f48a0"
       },
       "win32-x64": {
         "file": "pi-windows-x64.zip",
-        "sha256": "3262b7e7dfb038ed1875f0617e31c13e6ef553d8e2fb0ce597995075f672d835",
-        "treeSha256": "6f3e2e7020129094bae1bbd049ef8bf528278517d10bd80d8080aaeceec16ea3"
+        "sha256": "ebfb395df6253aebf410f1efb27c8bc763d126b525f6a6b0adef6b952e5761cb",
+        "treeSha256": "22b425f3dac1597bd21228c999dbba96605a92eea8fa241a68ebd317f0ec8639"
       }
     },
     "notices": {
       "LICENSE": {
-        "url": "https://raw.githubusercontent.com/earendil-works/pi/v1.9.1/LICENSE",
+        "url": "https://raw.githubusercontent.com/earendil-works/pi/v1.10.0/LICENSE",
         "sha256": "4780a6e9d4b2213784027092b8f305d49059728495fab1ddb93f3c6fb8b283c7"
       }
     }

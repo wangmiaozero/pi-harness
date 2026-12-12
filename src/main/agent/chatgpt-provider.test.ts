@@ -13,7 +13,7 @@ afterEach(() => vi.unstubAllGlobals())
 
 const nativeModel = openaiProvider()
   .getModels()
-  .find(({ id }) => id === 'gpt-6.2-sol')!
+  .find(({ id }) => id === 'gpt-6.3-astra')!
 const account: ChatGptAccount = {
   id: 'chatgpt-account-493957de-923a-4681-b5b6-d8de350c293a',
   label: '293a',

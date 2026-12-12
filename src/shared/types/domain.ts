@@ -123,6 +123,9 @@ export interface DiscoveredProviderModel {
   id: string
   name: string
   input?: PiInputType[]
+  contextWindow?: number
+  maxOutputTokens?: number
+  thinkingLevels?: Partial<Record<PiThinkingLevel, PiThinkingLevel | 'none' | null>>
 }
 
 /** Draft connection details used only for a read-only model discovery request. */

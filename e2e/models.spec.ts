@@ -30,7 +30,7 @@ test.describe('Models', () => {
     const id = dialog.getByLabel(/模型 ID|Model ID/)
     const context = dialog.getByLabel(/上下文窗口|Context window/)
     const output = dialog.getByLabel(/最大输出 token|Max output tokens/)
-    await id.fill('gpt-6.1-sol')
+    await id.fill('gpt-6.3-astra')
     await id.press('Escape')
     await expect(context).toHaveValue('1050000')
     await expect(output).toHaveValue('128000')

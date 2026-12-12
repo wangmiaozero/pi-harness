@@ -39,7 +39,15 @@ export const headerMapSchema = z.record(z.string(), z.string())
 export const discoveredProviderModelSchema = z.object({
   id: z.string().trim().min(1).max(256),
   name: z.string().trim().min(1).max(256),
-  input: z.array(piInputTypeSchema).optional()
+  input: z.array(piInputTypeSchema).optional(),
+  contextWindow: z.number().int().positive().optional(),
+  maxOutputTokens: z.number().int().positive().optional(),
+  thinkingLevels: z
+    .partialRecord(
+      piThinkingLevelSchema,
+      z.union([piThinkingLevelSchema, z.literal('none'), z.null()])
+    )
+    .optional()
 })
 
 export const providerFormSchema = z.object({

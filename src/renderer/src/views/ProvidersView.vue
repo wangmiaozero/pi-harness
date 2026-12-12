@@ -334,8 +334,7 @@ const selectedDefaultModel = computed(() => {
       input: existing.vision ? (['text', 'image'] as const) : (['text'] as const)
     }
   }
-  const discovered = currentDiscoveredModels.value.find((model) => model.id === id)
-  return discovered ? { ...discovered, contextWindow: null, maxOutputTokens: null } : undefined
+  return currentDiscoveredModels.value.find((model) => model.id === id)
 })
 
 const apiKeyTypeOptions = computed(() => {
@@ -1010,6 +1009,9 @@ async function save() {
       discoveredModels: currentDiscoveredModels.value.map((model) => ({
         id: model.id,
         name: model.name,
+        contextWindow: model.contextWindow,
+        maxOutputTokens: model.maxOutputTokens,
+        thinkingLevels: model.thinkingLevels ? { ...model.thinkingLevels } : undefined,
         input: model.input ? [...model.input] : undefined
       }))
     }

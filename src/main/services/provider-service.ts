@@ -65,11 +65,12 @@ import {
 } from '@shared/models/image-model'
 import { nativeImageRequest } from './image-provider-api'
 import { isProtocolId } from '@shared/constants/protocols'
+import { PI_THINKING_LEVELS } from '@shared/constants'
 import type { ProtocolId } from '@shared/constants/protocols'
 import {
   findModelPreset,
   findProviderPreset,
-  presetReasoningFields
+  initialModelLimits
 } from '@shared/constants/provider-presets'
 import { getOfficialModelGroup, officialModelGroups } from '@shared/providers/official-model-groups'
 import { log, redactSecretText } from '../services/logger'
@@ -1986,9 +1987,64 @@ function parseDiscoveredModels(payload: unknown): DiscoveredProviderModel[] {
             : id
     const name = rawName.trim().slice(0, 256) || id
     const input = parseDiscoveredModelInput(item)
-    models.push({ id, name, ...(input ? { input } : {}) })
+    const thinkingLevels = discoveredThinkingLevels(item)
+    const top = asRecord(item.top_provider)
+    // A prompt-only limit (e.g. Google's inputTokenLimit) is not a context window.
+    const contextWindow = tokenLimit(
+      item.context_window,
+      item.contextWindow,
+      item.context_length,
+      item.context_size,
+      item.max_context_length,
+      item.max_model_len,
+      top?.context_length
+    )
+    const maxOutputTokens = tokenLimit(
+      item.max_output_tokens,
+      item.maxOutputTokens,
+      item.outputTokenLimit,
+      item.max_completion_tokens,
+      top?.max_completion_tokens,
+      item.max_output,
+      item.max_tokens
+    )
+    models.push({
+      id,
+      name,
+      ...(input && { input }),
+      ...(thinkingLevels && { thinkingLevels }),
+      ...(contextWindow && { contextWindow }),
+      ...(maxOutputTokens && { maxOutputTokens })
+    })
   }
   return models
+}
+
+function tokenLimit(...values: unknown[]): number | undefined {
+  return values.find(
+    (value): value is number =>
+      typeof value === 'number' && Number.isSafeInteger(value) && value > 0
+  )
+}
+
+function discoveredThinkingLevels(
+  item: Record<string, unknown>
+): DiscoveredProviderModel['thinkingLevels'] {
+  const reasoning = asRecord(item.reasoning)
+  const option = Array.isArray(item.reasoning_options)
+    ? item.reasoning_options.map(asRecord).find((entry) => entry?.type === 'effort')
+    : undefined
+  const efforts = reasoning?.supported_efforts ?? option?.values
+  if (!Array.isArray(efforts) || !efforts.length) return undefined
+  // OpenRouter and Vercel enumerate the wire values. An omitted level
+  // must stay disabled, especially "off" on mandatory reasoning models.
+  const levels: DiscoveredProviderModel['thinkingLevels'] = {}
+  for (const level of PI_THINKING_LEVELS) {
+    const value = level === 'off' && efforts.includes('none') ? 'none' : level
+    levels[level] =
+      efforts.includes(value) && !(level === 'off' && reasoning?.mandatory === true) ? value : null
+  }
+  return levels
 }
 
 function parseDiscoveredModelInput(
@@ -1998,9 +2054,12 @@ function parseDiscoveredModelInput(
   const capabilities = asRecord(item.capabilities)
   const candidates = [
     item.input,
-    item.input_modalities,
+    typeof item.input_modalities === 'string'
+      ? item.input_modalities.split(',')
+      : item.input_modalities,
     item.inputModalities,
     item.supported_input_modalities,
+    asRecord(item.modalities)?.input,
     architecture?.input_modalities,
     architecture?.inputModalities,
     capabilities?.input_modalities,
@@ -2015,6 +2074,8 @@ function parseDiscoveredModelInput(
   }
 
   const vision = capabilities?.vision ?? capabilities?.image ?? capabilities?.multimodal
+  if (Array.isArray(item.capabilities) && item.capabilities.includes('vision'))
+    return ['text', 'image']
   if (typeof vision === 'boolean') return vision ? ['text', 'image'] : ['text']
   return undefined
 }
@@ -2248,12 +2309,11 @@ function ensureDefaultModel(
     const existing = models[existingIndex]!
     models[existingIndex] = {
       ...existing,
-      name: catalog?.name || existing.name || id,
-      contextWindow: catalog?.contextWindow ?? existing.contextWindow ?? defaults?.contextWindow,
-      maxTokens: catalog?.maxOutputTokens ?? existing.maxTokens ?? defaults?.maxOutputTokens,
-      input: catalog?.input
-        ? [...catalog.input]
-        : (existing.input ?? (defaults?.input ? [...defaults.input] : undefined)),
+      name: existing.name || catalog?.name || id,
+      contextWindow: existing.contextWindow ?? catalog?.contextWindow ?? defaults?.contextWindow,
+      maxTokens: existing.maxTokens ?? catalog?.maxOutputTokens ?? defaults?.maxOutputTokens,
+      input:
+        existing.input ?? catalog?.input ?? (defaults?.input ? [...defaults.input] : undefined),
       reasoning: existing.reasoning ?? defaults?.reasoning,
       thinkingLevelMap: existing.thinkingLevelMap ?? defaults?.thinkingLevels
     }
@@ -2268,8 +2328,7 @@ function ensureDefaultModel(
         protocol,
         reasoning: defaults?.reasoning ?? false,
         vision: catalog?.input?.includes('image') ?? defaults?.input?.includes('image') ?? false,
-        contextWindow: catalog?.contextWindow ?? defaults?.contextWindow ?? null,
-        maxOutputTokens: catalog?.maxOutputTokens ?? defaults?.maxOutputTokens ?? null,
+        ...initialModelLimits(catalog, defaults),
         thinkingLevels: defaults?.thinkingLevels
       },
       protocol
@@ -2323,7 +2382,7 @@ function mergeDiscoveredModels(
   for (const model of discovered) {
     const id = model.id.trim()
     if (!id || existingIds.has(id)) continue
-    const reasoning = presetReasoningFields(id, preset)
+    const defaults = findModelPreset(id, preset)
     models.push(
       domainModelToPi(
         undefined,
@@ -2331,11 +2390,11 @@ function mergeDiscoveredModels(
           modelId: id,
           displayName: model.name.trim() || id,
           protocol,
-          reasoning: reasoning !== null,
-          vision: model.input?.includes('image') ?? false,
-          contextWindow: null,
-          maxOutputTokens: null,
-          thinkingLevels: reasoning?.thinkingLevelMap
+          reasoning: model.thinkingLevels !== undefined || (defaults?.reasoning ?? false),
+          vision: model.input?.includes('image') ?? defaults?.input?.includes('image') ?? false,
+          ...initialModelLimits(model, defaults),
+          thinkingLevels:
+            model.thinkingLevels ?? (defaults?.reasoning ? defaults.thinkingLevels : undefined)
         },
         protocol
       )

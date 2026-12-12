@@ -538,22 +538,29 @@ describe('Pi native execution compatibility', () => {
     const result = await run(wrapper.sessionId, {
       tool: 'codemode',
       args: {
-        code: `text(await searchTools('echo',{namespace:'fixture'})); text(await describeNamespace('fixture')); const actual=[]; for (const value of ${JSON.stringify(shapes)}) { actual.push((await tools.mcp__fixture__echo({value})).structuredContent); } if(JSON.stringify(actual)!==${JSON.stringify(JSON.stringify(shapes))})throw new Error('JSON shapes changed'); text('all-shapes-verified'); text(await tools.list_mcp_resources({})); text(await tools.read_mcp_resource({server:'fixture',uri:'fixture://readme'}));`
+        code: `text(await searchTools('echo',{namespace:'fixture'})); text(await describeNamespace('fixture')); const actual=[]; for (const value of ${JSON.stringify(shapes)}) { actual.push((await tools.mcp__fixture__echo({value})).structuredContent); } if(JSON.stringify(actual)!==${JSON.stringify(JSON.stringify(shapes))})throw new Error('JSON shapes changed'); text('all-shapes-verified');`
       }
     })
     const output = JSON.stringify(result)
-    for (const fragment of [
-      'all-shapes-verified',
-      'Fixture namespace',
-      'fixture://readme',
-      'resource content'
-    ])
+    for (const fragment of ['all-shapes-verified', 'Fixture namespace'])
       expect(output).toContain(fragment)
     expect(result.find((event) => event.toolName === 'codemode')?.isError).toBe(false)
+
+    // The first script waits for the pending MCP namespace. The next script can
+    // use the resource tools that the connected server has now declared.
+    const resources = await run(wrapper.sessionId, {
+      tool: 'codemode',
+      args: {
+        code: `text(await tools.list_mcp_resources({})); text(await tools.read_mcp_resource({server:'fixture',uri:'fixture://readme'}));`
+      }
+    })
+    expect(JSON.stringify(resources)).toContain('fixture://readme')
+    expect(JSON.stringify(resources)).toContain('resource content')
+    expect(resources.find((event) => event.toolName === 'codemode')?.isError).toBe(false)
     const reach = wrapper.inner.getAllTools().find((tool) => tool.name === 'codemode')?.reachesTools
     expect(
       typeof reach === 'function' ? reach({ code: 'text(await searchTools("echo"))' }) : reach
-    ).toBe('all')
+    ).toEqual([])
     const timeout = await run(wrapper.sessionId, {
       tool: 'codemode',
       args: {
@@ -1029,9 +1036,14 @@ describe('Pi native execution compatibility', () => {
         const summaries = requests.filter((request) =>
           JSON.stringify(request.messages).includes('context summarization assistant')
         )
-        expect(
-          summaries.map((request) => request.max_completion_tokens ?? request.max_tokens)
-        ).toEqual([16384, 32768, 4096])
+        // The serialized history nearly fills this fixture's 128k window. Both
+        // summary attempts must fit, followed by Pi's native fallback.
+        const budgets = summaries.map(
+          (request) => request.max_completion_tokens ?? request.max_tokens
+        )
+        expect(budgets).toEqual([expect.any(Number), budgets[0], 4096])
+        expect(budgets[0]).toBeGreaterThan(4096)
+        expect(budgets[0]).toBeLessThan(16384)
       }
       expect(await fs.readFile(wrapper.inner.sessionFile!, 'utf8')).toContain('history 29')
       expect(wrapper.inner.thinkingLevel).toBe('high')

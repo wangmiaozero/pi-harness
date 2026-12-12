@@ -13,6 +13,21 @@ Release notes describe user-visible additions and fixes.
 - Generate and edit images with more providers, including Gemini, Seedream, Grok, DashScope, and OpenRouter. Choose which configured models appear in Images from the Models page.
 - Browse eight new featured images and try rewritten prompts for the eight existing templates.
 
+#### Models
+
+- Choose GPT-6.3 Astra, MiniMax M4 on Volcengine Ark Agent Plan, and more models with defaults tailored to each provider and plan.
+- Import context windows, output limits, image input support, and reasoning levels when a provider includes them in its model list.
+
+### Fixed
+
+#### Models
+
+- Saving a provider now preserves custom names, token limits, and image input settings on existing models.
+
+#### Chat
+
+- Long conversations now use the active model's context window to size summaries without changing the output limit for regular replies.
+
 ## 2.4.33 — 2026-12-11
 
 ### Added

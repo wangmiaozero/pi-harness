@@ -1,5 +1,7 @@
 // @vitest-environment node
+import { once } from 'node:events'
 import { pathToFileURL } from 'node:url'
+import type { FSWatcher } from 'chokidar'
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import fs from 'node:fs/promises'
 import os from 'node:os'
@@ -474,8 +476,18 @@ describe('local history discovery, persistence and isolation', () => {
     )
     expect((await service.get(id)).workspaceRoots).toEqual([project, reference])
   })
-  it('starts watching newly discovered directories and cancels pending refreshes when watching is disabled', async () => {
+  it('starts watching newly discovered directories and cancels pending refreshes when watching is disabled', async ({
+    onTestFinished
+  }) => {
     await service.close()
+    // On macOS Chokidar's initial scan may finish before FSEvents delivers
+    // changes. Exercise real files with its polling backend on that host.
+    if (process.platform === 'darwin') {
+      vi.stubEnv('CHOKIDAR_USEPOLLING', '1')
+      onTestFinished(() => {
+        vi.unstubAllEnvs()
+      })
+    }
     const late: SourceLocation = {
       provider: 'claude',
       root: path.join(root, 'late'),
@@ -498,22 +510,39 @@ describe('local history discovery, persistence and isolation', () => {
         message: { role: 'user', content }
       }) + '\n'
     await service.sync()
-    const watcher = (
-      service as unknown as { watcher: { once(event: string, fn: () => void): void } }
-    ).watcher
-    await new Promise<void>((resolve) => watcher.once('ready', resolve))
-    // The late root is discovered while empty. Publish its first session only after
-    // the new watcher reports ready, so setup writes cannot overlap its first scan.
+    const state = service as unknown as {
+      watcher: FSWatcher
+      timer: ReturnType<typeof setTimeout> | null
+    }
+    const { watcher } = state
+    if (process.platform === 'darwin') expect(watcher.options.usePolling).toBe(true)
+    if (!watcher.readyEmitted) await once(watcher, 'ready')
+    const sync = service.sync.bind(service)
+    const refreshed = new Promise<Awaited<ReturnType<typeof sync>>>((resolve) => {
+      vi.spyOn(service, 'sync').mockImplementationOnce(() => {
+        const result = sync()
+        resolve(result)
+        return result
+      })
+    })
+    const added = once(watcher, 'add')
     await fs.writeFile(log, row('u1', 'new directory watched'))
-    await vi.waitFor(
-      async () => expect((await service.list({ query: 'new directory watched' })).total).toBe(1),
-      { timeout: 10_000, interval: 100 }
-    )
-    const changed = new Promise<void>((resolve) => watcher.once('all', resolve))
+    await added
+    await refreshed
+    expect((await service.list({ query: 'new directory watched' })).total).toBe(1)
+
+    const changed = once(watcher, 'change')
     await fs.appendFile(log, row('u2', 'disabled pending refresh'))
     await changed
+    const pending = state.timer
+    expect(pending).not.toBeNull()
+    const cancel = vi.spyOn(globalThis, 'clearTimeout')
+    onTestFinished(() => {
+      cancel.mockRestore()
+    })
     await service.setWatch(false)
-    await new Promise((resolve) => setTimeout(resolve, 3000))
+    expect(cancel).toHaveBeenCalledWith(pending)
+    expect(watcher.closed).toBe(true)
     expect((await service.list({ query: 'disabled pending refresh' })).total).toBe(0)
   }, 20_000)
 })
