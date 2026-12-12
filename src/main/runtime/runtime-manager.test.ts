@@ -1,8 +1,10 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { execFile } from 'node:child_process'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
+import { promisify } from 'node:util'
 import { RuntimeManager } from './runtime-manager'
 import { buildRuntimeEnvironment } from './environment'
 import { validateExecutable, binaryIdentity } from './validator'
@@ -96,8 +98,14 @@ describe('runtime isolation and configuration', () => {
     const executable = path.join(root, process.platform === 'win32' ? 'node.exe' : 'node')
     await fs.copyFile(process.execPath, executable)
     await fs.chmod(executable, 0o755)
+    // First launch of a new copy can require OS translation. Establish the fixture's
+    // version independently before exercising the manager's normal version probe.
+    const { stdout } = await promisify(execFile)(executable, ['--version'])
+    expect(stdout.trim()).toBe(process.version)
+
     const result = await manager.switchNodeRuntime({ source: 'custom', customPath: executable })
     expect(result.node.valid).toBe(true)
+    expect(`v${result.node.version}`).toBe(stdout.trim())
     expect(result.node.npm).toBeUndefined()
     expect(result.node.npx).toBeUndefined()
     expect(result.configuration.pi.source).toBe('bundled')
