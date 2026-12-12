@@ -25,6 +25,11 @@ https://github.com/user-attachments/assets/98708766-f490-4506-a33f-f1376d41770f
 | Interface / 界面                               | Screenshots / 截图                                                                                                                 |
 | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | Workspace / 工作区                             | [工作区](功能界面/经典主题/工作区.png)                                                                                             |
+| Images / 图像                                  | [Featured / 热门](功能界面/经典主题/图像-热门.png) · [My images / 我的图像](功能界面/经典主题/图像-我的图像.png)                   |
+| Image templates / 图像模板                     | [Templates / 模板](功能界面/经典主题/图像-模板.png) · [Reference image / 参考图](功能界面/经典主题/图像-参考图.png)                |
+| Creation modes / 创作模式                      | [Mode picker / 模式选择](功能界面/经典主题/图像-创作模式.png) · [Custom / 自定义](功能界面/经典主题/图像-自定义.png)               |
+| Generation settings / 生成设置                 | [Size, style and quality / 尺寸、风格与画质](功能界面/经典主题/图像-生成设置.png)                                                  |
+| Image editor / 图像编辑                        | [Versions / 版本](功能界面/经典主题/图像-编辑器.png) · [Mark changes / 标注修改](功能界面/经典主题/图像-标注修改.png)              |
 | File editing / 文件编辑                        | [代码编辑](功能界面/经典主题/代码编辑.png)                                                                                         |
 | Conversation history / 会话历史                | [会话历史](功能界面/经典主题/会话历史.png)                                                                                         |
 | Session cleanup / 会话清理                     | [会话清理](功能界面/经典主题/会话清理.png)                                                                                         |
@@ -46,6 +51,10 @@ https://github.com/user-attachments/assets/98708766-f490-4506-a33f-f1376d41770f
 | MCP servers and marketplace / MCP 服务器与市场 | [服务器](功能界面/经典主题/MCP服务器.png) · [市场](功能界面/经典主题/MCP市场.png)                                                  |
 | Subagents / 子智能体                           | [子智能体](功能界面/经典主题/子智能体.png)                                                                                         |
 | Remote hosts / 远程主机                        | [远程主机](功能界面/经典主题/远程主机.png)                                                                                         |
+
+The image library and version history show sample artwork.
+
+「我的图像」和版本记录中展示的是示例作品。
 
 The Multi-Agent screenshots show a configured example before execution (idle agents and pending tasks).
 
@@ -121,4 +130,3 @@ Voice screenshots show setup and preparation before a call; MCP and remote host 
     </td>
   </tr>
 </table>
-
