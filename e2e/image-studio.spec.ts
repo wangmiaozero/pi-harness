@@ -37,7 +37,7 @@ test('opens Images below Home and shows the gallery with a floating composer', a
   await expect(page).toHaveURL(/#\/images$/)
   await model.press('Escape')
   await expect(studio.getByRole('button', { name: '输出尺寸' })).toHaveCount(0)
-  await expect(studio.getByRole('button', { name: '生成强度' })).toHaveCount(0)
+  await expect(studio.getByRole('button', { name: '生成设置' })).toHaveCount(0)
   await expect(studio.getByTestId('image-studio-generate')).toBeDisabled()
   const gallery = studio.getByRole('main')
   const prompt = studio.getByTestId('image-studio-prompt')
@@ -62,18 +62,55 @@ test('opens Images below Home and shows the gallery with a floating composer', a
   await waitForTemplateArt(studio)
   await expect(studio.getByTestId('image-template-cinematic')).toHaveCount(0)
   await page.screenshot({ path: testInfo.outputPath('image-studio-templates.png') })
+  const mode = studio.getByRole('button', { name: '选择创作模式' })
+  await mode.click()
+  const modes = page.getByRole('listbox', { name: '选择创作模式' })
+  await expect(modes.getByRole('option')).toHaveText([
+    /图片生成/,
+    /手机壁纸/,
+    /桌面壁纸/,
+    /头像设计/,
+    /海报设计/,
+    /商品摄影/,
+    /SVG 绘图/,
+    /自定义/
+  ])
+  await expect(modes.getByRole('option', { name: 'SVG 绘图' })).toBeDisabled()
+  await expect(modes).not.toContainText('imageOptions.')
+  await page.screenshot({ path: testInfo.outputPath('image-studio-modes.png') })
+  await mode.press('Escape')
+  await expect(modes).toHaveCount(0)
+  await expect(mode).toBeFocused()
+  await mode.click()
+  await modes.getByRole('option', { name: '自定义' }).click()
+  const custom = page.getByRole('dialog', { name: '自定义创作模式' })
+  await expect(custom.getByRole('button', { name: '保存并使用' })).toBeDisabled()
+  await custom.getByLabel('创作要求').fill('未保存的要求')
+  await custom.getByRole('button', { name: '取消' }).click()
+  await expect(custom).toHaveCount(0)
+  await mode.click()
+  await expect(modes.getByRole('option', { name: '图片生成' })).toHaveAttribute(
+    'aria-selected',
+    'true'
+  )
+  await modes.getByRole('option', { name: '自定义' }).click()
+  await expect(custom.getByLabel('创作要求')).toHaveValue('')
+  await custom.getByLabel('创作要求').press('Escape')
+  await expect(custom).toHaveCount(0)
   await landscape.click()
   const templateDialog = page.getByTestId('image-template-dialog')
   await expect(templateDialog).toBeVisible()
   await expect(templateDialog).toContainText('中画幅胶片风光摄影')
-  await expect(templateDialog.getByText('生成强度')).toHaveCount(0)
+  await expect(templateDialog.getByText('画质')).toHaveCount(0)
   await expect(templateDialog.getByRole('heading', { name: '高山蓝调时刻' })).toBeVisible()
   await templateDialog.getByTestId('image-template-apply').click()
   await expect(templateDialog).toHaveCount(0)
   await expect(prompt).toHaveValue(/中画幅胶片风光摄影/)
 })
 
-test('keeps the Images model picker independent from model visibility in chat', async ({ page }) => {
+test('keeps the Images model picker independent from model visibility in chat', async ({
+  page
+}) => {
   await page.evaluate(async (knownModelId) => {
     await window.piSwitch.providers.create({
       key: 'visibility-fixture',
@@ -216,9 +253,11 @@ test('selects image models from all configured providers including hidden models
       .click()
     await expect(page.getByTestId('image-studio-model')).toContainText(modelId)
     await expect(page).toHaveURL(/#\/images$/)
-    const quality = studio.getByRole('button', { name: '生成强度' })
+    const quality = studio.getByRole('button', { name: '生成设置' })
     await quality.click()
-    const slider = page.getByRole('dialog', { name: '生成强度' }).getByRole('slider')
+    const slider = page
+      .getByRole('dialog', { name: '生成设置' })
+      .getByRole('slider', { name: '画质' })
     await expect(slider).toHaveAttribute('aria-valuetext', '自动')
     const sliderBox = (await slider.boundingBox())!
     await slider.click({ position: { x: sliderBox.width * 0.65, y: sliderBox.height / 2 } })
@@ -232,6 +271,27 @@ test('selects image models from all configured providers including hidden models
     await expect(studio.getByRole('button', { name: '输出尺寸' })).toHaveCount(0)
     const prompt = page.getByTestId('image-studio-prompt')
     await prompt.fill('A study of coastal light')
+    const mode = page.getByTestId('image-studio-mode').getByRole('button')
+    const modes = page.getByRole('listbox', { name: '选择创作模式' })
+    const custom = page.getByRole('dialog', { name: '自定义创作模式' })
+    await mode.click()
+    await modes.getByRole('option', { name: '自定义' }).click()
+    await custom.getByLabel('模式名称').fill('海岸摄影')
+    await custom.getByLabel('创作要求').fill('使用暖色侧光')
+    await custom.getByText('3:2', { exact: true }).click()
+    await expect(custom.getByRole('radio', { name: '3:2' })).toBeChecked()
+    await page.screenshot({
+      path: testInfo.outputPath('image-studio-custom.png'),
+      animations: 'disabled'
+    })
+    await custom.getByRole('button', { name: '保存并使用' }).click()
+    await expect(studio.getByRole('button', { name: '自定义创作模式' })).toContainText('海岸摄影')
+    await expect(studio.getByText('3:2 · 1536 × 1024')).toBeVisible()
+    await mode.click()
+    await modes.getByRole('option', { name: '自定义' }).click()
+    await custom.getByLabel('创作要求').fill('冷色调')
+    await custom.getByRole('button', { name: '取消' }).click()
+    await expect(prompt).toHaveValue('A study of coastal light')
     await prompt.press('Enter')
     const editor = page.getByTestId('image-editor')
     await expect(editor.getByTestId('image-editor-pending')).toBeVisible()
@@ -250,10 +310,16 @@ test('selects image models from all configured providers including hidden models
     expect(requests[0]?.url).toBe('/v1/images/generations')
     expect(JSON.parse(requests[0]!.body)).toEqual({
       model: modelId,
-      prompt: 'A study of coastal light',
+      prompt: '使用暖色侧光\n\nA study of coastal light',
+      size: '1536x1024',
       quality: 'high'
     })
 
+    await editor.getByRole('button', { name: '自定义创作模式' }).click()
+    await expect(custom.getByLabel('创作要求')).toHaveValue('使用暖色侧光')
+    await custom.getByRole('button', { name: '取消' }).click()
+    await mode.click()
+    await modes.getByRole('option', { name: '图片生成' }).click()
     await canvas.click()
     const markup = page.getByRole('dialog', { name: '标注修改' })
     await expect(markup).toBeVisible()
@@ -279,9 +345,11 @@ test('selects image models from all configured providers including hidden models
     await page.mouse.up()
     const marks = markup.getByTestId('image-markup-item')
     await expect(marks).toHaveCount(1)
-    const brushWidth = await stage.locator('img').evaluate((image: HTMLImageElement) =>
-      Math.max(4, Math.round(Math.min(image.naturalWidth, image.naturalHeight) * 0.14))
-    )
+    const brushWidth = await stage
+      .locator('img')
+      .evaluate((image: HTMLImageElement) =>
+        Math.max(4, Math.round(Math.min(image.naturalWidth, image.naturalHeight) * 0.14))
+      )
     await expect(stage.locator('polyline')).toHaveAttribute('stroke-width', String(brushWidth))
     await marks.first().getByRole('textbox').fill('Replace the sky with warm clouds')
     await markup.getByTestId('image-markup-note').click()
@@ -293,7 +361,9 @@ test('selects image models from all configured providers including hidden models
       await markup.getByTestId(tool).click()
       await page.mouse.move(box.x + box.width * x, box.y + box.height * y)
       await page.mouse.down()
-      await page.mouse.move(box.x + box.width * (x + 0.13), box.y + box.height * (y + 0.14), { steps: 4 })
+      await page.mouse.move(box.x + box.width * (x + 0.13), box.y + box.height * (y + 0.14), {
+        steps: 4
+      })
       await page.mouse.up()
     }
     await drawArea('image-markup-rectangle', 0.18, 0.53)
@@ -344,6 +414,12 @@ test('selects image models from all configured providers including hidden models
 
     await page.reload()
     await expect(page.getByTestId('image-editor-version')).toHaveCount(2)
+    await mode.click()
+    await modes.getByRole('option', { name: '自定义' }).click()
+    await expect(custom.getByLabel('模式名称')).toHaveValue('海岸摄影')
+    await expect(custom.getByLabel('创作要求')).toHaveValue('使用暖色侧光')
+    await expect(custom.getByRole('radio', { name: '3:2' })).toBeChecked()
+    await custom.getByRole('button', { name: '取消' }).click()
     await page.locator('a[href="#/images"]').click()
     await page.getByTestId('image-studio-library').click()
     await expect(card).toHaveCount(2)
@@ -354,6 +430,205 @@ test('selects image models from all configured providers including hidden models
     await expect(page.getByTestId('chat-image-download')).toBeVisible()
   } finally {
     generation.resolve()
+    server.closeAllConnections()
+    await new Promise<void>((resolve) => server.close(() => resolve()))
+  }
+})
+
+test('keeps Step prompt enhancement and explicit SVG drawing separate from image generation', async ({
+  page
+}, testInfo) => {
+  const requests: {
+    path: string
+    model: string
+    prompt?: string
+    size?: string
+    messages?: unknown
+  }[] = []
+  let drawings = 0
+  const server = createServer(async (request, response) => {
+    const chunks: Buffer[] = []
+    for await (const chunk of request) chunks.push(chunk)
+    const body = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+    requests.push({ ...body, path: request.url })
+    response.writeHead(200, { 'Content-Type': 'application/json' })
+    if (request.url === '/art/v1/images/generations') {
+      const image = fs.readFileSync(path.join(import.meta.dirname, 'fixtures', 'portrait.png'))
+      response.end(JSON.stringify({ data: [{ b64_json: image.toString('base64') }] }))
+      return
+    }
+    const svg = body.messages[0].content.includes('SVG illustrations')
+    if (svg) drawings++
+    const content = svg
+      ? drawings === 1
+        ? '<svg>'
+        : '<svg><rect width="864" height="1536" fill="orange"/></svg>'
+      : 'Warm evening light'
+    response.end(
+      JSON.stringify({
+        choices: [
+          { finish_reason: svg && drawings === 1 ? 'length' : 'stop', message: { content } }
+        ]
+      })
+    )
+  })
+  const listening = once(server, 'listening')
+  server.listen(0, '127.0.0.1')
+  await listening
+  try {
+    const address = server.address()
+    if (!address || typeof address === 'string') throw new Error('Image API fixture did not bind')
+    await page.evaluate(async (root) => {
+      for (const [key, id] of [
+        ['step', 'step-3.7-flash'],
+        ['art', 'gpt-image-2']
+      ] as const) {
+        await window.piSwitch.providers.create({
+          key,
+          name: key,
+          displayName: key,
+          defaultModelId: id,
+          baseUrl: root + '/' + key + '/v1',
+          protocol: 'openai-completions',
+          apiKey: null,
+          headers: {},
+          authHeader: false,
+          enabled: true,
+          timeout: null
+        })
+      }
+    }, `http://127.0.0.1:${address.port}`)
+    await page.evaluate(() => window.piSwitch.settings.set({ theme: 'dark' }))
+    await page.reload()
+    await page.locator('a[href="#/models"]').click()
+    await page.getByTestId('provider-tab-models').click()
+    await expect(page.getByText('原生生图 · 图片编辑')).toBeVisible()
+    await expect(page.getByText(/SVG 绘图/)).toBeVisible()
+    await page.screenshot({ path: testInfo.outputPath('image-model-capabilities.png') })
+    await page.locator('a[href="#/images"]').click()
+    const mode = page.getByTestId('image-studio-mode').getByRole('button')
+    const modes = page.getByRole('listbox', { name: '选择创作模式' })
+    await mode.click()
+    await expect(modes.getByRole('option', { name: '图片生成' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    )
+    await modes.getByRole('option', { name: '手机壁纸' }).click()
+    await expect(modes).toHaveCount(0)
+    const picker = page.getByTestId('image-studio-model')
+    await picker.click()
+    await expect(page.locator('[data-select-cascade-group="step"]')).toHaveCount(0)
+    await page.locator('[data-select-cascade-group="art"]').hover()
+    await page.getByRole('option', { name: /gpt-image-2.*原生生图/ }).click()
+    await expect(page.getByText('9:16 · 864 × 1536', { exact: true })).toBeVisible()
+    await mode.click()
+    await expect(modes.getByRole('option', { name: '手机壁纸' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    )
+    await page.screenshot({ path: testInfo.outputPath('image-studio-modes-dark.png') })
+    await modes.getByRole('option', { name: '桌面壁纸' }).click()
+    await expect(page.getByText('16:9 · 1536 × 864', { exact: true })).toBeVisible()
+    await expect(picker).toContainText('gpt-image-2')
+    await mode.click()
+    await modes.getByRole('option', { name: '手机壁纸' }).click()
+    const settings = page.getByTestId('image-studio-settings')
+    await settings.click()
+    const size = page.getByTestId('image-studio-size')
+    await size.selectOption('2160x3840')
+    await page.getByTestId('image-studio-style').selectOption('anime')
+    const optimizer = page.getByTestId('image-studio-optimizer')
+    await expect(optimizer).toHaveValue('')
+    await optimizer.selectOption('step::step-3.7-flash')
+    await page.screenshot({ path: testInfo.outputPath('image-studio-settings.png') })
+    await optimizer.press('Escape')
+    await expect(optimizer).toHaveCount(0)
+    const prompt = page.getByTestId('image-studio-prompt')
+    await prompt.fill('海边的黄昏')
+    await page.getByTestId('image-studio-generate').click()
+    const editor = page.getByTestId('image-editor')
+    await expect(editor.getByTestId('image-editor-canvas')).toBeVisible()
+    await expect(editor.getByTestId('image-editor-markup')).toBeEnabled()
+    await expect(page.getByRole('dialog', { name: '标注修改' })).toHaveCount(0)
+    await page.screenshot({ path: testInfo.outputPath('image-studio-editor-dark.png') })
+    expect(requests).toEqual([
+      expect.objectContaining({
+        path: '/step/v1/chat/completions',
+        model: 'step-3.7-flash',
+        messages: [
+          { role: 'system', content: expect.any(String) },
+          { role: 'user', content: expect.stringContaining('海边的黄昏') }
+        ]
+      }),
+      expect.objectContaining({
+        path: '/art/v1/images/generations',
+        model: 'gpt-image-2',
+        size: '2160x3840',
+        prompt: expect.stringMatching(
+          /海边的黄昏[\s\S]*动漫插画[\s\S]*phone wallpaper[\s\S]*Warm evening light/
+        )
+      })
+    ])
+    await editor.getByRole('button', { name: '生成设置' }).click()
+    await expect(size).toHaveValue('2160x3840')
+    await expect(optimizer).toHaveCount(0)
+    await size.press('Escape')
+    await mode.click()
+    await expect(modes.getByRole('option', { name: '手机壁纸' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    )
+    await modes.getByRole('option', { name: '头像设计' }).click()
+    await expect(page.getByText('1:1 · 1024 × 1024', { exact: true })).toBeVisible()
+    await page.getByRole('button', { name: '返回图像' }).click()
+    await page.setViewportSize({ width: 640, height: 730 })
+    await mode.click()
+    await expect(modes.getByRole('option', { name: '头像设计' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    )
+    await page.screenshot({ path: testInfo.outputPath('image-studio-modes-narrow.png') })
+    await modes.getByRole('option', { name: '自定义' }).click()
+    const custom = page.getByRole('dialog', { name: '自定义创作模式' })
+    await custom.getByText('9:16', { exact: true }).click()
+    await expect(custom.getByRole('button', { name: '保存并使用' })).toBeEnabled()
+    await page.screenshot({
+      path: testInfo.outputPath('image-studio-custom-dark.png'),
+      animations: 'disabled'
+    })
+    await custom.getByRole('button', { name: '取消' }).click()
+    await mode.click()
+    await modes.getByRole('option', { name: 'SVG 绘图' }).click()
+    await expect(picker).not.toContainText('gpt-image-2')
+    await picker.click()
+    await page.locator('[data-select-cascade-group="step"]').hover()
+    await page.getByRole('option', { name: /3\.7.*SVG 绘图/ }).click()
+    await settings.click()
+    await size.selectOption('864x1536')
+    await size.press('Escape')
+    await prompt.fill('一个橙色矩形')
+    await page.getByTestId('image-studio-generate').click()
+    await expect(page.getByRole('alert')).toContainText('SVG 输出被截断')
+    await expect(prompt).toHaveValue('一个橙色矩形')
+    await page.screenshot({ path: testInfo.outputPath('image-studio-svg-error.png') })
+    await prompt.fill('用一个 rect 表示橙色矩形')
+    await page.getByTestId('image-studio-generate').click()
+    const image = page.getByTestId('image-editor-canvas').getByRole('img')
+    await expect(image).toBeVisible()
+    expect(
+      await image.evaluate(async (el: HTMLImageElement) => {
+        await el.decode()
+        return [el.naturalWidth, el.naturalHeight]
+      })
+    ).toEqual([864, 1536])
+    expect(requests.slice(2).map(({ path }) => path)).toEqual([
+      '/step/v1/chat/completions',
+      '/step/v1/chat/completions'
+    ])
+    await page.getByRole('button', { name: '返回图像' }).click()
+    await expect(page.getByTestId('studio-image')).toHaveCount(2)
+    await expect(page.getByTestId('studio-image').first()).toContainText('SVG 绘图')
+  } finally {
     server.closeAllConnections()
     await new Promise<void>((resolve) => server.close(() => resolve()))
   }

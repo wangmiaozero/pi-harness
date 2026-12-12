@@ -34,7 +34,12 @@ test.describe('Models', () => {
     await id.press('Escape')
     await expect(context).toHaveValue('1050000')
     await expect(output).toHaveValue('128000')
-    for (const name of [/视觉|Vision/, /工具|Tools/, /推理|Reasoning/, /流式|Streaming/])
+    for (const name of [
+      /视觉理解|Image understanding/,
+      /工具|Tools/,
+      /推理|Reasoning/,
+      /流式|Streaming/
+    ])
       await expect(dialog.getByRole('checkbox', { name })).toBeChecked()
     await dialog.getByRole('button', { name: /显示高级选项|Show advanced/ }).click()
     await expect(dialog.getByLabel('off', { exact: true })).toHaveValue('')

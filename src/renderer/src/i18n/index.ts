@@ -1,3 +1,4 @@
+import { imageOptions } from './image-options'
 import { imageStudioMessages } from './image-studio'
 import { providerDiagnostics } from './provider-diagnostics'
 import { providerAccountsEn, providerAccountsZh } from './provider-accounts'
@@ -46,6 +47,7 @@ const enMessages = {
   seasonalTheme: seasonalThemeMessages['en-US'],
   christmasEffects: christmasEffectsMessages['en-US'],
   imageStudio: imageStudioMessages['en-US'],
+  imageOptions: imageOptions['en-US'],
   providerDiagnostics: providerDiagnostics['en-US'],
   providerAccounts: providerAccountsEn,
   providerAdvanced: providerAdvancedEn,
@@ -64,6 +66,7 @@ const zhMessages = {
   seasonalTheme: seasonalThemeMessages['zh-CN'],
   christmasEffects: christmasEffectsMessages['zh-CN'],
   imageStudio: imageStudioMessages['zh-CN'],
+  imageOptions: imageOptions['zh-CN'],
   providerDiagnostics: providerDiagnostics['zh-CN'],
   providerAccounts: providerAccountsZh,
   providerAdvanced: providerAdvancedZh,
@@ -82,6 +85,7 @@ const zhTwMessages = {
   seasonalTheme: seasonalThemeMessages['zh-TW'],
   christmasEffects: christmasEffectsMessages['zh-TW'],
   imageStudio: imageStudioMessages['zh-TW'],
+  imageOptions: imageOptions['zh-TW'],
   providerDiagnostics: providerDiagnostics['zh-TW'],
   providerAdvanced: providerAdvancedEn,
   providerAccounts: providerAccountsEn,
@@ -100,6 +104,7 @@ const jaMessages = {
   seasonalTheme: seasonalThemeMessages['ja-JP'],
   christmasEffects: christmasEffectsMessages['ja-JP'],
   imageStudio: imageStudioMessages['ja-JP'],
+  imageOptions: imageOptions['ja-JP'],
   providerDiagnostics: providerDiagnostics['ja-JP'],
   providerAdvanced: providerAdvancedEn,
   providerAccounts: providerAccountsEn,
@@ -118,6 +123,7 @@ const koMessages = {
   seasonalTheme: seasonalThemeMessages['ko-KR'],
   christmasEffects: christmasEffectsMessages['ko-KR'],
   imageStudio: imageStudioMessages['ko-KR'],
+  imageOptions: imageOptions['ko-KR'],
   providerDiagnostics: providerDiagnostics['ko-KR'],
   providerAdvanced: providerAdvancedEn,
   providerAccounts: providerAccountsEn,
@@ -136,6 +142,7 @@ const ruMessages = {
   seasonalTheme: seasonalThemeMessages['ru-RU'],
   christmasEffects: christmasEffectsMessages['ru-RU'],
   imageStudio: imageStudioMessages['ru-RU'],
+  imageOptions: imageOptions['ru-RU'],
   providerDiagnostics: providerDiagnostics['ru-RU'],
   providerAdvanced: providerAdvancedEn,
   providerAccounts: providerAccountsEn,
@@ -154,6 +161,7 @@ const frMessages = {
   seasonalTheme: seasonalThemeMessages['fr-FR'],
   christmasEffects: christmasEffectsMessages['fr-FR'],
   imageStudio: imageStudioMessages['fr-FR'],
+  imageOptions: imageOptions['fr-FR'],
   providerDiagnostics: providerDiagnostics['fr-FR'],
   providerAdvanced: providerAdvancedEn,
   providerAccounts: providerAccountsEn,
@@ -172,6 +180,7 @@ const deMessages = {
   seasonalTheme: seasonalThemeMessages['de-DE'],
   christmasEffects: christmasEffectsMessages['de-DE'],
   imageStudio: imageStudioMessages['de-DE'],
+  imageOptions: imageOptions['de-DE'],
   providerDiagnostics: providerDiagnostics['de-DE'],
   providerAdvanced: providerAdvancedEn,
   providerAccounts: providerAccountsEn,

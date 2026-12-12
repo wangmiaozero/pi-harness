@@ -1,20 +1,40 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
-import { ArrowUp, ChevronDown, Plus, Square, X } from '@lucide/vue'
+import { computed, nextTick, ref, watch } from 'vue'
+import {
+  ArrowUp,
+  CircleUserRound,
+  Image,
+  ListChecks,
+  Pencil,
+  Monitor,
+  Package,
+  PanelsTopLeft,
+  PenTool,
+  Plus,
+  SlidersHorizontal,
+  Smartphone,
+  Square,
+  X
+} from '@lucide/vue'
 import { PopoverContent, PopoverRoot, PopoverTrigger } from 'reka-ui'
 import { useI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'
 import { IMAGE_QUALITIES } from '@shared/models/image-model'
+import { imageOptions } from '@renderer/i18n/image-options'
+import ComposerOptionMenu from '@renderer/components/chat/ComposerOptionMenu.vue'
+import { IMAGE_MODES } from './modes'
+import CustomModeDialog from './CustomModeDialog.vue'
 import ComposerModelPicker from '@renderer/components/chat/ComposerModelPicker.vue'
 import Button from '@renderer/components/ui/Button.vue'
+import RangeSlider from '@renderer/components/ui/RangeSlider.vue'
 import Textarea from '@renderer/components/ui/Textarea.vue'
 import { readReferenceImage, REFERENCE_MIME_TYPES } from './image-files'
+import type { useImageModels } from './models'
 import { useImageStudio } from './store'
 
 const props = withDefaults(
   defineProps<{
-    menu: { value: string; label: string; group?: string; disabled?: boolean }[]
-    supportsQuality: boolean
+    models: ReturnType<typeof useImageModels>
     canSubmit: boolean
     submitLabel: string
     placeholder?: string
@@ -27,15 +47,76 @@ const prompt = defineModel<string>('prompt', { required: true })
 const emit = defineEmits<{ submit: [] }>()
 
 const { t } = useI18n()
+const { t: optionText } = useI18n({ useScope: 'local', messages: imageOptions })
 const studio = useImageStudio()
 const input = ref<HTMLInputElement | null>(null)
 const promptField = ref<HTMLElement | null>(null)
 const referenceLoading = ref(false)
+const customOpen = ref(false)
+
+const { selected, menu, hasSvg, optimizers, optimizer, options, recommendedSize } = props.models
+const modeIcons = {
+  image: Image,
+  phone: Smartphone,
+  desktop: Monitor,
+  avatar: CircleUserRound,
+  poster: PanelsTopLeft,
+  product: Package,
+  svg: PenTool,
+  customMode: ListChecks
+}
+const modes = computed(() =>
+  IMAGE_MODES.map((value) => {
+    const disabled = value === 'svg' && !hasSvg.value
+    return {
+      value,
+      icon: modeIcons[value],
+      label: optionText(value),
+      description:
+        value === 'customMode' && studio.customMode?.name
+          ? studio.customMode.name
+          : optionText(disabled ? 'svgUnavailable' : `${value}Hint`),
+      disabled
+    }
+  })
+)
+function selectMode(value: string) {
+  const option = modes.value.find((entry) => entry.value === value)
+  if (!option || option.disabled || studio.running) return
+  if (option.value === 'customMode') customOpen.value = true
+  else studio.changeMode(option.value)
+}
+const outputSize = computed(() => studio.size ?? recommendedSize.value)
+const supportsQuality = computed(() => selected.value?.caps.quality === true)
+const styles = ['anime', 'photo', 'watercolor', 'cinema'] as const
+function sizeLabel(size: string) {
+  const [w, h] = size.split('x').map(Number) as [number, number]
+  const divisor = (a: number, b: number): number => (b ? divisor(b, a % b) : a)
+  const factor = divisor(w, h)
+  const ratio = `${w / factor}:${h / factor}`
+  const tier = Math.max(w, h) === 3840 ? '4K' : Math.max(w, h) >= 2048 ? '2K' : ''
+  const resolution = selected.value?.tiered ? tier : [tier, w + ' × ' + h].filter(Boolean).join(' ')
+  return ratio + ' · ' + resolution
+}
+
+watch(
+  () => studio.model,
+  () => {
+    studio.error = ''
+    studio.optimizer = ''
+    if (studio.size && !selected.value?.caps.sizes.includes(studio.size)) studio.size = undefined
+  }
+)
 
 const qualityLabel = computed(() =>
-  t(`imageStudio.qualities.${props.supportsQuality ? studio.quality : 'auto'}`)
+  t(`imageStudio.qualities.${supportsQuality.value ? studio.quality : 'auto'}`)
 )
-const qualityIndex = computed(() => IMAGE_QUALITIES.indexOf(studio.quality))
+const qualityIndex = computed({
+  get: () => IMAGE_QUALITIES.indexOf(studio.quality),
+  set: (index: number) => {
+    studio.quality = IMAGE_QUALITIES[index] ?? 'auto'
+  }
+})
 const lastQualityIndex = IMAGE_QUALITIES.length - 1
 const sourceUrl = computed(() =>
   studio.source ? `data:${studio.source.mimeType};base64,${studio.source.base64}` : ''
@@ -84,11 +165,6 @@ function handlePromptKey(event: KeyboardEvent) {
   submit()
 }
 
-function setQuality(event: Event) {
-  const index = (event.target as HTMLInputElement).valueAsNumber
-  studio.quality = IMAGE_QUALITIES[index] ?? 'auto'
-}
-
 function submit() {
   if (ready.value) emit('submit')
 }
@@ -112,12 +188,48 @@ defineExpose({
     @submit.prevent="submit"
     @paste="paste"
   >
+    <div
+      v-if="studio.mode !== 'image' || (selected && (outputSize || optimizer || studio.style))"
+      class="image-composer__summary"
+    >
+      <button
+        v-if="studio.mode === 'customMode'"
+        type="button"
+        class="image-composer__active-mode inline-flex min-w-0 items-center gap-1"
+        :aria-label="optionText('customTitle')"
+        :title="optionText('customTitle')"
+        :disabled="studio.running"
+        @click="customOpen = true"
+      >
+        <span class="truncate">{{ studio.customMode?.name || optionText('customMode') }}</span>
+        <Pencil class="size-3 shrink-0" aria-hidden="true" />
+      </button>
+      <span v-else-if="studio.mode !== 'image'" class="image-composer__active-mode">{{
+        optionText(studio.mode)
+      }}</span>
+      <span v-if="selected && outputSize">{{ sizeLabel(outputSize) }}</span>
+      <span v-else-if="studio.mode === 'customMode' && studio.customMode?.ratio !== 'auto'">{{
+        studio.customMode?.ratio
+      }}</span>
+      <span v-if="selected && studio.mode !== 'svg' && studio.style">{{
+        optionText(studio.style)
+      }}</span>
+      <span v-if="optimizer">{{ optionText('optimize') }} · {{ optimizer.label }}</span>
+    </div>
+    <p v-if="hasSvg && !options.length" class="image-composer__summary">
+      {{ optionText('wrongMode') }}
+    </p>
+    <p v-if="selected?.disabled" class="image-composer__error">{{ optionText('noEdit') }}</p>
     <p v-if="studio.error" class="image-composer__error" role="alert">{{ studio.error }}</p>
     <slot name="attachments" />
     <div v-if="allowReference && studio.source" class="image-composer__reference">
       <img :src="sourceUrl" alt="" />
       <span :title="studio.source.fileName">{{ studio.source.fileName }}</span>
-      <button type="button" :aria-label="t('models.imageRemove')" @click="studio.source = undefined">
+      <button
+        type="button"
+        :aria-label="t('models.imageRemove')"
+        @click="studio.source = undefined"
+      >
         <X class="size-4" />
       </button>
     </div>
@@ -143,6 +255,19 @@ defineExpose({
           <Plus class="size-[18px]" />
         </Button>
       </template>
+      <div class="image-composer__mode" data-testid="image-studio-mode">
+        <ComposerOptionMenu
+          :model-value="studio.mode"
+          :label="optionText('chooseMode')"
+          :heading="optionText('chooseMode')"
+          :options="modes"
+          :disabled="studio.running"
+          :menu-width="390"
+          :menu-max-height="580"
+          @reselect="selectMode"
+          @update:model-value="selectMode"
+        />
+      </div>
       <div ref="promptField" class="image-composer__prompt">
         <Textarea
           v-model="prompt"
@@ -164,19 +289,19 @@ defineExpose({
           test-id="image-studio-model"
           class="image-composer__model"
         />
-        <!-- Strength only applies to GPT image models. Other models use
-             their provider's default, so the control stays hidden for them. -->
-        <PopoverRoot v-if="supportsQuality">
+        <PopoverRoot v-if="selected">
           <PopoverTrigger as-child>
             <Button
               variant="ghost"
               size="sm"
-              :aria-label="t('imageStudio.quality')"
-              :title="t('imageStudio.quality')"
+              type="button"
+              :aria-label="optionText('settings')"
+              :title="optionText('settings')"
+              data-testid="image-studio-settings"
               class="image-composer__quality"
             >
-              {{ qualityLabel }}
-              <ChevronDown class="size-3" aria-hidden="true" />
+              <template v-if="supportsQuality">{{ qualityLabel }}</template>
+              <SlidersHorizontal class="size-3.5" aria-hidden="true" />
             </Button>
           </PopoverTrigger>
           <PopoverContent
@@ -184,24 +309,50 @@ defineExpose({
             align="end"
             :side-offset="14"
             style="z-index: 10"
-            :aria-label="t('imageStudio.quality')"
+            :aria-label="optionText('settings')"
           >
             <div class="image-composer__quality-panel">
-              <div class="image-composer__quality-title">
+              <label v-if="selected.caps.sizes.length">
+                {{ optionText('sizeLabel') }}
+                <select v-model="studio.size" data-testid="image-studio-size">
+                  <option :value="undefined">
+                    {{ t('imageStudio.qualities.auto')
+                    }}{{ recommendedSize ? ' · ' + sizeLabel(recommendedSize) : '' }}
+                  </option>
+                  <option v-for="size in selected.caps.sizes" :key="size" :value="size">
+                    {{ sizeLabel(size) }}
+                  </option>
+                </select>
+              </label>
+              <label v-if="studio.mode !== 'svg'">
+                {{ optionText('style') }}
+                <select v-model="studio.style" data-testid="image-studio-style">
+                  <option value="">{{ t('imageStudio.qualities.auto') }}</option>
+                  <option v-for="style in styles" :key="style" :value="style">
+                    {{ optionText(style) }}
+                  </option>
+                </select>
+              </label>
+              <label v-if="optimizers.length">
+                {{ optionText('optimize') }}
+                <select v-model="studio.optimizer" data-testid="image-studio-optimizer">
+                  <option value="">{{ optionText('off') }}</option>
+                  <option v-for="item in optimizers" :key="item.value" :value="item.value">
+                    {{ item.label }}
+                  </option>
+                </select>
+                <small>{{ optionText('optimizeHint') }}</small>
+              </label>
+              <div v-if="supportsQuality">
                 <span>{{ t('imageStudio.quality') }}</span>
-                <span>{{ qualityLabel }}</span>
+                <RangeSlider
+                  v-model="qualityIndex"
+                  :min="0"
+                  :max="lastQualityIndex"
+                  :label="t('imageStudio.quality')"
+                  :value-text="qualityLabel"
+                />
               </div>
-              <input
-                class="image-composer__quality-slider"
-                type="range"
-                min="0"
-                :max="lastQualityIndex"
-                :value="qualityIndex"
-                :aria-label="t('imageStudio.quality')"
-                :aria-valuetext="qualityLabel"
-                :style="{ '--quality-fill': `${(qualityIndex / lastQualityIndex) * 100}%` }"
-                @input="setQuality"
-              />
             </div>
           </PopoverContent>
         </PopoverRoot>
@@ -230,6 +381,7 @@ defineExpose({
       </Button>
     </div>
   </form>
+  <CustomModeDialog v-model:open="customOpen" />
 </template>
 
 <style scoped>
@@ -246,6 +398,40 @@ defineExpose({
     0 8px 28px #19113926,
     var(--control-shadow);
   pointer-events: auto;
+}
+.image-composer__summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin: 0 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.image-composer__mode {
+  display: flex;
+  flex-shrink: 0;
+}
+.image-composer__mode :deep(button) {
+  width: 32px;
+  justify-content: center;
+  padding: 0;
+}
+.image-composer__mode :deep(svg) {
+  width: 17px;
+  height: 17px;
+}
+.image-composer__mode :deep(.composer-option-label) {
+  display: none;
+}
+.image-composer__mode :deep(button:focus-visible) {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.image-composer__active-mode {
+  color: var(--accent);
+  font-weight: 500;
 }
 .image-composer__prompt {
   flex: 1;
@@ -281,47 +467,33 @@ defineExpose({
 .image-composer__quality-panel {
   display: grid;
   gap: 12px;
-  width: 210px;
+  width: min(286px, 85vw);
+  max-height: min(70vh, var(--reka-popover-content-available-height, 70vh));
+  overflow: auto;
+  font-size: 12px;
   padding: 12px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   background: var(--bg-surface-raised);
   box-shadow: var(--shadow-popover);
 }
-.image-composer__quality-title {
-  display: flex;
-  justify-content: space-between;
-  font-size: 12px;
-  color: var(--text-secondary);
+.image-composer__quality-panel label {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
 }
-.image-composer__quality-title > :last-child {
+.image-composer__quality-panel select {
+  padding: 6px;
   color: var(--text-primary);
-}
-.image-composer__quality-slider {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  min-width: 0;
   width: 100%;
-  height: 16px;
-  margin: 0;
-  appearance: none;
-  border-radius: 8px;
-  background: linear-gradient(
-    to right,
-    var(--accent-solid) var(--quality-fill),
-    var(--bg-hover) var(--quality-fill)
-  );
-  cursor: pointer;
 }
-.image-composer__quality-slider::-webkit-slider-thumb {
-  width: 16px;
-  height: 16px;
-  appearance: none;
-  border: 1px solid var(--control-border);
-  border-radius: 50%;
-  background: var(--bg-surface-raised);
-  box-shadow: var(--shadow-sm);
-}
-.image-composer__quality-slider:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
+.image-composer__quality-panel small {
+  color: var(--text-secondary);
+  font-size: 11px;
 }
 .image-composer__reference {
   display: flex;
@@ -363,7 +535,7 @@ defineExpose({
     flex-wrap: wrap;
   }
   .image-composer__prompt {
-    flex: 1 1 calc(100% - 45px);
+    flex: 1 1 calc(100% - 90px);
   }
   .image-composer__options {
     flex: 1;

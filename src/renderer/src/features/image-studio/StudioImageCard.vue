@@ -26,6 +26,7 @@ onBeforeUnmount(() => URL.revokeObjectURL(url))
     <div class="image-card__actions">
       <span class="image-card__model" :title="work.fallbackModelId ?? work.modelId">
         <template v-if="work.origin === 'chat'">{{ $t('imageStudio.fromChat') }} · </template>
+        <template v-if="work.fallbackModelId">{{ $t('imageOptions.svg') }} · </template>
         {{ work.fallbackModelId ?? work.modelId }}
       </span>
       <IconButton

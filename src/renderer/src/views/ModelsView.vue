@@ -46,7 +46,13 @@ import { useModelsStore } from '@renderer/stores/models'
 import { useProvidersStore } from '@renderer/stores/providers'
 import { formatRelativeTime } from '@renderer/utils/format'
 import { chooseModelCreateProvider } from '@renderer/utils/model-provider-selection'
-import { isImageGenerationModel, isImageStudioModel } from '@shared/models/image-model'
+import {
+  isChatImageModel,
+  imageCapabilities,
+  imageProviderApi,
+  isImageGenerationModel,
+  isImageStudioModel
+} from '@shared/models/image-model'
 import { latestModelIds, pickNewestModel } from '@shared/providers/latest-models'
 
 const props = withDefaults(
@@ -239,6 +245,21 @@ watch(
 watch(providerKeyDraft, (v) => {
   const match = providersStore.items.find((p) => p.key === v.trim())
   if (match && match.id !== form.value.providerId) form.value.providerId = match.id
+})
+
+const imageLabels = computed(() => {
+  const providers = new Map(providersStore.items.map((provider) => [provider.id, provider]))
+  return new Map(modelsStore.items.map((model) => {
+    const provider = providers.get(model.providerId)
+    const api = imageProviderApi(provider?.baseUrl ?? '', model.protocol)
+    const caps = imageCapabilities(model.modelId, api, model.capabilities.image)
+    const labels = [
+      model.vision ? t('imageOptions.vision') : '',
+      caps.route !== 'custom' || model.showInImages ? t(`imageOptions.${caps.route}`) : '',
+      caps.edit === 'supported' ? t('imageOptions.edit') : ''
+    ]
+    return [model.id, labels.filter(Boolean).join(' · ')]
+  }))
 })
 
 function providerKeyFor(model: ModelDefinition): string | undefined {
@@ -795,33 +816,34 @@ onMounted(async () => {
               />
             </div>
 
-            <div class="flex min-w-0 items-center gap-1.5 overflow-hidden">
-              <span
-                class="min-w-0 truncate whitespace-nowrap text-[13px] font-medium"
-                :class="
-                  modelsStore.isActive(model, providerKeyFor(model))
-                    ? 'text-[var(--accent)]'
-                    : 'text-[var(--text-primary)]'
-                "
-                :title="
-                  modelsStore.isActive(model, providerKeyFor(model))
-                    ? `${model.displayName} · ${$t('models.active')}`
-                    : model.displayName
-                "
+            <div class="min-w-0">
+              <div class="flex min-w-0 items-center gap-1.5 overflow-hidden">
+                <span
+                  class="min-w-0 truncate whitespace-nowrap text-[13px] font-medium"
+                  :class="
+                    modelsStore.isActive(model, providerKeyFor(model))
+                      ? 'text-[var(--accent)]'
+                      : 'text-[var(--text-primary)]'
+                  "
+                  :title="
+                    modelsStore.isActive(model, providerKeyFor(model))
+                      ? `${model.displayName} · ${$t('models.active')}`
+                      : model.displayName
+                  "
+                >
+                  {{ model.displayName }}
+                </span>
+                <Badge v-if="!model.enabled" tone="muted" class="shrink-0">
+                  {{ $t('common.disabled') }}
+                </Badge>
+              </div>
+              <div
+                v-if="imageLabels.get(model.id)"
+                class="truncate text-[10px] leading-3 text-[var(--text-secondary)]"
+                :title="imageLabels.get(model.id)"
               >
-                {{ model.displayName }}
-              </span>
-              <Badge v-if="!model.enabled" tone="muted" class="shrink-0">
-                {{ $t('common.disabled') }}
-              </Badge>
-              <Badge
-                v-if="isImageGenerationModel(model)"
-                tone="warning"
-                class="shrink-0"
-                :title="$t('models.imageModelHint')"
-              >
-                {{ $t('models.imageModelBadge') }}
-              </Badge>
+                {{ imageLabels.get(model.id) }}
+              </div>
             </div>
 
             <div
@@ -849,7 +871,7 @@ onMounted(async () => {
               <span
                 v-if="model.vision"
                 class="inline-flex size-[18px] shrink-0 items-center justify-center rounded-[4px] bg-[var(--tone-vision-bg)] text-[var(--tone-vision-text)]"
-                :title="$t('models.flagVision')"
+                :title="$t('imageOptions.vision')"
               >
                 <Eye class="size-3" :stroke-width="1.75" />
               </span>
@@ -1048,7 +1070,7 @@ onMounted(async () => {
           <div class="flex flex-wrap gap-1.5">
             <label
               v-for="opt in [
-                { key: 'vision', label: $t('models.flagVision') },
+                { key: 'vision', label: $t('imageOptions.vision') },
                 { key: 'tools', label: $t('models.flagTools') },
                 { key: 'reasoning', label: $t('models.flagReasoning') },
                 { key: 'streaming', label: $t('models.flagStreaming') }
@@ -1065,6 +1087,9 @@ onMounted(async () => {
               {{ opt.label }}
             </label>
           </div>
+          <p v-if="isChatImageModel(form.modelId)" class="text-xs text-[var(--text-secondary)]">
+            {{ $t('imageOptions.stepHint') }}
+          </p>
         </div>
 
         <button

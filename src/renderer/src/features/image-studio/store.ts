@@ -1,7 +1,14 @@
 import { defineStore } from 'pinia'
 import { ref, shallowRef } from 'vue'
 import type { ImageModelRequest } from '@shared/ipc/api-types'
-import { callApi, getApi, getErrorMessage } from '@renderer/composables/useApi'
+import { callApi, getApi } from '@renderer/composables/useApi'
+import {
+  readCustomMode,
+  writeCustomMode,
+  type CustomImageMode,
+  type ImageStudioMode
+} from './modes'
+import { imageErrorMessage } from './image-errors'
 import { rasterizeSvgImageResult } from '@renderer/utils/svg-rasterize'
 import {
   createStudioImage,
@@ -34,6 +41,11 @@ export const useImageStudio = defineStore('image-studio', () => {
   /** The instruction typed in the editor for the image being edited. */
   const editPrompt = ref('')
   const model = ref('')
+  const mode = ref<ImageStudioMode>('image')
+  const customMode = shallowRef(readCustomMode())
+  const size = ref<ImageModelRequest['size']>()
+  const style = ref('')
+  const optimizer = ref('')
   const quality = ref<NonNullable<ImageModelRequest['quality']>>('auto')
   const source = shallowRef<ImageModelRequest['sourceImage']>()
   const section = ref<'featured' | 'templates' | 'library'>('featured')
@@ -44,6 +56,32 @@ export const useImageStudio = defineStore('image-studio', () => {
   const error = ref('')
   let load: Promise<void> | undefined
   let activeRequestId: string | null = null
+
+  function changeMode(next: ImageStudioMode) {
+    if (mode.value === next || running.value) return
+    if (mode.value === 'svg' || next === 'svg') {
+      model.value = ''
+      optimizer.value = ''
+      style.value = ''
+    }
+    mode.value = next
+    size.value = undefined
+    error.value = ''
+  }
+
+  function saveCustomMode(draft: CustomImageMode) {
+    if (running.value) return
+    const saved = {
+      name: draft.name.trim(),
+      instructions: draft.instructions.trim(),
+      ratio: draft.ratio
+    }
+    if (!saved.instructions && saved.ratio === 'auto') return
+    writeCustomMode(saved)
+    if (customMode.value?.ratio !== saved.ratio) size.value = undefined
+    customMode.value = saved
+    changeMode('customMode')
+  }
 
   function loadLibrary(): Promise<void> {
     if (load) return load
@@ -110,9 +148,15 @@ export const useImageStudio = defineStore('image-studio', () => {
     try {
       await loadLibrary()
       if (activeRequestId !== requestId) return null
+      if (input.prompt.length > 8000) {
+        error.value = imageErrorMessage({ details: { imageError: 'longPrompt' } }, input.modelId)
+        return null
+      }
       const output = await callApi(() => getApi().models.invokeImage({ ...input, requestId }))
       if (activeRequestId !== requestId) return null
-      const result = await rasterizeSvgImageResult(output, input.size)
+      const result = await rasterizeSvgImageResult(output, input.size).catch(() => {
+        throw Object.assign(new Error('Invalid SVG'), { details: { imageError: 'invalidSvg' } })
+      })
       if (activeRequestId !== requestId) return null
       const work = createStudioImage({
         prompt: displayPrompt,
@@ -127,7 +171,7 @@ export const useImageStudio = defineStore('image-studio', () => {
       return activeRequestId === requestId ? work : null
     } catch (failure) {
       if (activeRequestId === requestId && !isImageCancelled(failure)) {
-        error.value = getErrorMessage(failure)
+        error.value = imageErrorMessage(failure, input.modelId)
       }
       return null
     } finally {
@@ -178,6 +222,13 @@ export const useImageStudio = defineStore('image-studio', () => {
     prompt,
     editPrompt,
     model,
+    mode,
+    changeMode,
+    customMode,
+    saveCustomMode,
+    size,
+    style,
+    optimizer,
     quality,
     source,
     section,

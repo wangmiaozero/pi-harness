@@ -48,6 +48,7 @@ import {
   type ComposerSelection
 } from './composer-cache'
 import { rasterizeSvgImageResult } from '@renderer/utils/svg-rasterize'
+import { imageErrorMessage } from '@renderer/features/image-studio/image-errors'
 import { useImageStudio } from '@renderer/features/image-studio/store'
 import { userInputText as userText } from '@shared/workspace/session-input'
 import { parseSkillInvocation } from '@shared/skills/skill-invocation'
@@ -780,7 +781,7 @@ export const useAgentStore = defineStore('agent', () => {
       await syncPersistedSession(activeSessionId)
       return activeSessionId
     } catch (cause) {
-      error.value = getErrorMessage(cause)
+      error.value = imageErrorMessage(cause, target.modelId)
       messages.value = messages.value.filter((message) => message !== optimistic)
       if (createdSessionId) {
         transientSessionIds.delete(createdSessionId)

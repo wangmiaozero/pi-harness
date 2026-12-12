@@ -155,7 +155,7 @@ function withNames<T extends Record<string, ImageExample>>(examples: T, names: E
 }
 
 const zh: typeof en = {
-  quality: '生成强度',
+  quality: '画质',
   qualities: { auto: '自动', low: '低', medium: '中', high: '高' },
   title: '图像',
   featured: '热门',
@@ -296,7 +296,7 @@ export const imageStudioMessages = {
   'zh-CN': zh,
   'zh-TW': {
     ...zh,
-    quality: '生成強度',
+    quality: '畫質',
     qualities: { auto: '自動', low: '低', medium: '中', high: '高' },
     title: '圖像',
     featured: '熱門',

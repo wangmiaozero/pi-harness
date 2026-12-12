@@ -54,13 +54,20 @@ const activeTemplatePrompt = computed(() =>
 const sourceUrl = computed(() =>
   studio.source ? `data:${studio.source.mimeType};base64,${studio.source.base64}` : ''
 )
-const canSubmit = computed(() => !!imageModels.selected.value && !!studio.prompt.trim())
+const canSubmit = computed(
+  () => !!imageModels.selected.value && !imageModels.selected.value.disabled && !!studio.prompt.trim()
+)
 
 watch(
-  [() => route.query.model, imageModels.options],
+  [() => route.query.model, imageModels.all],
   ([requested, options]) => {
     const preferred = options.find((option) => option.value === requested)
     if (!preferred) return
+    studio.changeMode(preferred.caps.route === 'svg' ? 'svg' : 'image')
+    if (studio.model !== preferred.value) {
+      studio.size = undefined
+      studio.optimizer = ''
+    }
     studio.model = preferred.value
     const query = { ...route.query }
     delete query.model
@@ -131,11 +138,11 @@ function generate() {
       {
         providerKey: model.providerKey,
         modelId: model.modelId,
-        prompt,
-        quality: imageModels.gptImage.value ? studio.quality : undefined,
+        prompt: imageModels.formatPrompt(prompt),
+        ...imageModels.settings.value,
         sourceImage: source
       },
-      { modelLabel: model.label }
+      { modelLabel: model.label, displayPrompt: prompt }
     )
     .then((work) => {
       if (work && studio.prompt.trim() === prompt) studio.prompt = ''
@@ -263,8 +270,7 @@ function generate() {
         <ImageComposer
           ref="composer"
           v-model:prompt="studio.prompt"
-          :menu="imageModels.menu.value"
-          :supports-quality="imageModels.gptImage.value"
+          :models="imageModels"
           :can-submit="canSubmit"
           :submit-label="t(studio.source ? 'models.imageEdit' : 'models.imageGenerate')"
           @submit="generate"

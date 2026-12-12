@@ -38,7 +38,7 @@ const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const studio = useImageStudio()
-const imageModels = useImageModels()
+const imageModels = useImageModels(() => !!route.params.id)
 
 const libraryReady = ref(false)
 const naturalSize = ref({ width: 0, height: 0 })
@@ -72,7 +72,7 @@ const instruction = computed({
   }
 })
 const canSubmit = computed(() => {
-  if (!imageModels.selected.value) return false
+  if (!imageModels.selected.value || imageModels.selected.value.disabled) return false
   if (!id.value) return !!studio.prompt.trim()
   return !!current.value && sizeReady.value && !!editDisplayPrompt(studio.editPrompt, marks.value)
 })
@@ -143,14 +143,20 @@ async function preview() {
 async function submit() {
   const model = imageModels.selected.value
   if (!model || !canSubmit.value) return
-  const quality = imageModels.gptImage.value ? studio.quality : undefined
+  const settings = imageModels.settings.value
   const work = current.value
   if (!id.value) {
     const prompt = studio.prompt.trim()
     const source = studio.source
     const request = studio.run(
-      { providerKey: model.providerKey, modelId: model.modelId, prompt, quality, sourceImage: source },
-      { modelLabel: model.label }
+      {
+        providerKey: model.providerKey,
+        modelId: model.modelId,
+        prompt: imageModels.formatPrompt(prompt),
+        ...settings,
+        sourceImage: source
+      },
+      { modelLabel: model.label, displayPrompt: prompt }
     )
     const result = await followImageGeneration(router, request)
     if (result && studio.prompt.trim() === prompt) studio.prompt = ''
@@ -182,8 +188,11 @@ async function submit() {
     {
       providerKey: model.providerKey,
       modelId: model.modelId,
-      prompt: buildEditPrompt(instructionText, submitted, width, height),
-      quality,
+      prompt: imageModels.formatPrompt(
+        buildEditPrompt(instructionText, submitted, width, height),
+        submitted.length > 0
+      ),
+      ...settings,
       sourceImage,
       ...(useMask ? { maskImage: renderMarkMask(submitted, width, height) } : {})
     },
@@ -315,8 +324,7 @@ async function submit() {
     <footer class="image-editor__dock">
       <ImageComposer
         v-model:prompt="instruction"
-        :menu="imageModels.menu.value"
-        :supports-quality="imageModels.gptImage.value"
+        :models="imageModels"
         :can-submit="canSubmit"
         :submit-label="submitLabel"
         :allow-reference="!id"
