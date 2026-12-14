@@ -2,6 +2,7 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { TIBOT_PACK_IDS } from '@shared/pet/tibot'
 import {
   PetPackError,
   PetPackRegistry,
@@ -105,6 +106,12 @@ describe('validatePackResources', () => {
     const pack2 = await loadPetPack(bad.root)
     await expect(validatePackResources(pack2)).rejects.toThrow(/not a valid PNG\/JPEG\/WebP/)
   })
+
+  it('still requires a declared preview for canvas pets', async () => {
+    const pack = await loadPetPack(path.resolve('src/main/pet/fixtures/tibot-rounded'))
+    pack.manifest.preview = 'missing.webp'
+    await expect(validatePackResources(pack)).rejects.toThrow(/preview file "missing\.webp" is missing/)
+  })
 })
 
 describe('PetPackRegistry.list / detail', () => {
@@ -145,6 +152,16 @@ describe('PetPackRegistry.list / detail', () => {
 })
 
 describe('PetPackRegistry.install', () => {
+  it.each(TIBOT_PACK_IDS)('installs %s without WebP action frames', async (id) => {
+    const registry = makeRegistry()
+    const result = await registry.install({ kind: 'directory', path: path.resolve('src/main/pet/fixtures', id) })
+    expect(result.id).toBe(id)
+    await expect(registry.detail(id)).resolves.toMatchObject({
+      compatible: true,
+      clips: { jump: { loop: false } }
+    })
+  })
+
   it('installs a valid ZIP into the user pack root', async () => {
     const fixture = await createPackDir(tmpRoot, { id: 'zipimport', useClipsLayout: false, preview: true })
     const zip = await zipFromPackDir(fixture.root)
