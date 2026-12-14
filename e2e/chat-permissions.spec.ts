@@ -409,24 +409,14 @@ test('permission menu controls execution and termination remains available durin
     await toolPreset.click()
     await toolMenu.getByRole('option', { name: '自定义', exact: true }).click()
     await expect(sessionTools.getByRole('status').first()).toHaveText('已启用 2 项')
-    const { spawnfile, spawnargs } = electronApp.process()
+    const launch = await electronApp.evaluate(() => ({
+      executablePath: process.execPath,
+      env: { ...process.env }
+    }))
     await electronApp.close()
     const restarted = await electron.launch({
-      executablePath: spawnfile,
-      args: spawnargs.slice(1),
-      env: {
-        ...process.env,
-        ELECTRON_RUN_AS_NODE: undefined,
-        PI_HARNESS_AGENT_MODE: process.env.PI_HARNESS_E2E_AGENT_MODE ?? 'sdk',
-        PI_HARNESS_USER_DATA: testUserData,
-        PI_HARNESS_PI_CLI_PATH: path.join(testUserData, 'missing-pi-cli'),
-        PI_HARNESS_PI_CONFIG_DIR: piAgentDir,
-        PI_CODING_AGENT_DIR: piAgentDir,
-        PI_HARNESS_SESSION_HOME: path.join(testUserData, 'history-home'),
-        PI_HARNESS_DISABLE_ACCOUNT_DISCOVERY: '1',
-        PI_HARNESS_CAPABILITY_FIXTURES_DIR: path.resolve('fixtures/capabilities'),
-        PI_HARNESS_BUILTIN_SKILLS_DIR: path.resolve('resources/builtin-skills')
-      }
+      ...launch,
+      args: process.env.PI_HARNESS_E2E_EXECUTABLE ? [] : [path.resolve('out/main/index.js')]
     })
     try {
       const reopened = await restarted.firstWindow()
