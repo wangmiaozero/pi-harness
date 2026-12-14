@@ -104,13 +104,12 @@ const themePackMissing = computed(() => {
   return draft.value.mascotStyle !== 'none' && !themePackInstalled(draft.value.mascotStyle)
 })
 
-/** Whole minutes kept as local text so clearing the field does not reset the draft. */
+/** Whole minutes in the UI; an empty field keeps the stored value until blur restores it. */
 const petSleepMinutesStr = ref(String(draft.value.petSleepMinutes))
 
 function onPetSleepMinutesInput(text: string): void {
   petSleepMinutesStr.value = text
   const minutes = parseInt(text, 10)
-  // An empty or non-numeric field keeps the stored value until blur restores it.
   if (!Number.isFinite(minutes)) return
   draft.value.petSleepMinutes = Math.min(120, Math.max(1, minutes))
 }

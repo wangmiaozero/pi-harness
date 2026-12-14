@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
-import type { AgentImageAttachment } from '@shared/types/workspace'
+import type { DraftProjectReference } from '../components/chat/composer-mention'
+import type { AgentImageAttachment, PromptAgentInput } from '@shared/types/workspace'
 import type { AgentMode } from '@shared/workspace/agent-mode'
 import type { ChatReference } from '@shared/workspace/chat-reference'
 import type { ToolPreset } from '@shared/workspace/tool-presets'
@@ -15,6 +16,7 @@ export interface QueuedComposerDraft {
   chatRef: ChatReference | null
   images: ChatDraftImage[]
   mode: AgentMode
+  references?: { cwd: string; items: DraftProjectReference[] }
 }
 
 /** The prompt exactly as it will be sent to Pi. */
@@ -23,6 +25,7 @@ export interface QueuedComposerRequest {
   displayText: string
   images: AgentImageAttachment[]
   preset: ToolPreset
+  projectReferences?: PromptAgentInput['projectReferences']
 }
 
 export interface QueuedComposerMessage {
@@ -110,12 +113,17 @@ export const useComposerQueueStore = defineStore('composerQueue', () => {
         item.request.images,
         item.request.displayText,
         permission.modeFor(sessionId),
-        busyBehavior
+        busyBehavior,
+        ...(item.request.projectReferences ? [item.request.projectReferences] : [])
       )
+    } catch {
+      // A thrown send is this send's own failure; do not read the shared error,
+      // which unrelated events of the same session also write.
+      sent = undefined
     } finally {
       dispatching.delete(sessionId)
     }
-    if (sent && !agent.error) return true
+    if (sent) return true
     setItems(sessionId, [item, ...itemsFor(sessionId)])
     setPaused(sessionId, true)
     return false
@@ -127,7 +135,7 @@ export const useComposerQueueStore = defineStore('composerQueue', () => {
     const item = remove(sessionId, id)
     if (!item) return false
     setPaused(sessionId, false)
-    return dispatch(sessionId, item, 'steer')
+    return dispatch(sessionId, item, agent.isBusy(sessionId) ? 'steer' : 'followUp')
   }
 
   async function drain(sessionId: string) {

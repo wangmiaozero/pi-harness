@@ -31,6 +31,7 @@ it('reorders only overflow entries and preserves legacy primary/settings slots',
       'skills',
       'workspace',
       'ai-sessions',
+      'images',
       'media'
     ])
     await wrapper.get('[data-testid="nav-order-reset"]').trigger('click')
@@ -41,6 +42,7 @@ it('reorders only overflow entries and preserves legacy primary/settings slots',
       'ai-sessions',
       'workspace',
       'skills',
+      'images',
       'media'
     ])
   } finally {

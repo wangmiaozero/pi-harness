@@ -29,7 +29,15 @@ export const headerMapSchema = z.record(z.string(), z.string())
 export const discoveredProviderModelSchema = z.object({
   id: z.string().trim().min(1).max(256),
   name: z.string().trim().min(1).max(256),
-  input: z.array(piInputTypeSchema).optional()
+  input: z.array(piInputTypeSchema).optional(),
+  contextWindow: z.number().int().positive().optional(),
+  maxOutputTokens: z.number().int().positive().optional(),
+  thinkingLevels: z
+    .partialRecord(
+      piThinkingLevelSchema,
+      z.union([piThinkingLevelSchema, z.literal('none'), z.null()])
+    )
+    .optional()
 })
 
 export const providerFormSchema = z.object({
@@ -144,6 +152,14 @@ export const imageModelRequestSchema = z
     providerKey: providerKeySchema,
     modelId: z.string().trim().min(1).max(256),
     prompt: z.string().trim().min(1).max(8_000),
+    mode: z.enum(['image', 'svg']).optional(),
+    promptModel: z
+      .object({
+        providerKey: providerKeySchema,
+        modelId: z.string().trim().min(1).max(256)
+      })
+      .strict()
+      .optional(),
     size: z.enum(IMAGE_MODEL_SIZES).optional(),
     quality: z.enum(IMAGE_QUALITIES).optional(),
     sourceImage: z
@@ -153,9 +169,24 @@ export const imageModelRequestSchema = z
         fileName: z.string().trim().min(1).max(255)
       })
       .strict()
+      .optional(),
+    maskImage: z
+      .object({
+        mimeType: z.literal('image/png'),
+        base64: z.string().min(1).max(28_000_000)
+      })
+      .strict()
       .optional()
   })
   .strict()
+  .refine((input) => !input.promptModel || (!input.sourceImage && input.mode !== 'svg'), {
+    message: 'Prompt optimization is only available for text-to-image requests',
+    path: ['promptModel']
+  })
+  .refine((input) => !input.maskImage || input.sourceImage, {
+    message: 'An edit mask requires a source image',
+    path: ['maskImage']
+  })
 
 export const backupIdSchema = z
   .string()

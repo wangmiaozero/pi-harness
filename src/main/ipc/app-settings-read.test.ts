@@ -4,11 +4,11 @@ import {
   DEFAULT_NO_PROGRESS_TIMEOUT_MS,
   NO_PROGRESS_TIMEOUT_MAX_MS
 } from '@shared/workspace/no-progress-timeout'
-import { normalizeAppSettingsForRenderer } from './app-settings-read'
+import { normalizeSettingsForRead } from './settings-read'
 
 describe('settings:get normalization', () => {
   it('falls back to the default when the persisted no-progress timeout is out of range', () => {
-    const settings = normalizeAppSettingsForRenderer({
+    const settings = normalizeSettingsForRead({
       noProgressTimeoutMs: NO_PROGRESS_TIMEOUT_MAX_MS + 1
     } as unknown as AppSettings)
 
@@ -16,7 +16,7 @@ describe('settings:get normalization', () => {
   })
 
   it('keeps an in-range no-progress timeout and drops unknown keys', () => {
-    const settings = normalizeAppSettingsForRenderer({
+    const settings = normalizeSettingsForRead({
       noProgressTimeoutMs: 90_000,
       unknownKey: 'dropped'
     } as unknown as AppSettings)

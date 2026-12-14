@@ -147,17 +147,19 @@ test('shows editable Ark URLs, switches protocols and saves a Plan model', async
   const model = dialog.getByLabel('默认模型 ID', { exact: true })
   await model.click()
   const modelOptions = page.locator('[data-combobox-panel]')
-  for (const id of [
-    'glm-5.4',
-    'glm-5.3',
-    'glm-5.3-flash',
-    'kimi-k3.1-pro',
-    'deepseek-v4-flash',
-    'doubao-seed-2.1-pro'
+  for (const label of [
+    'MiniMax M4',
+    'GLM 5.4',
+    'GLM 5.3',
+    'GLM 5.3 Flash',
+    'Kimi K3.1 Pro',
+    'DeepSeek V4 Flash',
+    'Doubao Seed 2.1 Pro'
   ]) {
-    await expect(modelOptions.getByText(id, { exact: true })).toBeVisible()
+    await expect(modelOptions.getByText(label, { exact: true })).toBeVisible()
   }
-  await modelOptions.getByText('glm-5.4', { exact: true }).click()
+  await modelOptions.getByRole('button', { name: /MiniMax M4/ }).click()
+  await expect(model).toHaveValue('minimax-m4')
   await dialog.getByRole('button', { name: 'API 密钥类型', exact: true }).click()
   await page.getByRole('option', { name: '环境变量', exact: true }).click()
   await dialog.getByLabel('API 密钥', { exact: true }).fill('ARK_AGENT_PLAN_TEST_KEY')
@@ -169,8 +171,15 @@ test('shows editable Ark URLs, switches protocols and saves a Plan model', async
   expect(profile).toMatchObject({
     protocol: 'anthropic-messages',
     baseUrl: arkRoot + '/plan',
-    defaultModelId: 'glm-5.4'
+    defaultModelId: 'minimax-m4'
   })
+  expect(
+    await page.evaluate(async () =>
+      (await window.piSwitch.models.list()).find(
+        ({ providerId, modelId }) => providerId === 'doubao' && modelId === 'minimax-m4'
+      )
+    )
+  ).toMatchObject({ contextWindow: 1049000, maxOutputTokens: 256000, vision: true })
   const row = page.getByTestId('provider-row').filter({ hasText: arkRoot + '/plan' })
   await row.getByRole('button', { name: '编辑', exact: true }).click()
   const editing = page.getByRole('dialog', { name: '编辑提供商', exact: true })
@@ -591,14 +600,18 @@ test.describe('Providers', () => {
     await expect(dialog.getByLabel(/提供商标识|Provider key/)).toHaveValue('nvidia')
     await expect(dialog.getByLabel(/显示名称|Display name/)).toHaveValue('NVIDIA')
     await expect(dialog.getByLabel(/内部名称|Internal name/)).toHaveValue('nvidia')
-    await expect(dialog.getByLabel(/默认模型 ID|Default model ID/)).toHaveValue('z-ai/glm-5.2')
+    await expect(dialog.getByLabel(/默认模型 ID|Default model ID/)).toHaveValue(
+      'moonshotai/kimi-k3.1-pro'
+    )
     await dialog
       .getByRole('button', { name: /根据 URL 生成标识与名称|Generate identity from URL/ })
       .click()
     await expect(dialog.getByLabel(/提供商标识|Provider key/)).toHaveValue('nvidia')
     await expect(dialog.getByLabel(/显示名称|Display name/)).toHaveValue('NVIDIA')
     await expect(dialog.getByLabel(/内部名称|Internal name/)).toHaveValue('nvidia')
-    await expect(dialog.getByLabel(/默认模型 ID|Default model ID/)).toHaveValue('z-ai/glm-5.2')
+    await expect(dialog.getByLabel(/默认模型 ID|Default model ID/)).toHaveValue(
+      'moonshotai/kimi-k3.1-pro'
+    )
     await expect(
       dialog.getByRole('button', { name: /一键获取全部模型|Fetch all models/ })
     ).toBeVisible()
@@ -624,8 +637,15 @@ test.describe('Providers', () => {
         response.end(
           JSON.stringify({
             data: [
-              { id: 'acme-chat', name: 'Acme Chat' },
-              { id: 'acme-reasoning', name: 'Acme Reasoning' }
+              { id: 'acme-chat', name: 'Acme Chat', context_window: 500000, max_tokens: 64000 },
+              {
+                id: 'acme-reasoning',
+                name: 'Acme Reasoning',
+                context_length: 262144,
+                reasoning_options: [{ type: 'effort', values: ['none', 'medium', 'high'] }],
+                modalities: { input: ['text', 'image'] },
+                top_provider: { max_completion_tokens: 32768 }
+              }
             ]
           })
         )
@@ -674,9 +694,19 @@ test.describe('Providers', () => {
       await dialog.getByRole('button', { name: /保存|Save/, exact: true }).click()
       await expect(dialog).toBeHidden()
       const importedModels = await page.evaluate(() => window.piSwitch?.models.list())
-      expect(importedModels?.filter((model) => model.providerId === 'acme-discovery')).toHaveLength(
-        2
-      )
+      expect(
+        importedModels?.filter((model) => model.providerId === 'acme-discovery')
+      ).toMatchObject([
+        { modelId: 'acme-chat', contextWindow: 500000, maxOutputTokens: 64000 },
+        {
+          modelId: 'acme-reasoning',
+          contextWindow: 262144,
+          maxOutputTokens: 32768,
+          vision: true,
+          reasoning: true,
+          thinkingLevels: { off: 'none', low: null, medium: 'medium', high: 'high', max: null }
+        }
+      ])
     } finally {
       await new Promise<void>((resolve, reject) => {
         server.close((error) => (error ? reject(error) : resolve()))

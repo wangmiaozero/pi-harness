@@ -12,12 +12,6 @@ export function readImageDataUrl(image: Blob): Promise<string> {
   })
 }
 
-/** Base64 payload without the `data:` prefix, as the media output IPC expects. */
-export async function blobToBase64(image: Blob): Promise<string> {
-  const dataUrl = await readImageDataUrl(image)
-  return dataUrl.slice(dataUrl.indexOf(',') + 1)
-}
-
 export async function readReferenceImage(
   image: Blob,
   fileName: string

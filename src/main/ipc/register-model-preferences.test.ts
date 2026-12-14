@@ -25,6 +25,8 @@ it('validates model visibility and fast mode before saving them', async () => {
   for (const entries of [
     [],
     [{ id: 'openai', enabled: true }],
+    [{ id: 'openai::gpt-6.2-sol' }],
+    [{ id: 'openai::gpt-6.2-sol', showInImages: 'yes' }],
     [{ id: 'openai::gpt-6.2-sol', enabled: 'yes' }],
     [{ id: 'openai::gpt-6.2-sol', enabled: true, extra: 1 }]
   ])
@@ -37,7 +39,8 @@ it('validates model visibility and fast mode before saving them', async () => {
 
   const entries = [
     { id: 'openai::gpt-6.2-sol', enabled: true },
-    { id: 'openai::gpt-4.1', enabled: false }
+    { id: 'openai::gpt-4.1', enabled: false },
+    { id: 'openai::custom-renderer', showInImages: true }
   ]
   await call(IPC_INVOKE.modelSetVisibility, entries)
   expect(setVisibility).toHaveBeenCalledExactlyOnceWith(entries)

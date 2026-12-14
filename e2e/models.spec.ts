@@ -30,11 +30,16 @@ test.describe('Models', () => {
     const id = dialog.getByLabel(/模型 ID|Model ID/)
     const context = dialog.getByLabel(/上下文窗口|Context window/)
     const output = dialog.getByLabel(/最大输出 token|Max output tokens/)
-    await id.fill('gpt-6.1-sol')
+    await id.fill('gpt-6.3-astra')
     await id.press('Escape')
     await expect(context).toHaveValue('1050000')
     await expect(output).toHaveValue('128000')
-    for (const name of [/视觉|Vision/, /工具|Tools/, /推理|Reasoning/, /流式|Streaming/])
+    for (const name of [
+      /视觉理解|Image understanding/,
+      /工具|Tools/,
+      /推理|Reasoning/,
+      /流式|Streaming/
+    ])
       await expect(dialog.getByRole('checkbox', { name })).toBeChecked()
     await dialog.getByRole('button', { name: /显示高级选项|Show advanced/ }).click()
     await expect(dialog.getByLabel('off', { exact: true })).toHaveValue('')
@@ -184,7 +189,7 @@ test.describe('Models', () => {
     const modelId = await dialog.getByLabel(/模型 ID|Model ID/).inputValue()
     // A media capability brings its paid-request timeout with it.
     await expect(dialog.getByTestId('model-media-timeout')).toHaveCount(0)
-    await dialog.getByTestId('model-media-video').click({ force: true })
+    await dialog.locator('label:has([data-testid="model-media-video"])').click()
     await expect(dialog.getByTestId('model-media-video')).toBeChecked()
     await expect(dialog.getByTestId('model-video-t2v')).toBeChecked()
     await expect(dialog.getByTestId('model-media-timeout')).toBeVisible()
@@ -238,7 +243,7 @@ test.describe('Models', () => {
 
     const dialog = page.getByRole('dialog')
     const modelId = await dialog.getByLabel(/模型 ID|Model ID/).inputValue()
-    await dialog.getByTestId('model-media-video').click({ force: true })
+    await dialog.locator('label:has([data-testid="model-media-video"])').click()
     // The shape only exists for the protocol that has one.
     await expect(dialog.getByTestId('model-video-openai-reference')).toHaveCount(0)
 
@@ -263,9 +268,7 @@ test.describe('Models', () => {
     expect(pageErrors).toEqual([])
   })
 
-  test('shows the image capability icon without a use action for image models', async ({
-    page
-  }) => {
+  test('opens Images with the selected model from the image capability action', async ({ page }) => {
     const pageErrors: string[] = []
     page.on('pageerror', (error) => pageErrors.push(error.stack ?? error.message))
 
@@ -280,7 +283,8 @@ test.describe('Models', () => {
       .click()
 
     const dialog = page.getByRole('dialog')
-    await dialog.getByTestId('model-media-image').click({ force: true })
+    await dialog.getByLabel(/显示名称|Display name/).fill('Studio Fixture')
+    await dialog.locator('label:has([data-testid="model-media-image"])').click()
     await expect(dialog.getByTestId('model-media-image')).toBeChecked()
     // Image models share the same paid-request timeout field.
     await expect(dialog.getByTestId('model-media-timeout')).toBeVisible()
@@ -288,9 +292,18 @@ test.describe('Models', () => {
     await expect(dialog).toHaveCount(0)
 
     await expect(page.getByTestId('model-flag-image')).toHaveCount(1)
-    // Image API models are not chat models, so their action cell drops the use action.
-    await expect(page.getByRole('button', { name: /^使用$|^Use$/ })).toHaveCount(0)
-    await expect(page.getByTestId('model-action-cell').first().getByTestId('model-test-action')).toHaveCount(0)
+    const use = page.getByRole('button', { name: /^使用$|^Use$/ })
+    const actions = page.getByTestId('model-action-cell').filter({ has: use })
+    await expect(actions.getByTestId('model-test-action')).toHaveCount(0)
+    const visibility = actions.getByTestId('model-images-switch')
+    await expect(visibility).toBeChecked()
+    await visibility.click()
+    await expect(use).toBeDisabled()
+    await visibility.click()
+    await use.click()
+    await expect(page).toHaveURL(/#\/images$/)
+    await expect(page.getByTestId('image-studio-model')).toContainText('Studio Fixture')
+    await expect(page.getByTestId('media-sidebar')).toHaveCount(0)
     expect(pageErrors).toEqual([])
   })
 

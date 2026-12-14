@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { normalizeNativeSlashCommands, parseChatSlashInput } from '@shared/workspace/slash-command'
 import {
+  commandCompletionSuffix,
   findChatCommand,
   matchChatCommands,
   mcpToolLabel,
@@ -56,5 +57,16 @@ describe('composer slash commands', () => {
         }
       ])
     ).toEqual([{ name: 'fixture', source: 'prompt', description: 'A template' }])
+  })
+
+  it('completes only the part of the command name the query has not typed yet', () => {
+    const name: ChatCommandOption = { name: 'name', source: 'desktop', aliases: ['rename'] }
+    expect(commandCompletionSuffix(name, 'na')).toBe('me')
+    expect(commandCompletionSuffix(name, 'NA')).toBe('me')
+    expect(commandCompletionSuffix(name, '')).toBe('')
+    expect(commandCompletionSuffix(name, 'name')).toBe('')
+    expect(commandCompletionSuffix(name, 'rename')).toBe('')
+    expect(commandCompletionSuffix(name, 'nope')).toBe('')
+    expect(commandCompletionSuffix(undefined, 'na')).toBe('')
   })
 })

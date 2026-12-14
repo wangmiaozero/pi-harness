@@ -2,6 +2,77 @@
 
 Release notes describe user-visible additions and fixes.
 
+## 2.4.35 — 2026-12-12
+
+### Added
+
+#### Images
+
+- Choose a creation mode for phone or desktop wallpapers, profile pictures, posters, or product photos. Save your own instructions and aspect ratio as a reusable custom mode.
+- Choose a style and adjust the aspect ratio, resolution, and quality on supported models. You can also select a chat model to enhance a text prompt before generation.
+- See which models can understand, generate, or edit images on the Models page.
+
+### Fixed
+
+#### Images
+
+- Image generation no longer switches to SVG drawing automatically. Choose SVG drawing explicitly to create vector illustrations with a compatible chat model.
+- SVG drawings saved as PNG now keep the selected portrait or landscape orientation.
+- Image errors now explain when a drawing was cut off, a model cannot edit an image, or a provider rejected the request.
+
+## 2.4.34 — 2026-12-12
+
+### Added
+
+#### Images
+
+- Open a dedicated editor when generating a new image or editing an existing one. Mark areas with an adjustable brush, rectangle, ellipse, or numbered note, then switch between saved versions.
+- Find new images from the editor and chat alongside your other creations in My images.
+- Generate and edit images with more providers, including Gemini, Seedream, Grok, DashScope, and OpenRouter. Choose which configured models appear in Images from the Models page.
+- Browse eight new featured images and try rewritten prompts for the eight existing templates.
+
+#### Models
+
+- Choose GPT-6.3 Astra, MiniMax M4 on Volcengine Ark Agent Plan, and more models with defaults tailored to each provider and plan.
+- Import context windows, output limits, image input support, and reasoning levels when a provider includes them in its model list.
+
+### Fixed
+
+#### Models
+
+- Saving a provider now preserves custom names, token limits, and image input settings on existing models.
+
+#### Chat
+
+- Long conversations now use the active model's context window to size summaries without changing the output limit for regular replies.
+
+## 2.4.33 — 2026-12-11
+
+### Added
+
+#### Chat
+
+- Type @ in the composer to reference project files and folders, recently used items, and Git changes alongside Skills.
+- Slash commands show the rest of the best match as you type. Press Tab to accept it, and see a hint for commands that take an argument.
+
+## 2.4.32 — 2026-12-10
+
+### Fixed
+
+#### Chat
+
+- Switch between project conversations without waiting for file lists or Git status to refresh.
+- An unrelated error no longer pauses the queue when you use Send now. If sending fails, the message returns to the front of the queue.
+
+#### Voice calls
+
+- Fixed skipped reply openings and dropped calls when audio arrives in bursts. A single unreadable audio chunk no longer ends the call.
+
+#### Settings
+
+- Clearing the pet sleep timer and typing a new value now saves the minutes you enter.
+- Out-of-range no-progress timeouts now revert to 30 minutes in Workspace settings.
+
 ## 2.4.31 — 2026-12-07
 
 ### Fixed

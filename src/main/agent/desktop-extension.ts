@@ -32,8 +32,8 @@ export function createDesktopExtension(
   }
 ): ExtensionFactory {
   return async (pi) => {
-    const { compact } = await loadPiCodingAgent()
-    installCompactionPolicy(pi, compactionDefaults, compact)
+    const sdk = await loadPiCodingAgent()
+    installCompactionPolicy(pi, compactionDefaults, sdk)
     installRateLimitHandling(pi)
     if (context.providerSettings && context.providerNetwork)
       await installProviderSettings(pi, context.providerSettings, context.providerNetwork)()

@@ -5,17 +5,14 @@ import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { expect, test } from './fixtures'
 
-test('media page exposes Video beside Images and explains an empty catalog', async ({ page }) => {
+test('media page exposes Video beside Prompt and explains an empty catalog', async ({ page }) => {
   const links = page.getByTestId('app-navigation-rail').locator('nav a')
-  await expect(links.nth(1)).toHaveAttribute('href', '#/media')
-  await links.nth(1).click()
+  await expect(links.nth(2)).toHaveAttribute('href', '#/media')
+  await links.nth(2).click()
   await expect(page).toHaveURL(/#\/media\/prompt$/)
   await expect(page.getByTestId('media-tab-prompt')).toHaveClass(/is-active/)
 
-  await page.getByTestId('media-tab-image').click()
-  await expect(page).toHaveURL(/#\/media\/image$/)
-  await expect(page.getByTestId('media-tab-image')).toHaveClass(/is-active/)
-
+  await expect(page.getByTestId('media-tab-image')).toHaveCount(0)
   await page.getByTestId('media-tab-video').click()
   await expect(page).toHaveURL(/#\/media\/video$/)
   const studio = page.getByTestId('video-studio')
@@ -32,11 +29,12 @@ test('media page exposes Video beside Images and explains an empty catalog', asy
   await expect(studio.getByTestId('video-studio-parsed')).toHaveCount(1)
   await expect(studio.getByTestId('video-studio-parsed').locator('span')).toHaveCount(0)
 
-  // The old deep link still lands on the Images sub-tab.
+  // Bookmarks from the embedded studio open the standalone image page.
   await page.evaluate(() => {
-    window.location.hash = '#/images'
+    window.location.hash = '#/media/image'
   })
-  await expect(page).toHaveURL(/#\/media\/image$/)
+  await expect(page).toHaveURL(/#\/images$/)
+  await expect(page.getByTestId('media-sidebar')).toHaveCount(0)
   await expect(page.getByTestId('image-studio')).toBeVisible()
 })
 

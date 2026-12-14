@@ -136,11 +136,33 @@ describe('providerFormSchema', () => {
       authHeader: true,
       timeout: null,
       discoveredModels: [
-        { id: 'acme-chat', name: 'Acme Chat', input: ['text', 'image'] },
+        {
+          id: 'acme-chat',
+          name: 'Acme Chat',
+          input: ['text', 'image'],
+          contextWindow: 262144,
+          maxOutputTokens: 32768
+        },
         { id: 'acme-reasoning', name: 'Acme Reasoning' }
       ]
     })
-    expect(r.success).toBe(true)
+    expect(r.data?.discoveredModels?.[0]).toMatchObject({
+      contextWindow: 262144,
+      maxOutputTokens: 32768
+    })
+    for (const limits of [
+      { contextWindow: 0 },
+      { maxOutputTokens: -1 },
+      { contextWindow: 1.5 },
+      { thinkingLevels: { max: 'invalid' } }
+    ]) {
+      expect(
+        providerFormSchema.safeParse({
+          ...r.data,
+          discoveredModels: [{ id: 'invalid', name: 'Invalid', ...limits }]
+        }).success
+      ).toBe(false)
+    }
   })
 })
 

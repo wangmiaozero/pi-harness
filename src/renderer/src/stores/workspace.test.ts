@@ -891,6 +891,30 @@ describe('workspace projects', () => {
     }
   })
 
+  it('keeps the composer mounted when a new session replaces an empty draft', async () => {
+    const workspace = useWorkspaceStore()
+    const sessions = useSessionStore()
+    const api = workspaceApi({})
+    window.piSwitch = api
+    try {
+      await workspace.resetDraftWorkspace('/code/a')
+      workspace.ensureChatTab('new', 'New session')
+      const sync = vi.spyOn(api.workspace, 'sync')
+      sessions.items = [session('selected', '/code/a', '2026-08-30T00:00:00.000Z')]
+      sessions.selectSession('selected')
+      workspace.ensureChatTab('selected', 'New session')
+      await workspace.discardDraftSession()
+      expect(workspace.hasDraftSession).toBe(false)
+      expect(workspace.canChat).toBe(true)
+      expect(sync).not.toHaveBeenCalled()
+      await workspace.restoreSessionWorkspace('selected')
+      expect(workspace.activeSessionWorkspaceId).toBe('selected')
+      expect(workspace.currentCwd).toBe('/code/a')
+    } finally {
+      delete window.piSwitch
+    }
+  })
+
   it('keeps explicitly selected projects when the Workspace view remounts in the same run', async () => {
     const workspace = useWorkspaceStore()
     vi.stubGlobal('localStorage', {
@@ -1301,6 +1325,30 @@ describe('workspace content refresh', () => {
 
   afterEach(() => {
     delete window.piSwitch
+  })
+
+  it('shares a pending Git scan on chat switches but honors a newer explicit refresh', async () => {
+    const workspace = useWorkspaceStore()
+    selectFileSession(workspace, '/code/project')
+    let finish!: () => void
+    const pending = new Promise<[]>((resolve) => {
+      finish = () => resolve([])
+    })
+    const statusMany = vi.fn<PiSwitchAPI['git']['statusMany']>()
+      .mockReturnValueOnce(pending)
+      .mockResolvedValue([{ isGitRepository: true, repositoryRoot: '/code/project',
+        files: [], additions: 0, deletions: 0, branch: 'latest' }])
+    window.piSwitch = { git: { statusMany } } as unknown as PiSwitchAPI
+
+    const first = workspace.loadGit()
+    const nextChat = workspace.loadGit({ reusePending: true })
+    expect(statusMany).toHaveBeenCalledTimes(1)
+    await workspace.loadGit()
+    expect(statusMany).toHaveBeenCalledTimes(2)
+    finish()
+    await Promise.all([first, nextChat])
+    expect(workspace.gitStatus?.branch).toBe('latest')
+    expect(workspace.gitLoading).toBe(false)
   })
 
   it('refreshes the visible directory and invalidates open previews', async () => {

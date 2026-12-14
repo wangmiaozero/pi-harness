@@ -1,5 +1,5 @@
 /** Use Pi's native compaction lifecycle for both SDK and standalone sessions. */
-export function installCompactionPolicy(pi, resolveDefaults, compactNative) {
+export function installCompactionPolicy(pi, resolveDefaults, sdk) {
   let previous
   let applied
   function restore() {
@@ -17,7 +17,7 @@ export function installCompactionPolicy(pi, resolveDefaults, compactNative) {
       ctx.model?.reasoning === false || typeof ctx.model?.thinkingLevelMap?.off === 'string'
     pi.setThinkingLevel(canDisable ? 'off' : 'low')
     applied = pi.getThinkingLevel()
-    if (ctx.model && resolveDefaults && compactNative) return summarize(event, ctx)
+    if (ctx.model && resolveDefaults && sdk) return summarize(event, ctx)
   })
   pi.on('session_compact', restore)
   pi.on('session_compact_failed', restore)
@@ -25,13 +25,15 @@ export function installCompactionPolicy(pi, resolveDefaults, compactNative) {
 
   async function summarize(event, ctx) {
     const defaults = await resolveDefaults(ctx.model)
-    if (!defaults) return
+    // Unlisted models can use their configured allowance, but never exceed it.
+    const maxOutput = defaults?.maxOutputTokens ?? ctx.model.maxTokens
+    if (!maxOutput || (!defaults && maxOutput <= 16384)) return
     const model = {
       ...ctx.model,
-      contextWindow: defaults.contextWindow ?? ctx.model.contextWindow,
-      reasoning: ctx.model.reasoning ?? defaults.reasoning,
-      thinkingLevelMap: ctx.model.thinkingLevelMap ?? defaults.thinkingLevels,
-      ...(defaults.forceEffort && ctx.model.api === 'openai-completions'
+      contextWindow: ctx.model.contextWindow ?? defaults?.contextWindow,
+      reasoning: ctx.model.reasoning ?? defaults?.reasoning,
+      thinkingLevelMap: ctx.model.thinkingLevelMap ?? defaults?.thinkingLevels,
+      ...(defaults?.forceEffort && ctx.model.api === 'openai-completions'
         ? {
             compat: { ...ctx.model.compat, supportsReasoningEffort: true, thinkingFormat: 'openai' }
           }
@@ -39,13 +41,12 @@ export function installCompactionPolicy(pi, resolveDefaults, compactNative) {
     }
     const level =
       !model.reasoning || typeof model.thinkingLevelMap?.off === 'string' ? 'off' : 'low'
-    // A short normal reply limit must not also cap the recovery checkpoint.
-    // Only verified channel limits permit raising this request-specific budget.
-    const room = model.contextWindow - event.preparation.tokensBefore - 4096
-    if (room <= 0) return
+    const headroom = 4096
+    if (!model.contextWindow || model.contextWindow <= headroom) return
+    const noRoom = new Error('Summary prompt exceeds the available context')
     for (let attempt = 0; attempt < 2; attempt++) {
       event.signal.throwIfAborted()
-      const limit = Math.min(defaults.maxOutputTokens, attempt ? 32768 : 16384, Math.floor(room))
+      const limit = Math.min(maxOutput, attempt ? 32768 : 16384)
       const summaryModel = { ...model, maxTokens: limit }
       const focus = [
         event.customInstructions,
@@ -55,7 +56,7 @@ export function installCompactionPolicy(pi, resolveDefaults, compactNative) {
         .join('\n\n')
       try {
         return {
-          compaction: await compactNative(
+          compaction: await sdk.compact(
             event.preparation,
             summaryModel,
             undefined,
@@ -63,14 +64,26 @@ export function installCompactionPolicy(pi, resolveDefaults, compactNative) {
             focus,
             event.signal,
             level,
-            (requestModel, context, options) =>
-              ctx.modelRegistry.streamSimple(requestModel, context, {
+            (requestModel, context, options) => {
+              // Pi can split a large turn into separate requests. Budget against
+              // each actual summary prompt, excluding the retained conversation.
+              const input = context.messages.reduce(
+                (sum, message) => sum + sdk.estimateTokens(message),
+                0
+              )
+              const room = model.contextWindow - input - headroom
+              if (room <= 0) throw noRoom
+              const maxTokens = Math.min(limit, room)
+              return ctx.modelRegistry.streamSimple({ ...requestModel, maxTokens }, context, {
                 ...options,
-                maxTokens: limit
+                maxTokens
               })
+            }
           )
         }
       } catch (error) {
+        // Leave Pi in control if even the summary prompt cannot fit.
+        if (error === noRoom) return
         // Retry only a provably incomplete summary, never authentication, policy,
         // cancellation or arbitrary provider failures. Pi still owns validation
         // and checkpoint persistence, including final failure handling.

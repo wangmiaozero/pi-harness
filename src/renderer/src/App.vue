@@ -157,7 +157,10 @@ onBeforeUnmount(() => {
   <Toaster
     :theme="toasterTheme"
     :position="
-      String(router.currentRoute.value.name ?? '').startsWith('media') ? 'top-right' : 'bottom-right'
+      router.currentRoute.value.name === 'images' ||
+      String(router.currentRoute.value.name ?? '').startsWith('media')
+        ? 'top-right'
+        : 'bottom-right'
     "
     :toast-options="{ class: 'pi-harness-toast' }"
   />

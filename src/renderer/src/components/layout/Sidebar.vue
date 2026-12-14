@@ -9,6 +9,7 @@ import {
   Home,
   GitBranch,
   History,
+  Image,
   Clapperboard,
   MoreHorizontal
 } from '@lucide/vue'
@@ -61,6 +62,12 @@ const catalog = computed(
       icon: Home,
       label: t('nav.home')
     },
+    images: {
+      name: 'images',
+      to: '/images',
+      icon: Image,
+      label: t('nav.images')
+    },
     media: {
       name: 'media',
       to: '/media',
@@ -97,6 +104,7 @@ const catalog = computed(
 const moreOpen = ref(false)
 const visibleItems = computed(() => [
   catalog.value.workspace,
+  catalog.value.images,
   catalog.value.media,
   catalog.value.models
 ])

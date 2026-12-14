@@ -25,13 +25,16 @@ import {
 import Button from '@renderer/components/ui/Button.vue'
 import { useAgentStore } from '@renderer/stores/agent'
 import { useSessionStore } from '@renderer/stores/sessions'
+import { useSkillsStore } from '@renderer/stores/skills'
 import { useWorkspaceStore } from '@renderer/stores/workspace'
 import { useModelsStore } from '@renderer/stores/models'
 import { useSettingsStore } from '@renderer/stores/settings'
 import { useHarnessStore } from '@renderer/stores/harness'
 import { useComposerQueueStore } from '@renderer/stores/composer-queue'
 import { buildMessageFileChanges } from './message-file-changes'
-import { parseSkillInvocation } from './skill-invocation'
+import { parseSkillInvocation, resolveSkillMention } from './skill-invocation'
+import { projectReferenceId } from '@shared/workspace/project-reference'
+import { referenceEnd } from './composer-mention'
 import { chatReferenceLabel, chatReferencePrompt } from '@shared/workspace/chat-reference'
 import {
   agentModeDirective,
@@ -61,6 +64,7 @@ const active = useChatViewActive()
 const agent = useAgentStore()
 const sessions = useSessionStore()
 const workspace = useWorkspaceStore()
+const skills = useSkillsStore()
 const models = useModelsStore()
 const settings = useSettingsStore()
 const harness = useHarnessStore()
@@ -410,6 +414,23 @@ function composeDraftRequest(
   promptOverride?: string
 ) {
   const text = promptOverride ?? workspace.draft.trim()
+  const references = imageModel ? undefined : workspace.draftReferences
+  const projectReferences = references && {
+    cwd: references.cwd,
+    items: [
+      ...new Map(
+        references.items.map(({ kind, path }) => {
+          const item = { kind, path }
+          return [projectReferenceId(item), item]
+        })
+      ).values()
+    ]
+  }
+  const leadingSpace = workspace.draft.length - workspace.draft.trimStart().length
+  const referenceRanges = references?.items.map((item) => ({
+    start: item.start - leadingSpace,
+    end: referenceEnd(item) - leadingSpace
+  }))
   const selectedSkillName = imageModel ? null : workspace.draftSkill
   const chatReference = imageModel || literal ? null : workspace.draftChatRef
   const skillInvocation =
@@ -423,9 +444,12 @@ function composeDraftRequest(
               ? `/skill:${selectedSkillName} ${text}`
               : `/skill:${selectedSkillName}`
           }
-        : text.startsWith('/skill:')
-          ? parseSkillInvocation(text)
-          : null
+        : ((text.startsWith('/skill:') ? parseSkillInvocation(text) : null) ??
+          resolveSkillMention(
+            text,
+            skills.skills.filter((skill) => skill.isValid).map((skill) => skill.name),
+            referenceRanges
+          ))
   const directive = agentModeDirective(normalizeAgentMode(mode))
   const reference = chatReference ? chatReferencePrompt(chatReference) : null
   const prompt = [directive, skillInvocation?.prompt ?? text, reference]
@@ -449,21 +473,26 @@ function composeDraftRequest(
     data,
     mimeType
   }))
-  return { text, skillInvocation, runtimeText, displayText, images }
+  return { skillInvocation, runtimeText, displayText, images, projectReferences, references }
 }
 
 function onQueue(mode?: AgentMode) {
   const sessionId = sessions.currentId
   if (!sessionId || pendingDrafts.value.has(sessionId)) return
-  const { text, runtimeText, displayText, images } = composeDraftRequest(null, mode, false)
+  const { runtimeText, displayText, images, projectReferences, references } = composeDraftRequest(
+    null,
+    mode,
+    false
+  )
   if (!displayText && !images.length) return
   const selectedMode = normalizeAgentMode(mode)
   composerQueue.enqueue(
     sessionId,
     {
-      text,
+      text: workspace.draft,
       skill: workspace.draftSkill,
       chatRef: workspace.draftChatRef,
+      ...(references ? { references } : {}),
       images: [...workspace.draftImages],
       mode: selectedMode
     },
@@ -471,6 +500,7 @@ function onQueue(mode?: AgentMode) {
       runtimeText,
       displayText,
       images,
+      ...(projectReferences ? { projectReferences } : {}),
       preset: toolPresetForAgentMode(selectedMode, agent.activePreset())
     }
   )
@@ -483,19 +513,16 @@ async function sendDraft(
   literal: boolean,
   promptOverride?: string
 ) {
-  const { text, skillInvocation, runtimeText, displayText, images } = composeDraftRequest(
-    imageModel,
-    mode,
-    literal,
-    promptOverride
-  )
+  const text = promptOverride ?? workspace.draft.trim()
+  const { skillInvocation, runtimeText, displayText, images, projectReferences } =
+    composeDraftRequest(imageModel, mode, literal, promptOverride)
   const draftKey = workspace.draftKey
   if (!displayText && !images.length) return
   // A new submission always follows its own reply again.
   revealPromptSessionId.value = null
   stickToLatest()
   const celebration =
-    !imageModel && !skillInvocation && !images.length && !workspace.draftChatRef && !literal
+    !imageModel && !skillInvocation && !images.length && !literal && !workspace.draftChatRef && !projectReferences
       ? celebrationChatIntent(text)
       : null
   if (celebration) {
@@ -523,6 +550,7 @@ async function sendDraft(
     text: workspace.draft,
     skill: workspace.draftSkill,
     chatRef: workspace.draftChatRef,
+    references: workspace.draftReferences,
     images: [...workspace.draftImages]
   }
   // Empty the composer as soon as the message is handed off, so the transcript
@@ -539,9 +567,10 @@ async function sendDraft(
         images,
         displayText,
         permissionMode,
-        'steer'
+        'steer',
+        ...(projectReferences ? [projectReferences] : [])
       )
-  if (agent.error) {
+  if (agent.error || !sessionId) {
     workspace.restoreDraft(draftKey, draftSnapshot)
     return
   }

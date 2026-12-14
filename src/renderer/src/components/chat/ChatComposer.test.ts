@@ -93,6 +93,11 @@ describe('ChatComposer references', () => {
   }
 
   async function typeReference(wrapper: VueWrapper, text: string) {
+    if (text.includes('@')) {
+      await openAddMenu(wrapper)
+      await addMenuItem('composer-reference-trigger').trigger('click')
+      await flushPromises()
+    }
     const input = wrapper.get('[data-testid="composer-editor"]')
     input.element.textContent = text
     setContentSelection(input.element, text.length)
@@ -230,10 +235,7 @@ describe('ChatComposer references', () => {
         workspace: { search }
       } as unknown as PiSwitchAPI
       const wrapper = mountComposer()
-      const input = wrapper.get('[data-testid="composer-editor"]')
-      input.element.textContent = 'review @src'
-      setContentSelection(input.element, 11)
-      await input.trigger('input')
+      await typeReference(wrapper, 'review @src')
 
       await vi.advanceTimersByTimeAsync(200)
       await flushPromises()
@@ -296,6 +298,79 @@ describe('ChatComposer references', () => {
 
     expect(workspace.draft).toBe('Summarize this')
     expect(document.body.querySelector('[data-testid="composer-slash-menu"]')).not.toBeNull()
+  })
+})
+
+describe('ChatComposer skill mentions', () => {
+  it('filters installed Skills after @ and selects with the keyboard', async () => {
+    const skills = useSkillsStore()
+    const workspace = useWorkspaceStore()
+    skills.skills = [
+      skill('apple-design', 'Apple platform design guidance'),
+      skill('backend-review', 'Review backend services')
+    ]
+
+    const wrapper = mount(ChatComposer, {
+      attachTo: document.body,
+      props: { soundEnabled: false },
+      global: { plugins: [i18n] }
+    })
+    const input = wrapper.get('[data-testid="composer-editor"]')
+    input.element.textContent = 'Please use @apple'
+    setContentSelection(input.element, 17)
+    await input.trigger('input')
+
+    const menu = document.body.querySelector('[data-testid="composer-skill-menu"]')
+    expect(menu?.textContent).toContain('@apple-design')
+    expect(menu?.textContent).not.toContain('backend-review')
+
+    await input.trigger('keydown', { key: 'Enter', keyCode: 13 })
+    expect(workspace.draft).toBe('Please use')
+    expect(workspace.draftSkill).toBe('apple-design')
+    expect(wrapper.get('[data-testid="composer-skill-chip"]').text()).toContain('@apple-design')
+    expect(document.body.querySelector('[data-testid="composer-skill-menu"]')).toBeNull()
+
+    await wrapper.get('[data-testid="composer-skill-chip"] button').trigger('click')
+    expect(workspace.draftSkill).toBeNull()
+    expect(wrapper.find('[data-testid="composer-skill-chip"]').exists()).toBe(false)
+  })
+
+  it('removes the selected Skill chip with Backspace at the start of the prompt', async () => {
+    const workspace = useWorkspaceStore()
+    workspace.draftSkill = 'demo-skill'
+
+    const wrapper = mount(ChatComposer, {
+      attachTo: document.body,
+      props: { soundEnabled: false },
+      global: { plugins: [i18n] }
+    })
+    const input = wrapper.get('[data-testid="composer-editor"]')
+    setContentSelection(input.element, 0)
+    await input.trigger('keydown', { key: 'Backspace' })
+
+    expect(workspace.draftSkill).toBeNull()
+  })
+
+  it('opens the Skill menu from the toolbar button at the current caret', async () => {
+    const skills = useSkillsStore()
+    const workspace = useWorkspaceStore()
+    skills.skills = [skill('demo-skill', 'Demo')]
+    workspace.draft = 'Review this'
+
+    const wrapper = mount(ChatComposer, {
+      attachTo: document.body,
+      props: { soundEnabled: false },
+      global: { plugins: [i18n] }
+    })
+    await wrapper.vm.$nextTick()
+    const input = wrapper.get('[data-testid="composer-editor"]')
+    setContentSelection(input.element, 11)
+    await openAddMenu(wrapper)
+    await addMenuItem('composer-skill-trigger').trigger('click')
+    await flushPromises()
+
+    expect(workspace.draft).toBe('Review this @')
+    expect(document.body.querySelector('[data-testid="composer-skill-menu"]')).not.toBeNull()
   })
 })
 
@@ -676,6 +751,21 @@ function model(modelId: string, vision: boolean): ModelDefinition {
     metadata: {},
     createdAt: 0,
     updatedAt: 0
+  }
+}
+
+function skill(name: string, description: string) {
+  return {
+    name,
+    description,
+    path: `/skills/${name}`,
+    source: '/skills',
+    isValid: true,
+    issues: [],
+    lastModified: null,
+    hasReadme: true,
+    origin: 'local' as const,
+    scope: 'global' as const
   }
 }
 
@@ -1220,5 +1310,91 @@ describe('ChatComposer MCP tools', () => {
     await flushPromises()
 
     expect(command).toHaveBeenCalledWith('session-1', { type: 'get_tools' })
+  })
+})
+
+describe('ChatComposer slash command autocomplete', () => {
+  function mountComposer() {
+    const workspace = useWorkspaceStore()
+    workspace.projectRoots = ['/code/test']
+    workspace.pickedCwd = '/code/test'
+    const sessions = useSessionStore()
+    sessions.addTransientSession('session-1', '/code/test', 'hello')
+    sessions.selectSession('session-1')
+    return mount(ChatComposer, {
+      attachTo: document.body,
+      props: { soundEnabled: false },
+      global: { plugins: [i18n] }
+    })
+  }
+
+  async function typeDraft(wrapper: VueWrapper, text: string) {
+    const editor = wrapper.get('[data-testid="composer-editor"]')
+    editor.element.textContent = text
+    setContentSelection(editor.element, text.length)
+    await editor.trigger('input')
+    return editor
+  }
+
+  function menu() {
+    return document.body.querySelector('[data-testid="composer-slash-menu"]')
+  }
+
+  it('filters the list and shows the completion for the best match while typing', async () => {
+    const wrapper = mountComposer()
+    await typeDraft(wrapper, '/na')
+
+    expect(menu()?.textContent).toContain('/name')
+    expect(menu()?.textContent).not.toContain('/session')
+    expect(wrapper.get('[data-testid="composer-slash-ghost-text"]').text()).toBe('me')
+  })
+
+  it('accepts the completion into the input with Tab and closes the menu', async () => {
+    const wrapper = mountComposer()
+    const workspace = useWorkspaceStore()
+    const editor = await typeDraft(wrapper, '/na')
+
+    await editor.trigger('keydown', { key: 'Tab', keyCode: 9 })
+
+    expect(workspace.draft).toBe('/name ')
+    expect(menu()).toBeNull()
+  })
+
+  it('shows the argument hint for the selected command that takes arguments', async () => {
+    const wrapper = mountComposer()
+    await typeDraft(wrapper, '/ren')
+
+    expect(document.body.querySelector('[data-testid="composer-slash-hint"]')?.textContent).toContain(
+      i18n.global.t('workspace.slashRenameHint')
+    )
+  })
+
+  it('keeps the argument hint visible after the command is accepted', async () => {
+    const wrapper = mountComposer()
+    await typeDraft(wrapper, '/name ')
+
+    expect(
+      wrapper.get('[data-testid="composer-slash-ghost-text"]').text().trim()
+    ).toBe(i18n.global.t('workspace.slashRenameHint'))
+  })
+
+  it('does not hint at arguments for a command that takes none', async () => {
+    const wrapper = mountComposer()
+    await typeDraft(wrapper, '/session ')
+
+    expect(wrapper.find('[data-testid="composer-slash-ghost"]').exists()).toBe(false)
+  })
+
+  it('keeps Skill entries listed and selectable in the slash menu', async () => {
+    const skills = useSkillsStore()
+    const workspace = useWorkspaceStore()
+    skills.skills = [skill('apple-design', 'Apple platform design guidance')]
+    const wrapper = mountComposer()
+    const editor = await typeDraft(wrapper, '/skill')
+
+    expect(menu()?.textContent).toContain('/skill:apple-design')
+
+    await editor.trigger('keydown', { key: 'Tab', keyCode: 9 })
+    expect(workspace.draft).toBe('/skill:apple-design ')
   })
 })

@@ -21,8 +21,9 @@ const props = withDefaults(
     heading?: string
     disabled?: boolean
     menuWidth?: number
+    menuMaxHeight?: number
   }>(),
-  { icon: undefined, heading: undefined, disabled: false, menuWidth: 280 }
+  { icon: undefined, heading: undefined, disabled: false, menuWidth: 280, menuMaxHeight: 320 }
 )
 
 const open = defineModel<boolean>('open', { default: false })
@@ -47,7 +48,7 @@ function syncPanel() {
     left: `${Math.round(left)}px`,
     top: openUp ? `${Math.round(rect.top - 6)}px` : `${Math.round(rect.bottom + 6)}px`,
     transform: openUp ? 'translateY(-100%)' : 'none',
-    maxHeight: `${Math.max(120, Math.min(320, openUp ? rect.top - 18 : window.innerHeight - rect.bottom - 18))}px`
+    maxHeight: `${Math.max(120, Math.min(props.menuMaxHeight, openUp ? rect.top - 18 : window.innerHeight - rect.bottom - 18))}px`
   }
 }
 

@@ -356,6 +356,7 @@ for (const [withImage, precreated] of [
         await expect(queued.nth(0)).toContainText(laterText)
         await expect(queued.nth(1)).toContainText(nowText)
         await queued.nth(1).getByTestId('composer-queue-run').click()
+        await expect(queue.getByTestId('composer-queue-paused')).toHaveCount(0)
         await expect(queued).toHaveCount(1)
         await expect(pending).toContainText(nowText)
         finishResponse!()

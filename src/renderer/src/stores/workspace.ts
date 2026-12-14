@@ -30,6 +30,14 @@ import { useSessionStore } from './sessions'
 import { useCompactionStore } from './compaction'
 import { forgetComposerCache } from './composer-cache'
 
+import {
+  reconcileReferences,
+  referencesInText,
+  restoreReferenceDrafts,
+  saveReferenceDraft,
+  type DraftProjectReference
+} from '../components/chat/composer-mention'
+
 const STORAGE_KEY = 'pi-harness.workspace.v1'
 
 interface WorkspaceSnapshot {
@@ -127,8 +135,21 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     }
   }
 
-  const drafts = ref<Record<string, string>>({})
-  const draftSkillMap = ref<Record<string, string>>({})
+  const restoredDrafts = restoreReferenceDrafts()
+  const drafts = ref<Record<string, string>>(
+    Object.fromEntries(Object.entries(restoredDrafts).map(([key, item]) => [key, item.text]))
+  )
+  const draftSkillMap = ref<Record<string, string | null>>(
+    Object.fromEntries(Object.entries(restoredDrafts).map(([key, item]) => [key, item.skill]))
+  )
+  const referenceDrafts = ref<Record<string, { cwd: string; items: DraftProjectReference[] }>>(
+    Object.fromEntries(
+      Object.entries(restoredDrafts).map(([key, item]) => [
+        key,
+        { cwd: item.cwd, items: item.references }
+      ])
+    )
+  )
   const draftChatRefMap = ref<Record<string, ChatReference>>({})
   const draftImageMap = ref<Record<string, ChatDraftImage[]>>({})
   const fileEditBuffers = ref<Record<string, FileEditBuffer>>({})
@@ -179,6 +200,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   let filesLoadVersion = 0
   let fileScopeVersion = 0
   let gitLoadVersion = 0
+  let pendingGit: { key: string; result: Promise<GitStatusResponse[]> } | undefined
   let draftMutation: Promise<unknown> = Promise.resolve()
   let activeWorkspaceChange: Promise<unknown> = Promise.resolve()
 
@@ -414,7 +436,10 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   watch(
     canBrowseFiles,
     (next) => {
-      if (next && !files.value.length && !filesLoading.value) void refreshContent()
+      if (!next || sessions.currentId || files.value.length || filesLoading.value) return
+      if (workspaceFolders.value.some((folder) => !fileChildren.value[folder.resolvedPath])) {
+        void refreshContent()
+      }
     },
     { flush: 'post' }
   )
@@ -440,11 +465,46 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     else if (filePanelMode.value === 'changes')
       filePanelMode.value = activeFileTab.value ? 'preview' : 'tree'
   })
-  const draftKey = computed(() => sessions.currentId ?? '__new__')
+  const referenceCwd = computed(() => sessions.current?.cwd || currentCwd.value)
+  const draftKey = computed(() => sessions.currentId ?? `__new__:${referenceCwd.value ?? ''}`)
+  const draftReferences = computed(() => referenceDrafts.value[draftKey.value])
+  function persistReferences(key: string) {
+    const entry = referenceDrafts.value[key]
+    saveReferenceDraft(
+      key,
+      entry
+        ? {
+            text: drafts.value[key] ?? '',
+            skill: draftSkillMap.value[key] ?? null,
+            cwd: entry.cwd,
+            references: entry.items
+          }
+        : null
+    )
+  }
+  function setReferenceDraft(
+    text: string,
+    cwd: string | null,
+    references: DraftProjectReference[]
+  ) {
+    const key = draftKey.value
+    const previous = referenceDrafts.value[key]
+    const items = referencesInText(references, text)
+    drafts.value = { ...drafts.value, [key]: text }
+    if (cwd && items.length) referenceDrafts.value[key] = { cwd, items }
+    else delete referenceDrafts.value[key]
+    if (previous || items.length) persistReferences(key)
+  }
+
   const draft = computed({
     get: () => drafts.value[draftKey.value] ?? '',
     set: (value: string) => {
-      drafts.value = { ...drafts.value, [draftKey.value]: value }
+      const current = draftReferences.value
+      setReferenceDraft(
+        value,
+        current?.cwd ?? null,
+        reconcileReferences(current?.items ?? [], drafts.value[draftKey.value] ?? '', value)
+      )
     }
   })
   const draftSkill = computed<string | null>({
@@ -454,6 +514,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       if (value) next[draftKey.value] = value
       else delete next[draftKey.value]
       draftSkillMap.value = next
+      if (draftReferences.value) persistReferences(draftKey.value)
     }
   })
   const draftChatRef = computed<ChatReference | null>({
@@ -1130,13 +1191,14 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     diffPreviews.value = next
   }
 
-  async function loadGit() {
+  async function loadGit({ reusePending = false } = {}) {
     const version = ++gitLoadVersion
     // Git is workspace-wide: every project in the navigation list is inspected,
     // not just the folders of the currently selected session.
     const roots = gitRoots.value
     const cwd = isDefaultWorkspace(currentCwd.value) ? null : currentCwd.value
     if (!roots.length && !cwd) {
+      pendingGit = undefined
       gitStatus.value = null
       gitStatuses.value = []
       selectedGitFolderId.value = null
@@ -1146,7 +1208,13 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     gitLoading.value = true
     try {
       const cwds = roots.length ? roots.map((root) => root.path) : cwd ? [cwd] : []
-      const next = await callApi(() => getApi().git.statusMany(cwds))
+      // Switching chats can share an in-flight scan. Explicit refreshes after
+      // file changes must still start a fresh request.
+      const key = JSON.stringify(cwds)
+      if (!reusePending || pendingGit?.key !== key) {
+        pendingGit = { key, result: callApi(() => getApi().git.statusMany(cwds)) }
+      }
+      const next = await pendingGit.result
       if (version !== gitLoadVersion) return
       gitStatuses.value = next.map((status, index) => ({
         ...status,
@@ -1168,7 +1236,10 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       gitStatus.value = null
       gitStatuses.value = []
     } finally {
-      if (version === gitLoadVersion) gitLoading.value = false
+      if (version === gitLoadVersion) {
+        pendingGit = undefined
+        gitLoading.value = false
+      }
     }
   }
 
@@ -1196,6 +1267,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       text: string
       skill: string | null
       chatRef: ChatReference | null
+      references: typeof draftReferences.value
       images: ChatDraftImage[]
     }
   ) {
@@ -1203,11 +1275,19 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     if (draft.skill) draftSkillMap.value = { ...draftSkillMap.value, [sessionId]: draft.skill }
     if (draft.chatRef)
       draftChatRefMap.value = { ...draftChatRefMap.value, [sessionId]: draft.chatRef }
+    if (draft.references) {
+      referenceDrafts.value[sessionId] = draft.references
+      persistReferences(sessionId)
+    }
     if (draft.images.length)
       draftImageMap.value = { ...draftImageMap.value, [sessionId]: [...draft.images] }
   }
 
   function clearDraft(sessionId: string) {
+    if (referenceDrafts.value[sessionId]) {
+      delete referenceDrafts.value[sessionId]
+      persistReferences(sessionId)
+    }
     const next = { ...drafts.value }
     delete next[sessionId]
     drafts.value = next
@@ -1770,7 +1850,9 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     draftWorkspaceFile.value = null
     draftFolderMeta.value = {}
     closeTab('chat:new')
-    if (activeSessionWorkspaceId.value === null) {
+    // A newly selected session is already restoring its roots. Syncing an empty
+    // workspace in between would unmount the composer and its open model picker.
+    if (activeSessionWorkspaceId.value === null && !sessions.currentId) {
       await replaceActiveWorkspace([], null)
       await Promise.all([loadFiles(), loadGit()])
       // Dropping the empty new conversation must still leave an entry point in the
@@ -2001,6 +2083,9 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     drafts,
     draft,
     draftSkill,
+    referenceCwd,
+    draftReferences,
+    setReferenceDraft,
     draftChatRef,
     draftImages,
     draftKey,

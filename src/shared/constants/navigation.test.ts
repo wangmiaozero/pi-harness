@@ -30,8 +30,6 @@ describe('navigation order', () => {
   })
 
   it('places history below Git for older saved orders and preserves an explicit custom order', () => {
-    // Media replaced the old hard-coded Images tab; saved orders simply gain it
-    // at the end instead of being reordered under the user.
     expect(normalizeNavOrder(['workspace', 'git', 'models', 'skills', 'settings'])).toEqual([
       'workspace',
       'git',
@@ -39,15 +37,17 @@ describe('navigation order', () => {
       'models',
       'skills',
       'settings',
+      'images',
       'media'
     ])
     const custom = ['ai-sessions', 'models', 'workspace', 'settings', 'git', 'skills']
-    expect(normalizeNavOrder(custom)).toEqual([...custom, 'media'])
+    expect(normalizeNavOrder(custom)).toEqual([...custom, 'images', 'media'])
   })
 
-  it('maps a legacy images entry onto the media tab in place', () => {
-    expect(normalizeNavOrder(['workspace', 'images', 'models'])).toEqual([
+  it.each(['images', 'media'])('keeps both entries together for orders containing only %s', (id) => {
+    expect(normalizeNavOrder(['workspace', id, 'models'])).toEqual([
       'workspace',
+      'images',
       'media',
       'models',
       'git',

@@ -5,16 +5,29 @@ import { expect, test } from './fixtures'
 
 const portrait = path.join(import.meta.dirname, 'fixtures', 'portrait.png')
 
-test('media tabs put Prompt before Images and list every model family', async ({ page }) => {
-  const links = page.getByTestId('app-navigation-rail').locator('nav a')
-  await links.nth(1).click()
+test('media tabs put Prompt before Video and list every model family', async ({ page, piAgentDir }) => {
+  // Use a local, unavailable writer to exercise the error state without a live provider.
+  fs.writeFileSync(
+    path.join(piAgentDir, 'models.json'),
+    JSON.stringify({
+      providers: {
+        'offline-writer': {
+          api: 'openai-completions',
+          apiKey: 'local-fixture-placeholder',
+          baseUrl: 'http://127.0.0.1:1/v1',
+          models: [{ id: 'gpt-4o', name: 'GPT-4o', input: ['text'] }]
+        }
+      }
+    })
+  )
+  await page.locator('a[href="#/media"]').click()
   await expect(page).toHaveURL(/#\/media\/prompt$/)
   await expect(page.getByTestId('media-tab-prompt')).toHaveClass(/is-active/)
 
   const tabs = page.locator('[role="tablist"] a')
   await expect(tabs.nth(0)).toHaveAttribute('href', '#/media/prompt')
-  await expect(tabs.nth(1)).toHaveAttribute('href', '#/media/image')
-  await expect(tabs.nth(2)).toHaveAttribute('href', '#/media/video')
+  await expect(tabs).toHaveCount(2)
+  await expect(tabs.nth(1)).toHaveAttribute('href', '#/media/video')
 
   await page.getByTestId('media-tab-prompt').click()
   await expect(page).toHaveURL(/#\/media\/prompt$/)
@@ -63,14 +76,19 @@ test('media tabs put Prompt before Images and list every model family', async ({
   await studio.getByTestId('prompt-studio-description').fill('一只猫在窗台上看雨')
   await expect(studio.getByTestId('prompt-studio-generate')).toBeEnabled()
   await studio.getByTestId('prompt-studio-generate').click()
-  // The fixture has no active chat model, so the request stops before any provider call.
   await expect(studio.getByTestId('prompt-studio-error')).toBeVisible()
 
   // The draft survives a media tab switch.
-  await page.getByTestId('media-tab-image').click()
-  await expect(page.getByTestId('image-studio')).toBeVisible()
-  await page.getByTestId('media-tab-prompt').click()
+  await page.getByTestId('media-tab-video').click()
+  await expect(page.getByTestId('video-studio')).toBeVisible()
+  await page.locator('a[href="#/images"]').click()
+  const imagePrompt = page.getByTestId('image-studio-prompt')
+  await expect(imagePrompt).toHaveValue('')
+  await imagePrompt.fill('海边日落')
+  await page.locator('a[href="#/media"]').click()
   await expect(studio.getByTestId('prompt-studio-description')).toHaveValue('一只猫在窗台上看雨')
+  await page.locator('a[href="#/images"]').click()
+  await expect(imagePrompt).toHaveValue('海边日落')
 })
 
 test('writes the prompt with the LLM picked in the writer list', async ({ page, piAgentDir }) => {
@@ -133,8 +151,7 @@ test('writes the prompt with the LLM picked in the writer list', async ({ page, 
       JSON.stringify({ defaultProvider: 'studio-writer', defaultModel: 'writer-a' })
     )
 
-    const links = page.getByTestId('app-navigation-rail').locator('nav a')
-    await links.nth(1).click()
+    await page.locator('a[href="#/media"]').click()
     await page.getByTestId('media-tab-prompt').click()
     const studio = page.getByTestId('prompt-studio')
     await expect(studio).toBeVisible()
@@ -185,8 +202,7 @@ test('writes the prompt with the LLM picked in the writer list', async ({ page, 
 })
 
 test('attaches several reference images and refuses unsupported files', async ({ page }, testInfo) => {
-  const links = page.getByTestId('app-navigation-rail').locator('nav a')
-  await links.nth(1).click()
+  await page.locator('a[href="#/media"]').click()
   await page.getByTestId('media-tab-prompt').click()
   const studio = page.getByTestId('prompt-studio')
   await expect(studio).toBeVisible()

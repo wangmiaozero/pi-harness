@@ -2,7 +2,6 @@ import type { AppSettings } from '@shared/ipc/api-types'
 import { pickKnownAppSettings } from '@shared/schemas/ipc'
 import { normalizePermissionMode } from '@shared/workspace/permission-mode'
 import { normalizeAgentMode } from '@shared/workspace/agent-mode'
-import { normalizeNoProgressTimeoutMs } from '@shared/workspace/no-progress-timeout'
 import { normalizeMascotStyle } from '@shared/constants/mascot'
 import { normalizeNavOrder } from '@shared/constants/navigation'
 import { normalizeAppTheme } from '@shared/constants/theme'
@@ -12,9 +11,13 @@ import {
   normalizeMacOS27Background,
   normalizeMacOS27BackgroundImage
 } from '@shared/constants/macos27-background'
+import { normalizeNoProgressTimeoutMs } from '@shared/workspace/no-progress-timeout'
 
-/** Normalizes the persisted settings the same way the runtime consumers do before returning them. */
-export function normalizeAppSettingsForRenderer(raw: AppSettings): AppSettings {
+/**
+ * Normalise a settings object before it leaves the main process for the
+ * renderer, so the UI and the runtime agree on every field they both read.
+ */
+export function normalizeSettingsForRead(raw: AppSettings): AppSettings {
   const settings = pickKnownAppSettings(raw)
   settings.theme = normalizeAppTheme(settings.theme)
   settings.macos27Background = normalizeMacOS27Background(settings.macos27Background)

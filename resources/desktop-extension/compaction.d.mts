@@ -14,5 +14,5 @@ export function installCompactionPolicy(
     id: string
     baseUrl: string
   }) => CompactionDefaults | undefined | Promise<CompactionDefaults | undefined>,
-  compactNative?: typeof import('@earendil-works/pi-coding-agent').compact
+  sdk?: Pick<typeof import('@earendil-works/pi-coding-agent'), 'compact' | 'estimateTokens'>
 ): void

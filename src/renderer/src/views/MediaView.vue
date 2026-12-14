@@ -5,13 +5,8 @@ import MediaSidebar from '@renderer/components/media/MediaSidebar.vue'
 import { useMediaOutput } from '@renderer/features/media-output/use-media-output'
 
 const route = useRoute()
-// One destination for the image and video studios, remembered across tabs.
 const output = useMediaOutput()
-const kind = computed<'prompt' | 'image' | 'video'>(() => {
-  if (route.name === 'media-prompt') return 'prompt'
-  if (route.name === 'media-video') return 'video'
-  return 'image'
-})
+const kind = computed(() => (route.name === 'media-video' ? 'video' : 'prompt'))
 </script>
 
 <template>

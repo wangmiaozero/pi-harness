@@ -212,7 +212,7 @@ describe('ProviderService image models', () => {
   afterEach(() => vi.unstubAllGlobals())
 
   function imageService(
-    fallbackModels: string[] = [],
+    chatModels: string[] = [],
     baseUrl = 'https://api.stepfun.com/step_plan/v1',
     modelMeta?: Record<string, unknown>
   ) {
@@ -226,7 +226,7 @@ describe('ProviderService image models', () => {
               authHeader: true,
               models: [
                 { id: 'step-image-edit-2', name: 'Step Image Edit 2' },
-                ...fallbackModels.map((id) => ({ id, name: id }))
+                ...chatModels.map((id) => ({ id, name: id }))
               ]
             }
           }
@@ -351,10 +351,111 @@ describe('ProviderService image models', () => {
     expect(body.get('model')).toBe('step-image-edit-2')
     expect(body.get('prompt')).toBe('add clouds')
     expect(body.get('image')).toBeInstanceOf(Blob)
+    expect(body.has('mask')).toBe(false)
     expect(body.get('cfg_scale')).toBe('1')
     expect(body.get('steps')).toBe('8')
     expect(body.get('seed')).toBe('1')
     expect(body.get('text_mode')).toBe('false')
+  })
+
+  it.each([
+    {
+      root: 'https://openrouter.ai/api/v1',
+      modelId: 'black-forest-labs/flux.2-pro',
+      path: '/images',
+      reference: {
+        input_references: [{ type: 'image_url', image_url: { url: 'data:image/png;base64,iVBORw==' } }]
+      }
+    },
+    {
+      root: 'https://ark.cn-beijing.volces.com/api/v3',
+      modelId: 'ep-custom-id',
+      path: '/images/generations',
+      reference: { image: 'data:image/png;base64,iVBORw==' }
+    },
+    {
+      root: 'https://api.x.ai/v1',
+      modelId: 'grok-imagine-image-2.0',
+      path: '/images/edits',
+      reference: { image: { type: 'image_url', url: 'data:image/png;base64,iVBORw==' } }
+    }
+  ])('sends an edit to the native image endpoint for $root', async ({ root, modelId, path, reference }) => {
+    const fetchMock = vi.fn(async (_url: URL, _init?: RequestInit) =>
+      Response.json({ data: [{ b64_json: 'iVBORw==' }] })
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    const result = await imageService([], root).invokeImageModel({
+      providerKey: 'stepfun',
+      modelId,
+      prompt: '1. Rectangular area at the top left: add a cloud',
+      sourceImage: { mimeType: 'image/png', base64: 'iVBORw==', fileName: 'source.png' }
+    })
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe(root + path)
+    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toMatchObject({
+      model: modelId,
+      prompt: '1. Rectangular area at the top left: add a cloud',
+      ...reference
+    })
+    expect(result).toMatchObject({ mimeType: 'image/png', base64: 'iVBORw==' })
+  })
+
+  it('reads a Gemini image from inline content and skips thought images', async () => {
+    const fetchMock = vi.fn(async (_url: URL, _init?: RequestInit) =>
+      Response.json({ candidates: [{ content: { parts: [
+        { text: 'Here is the brighter image.' },
+        { thought: true, inlineData: { mimeType: 'image/png', data: 'aWdub3Jl' } },
+        { inlineData: { mimeType: 'image/png', data: 'iVBORw==' } }
+      ] } }] })
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    const root = 'https://generativelanguage.googleapis.com/v1beta'
+    const result = await imageService([], root + '/openai').invokeImageModel({
+      providerKey: 'stepfun',
+      modelId: 'models/gemini-nano-banana-3',
+      prompt: 'Brighten this image',
+      sourceImage: { mimeType: 'image/png', base64: 'iVBORw==', fileName: 'source.png' }
+    })
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe(root + '/models/gemini-nano-banana-3:generateContent')
+    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({
+      contents: [{ role: 'user', parts: [
+        { text: 'Brighten this image' },
+        { inlineData: { mimeType: 'image/png', data: 'iVBORw==' } }
+      ] }],
+      generationConfig: { responseModalities: ['IMAGE', 'TEXT'] }
+    })
+    expect(result).toMatchObject({ mimeType: 'image/png', base64: 'iVBORw==' })
+  })
+
+  it('uses the configured DashScope origin to edit and decodes the signed image response', async () => {
+    const imageUrl = 'https://images.fixture.invalid/poster.png?signature=fixture'
+    const fetchMock = vi.fn(async (_url: URL, _init?: RequestInit) =>
+      new Response(Uint8Array.of(137, 80, 78, 71), {
+        headers: { 'Content-Type': 'image/png' }
+      })
+    ).mockResolvedValueOnce(Response.json({
+      output: { choices: [{ message: { content: [{ text: 'Done' }, { image: imageUrl }] } }] }
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+    const root = 'https://dashscope.aliyuncs.com'
+    const result = await imageService([], root + '/compatible-mode/v1').invokeImageModel({
+      providerKey: 'stepfun',
+      modelId: 'qwen-image-3.0',
+      prompt: 'Brighten this image',
+      sourceImage: { mimeType: 'image/png', base64: 'iVBORw==', fileName: 'source.png' }
+    })
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe(
+      root + '/api/v1/services/aigc/multimodal-generation/generation'
+    )
+    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({
+      model: 'qwen-image-3.0',
+      input: { messages: [{ role: 'user', content: [
+        { image: 'data:image/png;base64,iVBORw==' },
+        { text: 'Brighten this image' }
+      ] }] }
+    })
+    expect(String(fetchMock.mock.calls[1]?.[0])).toBe(imageUrl)
+    expect(fetchMock.mock.calls[1]?.[1]?.headers).toBeUndefined()
+    expect(result).toMatchObject({ mimeType: 'image/png', base64: 'iVBORw==' })
   })
 
   it('uses GPT Image generation and edit parameters with automatic base64 responses', async () => {
@@ -392,6 +493,60 @@ describe('ProviderService image models', () => {
     expect(fields.get('quality')).toBe('high')
     expect(fields.get('image')).toBeInstanceOf(Blob)
     expect(fields.has('response_format')).toBe(false)
+  })
+
+  it('sends a GPT Image edit mask with the source image', async () => {
+    const fetchMock = vi.fn(
+      async (_input: string | URL | Request, _init?: RequestInit) =>
+        new Response(JSON.stringify({ data: [{ b64_json: 'iVBORw==' }] }))
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    await imageService([], 'https://api.openai.com/v1').invokeImageModel({
+      providerKey: 'stepfun',
+      modelId: 'gpt-image-2-2026-04-21',
+      prompt: 'Replace the lamp',
+      sourceImage: { mimeType: 'image/png', base64: 'iVBORw==', fileName: 'room.png' },
+      maskImage: { mimeType: 'image/png', base64: 'iVBORw0=' }
+    })
+    const fields = fetchMock.mock.calls[0]?.[1]?.body as FormData
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('https://api.openai.com/v1/images/edits')
+    const mask = fields.get('mask') as File
+    expect(mask).toBeInstanceOf(Blob)
+    expect(mask.type).toBe('image/png')
+    expect(mask.name).toBe('mask.png')
+  })
+
+  it('rejects edit masks without a source image or for models without mask support', async () => {
+    const fetchMock = vi.fn(async () => new Response('{}'))
+    vi.stubGlobal('fetch', fetchMock)
+    const mask = { mimeType: 'image/png' as const, base64: 'iVBORw0=' }
+    await expect(
+      imageService([], 'https://api.openai.com/v1').invokeImageModel({
+        providerKey: 'stepfun',
+        modelId: 'gpt-image-2-2026-04-21',
+        prompt: 'Replace the lamp',
+        maskImage: mask
+      })
+    ).rejects.toThrow('Invalid image model request')
+    await expect(
+      imageService().invokeImageModel({
+        providerKey: 'stepfun',
+        modelId: 'step-image-edit-2',
+        prompt: 'Replace the lamp',
+        sourceImage: { mimeType: 'image/png', base64: 'iVBORw==', fileName: 'room.png' },
+        maskImage: mask
+      })
+    ).rejects.toThrow('This image model does not support edit masks')
+    await expect(
+      imageService([], 'https://api.openai.com/v1').invokeImageModel({
+        providerKey: 'stepfun',
+        modelId: 'gpt-image-2-2026-04-21',
+        prompt: 'Replace the lamp',
+        sourceImage: { mimeType: 'image/png', base64: 'iVBORw==', fileName: 'room.png' },
+        maskImage: { mimeType: 'image/jpeg', base64: 'iVBORw0=' }
+      })
+    ).rejects.toThrow('Invalid image model request')
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('sends a configured ChatGPT account image model through the OpenAI images API', async () => {
@@ -558,19 +713,217 @@ describe('ProviderService image models', () => {
     expect(fetchMock).toHaveBeenCalledTimes(4)
   })
 
-  it('falls back to a sanitized SVG from a configured Step reasoning model', async () => {
-    const overloaded = () =>
-      new Response(JSON.stringify({ error: { message: 'The engine is currently overloaded' } }), {
-        status: 503,
-        headers: { 'Retry-After': '0' }
+  it('never substitutes a chat drawing for a failed image request', async () => {
+    const fetchMock = vi.fn(async (_url: URL) =>
+      Response.json(
+        { error: { message: 'The engine is currently overloaded' } },
+        {
+          status: 503,
+          headers: { 'Retry-After': '0' }
+        }
+      )
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(
+      imageService(['step-5-preview', 'step-3.7-flash']).invokeImageModel({
+        providerKey: 'stepfun',
+        modelId: 'step-image-edit-2',
+        prompt: 'ink landscape'
       })
+    ).rejects.toMatchObject({ code: 'NETWORK_ERROR', details: { status: 503 } })
+    expect(fetchMock.mock.calls.map(([url]) => url.pathname)).toEqual(
+      Array(4).fill('/step_plan/v1/images/generations')
+    )
+  })
+
+  it.each([
+    ['length', '<svg><rect/></svg>', 'truncated'],
+    ['stop', '<svg><rect/>', 'truncated'],
+    ['stop', 'I cannot draw this', 'invalidSvg'],
+    ['stop', '<svg><script/></svg>', 'invalidSvg'],
+    ['content_filter', '', 'filtered']
+  ])('rejects unusable SVG responses (%s, %s)', async (finish_reason, content, imageError) => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        Response.json({
+          choices: [{ finish_reason, message: { content } }]
+        })
+      )
+    )
+    await expect(
+      imageService(['step-5-preview']).invokeImageModel({
+        providerKey: 'stepfun',
+        modelId: 'step-5-preview',
+        mode: 'svg',
+        prompt: 'sky'
+      })
+    ).rejects.toMatchObject({ details: { imageError } })
+  })
+
+  it('requires explicit SVG mode, a matching model, and a configured text-only optimizer', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    const service = imageService(['step-3.7-flash'])
+    const request = { providerKey: 'stepfun', modelId: 'step-3.7-flash', prompt: 'a cat' }
+    const promptModel = { providerKey: 'stepfun', modelId: 'unknown' }
+    for (const input of [
+      request,
+      { ...request, mode: 'invalid' },
+      { ...request, mode: 'svg', modelId: 'gpt-image-2' },
+      { ...request, mode: 'svg', promptModel },
+      { ...request, modelId: 'gpt-image-2', promptModel },
+      {
+        ...request,
+        modelId: 'gpt-image-2',
+        promptModel: { ...promptModel, baseUrl: 'https://invalid.test' }
+      },
+      {
+        ...request,
+        modelId: 'gpt-image-2',
+        promptModel: { ...promptModel, modelId: request.modelId },
+        sourceImage: { mimeType: 'image/png', base64: 'iVBORw==', fileName: 'sky.png' }
+      },
+      {
+        ...request,
+        modelId: 'dall-e-3',
+        sourceImage: { mimeType: 'image/png', base64: 'iVBORw==', fileName: 'sky.png' }
+      },
+      { ...request, modelId: 'gpt-image-1.5', size: '2160x3840' }
+    ]) {
+      await expect(service.invokeImageModel(input)).rejects.toMatchObject({
+        code: 'VALIDATION_ERROR'
+      })
+    }
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('resolves imported credentials within Main without mixing the two provider keys', async () => {
     const fetchMock = vi
       .fn()
-      .mockResolvedValueOnce(overloaded())
-      .mockResolvedValueOnce(overloaded())
-      .mockResolvedValueOnce(overloaded())
-      .mockResolvedValueOnce(overloaded())
+      .mockResolvedValueOnce(Response.json({ choices: [{ message: { content: 'Soft light' } }] }))
+      .mockResolvedValueOnce(Response.json({ data: [{ b64_json: 'iVBORw==' }] }))
+    vi.stubGlobal('fetch', fetchMock)
+    const providers = {
+      stepfun: {
+        apiKey: 'fixture-chat',
+        baseUrl: 'https://chat.test/v1',
+        models: [{ id: 'step-3.7-flash' }]
+      },
+      art: {
+        apiKey: 'fixture-art',
+        baseUrl: 'https://art.test/v1',
+        models: [{ id: 'gpt-image-2' }]
+      }
+    }
+    const service = new ProviderService(
+      { read: async () => ({ models: { providers } }) } as never,
+      { read: async () => ({ providers: {} }) } as never
+    )
+    await service.invokeImageModel({
+      providerKey: 'art',
+      modelId: 'gpt-image-2',
+      prompt: 'portrait',
+      promptModel: { providerKey: 'stepfun', modelId: 'step-3.7-flash' }
+    })
+    expect(
+      fetchMock.mock.calls.map(([url, init]) => [url.hostname, init.headers.Authorization])
+    ).toEqual([
+      ['chat.test', 'Bearer fixture-chat'],
+      ['art.test', 'Bearer fixture-art']
+    ])
+  })
+
+  it('uses only final text to enhance the prompt before calling the selected image endpoint', async () => {
+    const fetchMock = vi
+      .fn()
       .mockResolvedValueOnce(
+        Response.json({
+          choices: [{ message: { content: 'Golden hour light', reasoning: '<svg></svg>' } }]
+        })
+      )
+      .mockResolvedValueOnce(Response.json({ data: [{ b64_json: 'iVBORw==' }] }))
+    vi.stubGlobal('fetch', fetchMock)
+    await imageService(['step-3.7-flash']).invokeImageModel({
+      providerKey: 'stepfun',
+      modelId: 'gpt-image-2',
+      prompt: 'portrait',
+      promptModel: { providerKey: 'stepfun', modelId: 'step-3.7-flash' },
+      size: '2160x3840'
+    })
+    expect(fetchMock.mock.calls.map(([url]) => url.pathname)).toEqual([
+      '/step_plan/v1/chat/completions',
+      '/step_plan/v1/images/generations'
+    ])
+    expect(JSON.parse(fetchMock.mock.calls[0]![1].body)).toMatchObject({
+      model: 'step-3.7-flash',
+      messages: [{ role: 'system' }, { role: 'user', content: 'portrait' }]
+    })
+    expect(JSON.parse(fetchMock.mock.calls[1]![1].body)).toEqual({
+      model: 'gpt-image-2',
+      size: '2160x3840',
+      prompt: 'portrait\n\nGolden hour light'
+    })
+  })
+
+  it('does not start image generation after the optimizer was cancelled', async () => {
+    const controller = new AbortController()
+    const fetchMock = vi.fn(async () => {
+      controller.abort()
+      return Response.json({ choices: [{ message: { content: 'Sky' } }] })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(
+      imageService(['step-3.7-flash']).invokeImageModel(
+        {
+          providerKey: 'stepfun',
+          modelId: 'gpt-image-2',
+          prompt: 'a cat',
+          promptModel: { providerKey: 'stepfun', modelId: 'step-3.7-flash' }
+        },
+        controller.signal
+      )
+    ).rejects.toMatchObject({ details: { cancelled: true } })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['https://ark.cn-beijing.volces.com/api/v3', 'doubao-seedream-4-5', { size: '2160x3840' }],
+    [
+      'https://generativelanguage.googleapis.com/v1beta',
+      'gemini-3-pro-image-preview',
+      { generationConfig: { imageConfig: { aspectRatio: '9:16', imageSize: '4K' } } }
+    ],
+    [
+      'https://api.openai.com/v1',
+      'gpt-6.2-sol',
+      { tools: [{ type: 'image_generation', quality: 'high', size: '1024x1536' }] }
+    ]
+  ] as const)('maps size controls to %s', async (url, modelId, expected) => {
+    const fetchMock = vi.fn(async (_url: URL, _init: RequestInit) =>
+      Response.json({
+        data: [{ b64_json: 'iVBORw==' }],
+        candidates: [
+          { content: { parts: [{ inlineData: { mimeType: 'image/png', data: 'iVBORw==' } }] } }
+        ],
+        output: [{ type: 'image_generation_call', result: 'iVBORw==' }]
+      })
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    await imageService([], url).invokeImageModel({
+      providerKey: 'stepfun',
+      modelId,
+      prompt: 'a cat',
+      ...(modelId.startsWith('gpt')
+        ? { size: '1024x1536', quality: 'high' }
+        : { size: '2160x3840' })
+    })
+    expect(JSON.parse(String(fetchMock.mock.calls[0]![1].body))).toMatchObject(expected)
+  })
+
+  it('sends text for Step chat image generation and includes the source for editing', async () => {
+    const fetchMock = vi.fn(
+      async (_url: string | URL | Request, _init?: RequestInit) =>
         new Response(
           JSON.stringify({
             choices: [
@@ -584,64 +937,47 @@ describe('ProviderService image models', () => {
           }),
           { status: 200 }
         )
-      )
-    vi.stubGlobal('fetch', fetchMock)
-
-    const result = await imageService(['step-5-preview', 'step-3.7-flash']).invokeImageModel({
-      providerKey: 'stepfun',
-      modelId: 'step-image-edit-2',
-      prompt: 'ink landscape',
-      size: '768x1360'
-    })
-
-    expect(result).toMatchObject({
-      mimeType: 'image/svg+xml',
-      fallbackModelId: 'step-5-preview',
-      fallbackKind: 'svg'
-    })
-    const svg = Buffer.from(result.base64, 'base64').toString('utf8')
-    expect(svg).toContain('width="1360"')
-    expect(svg).toContain('height="768"')
-    expect(String(fetchMock.mock.calls[4]![0])).toBe(
-      'https://api.stepfun.com/step_plan/v1/chat/completions'
-    )
-    expect(JSON.parse(String(fetchMock.mock.calls[4]![1]?.body))).toMatchObject({
-      model: 'step-5-preview'
-    })
-  })
-
-  it('renders a selected Step chat image model through that model', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(
-        JSON.stringify({
-          choices: [
-            {
-              message: {
-                content:
-                  '<svg width="10" height="10"><rect width="10" height="10" fill="#123456"/></svg>'
-              }
-            }
-          ]
-        }),
-        { status: 200 }
-      )
     )
     vi.stubGlobal('fetch', fetchMock)
 
-    const result = await imageService(['step-3.7-flash']).invokeImageModel({
+    const service = imageService(['step-3.7-flash'])
+    const request = {
       providerKey: 'stepfun',
       modelId: 'step-3.7-flash',
+      mode: 'svg',
+      size: '864x1536',
       prompt: 'ink landscape'
-    })
+    }
+    const result = await service.invokeImageModel(request)
 
     expect(result.mimeType).toBe('image/svg+xml')
+    expect(Buffer.from(result.base64, 'base64').toString()).toContain('viewBox="0 0 864 1536"')
     expect(result.fallbackModelId).toBe('step-3.7-flash')
     expect(fetchMock).toHaveBeenCalledTimes(1)
     expect(String(fetchMock.mock.calls[0]![0])).toBe(
       'https://api.stepfun.com/step_plan/v1/chat/completions'
     )
     expect(JSON.parse(String(fetchMock.mock.calls[0]![1]?.body))).toMatchObject({
-      model: 'step-3.7-flash'
+      model: 'step-3.7-flash',
+      messages: [
+        { role: 'system' },
+        { role: 'user', content: expect.stringContaining(request.prompt) }
+      ]
+    })
+
+    const edit = '1. Spot at the bottom right: Add a sailboat'
+    await service.invokeImageModel({
+      ...request,
+      prompt: edit,
+      sourceImage: { mimeType: 'image/png', base64: 'iVBORw==', fileName: 'coast.png' }
+    })
+    const message = JSON.parse(String(fetchMock.mock.calls[1]![1]?.body)).messages[1]
+    expect(message).toEqual({
+      role: 'user',
+      content: [
+        { type: 'text', text: expect.stringContaining(edit) },
+        { type: 'image_url', image_url: { url: 'data:image/png;base64,iVBORw==' } }
+      ]
     })
   })
 
@@ -823,9 +1159,18 @@ describe('ProviderService model discovery', () => {
               {
                 id: 'acme-chat',
                 name: 'Acme Chat',
+                context_length: 262144,
+                reasoning: { mandatory: true, supported_efforts: ['none', 'low', 'high', 'max'] },
+                top_provider: { max_completion_tokens: 32768 },
                 architecture: { input_modalities: ['text', 'image'] }
               },
-              { id: 'acme-reasoning' },
+              {
+                id: 'acme-reasoning',
+                context_size: -1,
+                max_output_tokens: 0.5,
+                input_modalities: 'text,image',
+                max_output: 8192
+              },
               { id: 'acme-chat', name: 'Duplicate' }
             ]
           }),
@@ -846,8 +1191,28 @@ describe('ProviderService model discovery', () => {
     })
 
     expect(models).toEqual([
-      { id: 'acme-chat', name: 'Acme Chat', input: ['text', 'image'] },
-      { id: 'acme-reasoning', name: 'acme-reasoning' }
+      {
+        id: 'acme-chat',
+        name: 'Acme Chat',
+        input: ['text', 'image'],
+        contextWindow: 262144,
+        maxOutputTokens: 32768,
+        thinkingLevels: {
+          off: null,
+          minimal: null,
+          low: 'low',
+          medium: null,
+          high: 'high',
+          xhigh: null,
+          max: 'max'
+        }
+      },
+      {
+        id: 'acme-reasoning',
+        name: 'acme-reasoning',
+        input: ['text', 'image'],
+        maxOutputTokens: 8192
+      }
     ])
     const [url, init] = fetchMock.mock.calls[0]!
     expect(String(url)).toBe('https://api.acme.test/v1/models')
@@ -863,7 +1228,14 @@ describe('ProviderService model discovery', () => {
       .mockResolvedValueOnce(
         new Response(
           JSON.stringify({
-            models: [{ name: 'models/gemini-2.5-pro', displayName: 'Gemini 2.5 Pro' }],
+            models: [
+              {
+                name: 'models/gemini-2.5-pro',
+                displayName: 'Gemini 2.5 Pro',
+                inputTokenLimit: 1000000,
+                outputTokenLimit: 65536
+              }
+            ],
             nextPageToken: 'next-page'
           }),
           { status: 200 }
@@ -887,6 +1259,8 @@ describe('ProviderService model discovery', () => {
     })
 
     expect(models.map((model) => model.id)).toEqual(['gemini-2.5-pro', 'gemini-2.5-flash'])
+    expect(models[0]?.maxOutputTokens).toBe(65536)
+    expect(models[0]?.contextWindow).toBeUndefined()
     expect(String(fetchMock.mock.calls[1]![0])).toContain('pageToken=next-page')
   })
 
@@ -1048,7 +1422,7 @@ describe('ProviderService model discovery', () => {
       discoveredModels: [
         { id: 'acme-chat', name: 'Acme Chat' },
         { id: 'acme-chat', name: 'Duplicate' },
-        { id: 'acme-reasoning', name: 'Acme Reasoning' }
+        { id: 'acme-reasoning', name: 'Acme Reasoning', contextWindow: 4096 }
       ]
     })
 
@@ -1057,6 +1431,10 @@ describe('ProviderService model discovery', () => {
       'acme-reasoning'
     ])
     expect(providers.acme?.models?.every((model) => model.api === undefined)).toBe(true)
+    expect(providers.acme?.models).toMatchObject([
+      { contextWindow: 128000, maxTokens: 8192 },
+      { contextWindow: 4096, maxTokens: 4096 }
+    ])
     expect(providers.acme?.models?.every((model) => model.input?.includes('image'))).toBe(false)
     expect(created.name).toBe('acme')
   })
@@ -1106,7 +1484,7 @@ describe('ProviderService model discovery', () => {
       timeout: null,
       defaultModelId: null,
       discoveredModels: [
-        { id: 'gpt-6.2-sol', name: 'gpt-6.2-sol' },
+        { id: 'gpt-6.2-sol', name: 'gpt-6.2-sol', maxOutputTokens: 64000 },
         { id: 'gpt-5-2025-08-07', name: 'gpt-5-2025-08-07' },
         { id: 'gpt-4.1', name: 'gpt-4.1' }
       ]
@@ -1116,6 +1494,9 @@ describe('ProviderService model discovery', () => {
       (providers.openai?.models ?? []).map((model) => [model.id, model])
     )
     expect(imported['gpt-6.2-sol']).toMatchObject({
+      contextWindow: 1050000,
+      maxTokens: 64000,
+      input: ['text', 'image'],
       reasoning: true,
       thinkingLevelMap: { low: 'low', high: 'high', max: 'max' }
     })

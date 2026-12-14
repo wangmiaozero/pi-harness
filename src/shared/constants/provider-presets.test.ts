@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { PROTOCOL_IDS } from '@shared/constants/protocols'
+import { CODEX_RECOMMENDED_MODELS } from '@shared/providers/account-management'
 import {
   findProviderPreset,
   findProviderEndpoint,
@@ -130,13 +131,32 @@ describe('provider preset catalog', () => {
       expect(preset).toMatchObject({ id: 'ark-agent-plan', protocol, defaultBaseUrl: baseUrl })
       expect(suggestedModelPresets(preset).map((model) => model.id)).toEqual([
         'ark-code-latest',
+        'minimax-m4',
         'glm-5.4',
         'glm-5.3',
         'glm-5.3-flash',
         'kimi-k3.1-pro',
+        'kimi-k2.8-preview',
+        'deepseek-v4.1-flash',
+        'deepseek-v4.1-flash-economy',
+        'deepseek-v4-pro',
         'deepseek-v4-flash',
-        'doubao-seed-2.1-pro'
+        'doubao-seed-evolving',
+        'doubao-seed-2.1-pro',
+        'doubao-seed-2.1-lite',
+        'doubao-seed-2.0-mini'
       ])
+      expect(resolveModelDefaults('minimax-m4', preset)).toMatchObject({
+        contextWindow: 1_049_000,
+        maxOutputTokens: 256_000,
+        input: ['text', 'image'],
+        reasoning: true,
+        thinkingLevels: { off: null }
+      })
+      expect(findModelPreset('minimax-m4', findProviderPreset({ key: 'ark-code' }))).toBeUndefined()
+      expect(findModelPreset('minimax-m4', findProviderPreset({ key: 'doubao' }))).toBeUndefined()
+      expect(findModelPreset('minimax-m4')).toBeUndefined()
+      expect(preset?.defaultModelId).toBe('ark-code-latest')
       expect(resolveModelDefaults('glm-5.4', preset)).toMatchObject({
         input: ['text', 'image'],
         contextWindow: 1_024_000
@@ -146,6 +166,71 @@ describe('provider preset catalog', () => {
       )
     }
   )
+
+  it.each([
+    'minimax',
+    'minimax-anthropic',
+    'minimax-cn',
+    'minimax-coding-plan',
+    'minimax-cn-coding-plan'
+  ])('uses the official M4 model ID and reasoning levels on %s', (key) => {
+    const preset = findProviderPreset({ key })
+    expect(preset?.defaultModelId).toBe('MiniMax-M4')
+    expect(findModelPreset('MiniMax-M4', preset)).toMatchObject({
+      contextWindow: 1_000_000,
+      maxOutputTokens: 262_144,
+      thinkingLevels: { off: null, low: 'low', max: 'max' }
+    })
+    expect(findModelPreset('MiniMax-M2.7', preset)).toBeDefined()
+  })
+
+  it('uses the cloud catalog and limits for each MiniMax M4 endpoint', () => {
+    const qwen = findProviderPreset({ key: 'qwen' })
+    expect(findModelPreset('MiniMax/MiniMax-M4', qwen)).toMatchObject({
+      contextWindow: 1_048_576,
+      // Bailian documents a recommended completion budget, without a separate hard cap.
+      maxOutputTokens: 131_072,
+      thinkingLevels: { off: null, max: 'max' }
+    })
+    const plan = findProviderPreset({ key: 'bailian-token-plan' })
+    expect(suggestedModelPresets(plan).map(({ id }) => id)).toContain('qwen3.8-flash')
+    expect(findModelPreset('MiniMax/MiniMax-M4', plan)).toBeUndefined()
+    expect(findModelPreset('qwen4-35b-a3b', plan)).toBeUndefined()
+    expect(
+      findModelPreset('minimax-m4', findProviderPreset({ key: 'tencent-tokenhub' }))
+    ).toMatchObject({ contextWindow: 1_000_000, maxOutputTokens: 262_144 })
+  })
+
+  it('keeps recommendations unique and uses the same limits on selection and direct input', () => {
+    for (const preset of PROVIDER_PRESETS) {
+      if (preset.id.endsWith('-compatible')) continue
+      const models = suggestedModelPresets(preset)
+      expect(new Set(models.map(({ id }) => id.toLowerCase())).size, preset.id).toBe(models.length)
+      for (const model of models) {
+        const label = preset.id + '/' + model.id
+        expect(model.sources?.[0], label).toMatch(/^https:\/\//)
+        const resolved = resolveModelDefaults(model.id, preset)
+        for (const key of ['contextWindow', 'maxOutputTokens'] as const) {
+          expect(Number.isSafeInteger(resolved[key]), label).toBe(true)
+          expect(resolved[key], label).toBeGreaterThan(0)
+          if (model[key] !== undefined) expect(resolved[key], label).toBe(model[key])
+        }
+        if (model.contextWindow && model.maxOutputTokens)
+          expect(model.maxOutputTokens, label).toBeLessThanOrEqual(model.contextWindow)
+      }
+    }
+  })
+
+  it('only leaves local servers, self-hosted New API and retired GitHub Models without a fixed list', () => {
+    expect(
+      PROVIDER_PRESETS.filter((preset) => !suggestedModelPresets(preset).length)
+        .map(({ id }) => id)
+        .sort()
+    ).toEqual(['github', 'lm-studio', 'new-api', 'omlx'])
+    const github = findProviderPreset({ key: 'github' })
+    expect(github?.defaultModelId).toBe('')
+    expect(findModelPreset('xai/grok-3-mini', github)?.contextWindow).toBe(128000)
+  })
 
   it('excludes media-only and utility model APIs', () => {
     const modelIds = PROVIDER_PRESETS.flatMap((preset) => preset.models.map((model) => model.id))
@@ -177,7 +262,7 @@ describe('provider preset catalog', () => {
 
   it('keeps GLM Flash as a multimodal choice on the BigModel API and Coding Plan', () => {
     const api = findProviderPreset({ key: 'zhipuai' })
-    expect(api?.defaultModelId).toBe('glm-5.3-flash')
+    expect(api?.defaultModelId).toBe('glm-5.4')
     const plan = findProviderPreset({ key: 'zhipuai-coding-plan' })
     expect(plan?.defaultModelId).toBe('glm-5.4')
     expect(findModelPreset('glm-5.3-flash', api)?.input).toEqual(['text', 'image'])
@@ -210,23 +295,38 @@ describe('provider preset catalog', () => {
 
   it('suggests current models and resolves older typed ids without recommending them', () => {
     const openai = findProviderPreset({ key: 'openai' })!
-    expect(suggestedModelPresets(openai).map((m) => m.id)).toEqual([
+    const responses = findProviderPreset({ key: 'openai-responses' })!
+    const recommended = [
+      'gpt-6.3-astra',
       'gpt-6.2-sol',
       'gpt-6.2-astra',
       'gpt-6.1-terra',
-      'gpt-6-luna',
-      'gpt-6-astra',
       'gpt-6.1-sol',
-      'gpt-6-sol'
-    ])
-    expect(suggestedModelPresets(openai).map((m) => m.id)).not.toContain('gpt-5.6-sol')
-    expect(findModelPreset('gpt-6-astra', openai)).toMatchObject({
+      'gpt-6-astra',
+      'gpt-6-sol',
+      'gpt-6-luna',
+      'gpt-5.6-luna'
+    ]
+    expect(CODEX_RECOMMENDED_MODELS).toEqual(recommended)
+    expect(suggestedModelPresets(openai).map((m) => m.id)).toEqual(recommended)
+    expect(suggestedModelPresets(responses).map((m) => m.id)).toEqual(recommended)
+    expect(openai.defaultModelId).toBe('gpt-6.2-sol')
+    expect(responses.defaultModelId).toBe('gpt-6.2-sol')
+    expect(findModelPreset('gpt-5.6-sol', openai)?.recommended).toBe(false)
+    expect(findModelPreset('gpt-5.6-terra', openai)?.recommended).toBe(false)
+    expect(findModelPreset('gpt-6-sol', openai)?.thinkingLevels?.off).toBe('none')
+    expect(findModelPreset('gpt-6.3-astra', openai)).toMatchObject({
       contextWindow: 1050000,
       maxOutputTokens: 128000,
       reasoning: true,
       tools: true,
       streaming: true,
       input: ['text', 'image'],
+      thinkingLevels: { off: null, minimal: null, low: 'low', max: 'max' }
+    })
+    expect(findModelPreset('gpt-6.3-astra', responses)).toMatchObject({
+      contextWindow: 272000,
+      maxOutputTokens: 128000,
       thinkingLevels: { off: null, minimal: null, low: 'low', max: 'max' }
     })
     const ark = findProviderPreset({ key: 'ark-code' })!
@@ -259,7 +359,7 @@ describe('provider preset catalog', () => {
     expect(findModelPreset('kimi-k3.1-pro')).toBeUndefined()
     expect(
       suggestedModelPresets(findProviderPreset({ key: 'ollama' })).map(({ id }) => id)
-    ).toEqual(['qwen3-coder:30b', 'qwen3.8:27b'])
+    ).toEqual(['qwen4:35b-a3b', 'qwen3-coder:30b', 'qwen3.8:27b'])
   })
 
   it.each([
@@ -322,6 +422,7 @@ it('supplies complete compatible defaults for common and unlisted models', () =>
 it('gives every current OpenAI reasoning model, its snapshots and Pro variants thinking levels', () => {
   const openai = findProviderPreset({ key: 'openai' })
   for (const id of [
+    'gpt-6.3-astra',
     'gpt-6.2-sol',
     'gpt-6.2-astra',
     'gpt-6.1-sol',

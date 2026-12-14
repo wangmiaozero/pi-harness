@@ -1,6 +1,7 @@
 import generatedCatalog from './provider-presets.generated.json'
 import currentCatalog from './current-models.json'
 import commonCatalog from './common-models.json'
+import { classifyAddPreset } from '../providers/add-catalog'
 import { OFFICIAL_PROVIDER_PRESETS } from './official-provider-presets'
 import type { PiThinkingLevel } from './index'
 import type { PiInputType } from './index'
@@ -65,60 +66,67 @@ const genericPresets: readonly ProviderPreset[] = [
   }
 ]
 
-const CURRENT_MODEL_OVERRIDES = {
-  zhipuai: {
-    defaultModelId: 'glm-5.3-flash',
-    models: [{ id: 'glm-5.3-flash', name: 'GLM-5.3-Flash', input: ['text', 'image'] }]
-  }
-} as const satisfies Partial<
-  Record<
-    string,
-    {
-      defaultModelId?: string
-      models: readonly ProviderPresetModel[]
-    }
-  >
->
-
 const SHARED_CURRENT_MODEL_CATALOGS: Readonly<Record<string, string>> = {
   'step-plan': 'stepfun',
   'stepfun-global': 'stepfun',
   'step-plan-global': 'stepfun',
   'moonshot-ai': 'moonshot',
   'kimi-code-global': 'kimi-for-coding',
+  'minimax-cn': 'minimax-anthropic',
+  'minimax-coding-plan': 'minimax-anthropic',
+  'minimax-cn-coding-plan': 'minimax-anthropic',
+  minimax: 'minimax-anthropic',
+  zhipuai: 'zai',
   'zai-coding-plan': 'zhipuai-coding-plan',
   'qwen-international': 'qwen',
-  'qwen-token-plan': 'qwen',
-  'bailian-token-plan': 'qwen',
-  'alibaba-token-plan': 'qwen',
-  'qwencloud-token-plan': 'qwen',
+  'bailian-token-plan': 'qwen-token-plan',
+  'alibaba-token-plan': 'qwen-token-plan',
+  'qwencloud-token-plan': 'qwen-token-plan',
+  'tencent-tokenhub-global': 'tencent-tokenhub',
+  'flymux-anthropic': 'flymux-openai',
+  'baidu-qianfan-team': 'baidu-qianfan-personal',
   'xiaomi-api': 'xiaomi',
   'xiaomi-token-plan-cn': 'xiaomi',
   'xiaomi-token-plan-ams': 'xiaomi',
   'xiaomi-token-plan-sgp': 'xiaomi'
 }
+const DEFAULT_OPENAI_MODEL_ID = 'gpt-6.2-sol'
+const currentModels = currentCatalog.providers as Record<string, ProviderPresetModel[]>
+const qwenInternational = currentModels.qwen.filter((model) => !model.providerScoped)
+const qwenPlan = [
+  ...qwenInternational.filter(({ id }) => id !== 'qwen4-35b-a3b'),
+  ...currentModels['qwen-token-plan']
+]
+const tencentEnterprisePlan = [
+  ...currentModels['tencent-token-plan-global'],
+  ...currentModels['tencent-tokenhub']
+]
 
 function currentModelsFor(presetId: string): readonly ProviderPresetModel[] | undefined {
   const catalogId = SHARED_CURRENT_MODEL_CATALOGS[presetId] ?? presetId
-  return (currentCatalog.providers as Record<string, ProviderPresetModel[]>)[catalogId]
+  if (catalogId === 'qwen-token-plan') return qwenPlan
+  if (catalogId === 'tencent-token-plan-global') return tencentEnterprisePlan
+  if (presetId === 'qwen-international' || presetId.startsWith('qwencloud-'))
+    return qwenInternational
+  return currentModels[catalogId]
 }
 
 function applyCurrentModelOverrides(preset: ProviderPreset): ProviderPreset {
+  // GitHub Models retired on 2026-07-30. Keep legacy IDs resolvable for
+  // existing configurations (https://docs.github.com/en/github-models).
+  if (preset.id === 'github') return { ...preset, defaultModelId: '', models: [] }
   const latest = currentModelsFor(preset.id)?.filter((model) => model.recommended !== false)
-  if (latest?.length)
-    return {
-      ...preset,
-      defaultModelId: latest[0].id,
-      models: latest
-    }
-  const override = CURRENT_MODEL_OVERRIDES[preset.id as keyof typeof CURRENT_MODEL_OVERRIDES]
-  if (!override) return preset
-
-  const overriddenIds = new Set<string>(override.models.map((model) => model.id))
+  if (!latest?.length) return preset
+  // Multi-vendor gateways also offer specialist models outside the recommendations.
+  const recommendedIds = new Set(latest.map(({ id }) => id))
+  const otherModels =
+    classifyAddPreset(preset) === 'relay'
+      ? preset.models.filter(({ id }) => !recommendedIds.has(id))
+      : []
   return {
     ...preset,
-    defaultModelId: override.defaultModelId,
-    models: [...override.models, ...preset.models.filter((model) => !overriddenIds.has(model.id))]
+    defaultModelId: preset.id === 'openai' ? DEFAULT_OPENAI_MODEL_ID : latest[0].id,
+    models: [...latest, ...otherModels]
   }
 }
 
@@ -145,14 +153,18 @@ const openAiResponsesPreset: ProviderPreset = {
   placeholderApiKey: 'sk-...',
   keyUrl: existingKeyPages.openai,
   authHeader: true,
-  defaultModelId: 'gpt-6.2-sol',
-  documentation: 'OpenAI Responses supports tool calling for GPT-6.2 models.',
+  defaultModelId: DEFAULT_OPENAI_MODEL_ID,
+  documentation: 'OpenAI Responses supports tool calling for current GPT models.',
   sources: ['Pi-Harness'],
   // The official API allows longer requests. Pi's API-key defaults use the
   // standard pricing window, and the model form lets users choose a longer one.
-  models: currentCatalog.providers.openai
-    .filter((model) => model.id === 'gpt-6.2-sol' || model.id === 'gpt-6.2-astra')
-    .map((model) => ({ ...model, input: ['text', 'image'], contextWindow: 272000 }))
+  models: (currentModelsFor('openai') ?? [])
+    .filter((model) => model.recommended !== false)
+    .map((model) =>
+      ['gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.2-astra'].includes(model.id)
+        ? { ...model, contextWindow: 272000 }
+        : model
+    )
 }
 
 export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
@@ -274,26 +286,37 @@ export const COMPATIBLE_MODEL_DEFAULTS = {
   }
 } as const
 
+/** Use the endpoint's metadata first. Only fill missing limits on a new model. */
+export function initialModelLimits(
+  reported?: { contextWindow?: number | null; maxOutputTokens?: number | null } | null,
+  preset?: ProviderPresetModel
+): { contextWindow: number; maxOutputTokens: number } {
+  const contextWindow =
+    reported?.contextWindow ?? preset?.contextWindow ?? COMPATIBLE_MODEL_DEFAULTS.contextWindow
+  const maxOutputTokens =
+    reported?.maxOutputTokens ??
+    preset?.maxOutputTokens ??
+    COMPATIBLE_MODEL_DEFAULTS.maxOutputTokens
+  return { contextWindow, maxOutputTokens: Math.min(contextWindow, maxOutputTokens) }
+}
+
 export function resolveModelDefaults(
   modelId: string,
   provider?: ProviderPreset
 ): ProviderPresetModel {
   const model = findModelPreset(modelId, provider)
   return {
-    ...COMPATIBLE_MODEL_DEFAULTS,
     ...model,
     id: modelId,
     name: model?.name ?? modelId,
-    contextWindow: model?.contextWindow ?? COMPATIBLE_MODEL_DEFAULTS.contextWindow,
-    maxOutputTokens: model?.maxOutputTokens ?? COMPATIBLE_MODEL_DEFAULTS.maxOutputTokens,
+    ...initialModelLimits(model),
     thinkingLevels: model?.thinkingLevels ?? { ...COMPATIBLE_MODEL_DEFAULTS.thinkingLevels }
   }
 }
 
 export function suggestedModelPresets(provider?: ProviderPreset): readonly ProviderPresetModel[] {
   if (provider) {
-    if (provider.id === openAiResponsesPreset.id || provider.id === 'ark-agent-plan')
-      return provider.models
+    if (provider.id === openAiResponsesPreset.id) return provider.models
     const latest = currentModelsFor(provider.id)
     if (latest) return latest.filter((model) => model.recommended !== false)
     if (!provider.id.endsWith('-compatible')) return []

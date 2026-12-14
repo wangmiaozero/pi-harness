@@ -4,7 +4,6 @@ import {
   Clapperboard,
   Folder,
   FolderOpen,
-  Image as ImageIcon,
   MessageSquarePlus,
   Pencil,
   RefreshCw,
@@ -24,15 +23,10 @@ import { useMediaSessions, type MediaSession } from '@renderer/features/media-se
 import { usePromptStudio } from '@renderer/features/prompt-studio/store'
 import type { PromptHistoryEntry } from '@renderer/features/prompt-studio/history'
 
-/**
- * Media left panel: the prompt/image/video tabs and, per tab, its own
- * navigation. The image and video sessions are kept apart from Home's chat
- * sessions, and so is the project list: a folder imported for chat is not a
- * media destination. Folders are added here with the import button.
- */
+// Prompt history and video sessions stay independent of Home's chat projects.
 const scope = defineModel<'session' | 'project'>('scope', { required: true })
 const projectRoot = defineModel<string | null>('projectRoot', { required: true })
-const props = defineProps<{ kind: 'prompt' | 'image' | 'video' }>()
+const props = defineProps<{ kind: 'prompt' | 'video' }>()
 
 const { t } = useI18n()
 const sessions = useMediaSessions()
@@ -47,18 +41,16 @@ const editingId = ref('')
 const editingName = ref('')
 const projectMenu = ref<{ project: MediaProject; x: number; y: number } | null>(null)
 
-const mediaKind = computed(() => (props.kind === 'video' ? 'video' : 'image'))
 const isPrompt = computed(() => props.kind === 'prompt')
 
 const tabs = computed(() => [
   { to: '/media/prompt', label: t('promptStudio.title'), icon: Wand2, test: 'media-tab-prompt' },
-  { to: '/media/image', label: t('imageStudio.title'), icon: ImageIcon, test: 'media-tab-image' },
   { to: '/media/video', label: t('videoStudio.title'), icon: Clapperboard, test: 'media-tab-video' }
 ])
 
 const search = computed(() => query.value.trim().toLowerCase())
 
-const kindSessions = computed(() => sessions.list(mediaKind.value))
+const kindSessions = computed(() => sessions.list('video'))
 
 const mediaSessions = computed(() =>
   kindSessions.value.filter(
@@ -75,7 +67,7 @@ const mediaProjects = computed(() =>
   )
 )
 
-const activeSessionId = computed(() => sessions.active[mediaKind.value] ?? null)
+const activeSessionId = computed(() => sessions.active.video ?? null)
 
 const projectMenuEntries = computed(() => [
   {
@@ -101,7 +93,7 @@ function refreshNavigation(): void {
     void promptStudio.loadHistory()
     return
   }
-  sessions.ensure(mediaKind.value)
+  sessions.ensure('video')
   void projects.ensureLoaded()
 }
 
@@ -126,12 +118,12 @@ function selectDefaultDestination(): void {
 }
 
 function selectSession(id: string): void {
-  sessions.select(mediaKind.value, id)
+  sessions.select('video', id)
   selectDefaultDestination()
 }
 
 function createSession(): void {
-  sessions.create(mediaKind.value)
+  sessions.create('video')
   selectDefaultDestination()
 }
 
@@ -139,9 +131,9 @@ function removeSession(id: string): void {
   sessions.remove(id)
 }
 
-/** The media tabs keep disposable sessions: clearing them leaves their files in place. */
+/** Clearing video sessions leaves the generated files in place. */
 function clearSessions(): void {
-  sessions.clear(mediaKind.value)
+  sessions.clear('video')
   selectDefaultDestination()
 }
 
@@ -478,7 +470,7 @@ function historyTime(entry: PromptHistoryEntry): string {
         </section>
 
         <p class="media-sidebar__note">
-          {{ $t(`mediaSidebar.hint.${scope}`, { kind: $t(`mediaSidebar.kind.${mediaKind}`) }) }}
+          {{ $t(`mediaSidebar.hint.${scope}`, { kind: $t('mediaSidebar.kind.video') }) }}
         </p>
       </template>
     </div>
@@ -502,7 +494,7 @@ function historyTime(entry: PromptHistoryEntry): string {
 }
 .media-tabs {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 4px;
   flex-shrink: 0;
   padding: 10px 8px 8px;

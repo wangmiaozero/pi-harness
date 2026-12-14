@@ -7,7 +7,7 @@ import { installRateLimitHandling } from './rate-limit.mjs'
 import { installProviderSettings } from './provider-settings.mjs'
 import { chatGptProviderSync } from './chatgpt-provider.mjs'
 import { createToolSelection, listTools, ToolSelectionError } from './tool-selection.mjs'
-import { compact } from '@earendil-works/pi-coding-agent'
+import { compact, estimateTokens } from '@earendil-works/pi-coding-agent'
 
 function postToHost(url, token, headers, init) {
   const body = Buffer.from(init?.body ?? '')
@@ -76,7 +76,7 @@ export default async function desktopExtension(pi) {
         id: model.id,
         baseUrl: model.baseUrl
       }),
-    compact
+    { compact, estimateTokens }
   )
   installRateLimitHandling(pi)
   let providerTransport

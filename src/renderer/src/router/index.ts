@@ -14,6 +14,18 @@ const router = createRouter({
       meta: { title: 'Workspace', i18nKey: 'nav.workspace' }
     },
     {
+      path: '/images',
+      name: 'images',
+      component: () => import('@renderer/views/ImagesView.vue'),
+      meta: { title: 'Images', i18nKey: 'imageStudio.title' }
+    },
+    {
+      path: '/images/edit/:id?',
+      name: 'image-editor',
+      component: () => import('@renderer/views/ImageEditorView.vue'),
+      meta: { title: 'Image editor', i18nKey: 'imageStudio.editor' }
+    },
+    {
       path: '/media',
       component: () => import('@renderer/views/MediaView.vue'),
       meta: { title: 'Media', i18nKey: 'nav.media' },
@@ -26,13 +38,6 @@ const router = createRouter({
           meta: { title: 'Prompt', i18nKey: 'promptStudio.title' }
         },
         {
-          path: 'image',
-          name: 'media-image',
-          component: () => import('@renderer/views/ImagesView.vue'),
-          props: { embedded: true },
-          meta: { title: 'Images', i18nKey: 'imageStudio.title' }
-        },
-        {
           path: 'video',
           name: 'media-video',
           component: () => import('@renderer/views/VideoStudioView.vue'),
@@ -40,7 +45,7 @@ const router = createRouter({
         }
       ]
     },
-    { path: '/images', redirect: '/media/image' },
+    { path: '/media/image', redirect: '/images' },
     {
       path: '/git',
       name: 'git',

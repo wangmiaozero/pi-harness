@@ -14,7 +14,7 @@ afterEach(async () => {
 })
 
 async function tempDir(prefix: string): Promise<string> {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), prefix))
+  const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), prefix)))
   dirs.push(dir)
   return dir
 }

@@ -112,17 +112,21 @@ const ALLOWED_ATTRIBUTES = new Set([
 ])
 
 export function svgFallbackPrompt(prompt: string, width: number, height: number): string {
-  return `Create a polished vector illustration for this request:\n\n${prompt}\n\nReturn only one SVG document. Use viewBox="0 0 ${width} ${height}" and width="${width}" height="${height}". Use only SVG geometry, gradients, paths, and text. Do not use scripts, CSS, links, external images, embedded data, foreignObject, animation, or event handlers. Make the composition detailed and visually complete.`
+  return `Create a polished vector illustration for this request:\n\n${prompt}\n\nReturn only one SVG document. Use viewBox="0 0 ${width} ${height}" and width="${width}" height="${height}". Use only SVG geometry, gradients, paths, and text. Do not use scripts, CSS, links, external images, embedded data, foreignObject, animation, or event handlers. Keep the markup compact. Use reusable shapes and close all tags including the final </svg>.`
 }
 
-export function extractChatCompletionText(payload: unknown): string | null {
+export function extractChatCompletionText(payload: unknown, svg = true): string | null {
   const message = (payload as { choices?: Array<{ message?: unknown }> })?.choices?.[0]?.message
   if (!message || typeof message !== 'object') return null
   const record = message as Record<string, unknown>
-  const texts = [record.content, record.reasoning, record.reasoning_content]
-    .map(textContent)
-    .filter((value): value is string => !!value)
-  return texts.find((value) => /<svg\b/i.test(value)) ?? texts[0] ?? null
+  const content = textContent(record.content)
+  if (!svg || content?.match(/<svg\b[\s\S]*<\/svg>/i)) return content
+  // Some Step endpoints put the entire document in the reasoning field.
+  return (
+    [record.reasoning, record.reasoning_content]
+      .map(textContent)
+      .find((value) => value && /<svg\b[\s\S]*<\/svg>/i.test(value)) ?? content
+  )
 }
 
 function textContent(value: unknown): string | null {

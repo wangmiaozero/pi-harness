@@ -131,7 +131,7 @@ export const useSkillsStore = defineStore('skills', () => {
 
   async function fetchSkills() {
     const requestId = ++composerSkillsRequestId
-    const projectRoot = useWorkspaceStore().currentCwd
+    const projectRoot = useWorkspaceStore().referenceCwd
     if (projectRoot !== composerSkillsProjectRoot) {
       skills.value = skills.value.filter((skill) => skill.scope !== 'project')
       composerSkillsProjectRoot = projectRoot

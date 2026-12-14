@@ -6,6 +6,7 @@ import { indexBranchSiblings } from '@shared/workspace/session-tree'
 import type {
   AgentEvent,
   AgentImageAttachment,
+  PromptAgentInput,
   AgentMessage,
   AgentStateSnapshot,
   ImageContent,
@@ -47,8 +48,11 @@ import {
   type ComposerSelection
 } from './composer-cache'
 import { rasterizeSvgImageResult } from '@renderer/utils/svg-rasterize'
+import { imageErrorMessage } from '@renderer/features/image-studio/image-errors'
+import { useImageStudio } from '@renderer/features/image-studio/store'
 import { userInputText as userText } from '@shared/workspace/session-input'
 import { parseSkillInvocation } from '@shared/skills/skill-invocation'
+import { formatProjectReferencePrompt } from '@shared/workspace/project-reference'
 import { agentModeDirective } from '@shared/workspace/agent-mode'
 
 export const useAgentStore = defineStore('agent', () => {
@@ -89,14 +93,16 @@ export const useAgentStore = defineStore('agent', () => {
     sessionId: string,
     message: string,
     images: AgentImageAttachment[],
-    busyBehavior: 'steer' | 'followUp' = 'followUp'
+    busyBehavior: 'steer' | 'followUp' = 'followUp',
+    projectReferences?: PromptAgentInput['projectReferences']
   ): Promise<unknown> {
     try {
       return await callApi(() =>
         getApi().agent.prompt({
           sessionId,
           message,
-          ...(images.length ? { images } : {})
+          ...(images.length ? { images } : {}),
+          ...(projectReferences ? { projectReferences } : {})
         })
       )
     } catch (e) {
@@ -106,7 +112,8 @@ export const useAgentStore = defineStore('agent', () => {
           sessionId,
           message,
           streamingBehavior: busyBehavior,
-          ...(images.length ? { images } : {})
+          ...(images.length ? { images } : {}),
+          ...(projectReferences ? { projectReferences } : {})
         })
       )
     }
@@ -123,6 +130,15 @@ export const useAgentStore = defineStore('agent', () => {
   const toolPreset = ref<ToolPreset>(lastComposer.toolPreset)
   const transientSessionIds = new Set<string>()
   const optimisticUserMessages = new Set<AgentMessage>()
+  const pendingReferencePrompts = new WeakMap<AgentMessage, string>()
+  function matchesPendingPrompt(optimistic: AgentMessage, persisted: AgentMessage): boolean {
+    const expected = pendingReferencePrompts.get(optimistic)
+    return expected === undefined
+      ? sameUserPrompt(optimistic, persisted)
+      : persisted.role === 'user' &&
+          composerHistoryText(userText(persisted)) === expected &&
+          userImageCount(optimistic) === userImageCount(persisted)
+  }
   /**
    * Prompts this process submitted that no session snapshot has confirmed yet,
    * kept per conversation. A reload or a conversation switch that reads a file
@@ -323,7 +339,8 @@ export const useAgentStore = defineStore('agent', () => {
           // Native system/tool messages can arrive after the optimistic user
           // message, so reconcile the pending message rather than the list tail.
           const pendingIndex = messages.value.findIndex(
-            (message) => optimisticUserMessages.has(message) && sameUserPrompt(message, completed)
+            (message) =>
+              optimisticUserMessages.has(message) && matchesPendingPrompt(message, completed)
           )
           if (pendingIndex >= 0) {
             const previous = messages.value[pendingIndex]
@@ -476,7 +493,7 @@ export const useAgentStore = defineStore('agent', () => {
     // Consume matching pending submissions once, retaining those not persisted yet.
     for (const persisted of detail.context.messages) {
       if (previousPersisted.has(userEventKey(persisted))) continue
-      const index = pending.findIndex((message) => sameUserPrompt(message, persisted))
+      const index = pending.findIndex((message) => matchesPendingPrompt(message, persisted))
       if (index >= 0) pending.splice(index, 1)
     }
     for (const message of pending) optimisticUserMessages.add(message)
@@ -627,8 +644,14 @@ export const useAgentStore = defineStore('agent', () => {
     images: AgentImageAttachment[] = [],
     displayMessage = message,
     permissionMode?: PermissionMode,
-    busyBehavior: 'steer' | 'followUp' = 'followUp'
+    busyBehavior: 'steer' | 'followUp' = 'followUp',
+    projectReferences?: PromptAgentInput['projectReferences']
   ) {
+    // Queue entries are reactive. Send plain data across the Electron bridge.
+    const references = projectReferences && {
+      cwd: projectReferences.cwd,
+      items: projectReferences.items.map(({ kind, path }) => ({ kind, path }))
+    }
     if ((!message.trim() && !images.length) || toolUpdates.value.has(sessionId ?? '')) return
     sending.value = true
     sendingSessionId.value = sessionId ?? null
@@ -638,15 +661,24 @@ export const useAgentStore = defineStore('agent', () => {
       data: image.data,
       mimeType: image.mimeType
     }))
-    const textBlocks: TextContent[] = message.trim() ? [{ type: 'text', text: message }] : []
+    const optimisticText = projectReferences ? displayMessage : message
+    const textBlocks: TextContent[] = optimisticText.trim()
+      ? [{ type: 'text', text: optimisticText }]
+      : []
     const optimistic: AgentMessage = {
       role: 'user',
-      content: imageBlocks.length ? [...textBlocks, ...imageBlocks] : message,
+      content: imageBlocks.length ? [...textBlocks, ...imageBlocks] : optimisticText,
       timestamp: Date.now()
     }
     // A session opened while the composer was unlocking must not take this message.
     const shownHere = loadedSessionId === null || loadedSessionId === sessionId
     if (shownHere) {
+      if (projectReferences) {
+        pendingReferencePrompts.set(
+          optimistic,
+          composerHistoryText(formatProjectReferencePrompt(message, projectReferences.items).trim())
+        )
+      }
       optimisticUserMessages.add(optimistic)
       messages.value = [...messages.value, optimistic]
       // Tracked before anything awaits: a snapshot read in between must keep it.
@@ -709,7 +741,7 @@ export const useAgentStore = defineStore('agent', () => {
           displayMessage.trim() || '[image]'
         )
         void workspaceStore.bindCurrentSession(started.sessionId, bindingSnapshot)
-        await promptQueuedOrRetry(started.sessionId, message, images)
+        await promptQueuedOrRetry(started.sessionId, message, images, busyBehavior, references)
         return started.sessionId
       }
       const snap = await callApi(() => getApi().agent.state(sessionId))
@@ -729,7 +761,8 @@ export const useAgentStore = defineStore('agent', () => {
             sessionId,
             message,
             streamingBehavior: busyBehavior,
-            ...(images.length ? { images } : {})
+            ...(images.length ? { images } : {}),
+            ...(references ? { projectReferences: references } : {})
           })
         )
       } else {
@@ -753,7 +786,7 @@ export const useAgentStore = defineStore('agent', () => {
               : {})
           })
         )
-        await promptQueuedOrRetry(sessionId, message, images, busyBehavior)
+        await promptQueuedOrRetry(sessionId, message, images, busyBehavior, references)
       }
       return sessionId
     } catch (e) {
@@ -766,7 +799,10 @@ export const useAgentStore = defineStore('agent', () => {
         composerSelections.delete(createdSessionId)
         useSessionStore().removeTransientSession(createdSessionId)
       }
-      return sessionId
+      // Signal this send's own failure through a falsy return value so callers
+      // such as the composer queue do not have to read the shared `error` slot,
+      // which unrelated events of the same session also write.
+      return null
     } finally {
       sending.value = false
       sendingSessionId.value = null
@@ -827,6 +863,13 @@ export const useAgentStore = defineStore('agent', () => {
         })
       )
       const result = await rasterizeSvgImageResult(invoked, '1024x1024')
+      await useImageStudio().keep({
+        prompt: text,
+        modelId: result.fallbackModelId ?? target.modelId,
+        base64: result.base64,
+        mimeType: result.mimeType,
+        origin: 'chat'
+      })
 
       let activeSessionId = sessionId
       if (!activeSessionId) {
@@ -882,7 +925,7 @@ export const useAgentStore = defineStore('agent', () => {
       await syncPersistedSession(activeSessionId)
       return activeSessionId
     } catch (cause) {
-      error.value = getErrorMessage(cause)
+      error.value = imageErrorMessage(cause, target.modelId)
       messages.value = messages.value.filter((message) => message !== optimistic)
       dropUnconfirmedUser(optimistic)
       if (createdSessionId) {

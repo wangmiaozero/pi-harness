@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import {
   Plus,
@@ -22,6 +23,7 @@ import {
 } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import type { ModelDefinition, ConnectionTestResult, ProviderProfile } from '@shared/ipc/api-types'
+import type { ModelVisibilityUpdate } from '@shared/types/domain'
 import type { ModelForm, ModelCapabilitiesPatch, ProviderForm } from '@shared/schemas/domain'
 import { videoCustomJsonSchema } from '@shared/schemas/video'
 import {
@@ -73,7 +75,13 @@ import { useModelsStore } from '@renderer/stores/models'
 import { useProvidersStore } from '@renderer/stores/providers'
 import { formatRelativeTime } from '@renderer/utils/format'
 import { chooseModelCreateProvider } from '@renderer/utils/model-provider-selection'
-import { isImageGenerationModel } from '@shared/models/image-model'
+import {
+  isChatImageModel,
+  imageCapabilities,
+  imageProviderApi,
+  isImageGenerationModel,
+  isImageStudioModel
+} from '@shared/models/image-model'
 import { isOpenAiVideosModel, isVideoStudioModel } from '@shared/models/video-model'
 import { latestModelIds, pickNewestModel } from '@shared/providers/latest-models'
 
@@ -88,6 +96,7 @@ const props = withDefaults(
 const emit = defineEmits<{ addProvider: [] }>()
 
 const { t, locale } = useI18n()
+const router = useRouter()
 const modelsStore = useModelsStore()
 const providersStore = useProvidersStore()
 
@@ -107,10 +116,10 @@ const providerKeyDraft = ref('')
 
 const listGrid = {
   gridTemplateColumns:
-    '28px 34px minmax(8rem, 1.2fr) minmax(6rem, 1fr) max-content max-content max-content max-content 21.5rem'
+    '28px 34px minmax(8rem, 1.2fr) minmax(6rem, 1fr) max-content max-content max-content max-content 24.5rem'
 } as const
 const actionGrid = {
-  gridTemplateColumns: '2.75rem 6rem 3.5rem 3.5rem 3.5rem'
+  gridTemplateColumns: '2.75rem 3rem 6rem 3.5rem 3.5rem 3.5rem'
 } as const
 
 /** One capability the batch dialog can set; `undefined` means "leave as is". */
@@ -514,6 +523,21 @@ watch(providerKeyDraft, (v) => {
   if (match && match.id !== form.value.providerId) form.value.providerId = match.id
 })
 
+const imageLabels = computed(() => {
+  const providers = new Map(providersStore.items.map((provider) => [provider.id, provider]))
+  return new Map(modelsStore.items.map((model) => {
+    const provider = providers.get(model.providerId)
+    const api = imageProviderApi(provider?.baseUrl ?? '', model.protocol)
+    const caps = imageCapabilities(model.modelId, api, model.capabilities.image)
+    const labels = [
+      model.vision ? t('imageOptions.vision') : '',
+      caps.route !== 'custom' || model.showInImages ? t(`imageOptions.${caps.route}`) : '',
+      caps.edit === 'supported' ? t('imageOptions.edit') : ''
+    ]
+    return [model.id, labels.filter(Boolean).join(' · ')]
+  }))
+})
+
 function providerKeyFor(model: ModelDefinition): string | undefined {
   return providersStore.items.find((p) => p.id === model.providerId)?.key
 }
@@ -574,7 +598,7 @@ const activeModel = computed(
 )
 
 const savingVisibility = ref(false)
-async function saveVisibility(entries: { id: string; enabled: boolean }[]) {
+async function saveVisibility(entries: ModelVisibilityUpdate[]) {
   savingVisibility.value = true
   try {
     await modelsStore.setVisibility(entries)
@@ -583,9 +607,9 @@ async function saveVisibility(entries: { id: string; enabled: boolean }[]) {
   }
 }
 
-async function setVisible(model: ModelDefinition, enabled: boolean) {
+async function setVisible(entry: ModelVisibilityUpdate) {
   try {
-    await saveVisibility([{ id: model.id, enabled }])
+    await saveVisibility([entry])
   } catch (e) {
     toast.error((e as { message?: string }).message ?? t('common.failed'))
   }
@@ -1032,6 +1056,10 @@ async function setActive(model: ModelDefinition) {
   }
 }
 
+function openImageModel(model: ModelDefinition) {
+  void router.push({ name: 'images', query: { model: model.id } })
+}
+
 function openTest(model: ModelDefinition) {
   testingModel.value = model
   testResult.value = null
@@ -1345,6 +1373,9 @@ onMounted(async () => {
               <span class="truncate text-center" :title="$t('models.colVisibleHint')">
                 {{ $t('models.colVisible') }}
               </span>
+              <span class="flex justify-center" :title="$t('imageStudio.showModel')">
+                <ImageIcon class="size-3.5" />
+              </span>
               <span class="col-span-4 text-right">{{ $t('common.actions') }}</span>
             </span>
           </div>
@@ -1387,42 +1418,43 @@ onMounted(async () => {
               />
             </div>
 
-            <div class="flex min-w-0 items-center gap-1.5 overflow-hidden">
-              <span
-                class="min-w-0 truncate whitespace-nowrap text-[13px] font-medium"
-                :class="
-                  modelsStore.isActive(model, providerKeyFor(model))
-                    ? 'text-[var(--accent)]'
-                    : 'text-[var(--text-primary)]'
-                "
-                :title="
-                  modelsStore.isActive(model, providerKeyFor(model))
-                    ? `${model.displayName} · ${$t('models.active')}`
-                    : model.displayName
-                "
+            <div class="min-w-0">
+              <div class="flex min-w-0 items-center gap-1.5 overflow-hidden">
+                <span
+                  class="min-w-0 truncate whitespace-nowrap text-[13px] font-medium"
+                  :class="
+                    modelsStore.isActive(model, providerKeyFor(model))
+                      ? 'text-[var(--accent)]'
+                      : 'text-[var(--text-primary)]'
+                  "
+                  :title="
+                    modelsStore.isActive(model, providerKeyFor(model))
+                      ? `${model.displayName} · ${$t('models.active')}`
+                      : model.displayName
+                  "
+                >
+                  {{ model.displayName }}
+                </span>
+                <Badge v-if="!model.enabled" tone="muted" class="shrink-0">
+                  {{ $t('common.disabled') }}
+                </Badge>
+                <Badge
+                  v-if="isVideoStudioModel(model)"
+                  data-testid="model-video-badge"
+                  tone="success"
+                  class="shrink-0"
+                  :title="$t('models.videoModelHint')"
+                >
+                  {{ $t('models.videoModelBadge') }}
+                </Badge>
+              </div>
+              <div
+                v-if="imageLabels.get(model.id)"
+                class="truncate text-[10px] leading-3 text-[var(--text-secondary)]"
+                :title="imageLabels.get(model.id)"
               >
-                {{ model.displayName }}
-              </span>
-              <Badge v-if="!model.enabled" tone="muted" class="shrink-0">
-                {{ $t('common.disabled') }}
-              </Badge>
-              <Badge
-                v-if="isImageGenerationModel(model)"
-                tone="warning"
-                class="shrink-0"
-                :title="$t('models.imageModelHint')"
-              >
-                {{ $t('models.imageModelBadge') }}
-              </Badge>
-              <Badge
-                v-if="isVideoStudioModel(model)"
-                data-testid="model-video-badge"
-                tone="success"
-                class="shrink-0"
-                :title="$t('models.videoModelHint')"
-              >
-                {{ $t('models.videoModelBadge') }}
-              </Badge>
+                {{ imageLabels.get(model.id) }}
+              </div>
             </div>
 
             <div
@@ -1450,7 +1482,7 @@ onMounted(async () => {
               <span
                 v-if="model.vision"
                 class="inline-flex size-[18px] shrink-0 items-center justify-center rounded-[4px] bg-[var(--tone-vision-bg)] text-[var(--tone-vision-text)]"
-                :title="$t('models.flagVision')"
+                :title="$t('imageOptions.vision')"
               >
                 <Eye class="size-3" :stroke-width="1.75" />
               </span>
@@ -1524,12 +1556,31 @@ onMounted(async () => {
                   :model-value="model.enabled"
                   :disabled="savingVisibility"
                   :label="`${$t('models.colVisible')} · ${model.displayName}`"
-                  @update:model-value="setVisible(model, $event)"
+                  @update:model-value="setVisible({ id: model.id, enabled: $event })"
+                />
+              </div>
+              <div class="flex items-center justify-center" :title="$t('imageStudio.showModel')">
+                <Switch
+                  data-testid="model-images-switch"
+                  :model-value="isImageStudioModel(model)"
+                  :disabled="savingVisibility"
+                  :label="`${$t('imageStudio.showModel')} · ${model.displayName}`"
+                  @update:model-value="setVisible({ id: model.id, showInImages: $event })"
                 />
               </div>
               <div class="flex min-w-0 items-center justify-center">
                 <IconButton
-                  v-if="!isImageGenerationModel(model) && !modelsStore.isActive(model, providerKeyFor(model))"
+                  v-if="isImageGenerationModel(model)"
+                  show-label
+                  class="w-full"
+                  :label="$t('models.imageUse')"
+                  :disabled="!isImageStudioModel(model)"
+                  @click="openImageModel(model)"
+                >
+                  <ImageIcon class="size-3.5 shrink-0" :stroke-width="1.75" />
+                </IconButton>
+                <IconButton
+                  v-else-if="!modelsStore.isActive(model, providerKeyFor(model))"
                   show-label
                   class="w-full"
                   :label="$t('models.setActive')"
@@ -1654,7 +1705,7 @@ onMounted(async () => {
           <div class="flex flex-wrap gap-1.5">
             <label
               v-for="opt in [
-                { key: 'vision', label: $t('models.flagVision') },
+                { key: 'vision', label: $t('imageOptions.vision') },
                 { key: 'tools', label: $t('models.flagTools') },
                 { key: 'reasoning', label: $t('models.flagReasoning') },
                 { key: 'streaming', label: $t('models.flagStreaming') }
@@ -1876,6 +1927,9 @@ onMounted(async () => {
               </div>
             </div>
           </div>
+          <p v-if="isChatImageModel(form.modelId)" class="text-xs text-[var(--text-secondary)]">
+            {{ $t('imageOptions.stepHint') }}
+          </p>
         </div>
 
         <button

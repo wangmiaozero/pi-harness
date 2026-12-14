@@ -10,6 +10,7 @@ import type { PromptStudioService } from '../services/prompt-studio/prompt-studi
 import { registerProviderConnection } from './register-provider-connection'
 import { registerProviderGatewaySwitch } from './register-provider-gateway-switch'
 import { registerModelPreferences } from './register-model-preferences'
+import { normalizeSettingsForRead } from './settings-read'
 import { createVoiceHost } from '../agent-settings/voice-host'
 import { registerAgentSettingsIpc } from './register-agent-settings'
 import type { HarnessPluginHost } from '../harness/plugins/plugin-host'
@@ -151,7 +152,6 @@ import type { LocalAccountDiscovery } from '../services/local-account-discovery'
 import type { ProviderQuota } from '../services/provider-quota'
 import { registerHarnessIpc } from './register-harness'
 import type { CustomSkinService } from '../skins/custom-skin-service'
-import { normalizeAppSettingsForRenderer } from './app-settings-read'
 import { registerUniversalIpc } from './register-universal'
 import { registerIntelligenceIpc } from './register-intelligence'
 import type { ProjectIntelligenceService } from '../intelligence/service'
@@ -913,7 +913,7 @@ export function registerIpc(services: Services): void {
 
   // ---- settings ----
   ipcMain.handle(IPC_INVOKE.settingsGet, () =>
-    wrap(async () => normalizeAppSettingsForRenderer(await settingsStore.read()))
+    wrap(async () => normalizeSettingsForRead(await settingsStore.read()))
   )
   ipcMain.handle(IPC_INVOKE.settingsSet, (_e, patch: unknown) =>
     wrap(async () => {

@@ -92,6 +92,8 @@ export interface ModelDefinition {
   displayName: string
   protocol: ProtocolId
   enabled: boolean
+  /** Overrides automatic placement in the Images model picker. */
+  showInImages?: boolean
   capabilities: ModelCapabilities
   contextWindow: number | null
   maxOutputTokens: number | null
@@ -108,6 +110,12 @@ export interface ModelDefinition {
   updatedAt: number
 }
 
+export interface ModelVisibilityUpdate {
+  id: string
+  enabled?: boolean
+  showInImages?: boolean
+}
+
 /** What it means to be the "active" model — mirrors Pi settings.json. */
 export interface ActiveModel {
   providerKey: string | null
@@ -119,6 +127,9 @@ export interface DiscoveredProviderModel {
   id: string
   name: string
   input?: PiInputType[]
+  contextWindow?: number
+  maxOutputTokens?: number
+  thinkingLevels?: Partial<Record<PiThinkingLevel, PiThinkingLevel | 'none' | null>>
 }
 
 /** Draft connection details used only for a read-only model discovery request. */

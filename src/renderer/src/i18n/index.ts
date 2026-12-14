@@ -1,3 +1,4 @@
+import { imageOptions } from './image-options'
 import { imageStudioMessages } from './image-studio'
 import { videoStudioMessages } from './video-studio'
 import { promptStudioMessages } from './prompt-studio'
@@ -49,6 +50,7 @@ const enMessages = {
   seasonalTheme: seasonalThemeMessages['en-US'],
   christmasEffects: christmasEffectsMessages['en-US'],
   imageStudio: imageStudioMessages['en-US'],
+  imageOptions: imageOptions['en-US'],
   videoStudio: videoStudioMessages['en-US'],
   promptStudio: promptStudioMessages['en-US'],
   mediaSidebar: mediaSidebarMessages['en-US'],
@@ -70,6 +72,7 @@ const zhMessages = {
   seasonalTheme: seasonalThemeMessages['zh-CN'],
   christmasEffects: christmasEffectsMessages['zh-CN'],
   imageStudio: imageStudioMessages['zh-CN'],
+  imageOptions: imageOptions['zh-CN'],
   videoStudio: videoStudioMessages['zh-CN'],
   promptStudio: promptStudioMessages['zh-CN'],
   mediaSidebar: mediaSidebarMessages['zh-CN'],
@@ -91,6 +94,7 @@ const zhTwMessages = {
   seasonalTheme: seasonalThemeMessages['zh-TW'],
   christmasEffects: christmasEffectsMessages['zh-TW'],
   imageStudio: imageStudioMessages['zh-TW'],
+  imageOptions: imageOptions['zh-TW'],
   videoStudio: videoStudioMessages['zh-TW'],
   promptStudio: promptStudioMessages['zh-TW'],
   mediaSidebar: mediaSidebarMessages['zh-TW'],
@@ -112,6 +116,7 @@ const jaMessages = {
   seasonalTheme: seasonalThemeMessages['ja-JP'],
   christmasEffects: christmasEffectsMessages['ja-JP'],
   imageStudio: imageStudioMessages['ja-JP'],
+  imageOptions: imageOptions['ja-JP'],
   videoStudio: videoStudioMessages['ja-JP'],
   promptStudio: promptStudioMessages['ja-JP'],
   mediaSidebar: mediaSidebarMessages['ja-JP'],
@@ -133,6 +138,7 @@ const koMessages = {
   seasonalTheme: seasonalThemeMessages['ko-KR'],
   christmasEffects: christmasEffectsMessages['ko-KR'],
   imageStudio: imageStudioMessages['ko-KR'],
+  imageOptions: imageOptions['ko-KR'],
   videoStudio: videoStudioMessages['ko-KR'],
   promptStudio: promptStudioMessages['ko-KR'],
   mediaSidebar: mediaSidebarMessages['ko-KR'],
@@ -154,6 +160,7 @@ const ruMessages = {
   seasonalTheme: seasonalThemeMessages['ru-RU'],
   christmasEffects: christmasEffectsMessages['ru-RU'],
   imageStudio: imageStudioMessages['ru-RU'],
+  imageOptions: imageOptions['ru-RU'],
   videoStudio: videoStudioMessages['ru-RU'],
   promptStudio: promptStudioMessages['ru-RU'],
   mediaSidebar: mediaSidebarMessages['ru-RU'],
@@ -175,6 +182,7 @@ const frMessages = {
   seasonalTheme: seasonalThemeMessages['fr-FR'],
   christmasEffects: christmasEffectsMessages['fr-FR'],
   imageStudio: imageStudioMessages['fr-FR'],
+  imageOptions: imageOptions['fr-FR'],
   videoStudio: videoStudioMessages['fr-FR'],
   promptStudio: promptStudioMessages['fr-FR'],
   mediaSidebar: mediaSidebarMessages['fr-FR'],
@@ -196,6 +204,7 @@ const deMessages = {
   seasonalTheme: seasonalThemeMessages['de-DE'],
   christmasEffects: christmasEffectsMessages['de-DE'],
   imageStudio: imageStudioMessages['de-DE'],
+  imageOptions: imageOptions['de-DE'],
   videoStudio: videoStudioMessages['de-DE'],
   promptStudio: promptStudioMessages['de-DE'],
   mediaSidebar: mediaSidebarMessages['de-DE'],
