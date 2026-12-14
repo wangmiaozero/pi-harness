@@ -89,10 +89,8 @@ function frameFileName(clipDir: string, index: number): string {
 }
 
 /**
- * Deep resource validation: every declared frame exists, sampled frames are
- * real WebP files, and the pack has a playable default animation. Used for
- * imports (bundled packs were validated at release time and only get the
- * cheap loadPetPack checks).
+ * Imports require a default animation, a valid preview when declared, and
+ * every numbered WebP file for frame-based pets.
  */
 export async function validatePackResources(pack: LoadedPetPack): Promise<void> {
   const { root, manifest } = pack
@@ -110,6 +108,8 @@ export async function validatePackResources(pack: LoadedPetPack): Promise<void> 
       throw new PetPackError(`Pet pack preview file "${manifest.preview}" is missing`)
     }
   }
+  // Canvas clips describe actions drawn at runtime and have no frame files.
+  if (manifest.renderer === 'canvas') return
   for (const clip of Object.values(manifest.clips)) {
     for (let index = 0; index < clip.frames; index += 1) {
       const file = path.join(root, clip.dir, frameFileName(clip.dir, index))
@@ -277,8 +277,6 @@ export class PetPackRegistry {
         await this.copyDirectoryInto(source.path, staging, source.budget)
       }
       const pack = await loadPetPack(staging)
-      // Full resource validation on every import: frame count by naming
-      // convention, WebP magic per frame, and a decodable preview image.
       await validatePackResources(pack)
       const id = pack.manifest.id
       if (await this.bundledCopyExists(id)) {
