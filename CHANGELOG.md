@@ -2,6 +2,14 @@
 
 Release notes describe user-visible additions and fixes.
 
+## 2.4.37 — 2026-12-15
+
+### Fixed
+
+#### Desktop pets
+
+- Fixed a missing frame error that prevented Circle, Ghost, Jelly, Rounded, Star, and Triangle from installing through the Resource Market.
+
 ## 2.4.36 — 2026-12-14
 
 ### Fixed
