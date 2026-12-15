@@ -88,19 +88,19 @@ function isExpanded(path: string): boolean {
   return expanded.value.includes(path)
 }
 
-async function toggleDir(path: string) {
+function toggleDir(path: string) {
   selectedDirectory.value = path
   if (isExpanded(path)) {
     expanded.value = expanded.value.filter((item) => item !== path)
     return
   }
   expanded.value = [...expanded.value, path]
-  if (!workspace.fileChildren[path]) await workspace.loadDirectory(path).catch(() => [])
+  refreshExpanded([path])
 }
 
-async function openEntry(entry: FileTreeEntry) {
+function openEntry(entry: FileTreeEntry) {
   if (entry.isDirectory) {
-    await toggleDir(entry.path)
+    toggleDir(entry.path)
     return
   }
   workspace.openFileTab(entry.path, entry.name)
@@ -156,9 +156,34 @@ watch(
   { immediate: true }
 )
 
+// loadFiles already refreshes the roots and listed path. Only follow expanded
+// branches in the displayed tree, never walk the project on disk.
+function refreshExpanded(branches?: string[]) {
+  const roots = new Set(folders.value.map((folder) => folder.resolvedPath))
+  const remaining = new Set(expanded.value)
+  function visit(directory: string) {
+    if (!remaining.delete(directory)) return
+    if (
+      !workspace.fileChildren[directory] ||
+      (!roots.has(directory) && directory !== workspace.listedPath)
+    ) {
+      void workspace.loadDirectory(directory).catch(() => [])
+    }
+    if (!remaining.size) return
+    for (const child of childrenOf(directory)) {
+      if (child.isDirectory && remaining.has(child.path)) visit(child.path)
+    }
+  }
+  for (const directory of branches ?? roots) visit(directory)
+}
+
+watch(
+  () => workspace.contentRevision,
+  () => refreshExpanded()
+)
+
 async function refreshTree() {
-  await workspace.refreshContent()
-  await Promise.all(expanded.value.map((path) => workspace.loadDirectory(path).catch(() => [])))
+  await workspace.refreshContent(undefined, { includeGit: false })
 }
 
 function chooseFiles() {

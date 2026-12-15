@@ -1,10 +1,11 @@
 import { randomBytes } from 'node:crypto'
 import { watch, type FSWatcher } from 'node:fs'
-import { lstat, readdir, realpath, unlink, writeFile } from 'node:fs/promises'
-import type { Stats } from 'node:fs'
+import { lstat, opendir, realpath, unlink, writeFile } from 'node:fs/promises'
+import type { Dirent, Stats } from 'node:fs'
 import path from 'node:path'
 
 export const WATCH_STREAM_SILENT = 'WATCH_SILENT'
+const MAX_PENDING_PATHS = 128
 
 /** macOS recursive fs.watch uses FSEvents rather than a descriptor for every file. */
 export function watchNativeWorkspace(
@@ -13,13 +14,22 @@ export function watchNativeWorkspace(
   changed: () => void,
   failed: (error: NodeJS.ErrnoException) => void,
   recursive = true,
-  options: { proveDelivery?: boolean; proveTimeoutMs?: number } = {}
+  options: { proveDelivery?: boolean; proveTimeoutMs?: number; snapshotLimit?: number } = {}
 ): { close(): Promise<void>; ready: Promise<void> } {
   let closed = false
   let checking = false
   let rerun = false
   let timer: ReturnType<typeof setTimeout> | null = null
-  const initial = new Map<string, string>()
+  let deadline: ReturnType<typeof setTimeout> | null = null
+  // Fingerprints only suppress unchanged FSEvents replays. On large roots
+  // trust native invalidations instead of retaining or rescanning the tree.
+  const snapshotLimit = options.snapshotLimit ?? 4096
+  let snapshotEnabled = true
+  const fingerprints = new Map<string, string>()
+  const discardSnapshot = () => {
+    snapshotEnabled = false
+    fingerprints.clear()
+  }
   const fingerprint = (stat: Stats): string =>
     `${stat.ino}:${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}:${stat.mode}`
   let watcher: FSWatcher | null = null
@@ -28,13 +38,21 @@ export function watchNativeWorkspace(
   let markCanary = () => {}
   // /var and /private/var are the same directory. FSEvents may report either spelling.
   let canonicalRoot = path.resolve(root)
-  const pending = new Set<string>()
+  const pending = new Map<string, boolean>()
+  const cancelTimers = () => {
+    if (timer) clearTimeout(timer)
+    if (deadline) clearTimeout(deadline)
+    timer = deadline = null
+  }
+  const flush = () => {
+    cancelTimers()
+    void notify().catch(failed)
+  }
   const schedule = (): void => {
     if (timer) clearTimeout(timer)
-    timer = setTimeout(() => {
-      timer = null
-      void notify().catch(failed)
-    }, 250)
+    timer = setTimeout(flush, 250)
+    // A continuous stream must not keep postponing the visible edit.
+    deadline ??= setTimeout(flush, 1000)
   }
   const relativeEvent = (filename: string): string | null => {
     const bases = canonicalRoot === root ? [root] : [root, canonicalRoot]
@@ -51,6 +69,13 @@ export function watchNativeWorkspace(
     directory: string,
     relativeDirectory: string
   ): Promise<boolean> => {
+    if (!snapshotEnabled) {
+      // A parent-only event can hide an edit even if the directory stat is
+      // unchanged. Any cached child (including a removal) may now be stale.
+      fingerprints.clear()
+      return true
+    }
+    let remaining = snapshotLimit
     const seen = new Set<string>()
     const listed = new Set<string>()
     let live = false
@@ -63,12 +88,27 @@ export function watchNativeWorkspace(
     while (!closed && directories.length) {
       const current = directories.pop()!
       const currentRelative = path.relative(root, current.directory)
-      if (currentRelative.startsWith('..')) continue
-      listed.add(currentRelative === '' ? '' : currentRelative)
-      const entries = await readdir(current.directory, { withFileTypes: true }).catch((error) => {
-        if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') return []
+      if (current.directory !== root) {
+        const stat = await lstat(current.directory).catch(() => null)
+        if (!stat?.isDirectory() || stat.isSymbolicLink()) continue
+      }
+      listed.add(currentRelative)
+      // Even a single flat directory can exceed the budget. Stop reading
+      // before materializing its entire listing or populating ignore caches.
+      const handle = await opendir(current.directory).catch((error) => {
+        if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') return null
         throw error
       })
+      if (!handle) continue
+      const entries: Dirent[] = []
+      for await (const entry of handle) {
+        if (closed) return false
+        if (--remaining < 0) {
+          discardSnapshot()
+          return true
+        }
+        entries.push(entry)
+      }
       for (let start = 0; !closed && start < entries.length; start += 16) {
         const found = await Promise.all(
           entries.slice(start, start + 16).map(async (entry) => {
@@ -77,8 +117,7 @@ export function watchNativeWorkspace(
             const stat = await lstat(file).catch(() => null)
             if (!stat || stat.isSymbolicLink()) return null
             const relative = path.relative(root, file)
-            if (!relative || relative.startsWith('..') || relative.split(path.sep).length > 13)
-              return null
+            if (!relative || relative.split(path.sep).length > 13) return null
             return { file, relative, stat }
           })
         )
@@ -86,24 +125,72 @@ export function watchNativeWorkspace(
           if (!item) continue
           seen.add(item.relative)
           const next = fingerprint(item.stat)
-          if (initial.get(item.relative) !== next) {
+          if (fingerprints.get(item.relative) !== next) {
             live = true
-            initial.set(item.relative, next)
+            fingerprints.set(item.relative, next)
+            if (fingerprints.size > snapshotLimit) {
+              discardSnapshot()
+              return true
+            }
           }
           if (recursive && item.stat.isDirectory() && current.depth < 12)
             directories.push({ directory: item.file, depth: current.depth + 1 })
         }
       }
     }
-    for (const key of [...initial.keys()]) {
+    for (const key of [...fingerprints.keys()]) {
       if (key === relativeDirectory) continue
       const parent = path.dirname(key)
       if (!listed.has(parent === '.' ? '' : parent) || seen.has(key)) continue
-      initial.delete(key)
+      fingerprints.delete(key)
       live = true
     }
     return live
   }
+  const pathChanged = async (relative: string, renamed: boolean): Promise<boolean> => {
+    if (!relative) return descendantsChanged(root, '')
+    const segments = relative.split(path.sep)
+    let current = root
+    // Do not follow a linked directory, even if the native backend reports it.
+    for (const [index, segment] of segments.entries()) {
+      if (closed) return false
+      current = path.join(current, segment)
+      const stat = await lstat(current).catch(() => null)
+      const directory = stat?.isDirectory() ?? index < segments.length - 1
+      if (stat?.isSymbolicLink() || ignored(current, directory)) return false
+      if (index < segments.length - 1) {
+        if (stat && !stat.isDirectory()) return false
+        continue
+      }
+      if (stat?.isDirectory()) {
+        const added = !fingerprints.has(relative)
+        if (snapshotEnabled) fingerprints.set(relative, fingerprint(stat))
+        if (fingerprints.size > snapshotLimit) discardSnapshot()
+        // Home and its ancestors are shallow. An edit below a direct child
+        // changes directory metadata, but not the visible top-level names.
+        if (!recursive) return renamed || (snapshotEnabled && added)
+        // Scan even for a newly created directory to establish its baseline.
+        return (await descendantsChanged(current, relative)) || added
+      }
+
+      // On oversized roots, remember only recent explicit file events. This
+      // suppresses native replays without rebuilding a complete tree snapshot.
+      const next = stat ? fingerprint(stat) : 'removed'
+      if (fingerprints.get(relative) === next) return false
+      if (snapshotEnabled && !stat) {
+        fingerprints.delete(relative)
+        return true
+      }
+      if (fingerprints.size >= snapshotLimit && !fingerprints.has(relative)) {
+        if (snapshotEnabled) discardSnapshot()
+        else fingerprints.delete(fingerprints.keys().next().value!)
+      }
+      fingerprints.set(relative, next)
+      return true
+    }
+    return false
+  }
+
   const notify = async (): Promise<void> => {
     if (checking) {
       rerun = true
@@ -113,73 +200,21 @@ export function watchNativeWorkspace(
     try {
       do {
         rerun = false
-        while (!closed && pending.size) {
-          const relative = pending.values().next().value!
-          pending.delete(relative)
-          if (!relative) {
-            if (await descendantsChanged(root, '')) changed()
-            continue
-          }
-          const segments = relative.split(path.sep).filter(Boolean)
-          if (segments.length > 13 || ignored(path.join(root, relative))) continue
-          let current = root
-          let visible = true
-          // Do not follow a linked directory, even if the native backend reports it.
-          for (const [index, segment] of segments.entries()) {
-            current = path.join(current, segment)
-            const stat = await lstat(current).catch(() => null)
-            if (stat?.isSymbolicLink() || ignored(current, stat?.isDirectory())) {
-              visible = false
-              break
-            }
-            if (index < segments.length - 1 && stat && !stat.isDirectory()) {
-              visible = false
-              break
-            }
-            // Compare file state, never filesystem time against the process clock.
-            if (index === segments.length - 1) {
-              if (stat?.isDirectory()) {
-                if (!(await descendantsChanged(current, relative))) visible = false
-              } else if (!stat) initial.delete(relative)
-              else if (initial.get(relative) === fingerprint(stat)) visible = false
-              else initial.set(relative, fingerprint(stat))
-            }
-          }
-          if (visible && !closed) changed()
+        const batch = [...pending]
+        pending.clear()
+        let live = false
+        for (const [relative, renamed] of batch) {
+          if (closed) return
+          if (await pathChanged(relative, renamed)) live = true
         }
+        if (live && !closed) changed()
       } while (rerun && !closed)
     } finally {
       checking = false
     }
   }
-  // Snapshot only the live scope, with bounded metadata I/O and no open file
-  // subscriptions. ready means both the baseline and native stream are installed.
   const ready = (async () => {
-    const directories = [{ directory: root, depth: 0 }]
-    while (!closed && directories.length) {
-      const { directory, depth } = directories.pop()!
-      if (directory !== root) {
-        const stat = await lstat(directory).catch(() => null)
-        if (!stat?.isDirectory() || stat.isSymbolicLink()) continue
-      }
-      const entries = await readdir(directory, { withFileTypes: true }).catch((error) => {
-        if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') return []
-        throw error
-      })
-      for (let start = 0; !closed && start < entries.length; start += 16) {
-        await Promise.all(
-          entries.slice(start, start + 16).map(async (entry) => {
-            const file = path.join(directory, entry.name)
-            if (entry.isSymbolicLink() || ignored(file, entry.isDirectory())) return
-            const stat = await lstat(file).catch(() => null)
-            if (!stat || stat.isSymbolicLink()) return
-            initial.set(path.relative(root, file), fingerprint(stat))
-            if (recursive && stat.isDirectory() && depth < 12)
-              directories.push({ directory: file, depth: depth + 1 })
-          })
-        )
-      }
-    }
+    await descendantsChanged(root, '')
     if (closed) return
     canonicalRoot = await realpath(root).catch(() => path.resolve(root))
     watcher = watch(root, { recursive }, onEvent)
@@ -221,21 +256,29 @@ export function watchNativeWorkspace(
     }
   })()
 
-  function onEvent(_event: string, filename: string | null) {
+  function onEvent(event: string, filename: string | null) {
     if (closed) return
-    if (!filename) {
-      if (proving) markCanary()
-      else changed()
+    if (!filename && proving) {
+      markCanary()
       return
     }
-    const relative = relativeEvent(filename)
+    const relative = filename ? relativeEvent(filename) : ''
     if (relative === null) return
     if (canaryName && (relative === canaryName || path.basename(relative) === canaryName)) {
       markCanary()
       return
     }
-    if (relative && ignored(path.join(root, relative))) return
-    pending.add(relative)
+    if (relative.split(path.sep).length > (recursive ? 13 : 1)) return
+    // A directory-only .gitignore pattern cannot exclude a regular file of
+    // the same name. Check the actual type in pathChanged after lstat.
+    if (relative && ignored(path.join(root, relative), false)) return
+    if (!relative || (pending.size >= MAX_PENDING_PATHS && !pending.has(relative))) {
+      // A single root invalidation covers the whole burst, including lost names.
+      pending.clear()
+      pending.set('', true)
+    } else if (!pending.has('')) {
+      pending.set(relative, event === 'rename' || pending.get(relative) === true)
+    }
     schedule()
   }
   return {
@@ -243,11 +286,10 @@ export function watchNativeWorkspace(
     async close() {
       if (closed) return
       closed = true
-      if (timer) clearTimeout(timer)
-      timer = null
+      cancelTimers()
       pending.clear()
       await ready.catch(() => undefined)
-      initial.clear()
+      fingerprints.clear()
       watcher?.close()
     }
   }

@@ -1,5 +1,7 @@
 import { formatSkillInvocationSummary } from '../skills/skill-invocation'
 
+export const SESSION_TITLE_INPUT_LIMIT = 32_000
+
 const GENERIC =
   /^(?:hi|hello|hey|你好|您好|在吗|请继续|继续|继续吧|好的|谢谢|ok|okay|continue|please continue|帮我提交代码推送|提交代码|出bug了)[!！?？。\s]*$/i
 const TOPICS = [
@@ -28,10 +30,12 @@ function plainTitleText(value: string): string {
 
 /** A local, bounded preview until a conversation has enough context for a model title. */
 export function summarizeSessionTitle(texts: readonly string[]): string {
-  const text = texts
-    .map((text) => formatSkillInvocationSummary(text))
-    .join('\n')
-    .slice(0, 32_000)
+  let text = ''
+  for (const [index, value] of texts.entries()) {
+    if (text.length >= SESSION_TITLE_INPUT_LIMIT) break
+    if (index) text += '\n'
+    text += formatSkillInvocationSummary(value).slice(0, SESSION_TITLE_INPUT_LIMIT - text.length)
+  }
   const chinese = /[\u3400-\u9fff]/u.test(text)
   const cleaned = text
     .replace(/```[\s\S]*?```/g, '\n')

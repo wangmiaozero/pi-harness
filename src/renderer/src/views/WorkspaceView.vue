@@ -400,7 +400,9 @@ function scheduleContentRefresh() {
   if (refreshTimer) clearTimeout(refreshTimer)
   refreshTimer = setTimeout(() => {
     refreshTimer = null
-    void workspace.refreshContent()
+    // GitView loads status for all projects on entry. A Home refresh only
+    // needs the visible files, open previews and missing project roots.
+    void workspace.refreshContent(undefined, { includeGit: false })
   }, 120)
 }
 
@@ -425,7 +427,7 @@ onMounted(() => {
     } finally {
       initializingWorkspace.value = false
     }
-    await Promise.all([workspace.loadFiles(), workspace.loadGit(), workspace.refreshRecent()])
+    await Promise.all([workspace.loadFiles(), workspace.refreshRecent()])
     initialized = true
   })()
 })
@@ -519,7 +521,6 @@ async function switchSession(id: string | null) {
     workspace.ensureChatTab('new', t('workspace.newSession'))
   }
   void workspace.loadFiles()
-  void workspace.loadGit({ reusePending: true })
 }
 
 watch(

@@ -131,7 +131,7 @@ test('permission menu controls execution and termination remains available durin
     const resetMode = composer.getByRole('button', { name: '智能体', exact: true })
     await add.click()
     const addMenu = page.getByRole('menu', { name: '添加', exact: true })
-    await expect(addMenu.getByRole('menuitem')).toHaveCount(8)
+    await expect(addMenu.getByRole('menuitem')).toHaveCount(5)
     await expect(addMenu.getByRole('menuitemcheckbox')).toHaveCount(2)
     await expect(goal).toHaveAttribute('aria-checked', 'false')
     await addMenu.screenshot({ path: testInfo.outputPath('agent-mode-menu.png') })
@@ -409,28 +409,14 @@ test('permission menu controls execution and termination remains available durin
     await toolPreset.click()
     await toolMenu.getByRole('option', { name: '自定义', exact: true }).click()
     await expect(sessionTools.getByRole('status').first()).toHaveText('已启用 2 项')
-    // On Windows `process().spawnfile` resolves to cmd.exe with the whole command
-    // line in `spawnargs`, so relaunching from it would start a shell instead of
-    // Electron. Read the real executable from the running main process.
-    const executablePath = await electronApp.evaluate(() => process.execPath)
-    const launchEnvironment = await electronApp.evaluate(() => ({ ...process.env }))
+    const launch = await electronApp.evaluate(() => ({
+      executablePath: process.execPath,
+      env: { ...process.env }
+    }))
     await electronApp.close()
     const restarted = await electron.launch({
-      executablePath,
-      args: process.env.PI_HARNESS_E2E_EXECUTABLE ? [] : [path.resolve('out/main/index.js')],
-      env: {
-        ...launchEnvironment,
-        ELECTRON_RUN_AS_NODE: undefined,
-        PI_HARNESS_AGENT_MODE: process.env.PI_HARNESS_E2E_AGENT_MODE ?? 'sdk',
-        PI_HARNESS_USER_DATA: testUserData,
-        PI_HARNESS_PI_CLI_PATH: path.join(testUserData, 'missing-pi-cli'),
-        PI_HARNESS_PI_CONFIG_DIR: piAgentDir,
-        PI_CODING_AGENT_DIR: piAgentDir,
-        PI_HARNESS_SESSION_HOME: path.join(testUserData, 'history-home'),
-        PI_HARNESS_DISABLE_ACCOUNT_DISCOVERY: '1',
-        PI_HARNESS_CAPABILITY_FIXTURES_DIR: path.resolve('fixtures/capabilities'),
-        PI_HARNESS_BUILTIN_SKILLS_DIR: path.resolve('resources/builtin-skills')
-      }
+      ...launch,
+      args: process.env.PI_HARNESS_E2E_EXECUTABLE ? [] : [path.resolve('out/main/index.js')]
     })
     try {
       const reopened = await restarted.firstWindow()

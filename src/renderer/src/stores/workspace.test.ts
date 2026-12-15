@@ -296,6 +296,23 @@ describe('conversation file panel', () => {
     expect(workspace.tabs).toEqual([])
   })
 
+  it('keeps newer directory contents when a watcher refresh overtakes expansion', async () => {
+    const workspace = useWorkspaceStore()
+    selectFileSession(workspace, '/code/a', 'a')
+    const directory = '/code/a/src'
+    const added = { name: 'new.ts', path: directory + '/new.ts', isDirectory: false }
+    let finish!: (entries: []) => void
+    const list = vi.fn<PiSwitchAPI['files']['list']>()
+      .mockImplementationOnce(() => new Promise<[]>((resolve) => { finish = resolve }))
+      .mockResolvedValueOnce([added])
+    window.piSwitch = { files: { list } } as unknown as PiSwitchAPI
+    const expanding = workspace.loadDirectory(directory)
+    await workspace.loadDirectory(directory)
+    finish([])
+    await expanding
+    expect(workspace.fileChildren[directory]).toMatchObject([added])
+  })
+
   it('ignores stale directory results after switching sessions', async () => {
     const workspace = useWorkspaceStore()
     let finish!: (entries: []) => void
@@ -1369,11 +1386,15 @@ describe('workspace content refresh', () => {
     selectFileSession(workspace, '/code/project')
     await workspace.loadFiles('/code/project/src')
 
-    await workspace.refreshContent()
-
+    list.mockClear()
+    await workspace.refreshContent(undefined, { includeGit: false })
     expect(list).toHaveBeenCalledWith('/code/project/src')
-    expect(statusMany).toHaveBeenCalled()
+    expect(statusMany).not.toHaveBeenCalled()
     expect(workspace.contentRevision).toBe(1)
+
+    await workspace.refreshContent()
+    expect(statusMany).toHaveBeenCalledOnce()
+    expect(workspace.contentRevision).toBe(2)
   })
 })
 

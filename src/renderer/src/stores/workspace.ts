@@ -23,9 +23,7 @@ import {
   projectDisplayName
 } from '@shared/workspace/session-tree'
 import { MAX_ATTACHED_IMAGES } from '@shared/workspace/image-attachments'
-import type { ChatReference } from '@shared/workspace/chat-reference'
 import { callApi, getApi } from '@renderer/composables/useApi'
-import { i18n } from '@renderer/i18n'
 import { useSessionStore } from './sessions'
 import { useCompactionStore } from './compaction'
 import { forgetComposerCache } from './composer-cache'
@@ -77,17 +75,6 @@ interface FolderMeta {
 interface ProjectSettings {
   name: string
   roots: string[]
-}
-
-export interface SessionBindingSnapshot {
-  workspaceFile: string | null
-  mainFolderId?: string
-  folders: Array<{
-    id: string
-    path: string
-    role: WorkspaceFolderRole
-    readonly?: boolean
-  }>
 }
 
 export interface ChatDraftImage extends AgentImageAttachment {
@@ -150,7 +137,6 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       ])
     )
   )
-  const draftChatRefMap = ref<Record<string, ChatReference>>({})
   const draftImageMap = ref<Record<string, ChatDraftImage[]>>({})
   const fileEditBuffers = ref<Record<string, FileEditBuffer>>({})
   const diffPreviews = shallowRef<Record<string, string>>({})
@@ -199,6 +185,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   const hydrated = ref(false)
   let filesLoadVersion = 0
   let fileScopeVersion = 0
+  const directoryRequests = new Map<string, symbol>()
   let gitLoadVersion = 0
   let pendingGit: { key: string; result: Promise<GitStatusResponse[]> } | undefined
   let draftMutation: Promise<unknown> = Promise.resolve()
@@ -426,23 +413,6 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       Boolean(sessions.currentId && sessions.current) &&
       activeSessionWorkspaceId.value === sessions.currentId
   )
-  // An open workspace (project folders synced with Main) is browsable even when
-  // no conversation is selected, so the files panel is never empty by default.
-  const canBrowseFiles = computed(
-    () => hasSessionWorkspace.value || workspaceFolders.value.length > 0
-  )
-  // An open workspace without a selected conversation has to load its tree on
-  // demand; restore paths that only rebind Main skip the file load.
-  watch(
-    canBrowseFiles,
-    (next) => {
-      if (!next || sessions.currentId || files.value.length || filesLoading.value) return
-      if (workspaceFolders.value.some((folder) => !fileChildren.value[folder.resolvedPath])) {
-        void refreshContent()
-      }
-    },
-    { flush: 'post' }
-  )
   const sessionFileTabs = computed(() =>
     hasSessionWorkspace.value
       ? tabs.value.filter((tab) => tab.kind === 'file' && Boolean(folderForPath(tab.filePath)))
@@ -515,15 +485,6 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       else delete next[draftKey.value]
       draftSkillMap.value = next
       if (draftReferences.value) persistReferences(draftKey.value)
-    }
-  })
-  const draftChatRef = computed<ChatReference | null>({
-    get: () => draftChatRefMap.value[draftKey.value] ?? null,
-    set: (value: ChatReference | null) => {
-      const next = { ...draftChatRefMap.value }
-      if (value) next[draftKey.value] = value
-      else delete next[draftKey.value]
-      draftChatRefMap.value = next
     }
   })
   const draftImages = computed(() => draftImageMap.value[draftKey.value] ?? [])
@@ -647,7 +608,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 
   function openFileTab(filePath: string, title: string, line?: number): boolean {
     const folder = folderForPath(filePath)
-    if (!canBrowseFiles.value || !folder) return false
+    if (!hasSessionWorkspace.value || !folder) return false
     const id = `file:${filePath}`
     const tabTitle = isMultiRoot.value && !title.includes('/') ? `${folder.name}/${title}` : title
     if (!tabs.value.some((t) => t.id === id)) {
@@ -769,8 +730,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       version === filesLoadVersion &&
       scopeVersion === fileScopeVersion &&
       sessionId === sessions.currentId &&
-      canBrowseFiles.value
-    if (!canBrowseFiles.value) {
+      hasSessionWorkspace.value
+    if (!hasSessionWorkspace.value) {
       files.value = []
       fileChildren.value = {}
       filesLoading.value = false
@@ -795,7 +756,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
         })
       )
       if (!isCurrent()) return
-      const nextChildren = { ...fileChildren.value }
+      const nextChildren: Record<string, FileTreeEntry[]> = {}
       for (const [root, entries] of rootEntries) nextChildren[root] = entries
       if (cwd && folderForPath(cwd)) {
         const already = roots.some(
@@ -820,7 +781,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
         files.value = []
         listedPath.value = null
       }
-      fileChildren.value = nextChildren
+      fileChildren.value = { ...fileChildren.value, ...nextChildren }
     } catch {
       if (!isCurrent()) return
       files.value = []
@@ -832,19 +793,27 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 
   async function loadDirectory(directory: string): Promise<FileTreeEntry[]> {
     const folder = folderForPath(directory)
-    if (!canBrowseFiles.value || !folder) return []
+    if (!hasSessionWorkspace.value || !folder) return []
     const version = fileScopeVersion
     const sessionId = sessions.currentId
-    const listed = await callApi(() => getApi().files.list(directory))
-    if (
-      version !== fileScopeVersion ||
-      sessionId !== sessions.currentId ||
-      !canBrowseFiles.value
-    )
-      return []
-    const entries = listed.map((entry) => ({ ...entry, workspaceFolderId: folder?.id }))
-    fileChildren.value = { ...fileChildren.value, [directory]: entries }
-    return entries
+    // Expanding a folder and a subsequent native refresh can finish out of order.
+    const request = Symbol()
+    directoryRequests.set(directory, request)
+    try {
+      const listed = await callApi(() => getApi().files.list(directory))
+      if (
+        directoryRequests.get(directory) !== request ||
+        version !== fileScopeVersion ||
+        sessionId !== sessions.currentId ||
+        !hasSessionWorkspace.value
+      )
+        return []
+      const entries = listed.map((entry) => ({ ...entry, workspaceFolderId: folder.id }))
+      fileChildren.value = { ...fileChildren.value, [directory]: entries }
+      return entries
+    } finally {
+      if (directoryRequests.get(directory) === request) directoryRequests.delete(directory)
+    }
   }
 
   function persist() {
@@ -986,7 +955,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     }
     hydrated.value = true
     if (sessions.currentId) await restoreSessionWorkspace(sessions.currentId)
-    else await restoreDraftWorkspace()
+    else await replaceActiveWorkspace([], null)
     persist()
   }
 
@@ -1251,36 +1220,13 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     gitRevision.value += 1
   }
 
-  async function refreshContent(directory?: string) {
+  async function refreshContent(directory?: string, { includeGit = true } = {}) {
     await Promise.all([
       loadFiles(directory ?? listedPath.value ?? undefined),
-      loadGit(),
+      includeGit ? loadGit() : undefined,
       refreshMissingRoots()
     ])
     contentRevision.value += 1
-  }
-
-  /** Restores a draft whose send failed after the composer had been cleared. */
-  function restoreDraft(
-    sessionId: string,
-    draft: {
-      text: string
-      skill: string | null
-      chatRef: ChatReference | null
-      references: typeof draftReferences.value
-      images: ChatDraftImage[]
-    }
-  ) {
-    if (draft.text) drafts.value = { ...drafts.value, [sessionId]: draft.text }
-    if (draft.skill) draftSkillMap.value = { ...draftSkillMap.value, [sessionId]: draft.skill }
-    if (draft.chatRef)
-      draftChatRefMap.value = { ...draftChatRefMap.value, [sessionId]: draft.chatRef }
-    if (draft.references) {
-      referenceDrafts.value[sessionId] = draft.references
-      persistReferences(sessionId)
-    }
-    if (draft.images.length)
-      draftImageMap.value = { ...draftImageMap.value, [sessionId]: [...draft.images] }
   }
 
   function clearDraft(sessionId: string) {
@@ -1294,9 +1240,6 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     const nextSkills = { ...draftSkillMap.value }
     delete nextSkills[sessionId]
     draftSkillMap.value = nextSkills
-    const nextChatRefs = { ...draftChatRefMap.value }
-    delete nextChatRefs[sessionId]
-    draftChatRefMap.value = nextChatRefs
     const nextImages = { ...draftImageMap.value }
     delete nextImages[sessionId]
     draftImageMap.value = nextImages
@@ -1560,13 +1503,13 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     scope: FileSearchScope = 'workspace',
     folderId?: string
   ): Promise<FileSearchHit[]> {
-    if (!canBrowseFiles.value) return []
+    if (!hasSessionWorkspace.value) return []
     const version = fileScopeVersion
     const sessionId = sessions.currentId
     const hits = await callApi(() => getApi().workspace.search(query, scope, folderId))
     return version === fileScopeVersion &&
       sessionId === sessions.currentId &&
-      canBrowseFiles.value
+      hasSessionWorkspace.value
       ? hits.filter((hit) => Boolean(folderForPath(hit.absolutePath)))
       : []
   }
@@ -1737,13 +1680,6 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   async function startDraftFromActiveWorkspace(): Promise<boolean> {
     const folders = workspaceFolders.value
     if (!folders.length) return false
-    // The selection can switch to the new chat before the workspace sync settles.
-    // Remember these folders first so that switch restores this project instead
-    // of an older draft's roots.
-    draftProjectRoots.value = uniqueProjectRoots(folders.map((folder) => folder.resolvedPath))
-    draftWorkspaceFile.value = workspaceFile.value
-    draftFolderMeta.value = { ...folderMeta.value }
-    draftSessionVisible.value = true
     await replaceActiveWorkspace(
       folders.map((folder) => ({
         path: folder.resolvedPath,
@@ -1754,6 +1690,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       null,
       workspaceFile.value
     )
+    draftSessionVisible.value = true
     return true
   }
 
@@ -1850,16 +1787,9 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     draftWorkspaceFile.value = null
     draftFolderMeta.value = {}
     closeTab('chat:new')
-    // A newly selected session is already restoring its roots. Syncing an empty
-    // workspace in between would unmount the composer and its open model picker.
-    if (activeSessionWorkspaceId.value === null && !sessions.currentId) {
+    if (activeSessionWorkspaceId.value === null) {
       await replaceActiveWorkspace([], null)
       await Promise.all([loadFiles(), loadGit()])
-      // Dropping the empty new conversation must still leave an entry point in the
-      // composer, matching startup and the discarded-draft restore path.
-      if (!tabs.value.some((tab) => tab.kind === 'chat') && workspaceFolders.value.length) {
-        ensureChatTab('new', i18n.global.t('workspace.newSession'))
-      }
     } else {
       persist()
     }
@@ -1964,54 +1894,36 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     return true
   }
 
-  /**
-   * Snapshot of the workspace a session was started from. Sending the first
-   * message is asynchronous, so callers capture this up front and bind the
-   * session to it even if the user has already switched projects.
-   */
-  function captureSessionBinding(): SessionBindingSnapshot | null {
+  async function bindCurrentSession(sessionId: string) {
     const folders = workspaceFolders.value
-    if (!folders.length) return null
-    return {
-      workspaceFile: workspaceFile.value,
-      mainFolderId: mainFolder.value?.id,
-      folders: folders.map((folder, index) => ({
-        id: folder.id,
-        path: folder.resolvedPath,
-        role: index === 0 ? 'main' : folder.role,
-        readonly: folder.readonly
-      }))
-    }
-  }
-
-  /** Whether the current workspace is still the one a snapshot was taken in. */
-  function isSameSessionBinding(snapshot: SessionBindingSnapshot | null): boolean {
-    const current = captureSessionBinding()
-    if (!snapshot || !current) return snapshot === current
-    return (
-      snapshot.workspaceFile === current.workspaceFile &&
-      snapshot.folders.length === current.folders.length &&
-      snapshot.folders.every((folder, index) => {
-        const other = current.folders[index]
-        return folder.id === other?.id && folder.path === other.path
-      })
-    )
-  }
-
-  async function bindCurrentSession(
-    sessionId: string,
-    snapshot: SessionBindingSnapshot | null = captureSessionBinding()
-  ) {
-    if (!snapshot) return
-    const { folders, mainFolderId } = snapshot
-    const workspaceId = snapshot.workspaceFile ?? `session:${sessionId}`
+    if (!folders.length) return
+    const main = mainFolder.value
     try {
       await callApi(() =>
-        getApi().workspace.bindSession(sessionId, workspaceId, folders, mainFolderId)
+        getApi().workspace.bindSession(
+          sessionId,
+          workspaceFile.value ?? `session:${sessionId}`,
+          folders.map((folder, index) => ({
+            id: folder.id,
+            path: folder.resolvedPath,
+            role: index === 0 ? 'main' : 'reference',
+            readonly: folder.readonly
+          })),
+          main?.id
+        )
       )
       sessionBindings.value = {
         ...sessionBindings.value,
-        [sessionId]: { workspaceId, mainFolderId, folders }
+        [sessionId]: {
+          workspaceId: workspaceFile.value ?? `session:${sessionId}`,
+          mainFolderId: main?.id,
+          folders: folders.map((folder, index) => ({
+            id: folder.id,
+            path: folder.resolvedPath,
+            role: index === 0 ? 'main' : 'reference',
+            readonly: folder.readonly
+          }))
+        }
       }
     } catch {
       /* session binding is metadata; chatting must not fail if it is unavailable */
@@ -2076,7 +1988,6 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     fileRevealTarget,
     revealFileInTree,
     hasSessionWorkspace,
-    canBrowseFiles,
     activeTabId,
     activeTab,
     activeDiffPreview,
@@ -2086,7 +1997,6 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     referenceCwd,
     draftReferences,
     setReferenceDraft,
-    draftChatRef,
     draftImages,
     draftKey,
     isRootMissing,
@@ -2181,7 +2091,6 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     refreshContent,
     addDraftImages,
     removeDraftImage,
-    restoreDraft,
     clearDraft,
     ensureFileEditBuffer,
     updateFileEditBuffer,
@@ -2202,8 +2111,6 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     restoreSessionWorkspace,
     restoreDraftWorkspace,
     bindCurrentSession,
-    captureSessionBinding,
-    isSameSessionBinding,
     sessionFolders,
     refreshSessionBindings,
     refreshRecent,
