@@ -21,6 +21,7 @@ import type { WorktreeService } from '../git/worktree-service'
 import type { FileAccessService } from '../files/file-access-service'
 import { summarizeSessionTitle } from '@shared/workspace/session-title'
 import type { SessionTitleService } from './session-title-service'
+import { listSessionMetadata } from './session-metadata'
 import { SessionIndexClient, type SessionIndex } from './session-index-client'
 import { atomicWriteText } from '../services/storage'
 import { userInputText } from '@shared/workspace/session-input'
@@ -320,7 +321,7 @@ export class SessionService {
       // The packaged worker can be unavailable; both readers use the same Native SDK.
       log.session.warn('Background session index unavailable, using Main reader:', error)
       const sdk = await loadPiCodingAgent()
-      piSessions = await sdk.SessionManager.listAll()
+      piSessions = await listSessionMetadata(sdk)
     }
     const pathToId = new Map(
       piSessions.map((session) => [sessionPathKey(session.path), session.id] as const)

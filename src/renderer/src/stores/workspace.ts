@@ -185,6 +185,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   const hydrated = ref(false)
   let filesLoadVersion = 0
   let fileScopeVersion = 0
+  const directoryRequests = new Map<string, symbol>()
   let gitLoadVersion = 0
   let pendingGit: { key: string; result: Promise<GitStatusResponse[]> } | undefined
   let draftMutation: Promise<unknown> = Promise.resolve()
@@ -755,7 +756,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
         })
       )
       if (!isCurrent()) return
-      const nextChildren = { ...fileChildren.value }
+      const nextChildren: Record<string, FileTreeEntry[]> = {}
       for (const [root, entries] of rootEntries) nextChildren[root] = entries
       if (cwd && folderForPath(cwd)) {
         const already = roots.some(
@@ -780,7 +781,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
         files.value = []
         listedPath.value = null
       }
-      fileChildren.value = nextChildren
+      fileChildren.value = { ...fileChildren.value, ...nextChildren }
     } catch {
       if (!isCurrent()) return
       files.value = []
@@ -795,16 +796,24 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     if (!hasSessionWorkspace.value || !folder) return []
     const version = fileScopeVersion
     const sessionId = sessions.currentId
-    const listed = await callApi(() => getApi().files.list(directory))
-    if (
-      version !== fileScopeVersion ||
-      sessionId !== sessions.currentId ||
-      !hasSessionWorkspace.value
-    )
-      return []
-    const entries = listed.map((entry) => ({ ...entry, workspaceFolderId: folder?.id }))
-    fileChildren.value = { ...fileChildren.value, [directory]: entries }
-    return entries
+    // Expanding a folder and a subsequent native refresh can finish out of order.
+    const request = Symbol()
+    directoryRequests.set(directory, request)
+    try {
+      const listed = await callApi(() => getApi().files.list(directory))
+      if (
+        directoryRequests.get(directory) !== request ||
+        version !== fileScopeVersion ||
+        sessionId !== sessions.currentId ||
+        !hasSessionWorkspace.value
+      )
+        return []
+      const entries = listed.map((entry) => ({ ...entry, workspaceFolderId: folder.id }))
+      fileChildren.value = { ...fileChildren.value, [directory]: entries }
+      return entries
+    } finally {
+      if (directoryRequests.get(directory) === request) directoryRequests.delete(directory)
+    }
   }
 
   function persist() {
@@ -1211,10 +1220,10 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     gitRevision.value += 1
   }
 
-  async function refreshContent(directory?: string) {
+  async function refreshContent(directory?: string, { includeGit = true } = {}) {
     await Promise.all([
       loadFiles(directory ?? listedPath.value ?? undefined),
-      loadGit(),
+      includeGit ? loadGit() : undefined,
       refreshMissingRoots()
     ])
     contentRevision.value += 1

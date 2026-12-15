@@ -1,3 +1,6 @@
+import { mkdirSync } from 'node:fs'
+import path from 'node:path'
+import { openOverflowPage } from './navigation'
 import { test, expect } from './fixtures'
 import { seedWorkspaceSession } from './workspace-fixtures'
 import { IPC_EVENT, IPC_INVOKE } from '../src/shared/ipc/channels'
@@ -176,4 +179,53 @@ test('dismisses portaled composer UI when a shortcut changes the route', async (
   await page.keyboard.press('ControlOrMeta+,')
   await expect(page).toHaveURL(/#\/settings\//)
   await expect(page.getByTestId('composer-sound-toggle')).toHaveCount(0)
+})
+
+test('opening and revisiting Home defers project status scans until Git is opened', async ({
+  page,
+  electronApp,
+  workspaceRoot,
+  piAgentDir
+}) => {
+  const roots = ['first', 'second'].map((name) => path.join(workspaceRoot, name))
+  roots.forEach((root, i) => {
+    mkdirSync(root)
+    seedWorkspaceSession(piAgentDir, root, `01a026a4-0796-73ff-990a-a2be2198354${i}`)
+  })
+  await electronApp.evaluate(
+    ({ ipcMain }, channels) => {
+      const handlers = (ipcMain as any)._invokeHandlers as Map<string, (...args: any[]) => any>
+      const reads = { recent: 0, missing: 0, git: [] as string[][] }
+      ;(globalThis as any).__homeReads = reads
+      for (const [key, channel] of Object.entries(channels)) {
+        const original = handlers.get(channel)!
+        ipcMain.removeHandler(channel)
+        ipcMain.handle(channel, (event, ...args) => {
+          if (key === 'git') reads.git.push(args[0].cwds)
+          else if (key === 'recent') reads.recent++
+          else reads.missing++
+          return original(event, ...args)
+        })
+      }
+    },
+    {
+      recent: IPC_INVOKE.workspaceListRecent,
+      missing: IPC_INVOKE.workspaceMissingRoots,
+      git: IPC_INVOKE.gitStatusMany
+    }
+  )
+  const reads = () => electronApp.evaluate(() => (globalThis as any).__homeReads)
+  const home = page.locator('a[href="#/workspace"]')
+  await home.click()
+  await expect.poll(async () => (await reads()).recent).toBeGreaterThan(0)
+  await page.locator('a[href="#/models"]').click()
+  await expect(page.getByTestId('model-management-view')).toBeVisible()
+  const { missing } = await reads()
+  await home.click()
+  // The missing-roots check runs in the same refresh as the visible directory.
+  await expect.poll(async () => (await reads()).missing).toBeGreaterThan(missing)
+  expect((await reads()).git).toEqual([])
+
+  await openOverflowPage(page, 'git')
+  await expect.poll(async () => (await reads()).git).toContainEqual(expect.arrayContaining(roots))
 })

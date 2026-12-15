@@ -74,9 +74,19 @@ export class WorkspaceWatcherService {
           this.shouldIgnore(root, file)
         )
       }
-      const excluded = await this.directoryIgnores(root)
-      const ignoreEvent = (file: string, directory?: boolean) =>
-        shouldIgnore(file) || this.isGitIgnored(root, file, directory, excluded)
+      let excluded = await this.directoryIgnores(root)
+      let checks = 0
+      const ignoreEvent = (file: string, directory?: boolean) => {
+        if (shouldIgnore(file)) return true
+        if (!excluded) return false
+        // ignore memoizes every pathname it sees. Reuse the compiled rules
+        // without keeping a second, unbounded history of FSEvents paths.
+        if (this.platform === 'darwin' && ++checks > 4096) {
+          excluded = ignore().add(excluded)
+          checks = 1
+        }
+        return this.isGitIgnored(root, file, directory, excluded)
+      }
       const failed = (error: unknown) =>
         log.session.warn('Workspace file watcher failed', {
           code:
@@ -185,17 +195,16 @@ export class WorkspaceWatcherService {
     this.pending.clear()
   }
 
-  private async directoryIgnores(root: string): Promise<Ignore> {
-    const rules = ignore()
+  private async directoryIgnores(root: string): Promise<Ignore | null> {
     try {
       const file = path.join(root, '.gitignore')
       const stat = await fs.lstat(file)
       if (stat.isFile() && !stat.isSymbolicLink() && stat.size <= 64_000)
-        rules.add(await fs.readFile(file, 'utf8'))
+        return ignore().add(await fs.readFile(file, 'utf8'))
     } catch {
       /* A workspace does not need a .gitignore. */
     }
-    return rules
+    return null
   }
 
   private isGitIgnored(
@@ -236,6 +245,9 @@ export class WorkspaceWatcherService {
 
   private queue(root: string): void {
     this.pending.add(root)
+    // Native macOS events are already debounced per root. Activity on one
+    // project must not indefinitely delay a pending change from another.
+    if (this.timer && this.platform === 'darwin') return
     if (this.timer) clearTimeout(this.timer)
     this.timer = setTimeout(() => {
       const roots = [...this.pending]

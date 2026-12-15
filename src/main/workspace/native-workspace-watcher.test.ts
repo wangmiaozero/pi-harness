@@ -1,10 +1,15 @@
 // @vitest-environment node
 import { afterEach, expect, it, vi } from 'vitest'
 import fs from 'node:fs/promises'
+import type { Stats } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
-const fixture = vi.hoisted(() => ({ watch: vi.fn(), close: vi.fn() }))
+const fixture = vi.hoisted(() => ({
+  watch: vi.fn(),
+  close: vi.fn(),
+  metadata: vi.fn<(file: string) => Promise<Stats> | undefined>()
+}))
 vi.mock('node:fs', async (original) => ({
   ...(await original<typeof import('node:fs')>()),
   watch: fixture.watch
@@ -16,6 +21,8 @@ vi.mock('node:fs/promises', async (original) => {
     // Filesystem timestamps can lag the process clock. Keep real file identity
     // and mutations, while deterministically reproducing the clock boundary.
     lstat: async (file: string) => {
+      const simulated = fixture.metadata(file)
+      if (simulated) return simulated
       const stat = await actual.lstat(file)
       stat.ctimeMs -= 60_000
       stat.mtimeMs -= 60_000
@@ -33,6 +40,7 @@ afterEach(async () => {
   vi.useRealTimers()
   if (directory) await fs.rm(directory, { recursive: true, force: true })
   watcher = undefined
+  fixture.metadata.mockReset()
   vi.clearAllMocks()
 })
 
@@ -194,4 +202,156 @@ it('allows a failed native subscription to be retried for the same workspace', a
   } finally {
     await service.close()
   }
+})
+
+it('bounds a large snapshot and handles directory events without walking the tree again', async () => {
+  directory = await fs.mkdtemp(path.join(os.tmpdir(), 'native-watch-budget-'))
+  const source = path.join(directory, 'src')
+  await fs.mkdir(source)
+  for (const name of ['a', 'b', 'c']) await fs.writeFile(path.join(source, name), 'before')
+  fixture.watch.mockReturnValue({ on: vi.fn(), close: fixture.close })
+  const ignored = vi.fn((file: string) => file.endsWith('.ignored'))
+  let changed!: () => void
+  const event = new Promise<void>((resolve) => {
+    changed = resolve
+  })
+  watcher = watchNativeWorkspace(directory, ignored, changed, vi.fn(), true, { snapshotLimit: 2 })
+  await watcher.ready
+  expect(ignored).toHaveBeenCalledTimes(1)
+  expect(fixture.watch).toHaveBeenCalledWith(directory, { recursive: true }, expect.any(Function))
+  ignored.mockClear()
+  const emit = fixture.watch.mock.calls.at(-1)![2]
+  vi.useFakeTimers()
+  await fs.writeFile(path.join(source, 'c'), 'edited')
+  emit('change', 'src')
+  await vi.advanceTimersByTimeAsync(250)
+  await event
+  expect(ignored.mock.calls.every(([file]) => file === source)).toBe(true)
+})
+
+async function startLarge() {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'native-watch-live-'))
+  directory = root
+  const target = path.join(root, 'target.ts')
+  await fs.writeFile(target, 'first')
+  const first = await fs.stat(target)
+  await fs.writeFile(target, 'second edit')
+  const second = await fs.stat(target)
+  await fs.mkdir(path.join(root, 'nested'))
+  await fs.writeFile(path.join(root, 'another.ts'), 'other')
+  fixture.watch.mockReturnValue({ on: vi.fn(), close: fixture.close })
+  const changed = vi.fn()
+  const ignored = (file: string, directory?: boolean) =>
+    file.endsWith('.ignored') || (file.endsWith('directory-only') && directory !== false)
+  watcher = watchNativeWorkspace(root, ignored, changed, vi.fn(), true, { snapshotLimit: 2 })
+  await watcher.ready
+  // After startup, decouple native delivery from disk timing. Fake timers can
+  // now flush each batch including its metadata promises deterministically.
+  fixture.metadata.mockResolvedValue(first)
+  const emit = (name: string | null) => fixture.watch.mock.calls.at(-1)![2]('change', name)
+  vi.useFakeTimers()
+  return { changed, emit, second }
+}
+
+it('deduplicates repeated file events after overflow and still delivers edits and removals', async () => {
+  const { changed, emit, second } = await startLarge()
+  const report = async () => {
+    emit('target.ts')
+    await vi.advanceTimersByTimeAsync(250)
+  }
+  await report()
+  await report()
+  expect(changed).toHaveBeenCalledOnce()
+  fixture.metadata.mockResolvedValue(second)
+  await report()
+  expect(changed).toHaveBeenCalledTimes(2)
+  fixture.metadata.mockRejectedValue(Object.assign(new Error('gone'), { code: 'ENOENT' }))
+  await report()
+  await report()
+  expect(changed).toHaveBeenCalledTimes(3)
+  fixture.metadata.mockResolvedValue(second)
+  await report()
+  expect(changed).toHaveBeenCalledTimes(4)
+})
+
+it('keeps large event batches bounded and coalesces missing names and path bursts', async () => {
+  const { changed, emit } = await startLarge()
+  for (let n = 0; n < 1000; n++) emit('file-' + n)
+  await vi.advanceTimersByTimeAsync(250)
+  expect(changed).toHaveBeenCalledOnce()
+  expect(fixture.metadata.mock.calls.length).toBeLessThan(1000)
+  for (let n = 0; n < 10; n++) {
+    emit(null)
+    emit('target.ts')
+  }
+  await vi.advanceTimersByTimeAsync(250)
+  expect(changed).toHaveBeenCalledTimes(2)
+})
+
+it('delivers during continuous activity and stops after the trailing change', async () => {
+  const { changed, emit } = await startLarge()
+  for (let n = 0; n < 12; n++) {
+    emit('file-' + n)
+    await vi.advanceTimersByTimeAsync(100)
+  }
+  expect(changed).toHaveBeenCalledOnce()
+  await vi.advanceTimersByTimeAsync(250)
+  expect(changed).toHaveBeenCalledTimes(2)
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+it('checks directory-only ignores against actual file types and rejects out-of-scope paths', async () => {
+  const { changed, emit } = await startLarge()
+  emit('private.ignored')
+  emit('../escape.ts')
+  emit('dir/'.repeat(13) + 'too-deep.ts')
+  await vi.advanceTimersByTimeAsync(250)
+  expect(changed).not.toHaveBeenCalled()
+  emit('directory-only')
+  await vi.advanceTimersByTimeAsync(250)
+  expect(changed).toHaveBeenCalledOnce()
+})
+
+it('keeps the first parent-only change when a small root grows beyond the snapshot budget', async () => {
+  directory = await fs.mkdtemp(path.join(os.tmpdir(), 'native-watch-grow-'))
+  const source = path.join(directory, 'src')
+  await fs.mkdir(source)
+  fixture.watch.mockReturnValue({ on: vi.fn(), close: fixture.close })
+  let notify!: () => void
+  const delivery = new Promise<void>((resolve) => {
+    notify = resolve
+  })
+  watcher = watchNativeWorkspace(directory, () => false, notify, vi.fn(), true, {
+    snapshotLimit: 2
+  })
+  await watcher.ready
+  for (const name of ['a', 'b', 'c']) await fs.writeFile(path.join(source, name), 'after')
+  vi.useFakeTimers()
+  fixture.watch.mock.calls.at(-1)![2]('change', 'src')
+  await vi.advanceTimersByTimeAsync(250)
+  await delivery
+})
+
+it('keeps shallow roots shallow even after overflow and retains a rename within a batch', async () => {
+  directory = await fs.mkdtemp(path.join(os.tmpdir(), 'native-watch-home-'))
+  const project = path.join(directory, 'project')
+  await fs.mkdir(project)
+  await fs.writeFile(path.join(directory, 'other'), 'local')
+  fixture.watch.mockReturnValue({ on: vi.fn(), close: fixture.close })
+  const changed = vi.fn()
+  watcher = watchNativeWorkspace(directory, () => false, changed, vi.fn(), false, {
+    snapshotLimit: 1
+  })
+  await watcher.ready
+  fixture.metadata.mockResolvedValue(await fs.stat(project))
+  const emit = fixture.watch.mock.calls.at(-1)![2]
+  vi.useFakeTimers()
+  emit('change', 'project')
+  emit('change', 'project/ignored.ts')
+  await vi.advanceTimersByTimeAsync(250)
+  expect(changed).not.toHaveBeenCalled()
+  emit('rename', 'project')
+  emit('change', 'project')
+  await vi.advanceTimersByTimeAsync(250)
+  expect(changed).toHaveBeenCalledOnce()
 })

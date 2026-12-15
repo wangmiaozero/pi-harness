@@ -7,6 +7,7 @@ import { computeSessionTotalActiveMs, entryToUiMessage, SessionService } from '.
 import type { PiSessionInfoLike } from '../agent/pi-sdk'
 import type { SessionIndex } from './session-index-client'
 import type { SessionEntry } from '@shared/types/workspace'
+import * as metadata from './session-metadata'
 import * as piSdk from '../agent/pi-sdk'
 
 function session(id: string): PiSessionInfoLike {
@@ -153,11 +154,9 @@ describe('SessionService background list', () => {
     expect(index.close).toHaveBeenCalledTimes(1)
   })
 
-  it('keeps the existing Native reader when a worker cannot start', async () => {
-    const listAll = vi.fn().mockResolvedValue([session('fallback')])
-    const sdk = vi.spyOn(piSdk, 'loadPiCodingAgent').mockResolvedValue({
-      SessionManager: { listAll }
-    } as unknown as piSdk.PiCodingAgentModule)
+  it('uses the same metadata reader when a worker cannot start', async () => {
+    const reader = vi.spyOn(metadata, 'listSessionMetadata').mockResolvedValue([session('fallback')])
+    const sdk = vi.spyOn(piSdk, 'loadPiCodingAgent').mockResolvedValue({} as piSdk.PiCodingAgentModule)
     try {
       const service = indexedService({
         list: vi.fn().mockRejectedValue(new Error('Worker unavailable')),
@@ -165,9 +164,10 @@ describe('SessionService background list', () => {
       })
       const data = await service.list()
       expect(data[0]).toMatchObject({ id: 'fallback', firstMessage: 'Native preview' })
-      expect(listAll).toHaveBeenCalledTimes(1)
+      expect(reader).toHaveBeenCalledTimes(1)
       expect(await service.resolveIdByPath(session('fallback').path)).toBe('fallback')
     } finally {
+      reader.mockRestore()
       sdk.mockRestore()
     }
   })

@@ -2,6 +2,21 @@
 
 Release notes describe user-visible additions and fixes.
 
+## 2.4.38 — 2026-12-15
+
+### Fixed
+
+#### Workspace
+
+- Reduced CPU and memory use when opening or returning to Home with large projects or long conversation histories.
+- Expanded folders now show files added or removed outside the app without a manual refresh.
+- On macOS, large projects now refresh more reliably during bursts of file changes.
+
+#### Conversations
+
+- Older conversations with missing or invalid dates now appear in the conversation list.
+- Conversations with matching timestamps keep their order when the list refreshes.
+
 ## 2.4.37 — 2026-12-15
 
 ### Fixed

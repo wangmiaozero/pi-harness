@@ -175,7 +175,9 @@ describe.each(process.platform === 'darwin' ? macBackends : [process.platform])(
         directory = await mkdtemp(path.join(tmpdir(), 'workspace-assets-'))
         const assets = path.join(directory, 'resources', 'petpacks')
         await mkdir(assets, { recursive: true })
-        for (let batch = 0; batch < 32; batch++)
+        // Exceed the macOS snapshot budget and verify real recursive delivery.
+        const batches = platform === 'darwin' ? 65 : 32
+        for (let batch = 0; batch < batches; batch++)
           await Promise.all(
             Array.from({ length: 64 }, (_, index) =>
               writeFile(path.join(assets, `${batch * 64 + index}.webp`), 'fixture')
