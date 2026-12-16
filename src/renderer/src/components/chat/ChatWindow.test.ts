@@ -70,16 +70,16 @@ it.each([
       }
       composer.vm.$emit('send', null, 'plan')
       await flushPromises()
-      expect(send).toHaveBeenCalledWith(
+      expect(send).toHaveBeenCalledWith({
         sessionId,
-        null,
-        expect.stringContaining('[Mode: plan]'),
-        effective,
+        cwd: null,
+        message: expect.stringContaining('[Mode: plan]'),
+        preset: effective,
         images,
-        'Inspect this project',
-        'auto',
-        'steer'
-      )
+        displayMessage: 'Inspect this project',
+        permissionMode: 'auto',
+        busyBehavior: 'steer'
+      })
     } finally {
       wrapper.unmount()
     }
@@ -121,16 +121,16 @@ it('queues the draft while a task runs and sends it after the task finishes', as
 
     agent.runningIds = []
     await flushPromises()
-    expect(send).toHaveBeenCalledWith(
-      'session-1',
-      null,
-      expect.stringContaining('[Mode: plan]'),
-      'read-only',
-      [],
-      'Then update the docs',
-      'auto',
-      'followUp'
-    )
+    expect(send).toHaveBeenCalledWith({
+      sessionId: 'session-1',
+      cwd: null,
+      message: expect.stringContaining('[Mode: plan]'),
+      preset: 'read-only',
+      images: [],
+      displayMessage: 'Then update the docs',
+      permissionMode: 'auto',
+      busyBehavior: 'followUp'
+    })
     expect(queue.itemsFor('session-1')).toEqual([])
   } finally {
     wrapper.unmount()

@@ -35,7 +35,7 @@ function setup() {
 }
 
 function sentTexts(send: ReturnType<typeof setup>['send']) {
-  return send.mock.calls.map((call) => [call[2], call[7]])
+  return send.mock.calls.map((call) => [call[0].message, call[0].busyBehavior])
 }
 
 describe('composer task queue', () => {
@@ -49,16 +49,16 @@ describe('composer task queue', () => {
     agent.runningIds = []
     await flushPromises()
     expect(sentTexts(send)).toEqual([['runtime:first', 'followUp']])
-    expect(send.mock.calls[0]).toEqual([
-      'session-1',
-      null,
-      'runtime:first',
-      'full',
-      [],
-      'first',
-      'auto',
-      'followUp'
-    ])
+    expect(send).toHaveBeenCalledWith({
+      sessionId: 'session-1',
+      cwd: null,
+      message: 'runtime:first',
+      preset: 'full',
+      images: [],
+      displayMessage: 'first',
+      permissionMode: 'auto',
+      busyBehavior: 'followUp'
+    })
     expect(queue.itemsFor('session-1').map((item) => item.draft.text)).toEqual(['second'])
 
     agent.runningIds = ['session-1']
