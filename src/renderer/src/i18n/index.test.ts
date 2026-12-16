@@ -1,9 +1,15 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { createI18n } from 'vue-i18n'
-import { messages } from './index'
+import { i18n, messages } from './index'
 import { MARKET_PACKAGE_DESCRIPTION_KEYS } from './marketplace'
+import { IMAGE_ERROR_CODE_LIST, IMAGE_ERROR_CODES } from '@shared/workspace/image-error-codes'
+import {
+  MAX_ATTACHED_IMAGES,
+  MAX_ATTACHED_IMAGE_BYTES
+} from '@shared/workspace/image-attachments'
+import { imageErrorMessage } from '@renderer/features/image-studio/image-errors'
 
 function leafPaths(tree: Record<string, unknown>, prefix = ''): string[] {
   return Object.entries(tree).flatMap(([key, value]) => {
@@ -26,6 +32,50 @@ describe('localized copy', () => {
     for (const locale of Object.keys(messages) as Array<keyof typeof messages>) {
       expect(leafPaths(messages[locale]).sort()).toEqual(english)
     }
+  })
+
+  it('defines every image error code in every locale', () => {
+    for (const locale of Object.keys(messages) as Array<keyof typeof messages>) {
+      const paths = new Set(leafPaths(messages[locale]))
+      const missing = IMAGE_ERROR_CODE_LIST.filter(
+        (code) => !paths.has(`imageOptions.${code}`)
+      )
+      expect(missing).toEqual([])
+    }
+  })
+
+  it('keeps the English chat validation copy identical to the main-process messages', () => {
+    const english = createI18n({ legacy: false, locale: 'en-US', messages })
+    expect(english.global.t('imageOptions.imagesNotArray')).toBe('images must be an array')
+    expect(english.global.t('imageOptions.tooManyImages', { limit: MAX_ATTACHED_IMAGES })).toBe(
+      `A message can include at most ${MAX_ATTACHED_IMAGES} images`
+    )
+    expect(english.global.t('imageOptions.notAnImage')).toBe('Each attachment must be an image')
+    expect(
+      english.global.t('imageOptions.invalidImageData', {
+        maxMb: MAX_ATTACHED_IMAGE_BYTES / 1024 / 1024
+      })
+    ).toBe(
+      `Each image must be valid base64 image data of ${MAX_ATTACHED_IMAGE_BYTES / 1024 / 1024}MB or smaller`
+    )
+    expect(english.global.t('imageOptions.modelUnsupported', { model: 'provider/model' })).toBe(
+      'Model does not support image input: provider/model'
+    )
+  })
+
+  it('falls back to the original English text when a code has no message key', () => {
+    const te = vi.spyOn(i18n.global, 'te').mockReturnValue(false)
+    expect(
+      imageErrorMessage(
+        {
+          code: 'AGENT_ERROR',
+          message: 'RAW PROBE TEXT',
+          details: { imageError: IMAGE_ERROR_CODES.noEdit }
+        },
+        'fixture-model'
+      )
+    ).toBe('RAW PROBE TEXT')
+    te.mockRestore()
   })
 
   it('does not ship empty localized messages', () => {

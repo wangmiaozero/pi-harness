@@ -213,7 +213,8 @@ describe('ProviderService image models', () => {
 
   function imageService(
     chatModels: string[] = [],
-    baseUrl = 'https://api.stepfun.com/step_plan/v1'
+    baseUrl = 'https://api.stepfun.com/step_plan/v1',
+    providerOverrides: Partial<PiProviderConfig> = {}
   ) {
     const config = {
       read: vi.fn(async () => ({
@@ -226,7 +227,8 @@ describe('ProviderService image models', () => {
               models: [
                 { id: 'step-image-edit-2', name: 'Step Image Edit 2' },
                 ...chatModels.map((id) => ({ id, name: id }))
-              ]
+              ],
+              ...providerOverrides
             }
           }
         },
@@ -710,6 +712,125 @@ describe('ProviderService image models', () => {
         prompt: 'sky'
       })
     ).rejects.toMatchObject({ details: { imageError } })
+  })
+
+  it.each([
+    {
+      code: 'longPrompt',
+      service: () => imageService(),
+      request: {
+        providerKey: 'stepfun',
+        modelId: 'step-image-edit-2',
+        prompt: 'x'.repeat(8_001)
+      },
+      respond: () => Response.json({})
+    },
+    {
+      code: 'wrongMode',
+      service: () => imageService(),
+      request: {
+        providerKey: 'stepfun',
+        modelId: 'step-image-edit-2',
+        mode: 'svg' as const,
+        prompt: 'sky'
+      },
+      respond: () => Response.json({})
+    },
+    {
+      code: 'noEdit',
+      service: () => imageService(),
+      request: {
+        providerKey: 'stepfun',
+        modelId: 'dall-e-3',
+        prompt: 'a cat',
+        sourceImage: {
+          mimeType: 'image/png' as const,
+          base64: 'iVBORw==',
+          fileName: 'cat.png'
+        }
+      },
+      respond: () => Response.json({})
+    },
+    {
+      code: 'size',
+      service: () => imageService(),
+      request: {
+        providerKey: 'stepfun',
+        modelId: 'gpt-image-1.5',
+        prompt: 'a cat',
+        size: '2160x3840' as const
+      },
+      respond: () => Response.json({})
+    },
+    {
+      code: 'missingKey',
+      service: () => imageService([], undefined, { apiKey: '$PI_TEST_MISSING_KEY' }),
+      request: { providerKey: 'stepfun', modelId: 'step-image-edit-2', prompt: 'a cat' },
+      respond: () => Response.json({})
+    },
+    {
+      code: 'provider',
+      service: () => imageService(),
+      request: { providerKey: 'stepfun', modelId: 'step-image-edit-2', prompt: 'a cat' },
+      respond: () => new Response('upstream exploded', { status: 400 })
+    },
+    {
+      code: 'noImage',
+      service: () => imageService(),
+      request: { providerKey: 'stepfun', modelId: 'step-image-edit-2', prompt: 'a cat' },
+      respond: () => Response.json({})
+    },
+    {
+      code: 'tooLarge',
+      service: () => imageService(['step-3.7-flash'], 'https://chat.test/v1'),
+      request: {
+        providerKey: 'stepfun',
+        modelId: 'step-image-edit-2',
+        prompt: 'a cat',
+        promptModel: { providerKey: 'stepfun', modelId: 'step-3.7-flash' }
+      },
+      respond: () => new Response('x'.repeat(2_000_001))
+    },
+    {
+      code: 'timeout',
+      service: () => imageService(),
+      request: { providerKey: 'stepfun', modelId: 'step-image-edit-2', prompt: 'a cat' },
+      respond: () => Promise.reject(Object.assign(new Error('aborted'), { name: 'AbortError' }))
+    },
+    {
+      code: 'connection',
+      service: () => imageService(),
+      request: { providerKey: 'stepfun', modelId: 'step-image-edit-2', prompt: 'a cat' },
+      respond: () => Promise.reject(new TypeError('fetch failed'))
+    },
+    {
+      code: 'svgFailed',
+      service: () => imageService(['step-3.7-flash']),
+      request: {
+        providerKey: 'stepfun',
+        modelId: 'step-3.7-flash',
+        mode: 'svg' as const,
+        prompt: 'sky'
+      },
+      respond: () => Promise.reject(new TypeError('fetch failed'))
+    },
+    {
+      code: 'optimizeFailed',
+      service: () => imageService(['step-3.7-flash'], 'https://chat.test/v1'),
+      request: {
+        providerKey: 'stepfun',
+        modelId: 'step-image-edit-2',
+        prompt: 'a cat',
+        promptModel: { providerKey: 'stepfun', modelId: 'step-3.7-flash' }
+      },
+      respond: () =>
+        Response.json({ choices: [{ finish_reason: 'length', message: { content: 'x' } }] })
+    }
+  ])('reports details.imageError for $code', async ({ code, service, request, respond }) => {
+    vi.stubGlobal('fetch', vi.fn(respond))
+    await expect(service().invokeImageModel(request)).rejects.toMatchObject({
+      details: { imageError: code }
+    })
   })
 
   it('requires explicit SVG mode, a matching model, and a configured text-only optimizer', async () => {

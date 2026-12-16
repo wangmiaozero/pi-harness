@@ -575,7 +575,7 @@ export class PiRpcRuntime implements HarnessAdapter {
     if (this.closing || this.maintenance || this.runtimes.isChanging())
       throw new AgentError('Wait for runtime maintenance to finish')
     const error = validateAgentImages(options.images)
-    if (error) throw new AgentError(error)
+    if (error) throw new AgentError(error.message, error.details)
     const live = await this.require(id)
     if (live.slashCommand) throw new AgentError('Wait for the command to finish')
     const wasBusy = live.busy
@@ -1008,7 +1008,7 @@ export class PiRpcRuntime implements HarnessAdapter {
       case 'follow_up': {
         if (live.slashCommand) throw new AgentError('Wait for the command to finish')
         const error = validateAgentImages(command.images)
-        if (error) throw new AgentError(error)
+        if (error) throw new AgentError(error.message, error.details)
         return live.client.request({
           type: command.type,
           message: String(command.message ?? ''),

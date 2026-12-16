@@ -59,7 +59,12 @@ export const imageOptions = {
     tooLarge: 'The response is too large. Simplify the request.',
     filtered: 'The provider filtered this request.',
     timeout: 'The image request timed out. Check your connection.',
-    provider: 'Request to {model} failed (HTTP {status}). {detail}'
+    provider: 'Request to {model} failed (HTTP {status}). {detail}',
+    imagesNotArray: 'images must be an array',
+    tooManyImages: 'A message can include at most 10 images',
+    notAnImage: 'Each attachment must be an image',
+    invalidImageData: 'Each image must be valid base64 image data of 10MB or smaller',
+    modelUnsupported: 'Model does not support image input: {model}'
   },
   'zh-CN': {
     customMode: '自定义',
@@ -118,7 +123,12 @@ export const imageOptions = {
     tooLarge: '返回内容过大，请简化要求。',
     filtered: '提供商已过滤本次请求。',
     timeout: '图像请求超时，请检查网络连接。',
-    provider: '{model} 请求失败（HTTP {status}）。{detail}'
+    provider: '{model} 请求失败（HTTP {status}）。{detail}',
+    imagesNotArray: '图片附件格式不正确，请重新选择图片。',
+    tooManyImages: '一条消息最多只能包含 {limit} 张图片。',
+    notAnImage: '每个附件都必须是图片。',
+    invalidImageData: '每张图片必须是有效的 base64 图片数据，且不超过 {maxMb}MB。',
+    modelUnsupported: '所选模型不支持图片输入：{model}。'
   },
   'zh-TW': {
     customMode: '自訂',
@@ -177,7 +187,12 @@ export const imageOptions = {
     tooLarge: '傳回內容過大，請簡化要求。',
     filtered: '供應商已過濾本次請求。',
     timeout: '影像請求逾時，請檢查網路連線。',
-    provider: '{model} 請求失敗（HTTP {status}）。{detail}'
+    provider: '{model} 請求失敗（HTTP {status}）。{detail}',
+    imagesNotArray: '圖片附件格式不正確，請重新選擇圖片。',
+    tooManyImages: '一則訊息最多只能包含 {limit} 張圖片。',
+    notAnImage: '每個附件都必須是圖片。',
+    invalidImageData: '每張圖片必須是有效的 base64 圖片資料，且不超過 {maxMb}MB。',
+    modelUnsupported: '所選模型不支援圖片輸入：{model}。'
   },
   'ja-JP': {
     customMode: 'カスタム',
@@ -238,7 +253,12 @@ export const imageOptions = {
     tooLarge: '応答が大きすぎます。指示を簡単にしてください。',
     filtered: 'プロバイダーがリクエストをフィルタリングしました。',
     timeout: '画像リクエストがタイムアウトしました。接続を確認してください。',
-    provider: '{model} のリクエストが失敗しました（HTTP {status}）。{detail}'
+    provider: '{model} のリクエストが失敗しました（HTTP {status}）。{detail}',
+    imagesNotArray: '画像の添付形式が正しくありません。画像を選び直してください。',
+    tooManyImages: '1 つのメッセージに含められる画像は最大 {limit} 枚です。',
+    notAnImage: '各添付ファイルは画像である必要があります。',
+    invalidImageData: '各画像は有効な base64 画像データで、{maxMb}MB 以下である必要があります。',
+    modelUnsupported: '選択中のモデルは画像入力に対応していません：{model}。'
   },
   'ko-KR': {
     customMode: '사용자 지정',
@@ -298,7 +318,12 @@ export const imageOptions = {
     tooLarge: '응답이 너무 큽니다. 요청을 단순화하세요.',
     filtered: '제공자가 요청을 필터링했습니다.',
     timeout: '이미지 요청 시간이 초과되었습니다. 연결을 확인하세요.',
-    provider: '{model} 요청 실패(HTTP {status}). {detail}'
+    provider: '{model} 요청 실패(HTTP {status}). {detail}',
+    imagesNotArray: '이미지 첨부 형식이 올바르지 않습니다. 이미지를 다시 선택하세요.',
+    tooManyImages: '한 메시지에는 이미지를 최대 {limit}개까지 포함할 수 있습니다.',
+    notAnImage: '각 첨부 파일은 이미지여야 합니다.',
+    invalidImageData: '각 이미지는 유효한 base64 이미지 데이터여야 하며 {maxMb}MB 이하여야 합니다.',
+    modelUnsupported: '선택한 모델은 이미지 입력을 지원하지 않습니다: {model}'
   },
   'ru-RU': {
     customMode: 'Свой режим',
@@ -360,7 +385,13 @@ export const imageOptions = {
     tooLarge: 'Ответ слишком большой. Упростите запрос.',
     filtered: 'Запрос отклонён фильтром поставщика.',
     timeout: 'Время ожидания истекло. Проверьте соединение.',
-    provider: 'Ошибка запроса к {model} (HTTP {status}). {detail}'
+    provider: 'Ошибка запроса к {model} (HTTP {status}). {detail}',
+    imagesNotArray: 'Неверный формат вложенных изображений. Выберите изображения заново.',
+    tooManyImages: 'Сообщение может содержать не более {limit} изображений.',
+    notAnImage: 'Каждое вложение должно быть изображением.',
+    invalidImageData:
+      'Каждое изображение должно быть допустимыми данными base64 размером не более {maxMb} МБ.',
+    modelUnsupported: 'Выбранная модель не поддерживает ввод изображений: {model}'
   },
   'fr-FR': {
     customMode: 'Personnalisé',
@@ -423,7 +454,14 @@ export const imageOptions = {
     tooLarge: 'Réponse trop volumineuse. Simplifiez la demande.',
     filtered: 'Le fournisseur a filtré cette demande.',
     timeout: 'Délai dépassé. Vérifiez votre connexion.',
-    provider: 'Échec de la demande à {model} (HTTP {status}). {detail}'
+    provider: 'Échec de la demande à {model} (HTTP {status}). {detail}',
+    imagesNotArray:
+      'Le format des images jointes est incorrect. Sélectionnez à nouveau les images.',
+    tooManyImages: 'Un message peut contenir au maximum {limit} images.',
+    notAnImage: 'Chaque pièce jointe doit être une image.',
+    invalidImageData:
+      'Chaque image doit être des données d’image base64 valides de {maxMb} MB au maximum.',
+    modelUnsupported: 'Le modèle sélectionné n’accepte pas les images : {model}'
   },
   'de-DE': {
     customMode: 'Benutzerdefiniert',
@@ -487,6 +525,12 @@ export const imageOptions = {
     tooLarge: 'Die Antwort ist zu groß. Vereinfache die Anfrage.',
     filtered: 'Der Anbieter hat diese Anfrage gefiltert.',
     timeout: 'Zeitüberschreitung bei der Bildanfrage. Prüfe die Verbindung.',
-    provider: 'Anfrage an {model} fehlgeschlagen (HTTP {status}). {detail}'
+    provider: 'Anfrage an {model} fehlgeschlagen (HTTP {status}). {detail}',
+    imagesNotArray: 'Die Anhänge haben ein ungültiges Format. Wähle die Bilder erneut aus.',
+    tooManyImages: 'Eine Nachricht kann höchstens {limit} Bilder enthalten.',
+    notAnImage: 'Jeder Anhang muss ein Bild sein.',
+    invalidImageData:
+      'Jedes Bild muss gültige Base64-Bilddaten mit höchstens {maxMb}MB enthalten.',
+    modelUnsupported: 'Das ausgewählte Modell unterstützt keine Bildeingabe: {model}'
   }
 } satisfies Record<AppLocale, Record<string, string>>
