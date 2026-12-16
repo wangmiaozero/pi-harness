@@ -145,7 +145,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-15
+          - &macos-arm64
+            os: macos-15
             platform: darwin
             arch: arm64
             experimental: false
@@ -221,10 +222,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-15
-            platform: darwin
-            arch: arm64
-            experimental: false
           - os: macos-15-intel
             platform: darwin
             arch: x64
@@ -259,7 +256,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup-native-toolchain
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - &package-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             .runtime-cache
@@ -274,7 +272,8 @@ jobs:
       - name: Build, extract and execute Linux AppImages
         if: runner.os == 'Linux'
         run: xvfb-run -a pnpm release:package
-      - uses: ./.github/actions/upload-artifact-retry
+      - &upload-packages
+        uses: ./.github/actions/upload-artifact-retry
         if: success()
         with:
           name: packages-${{ matrix.platform }}-${{ matrix.arch }}
@@ -283,7 +282,8 @@ jobs:
           # Installers are already compressed; avoid another expensive archive pass.
           compression-level: 0
           if-no-files-found: error
-      - uses: ./.github/actions/upload-artifact-retry
+      - &upload-install-validation
+        uses: ./.github/actions/upload-artifact-retry
         if: always()
         with:
           name: validation-${{ matrix.platform }}-${{ matrix.arch }}
@@ -301,10 +301,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-15
-            platform: darwin
-            arch: arm64
-            experimental: false
           - os: macos-15-intel
             platform: darwin
             arch: x64
@@ -359,7 +355,8 @@ jobs:
       - name: AppImage manual upgrade and retained user profile
         if: runner.os == 'Linux'
         run: xvfb-run -a pnpm release:test-upgrade
-      - uses: ./.github/actions/upload-artifact-retry
+      - &upload-upgrade-validation
+        uses: ./.github/actions/upload-artifact-retry
         if: always()
         with:
           name: update-upgrade-${{ matrix.platform }}-${{ matrix.arch }}
@@ -369,6 +366,78 @@ jobs:
             out/update-validation/${{ matrix.platform }}-${{ matrix.arch }}/*.log
             out/update-validation/${{ matrix.platform }}-${{ matrix.arch }}/playwright-*/
           if-no-files-found: warn
+
+  # One hosted Mac allocation for both installer checks. Keep native tests on
+  # their own VM and run the independent upgrade check even if packaging fails.
+  macos-arm64-install-upgrade:
+    name: Installed community packages and signed manual upgrade (darwin-arm64)
+    needs: native-regressions
+    if: ${{ !cancelled() }}
+    strategy:
+      matrix:
+        include:
+          - *macos-arm64
+    runs-on: ${{ matrix.os }}
+    # Retain the two 90-minute budgets. A phase timeout must fail the job.
+    timeout-minutes: 180
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      CSC_FOR_PULL_REQUEST: 'true'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: toolchain
+        uses: ./.github/actions/setup-native-toolchain
+      - name: Require successful native regressions before packaging
+        if: needs.native-regressions.result != 'success'
+        run: |
+          echo "::error::Native regressions did not pass. Only the independent upgrade check can run."
+          exit 1
+      - *package-cache
+      # The Pi RPC bridge opens a Unix socket under TMPDIR. Use a short,
+      # private directory per phase regardless of the runner workspace path.
+      - name: Build, install and execute
+        timeout-minutes: 90
+        shell: bash
+        env:
+          PI_HARNESS_EXPECTED_ARCH: ${{ matrix.arch }}
+          PI_HARNESS_RELEASE_CHANNEL: community
+        run: |
+          TMPDIR=$(mktemp -d /private/tmp/pi-pkg.XXXXXX)
+          export TMPDIR
+          pnpm install --frozen-lockfile
+          pnpm release:package
+      - *upload-packages
+      - *upload-install-validation
+
+      # Upload first. A clean checkout removes ignored outputs, installed
+      # dependencies and runtimes before building the upgrade fixtures.
+      - name: Start the upgrade check from a clean checkout
+        id: upgrade_checkout
+        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          clean: true
+          persist-credentials: false
+      - name: Signed fixture download, cancellation/resume and real manual upgrade
+        if: ${{ !cancelled() && steps.upgrade_checkout.outcome == 'success' }}
+        timeout-minutes: 90
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          state=$(git status --porcelain --ignored -- out release node_modules resources/runtimes test-results)
+          if [ -n "$state" ]; then
+            echo "::error::The upgrade workspace contains files from the package check."
+            exit 1
+          fi
+          TMPDIR=$(mktemp -d /private/tmp/pi-upgrade.XXXXXX)
+          export TMPDIR
+          pnpm install --frozen-lockfile
+          pnpm security:node --source-only
+          pnpm runtime:prepare
+          pnpm release:test-upgrade
+      - *upload-upgrade-validation
 
   performance:
     name: Desktop performance samples
