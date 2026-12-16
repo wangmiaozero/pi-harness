@@ -654,7 +654,7 @@ export const useAgentStore = defineStore('agent', () => {
       }
       return sessionId
     } catch (e) {
-      error.value = getErrorMessage(e)
+      error.value = imageErrorMessage(e, state.value?.model?.id ?? '')
       optimisticUserMessages.delete(optimistic)
       messages.value = messages.value.filter((message) => message !== optimistic)
       if (createdSessionId) {
