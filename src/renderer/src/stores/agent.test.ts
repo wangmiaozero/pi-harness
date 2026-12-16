@@ -1742,7 +1742,7 @@ describe('chat image validation error copy', () => {
       }
     } as unknown as PiSwitchAPI
     const agent = useAgentStore()
-    await agent.send('session-1', '/code/project', 'hello', 'default')
+    await agent.send({ sessionId: 'session-1', cwd: '/code/project', message: 'hello', preset: 'default' })
     return agent.error
   }
 
