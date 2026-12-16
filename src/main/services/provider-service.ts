@@ -55,6 +55,7 @@ import { isLocalOllamaEndpoint } from '@shared/providers/local-ollama'
 import type { ConnectionTestResult } from '@shared/ipc/api-types'
 import type { ImageModelRequest, ImageModelResult } from '@shared/ipc/api-types'
 import { imageModelRequestSchema } from '@shared/schemas/domain'
+import { IMAGE_ERROR_CODES } from '@shared/workspace/image-error-codes'
 import {
   canOptimizeImagePrompt,
   imageCapabilities,
@@ -1013,7 +1014,7 @@ export class ProviderService {
       if (
         parsed.error.issues.some((issue) => issue.path[0] === 'prompt' && issue.code === 'too_big')
       ) {
-        throw new ValidationError('Prompt too long', { imageError: 'longPrompt' })
+        throw new ValidationError('Prompt too long', { imageError: IMAGE_ERROR_CODES.longPrompt })
       }
       throw new ValidationError('Invalid image model request', { issues: parsed.error.issues })
     }
@@ -1040,11 +1041,13 @@ export class ProviderService {
     const gptImage = caps.mask
     if ((input.mode === 'svg') !== (caps.route === 'svg')) {
       throw new ValidationError('Choose an image model or switch to SVG mode', {
-        imageError: 'wrongMode'
+        imageError: IMAGE_ERROR_CODES.wrongMode
       })
     }
     if (input.sourceImage && caps.edit === 'unsupported') {
-      throw new ValidationError('This model cannot edit images', { imageError: 'noEdit' })
+      throw new ValidationError('This model cannot edit images', {
+        imageError: IMAGE_ERROR_CODES.noEdit
+      })
     }
     if (
       input.size &&
@@ -1052,7 +1055,7 @@ export class ProviderService {
       !caps.sizes.includes(input.size) &&
       input.size !== DEFAULT_COMPATIBLE_IMAGE_SIZE
     ) {
-      throw new ValidationError('Unsupported image size', { imageError: 'size' })
+      throw new ValidationError('Unsupported image size', { imageError: IMAGE_ERROR_CODES.size })
     }
     if (input.quality && !caps.quality) {
       throw new ValidationError('This image model uses its default quality')
@@ -1073,7 +1076,7 @@ export class ProviderService {
         input.sourceImage
       )
       if (/<svg\b/i.test(generated) && !/<\/svg>/i.test(generated)) {
-        throw new ValidationError('Incomplete SVG', { imageError: 'truncated' })
+        throw new ValidationError('Incomplete SVG', { imageError: IMAGE_ERROR_CODES.truncated })
       }
       try {
         const svg = sanitizeGeneratedSvg(generated, width, height)
@@ -1085,7 +1088,7 @@ export class ProviderService {
           fallbackKind: 'svg'
         }
       } catch {
-        throw new ValidationError('Invalid SVG', { imageError: 'invalidSvg' })
+        throw new ValidationError('Invalid SVG', { imageError: IMAGE_ERROR_CODES.invalidSvg })
       }
     }
 
@@ -1094,7 +1097,7 @@ export class ProviderService {
     if (!apiKey && provider.apiKey) {
       throw new ValidationError(
         'No API key resolved for this provider. Re-enter the key and save.',
-        { imageError: 'missingKey', modelId: input.modelId }
+        { imageError: IMAGE_ERROR_CODES.missingKey, modelId: input.modelId }
       )
     }
 
@@ -1109,7 +1112,9 @@ export class ProviderService {
       if (cancellation?.aborted) throw imageCancelled()
       const combined = input.prompt + '\n\n' + details
       if (combined.length > 8000) {
-        throw new ValidationError('Optimized prompt too long', { imageError: 'longPrompt' })
+        throw new ValidationError('Optimized prompt too long', {
+          imageError: IMAGE_ERROR_CODES.longPrompt
+        })
       }
       input.prompt = combined
     }
@@ -1203,19 +1208,25 @@ export class ProviderService {
           const message = detail
             ? `Image request failed${attempts} (HTTP ${response.status}): ${detail}`
             : `Image request failed${attempts} (HTTP ${response.status})`
-          const info = { imageError: 'provider', status: response.status, detail }
+          const info = {
+            imageError: IMAGE_ERROR_CODES.provider,
+            status: response.status,
+            detail
+          }
           if (isRetryableImageFailure(response.status, text)) throw new NetworkError(message, info)
           throw new ValidationError(message, info)
         }
         if (text.length > 40_000_000)
-          throw new ValidationError('Image response is too large', { imageError: 'tooLarge' })
+          throw new ValidationError('Image response is too large', {
+            imageError: IMAGE_ERROR_CODES.tooLarge
+          })
 
         let payload: unknown
         try {
           payload = JSON.parse(text)
         } catch {
           throw new ValidationError('Image endpoint returned invalid JSON', {
-            imageError: 'noImage'
+            imageError: IMAGE_ERROR_CODES.noImage
           })
         }
         const item = parseImage(payload)
@@ -1229,7 +1240,7 @@ export class ProviderService {
         }
         if (!item.url)
           throw new ValidationError('Image endpoint returned no image data', {
-            imageError: 'noImage'
+            imageError: IMAGE_ERROR_CODES.noImage
           })
         const remote = await fetchImageResult(item.url, controller.signal)
         return { ...remote, revisedPrompt: item.revisedPrompt }
@@ -1238,11 +1249,13 @@ export class ProviderService {
     } catch (error) {
       if (cancellation?.aborted) throw imageCancelled()
       if ((error as Error).name === 'AbortError')
-        throw new ValidationError('Image request timed out', { imageError: 'timeout' })
+        throw new ValidationError('Image request timed out', {
+          imageError: IMAGE_ERROR_CODES.timeout
+        })
       if (error instanceof ValidationError || error instanceof NetworkError) throw error
       throw new ValidationError(
         `Image request failed: ${redactSecretText((error as Error).message)}`,
-        { imageError: 'connection', modelId: input.modelId }
+        { imageError: IMAGE_ERROR_CODES.connection, modelId: input.modelId }
       )
     } finally {
       clearTimeout(timer)
@@ -1265,7 +1278,9 @@ export class ProviderService {
       !canOptimizeImagePrompt(target.model.id, target.protocol, target.provider.baseUrl) ||
       (svg && !isChatImageModel(target.model.id))
     ) {
-      throw new ValidationError('Select a configured chat model', { imageError: 'wrongMode' })
+      throw new ValidationError('Select a configured chat model', {
+        imageError: IMAGE_ERROR_CODES.wrongMode
+      })
     }
     const { provider, model, raw } = target
     const modelId = model.id
@@ -1276,7 +1291,7 @@ export class ProviderService {
     const apiKey = await resolveCredentialForTest(provider, raw.apiKey, cancellation)
     if (!apiKey && provider.apiKey) {
       throw new ValidationError('No API key resolved for this provider', {
-        imageError: 'missingKey',
+        imageError: IMAGE_ERROR_CODES.missingKey,
         modelId
       })
     }
@@ -1328,38 +1343,40 @@ export class ProviderService {
       if (cancellation?.aborted) throw imageCancelled()
       if (!response.ok) {
         throw new ValidationError('Chat request failed', {
-          imageError: 'provider',
+          imageError: IMAGE_ERROR_CODES.provider,
           status: response.status,
           detail: summarizeErrorBody(text),
           modelId
         })
       }
       if (text.length > 2_000_000)
-        throw new ValidationError('Chat response too large', { imageError: 'tooLarge' })
+        throw new ValidationError('Chat response too large', {
+          imageError: IMAGE_ERROR_CODES.tooLarge
+        })
       const payload = JSON.parse(text) as unknown
       const choices = asRecord(payload)?.choices
       const reason = Array.isArray(choices) ? asRecord(choices[0])?.finish_reason : null
       if (reason === 'length' || reason === 'max_tokens') {
         throw new ValidationError('Model output truncated', {
-          imageError: svg ? 'truncated' : 'optimizeFailed'
+          imageError: svg ? IMAGE_ERROR_CODES.truncated : IMAGE_ERROR_CODES.optimizeFailed
         })
       }
       if (reason === 'content_filter')
-        throw new ValidationError('Output filtered', { imageError: 'filtered' })
+        throw new ValidationError('Output filtered', { imageError: IMAGE_ERROR_CODES.filtered })
       const generated = extractChatCompletionText(payload, svg)
       if (!generated || (!svg && /<svg\b/i.test(generated))) {
         throw new ValidationError('Missing output', {
-          imageError: svg ? 'invalidSvg' : 'optimizeFailed'
+          imageError: svg ? IMAGE_ERROR_CODES.invalidSvg : IMAGE_ERROR_CODES.optimizeFailed
         })
       }
       return generated
     } catch (error) {
       if (cancellation?.aborted) throw imageCancelled()
       if (controller.signal.aborted)
-        throw new ValidationError('Request timed out', { imageError: 'timeout' })
+        throw new ValidationError('Request timed out', { imageError: IMAGE_ERROR_CODES.timeout })
       if (error instanceof ValidationError) throw error
       throw new ValidationError('Chat request failed', {
-        imageError: svg ? 'svgFailed' : 'optimizeFailed'
+        imageError: svg ? IMAGE_ERROR_CODES.svgFailed : IMAGE_ERROR_CODES.optimizeFailed
       })
     } finally {
       clearTimeout(timer)

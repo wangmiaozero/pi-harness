@@ -9,6 +9,7 @@ import {
   type ImageStudioMode
 } from './modes'
 import { imageErrorMessage } from './image-errors'
+import { IMAGE_ERROR_CODES } from '@shared/workspace/image-error-codes'
 import { rasterizeSvgImageResult } from '@renderer/utils/svg-rasterize'
 import {
   createStudioImage,
@@ -149,13 +150,18 @@ export const useImageStudio = defineStore('image-studio', () => {
       await loadLibrary()
       if (activeRequestId !== requestId) return null
       if (input.prompt.length > 8000) {
-        error.value = imageErrorMessage({ details: { imageError: 'longPrompt' } }, input.modelId)
+        error.value = imageErrorMessage(
+          { details: { imageError: IMAGE_ERROR_CODES.longPrompt } },
+          input.modelId
+        )
         return null
       }
       const output = await callApi(() => getApi().models.invokeImage({ ...input, requestId }))
       if (activeRequestId !== requestId) return null
       const result = await rasterizeSvgImageResult(output, input.size).catch(() => {
-        throw Object.assign(new Error('Invalid SVG'), { details: { imageError: 'invalidSvg' } })
+        throw Object.assign(new Error('Invalid SVG'), {
+          details: { imageError: IMAGE_ERROR_CODES.invalidSvg }
+        })
       })
       if (activeRequestId !== requestId) return null
       const work = createStudioImage({

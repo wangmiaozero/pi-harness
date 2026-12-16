@@ -3,10 +3,14 @@ import { promptAgentSchema } from '../schemas/workspace'
 import {
   getBase64DecodedByteLength,
   isBase64ImageWithinLimits,
+  MAX_ATTACHED_IMAGE_BYTES,
   MAX_ATTACHED_IMAGES,
   stripImageMetadataSuffix,
   validateAgentImages
 } from './image-attachments'
+import { IMAGE_ERROR_CODES } from './image-error-codes'
+
+const MAX_ATTACHED_IMAGE_MB = MAX_ATTACHED_IMAGE_BYTES / 1024 / 1024
 
 describe('stripImageMetadataSuffix', () => {
   const suffix =
@@ -59,8 +63,55 @@ describe('image attachments', () => {
         }))
       }).success
     ).toBe(false)
-    expect(validateAgentImages([{ type: 'file', data: 'TQ==', mimeType: 'image/png' }])).toBe(
-      'Each attachment must be an image'
-    )
+  })
+})
+
+describe('agent image validation results', () => {
+  it('accepts absent images and valid image attachments', () => {
+    expect(validateAgentImages(undefined)).toBeNull()
+    expect(
+      validateAgentImages([{ type: 'image', data: 'TQ==', mimeType: 'image/png' }])
+    ).toBeNull()
+  })
+
+  it('returns a structural code while keeping the original English message', () => {
+    expect(validateAgentImages('not-an-array')).toEqual({
+      code: IMAGE_ERROR_CODES.imagesNotArray,
+      message: 'images must be an array',
+      details: { imageError: IMAGE_ERROR_CODES.imagesNotArray }
+    })
+    expect(
+      validateAgentImages(
+        Array.from({ length: MAX_ATTACHED_IMAGES + 1 }, () => ({
+          type: 'image',
+          data: 'TQ==',
+          mimeType: 'image/png'
+        }))
+      )
+    ).toEqual({
+      code: IMAGE_ERROR_CODES.tooManyImages,
+      message: `A message can include at most ${MAX_ATTACHED_IMAGES} images`,
+      details: {
+        imageError: IMAGE_ERROR_CODES.tooManyImages,
+        limit: MAX_ATTACHED_IMAGES
+      }
+    })
+    expect(
+      validateAgentImages([{ type: 'file', data: 'TQ==', mimeType: 'image/png' }])
+    ).toEqual({
+      code: IMAGE_ERROR_CODES.notAnImage,
+      message: 'Each attachment must be an image',
+      details: { imageError: IMAGE_ERROR_CODES.notAnImage }
+    })
+    expect(
+      validateAgentImages([{ type: 'image', data: 'not base64', mimeType: 'image/png' }])
+    ).toEqual({
+      code: IMAGE_ERROR_CODES.invalidImageData,
+      message: `Each image must be valid base64 image data of ${MAX_ATTACHED_IMAGE_MB}MB or smaller`,
+      details: {
+        imageError: IMAGE_ERROR_CODES.invalidImageData,
+        maxMb: MAX_ATTACHED_IMAGE_MB
+      }
+    })
   })
 })
