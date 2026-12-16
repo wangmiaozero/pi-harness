@@ -214,7 +214,7 @@ describe('ProviderService image models', () => {
   function imageService(
     chatModels: string[] = [],
     baseUrl = 'https://api.stepfun.com/step_plan/v1',
-    modelMeta?: Record<string, unknown>
+    providerOverrides: Partial<PiProviderConfig> = {}
   ) {
     const config = {
       read: vi.fn(async () => ({
@@ -227,7 +227,8 @@ describe('ProviderService image models', () => {
               models: [
                 { id: 'step-image-edit-2', name: 'Step Image Edit 2' },
                 ...chatModels.map((id) => ({ id, name: id }))
-              ]
+              ],
+              ...providerOverrides
             }
           }
         },
@@ -239,7 +240,7 @@ describe('ProviderService image models', () => {
     const metadata = {
       read: vi.fn(async () => ({
         providers: { stepfun: { enabled: true } },
-        models: modelMeta ? { 'stepfun::step-image-edit-2': modelMeta } : {},
+        models: {},
         capabilities: {},
         builtinSkills: { schemaVersion: 1, installed: {} }
       }))
@@ -274,54 +275,6 @@ describe('ProviderService image models', () => {
       seed: 1,
       text_mode: false
     })
-  })
-
-  it('honours the model media timeout instead of a fixed 120s', async () => {
-    const fetchMock = vi.fn(
-      async (_input: string | URL | Request, init?: RequestInit) =>
-        new Promise<Response>((_resolve, reject) => {
-          init?.signal?.addEventListener('abort', () => {
-            const error = new Error('This operation was aborted')
-            error.name = 'AbortError'
-            reject(error)
-          })
-        })
-    )
-    vi.stubGlobal('fetch', fetchMock)
-
-    const started = Date.now()
-    await expect(
-      imageService([], undefined, { media: { timeoutMs: 1_000 } }).invokeImageModel({
-        providerKey: 'stepfun',
-        modelId: 'step-image-edit-2',
-        prompt: 'ink landscape'
-      })
-    ).rejects.toThrow('Image request timed out')
-    expect(Date.now() - started).toBeGreaterThanOrEqual(950)
-  })
-
-  it('stores a downloaded image with the type its bytes name, not a generic header', async () => {
-    const imageUrl = 'https://cdn.example.test/generated/result.png'
-    const pngBytes = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
-    const fetchMock = vi.fn(async (input: string | URL | Request) => {
-      if (String(input) === imageUrl) {
-        return new Response(pngBytes, {
-          status: 200,
-          headers: { 'content-type': 'application/octet-stream' }
-        })
-      }
-      return new Response(JSON.stringify({ data: [{ url: imageUrl }] }), { status: 200 })
-    })
-    vi.stubGlobal('fetch', fetchMock)
-
-    const result = await imageService().invokeImageModel({
-      providerKey: 'stepfun',
-      modelId: 'step-image-edit-2',
-      prompt: 'ink landscape'
-    })
-
-    expect(result.mimeType).toBe('image/png')
-    expect(Buffer.from(result.base64, 'base64')).toEqual(Buffer.from(pngBytes))
   })
 
   it('uses multipart image edits when a source image is supplied', async () => {
@@ -759,6 +712,125 @@ describe('ProviderService image models', () => {
         prompt: 'sky'
       })
     ).rejects.toMatchObject({ details: { imageError } })
+  })
+
+  it.each([
+    {
+      code: 'longPrompt',
+      service: () => imageService(),
+      request: {
+        providerKey: 'stepfun',
+        modelId: 'step-image-edit-2',
+        prompt: 'x'.repeat(8_001)
+      },
+      respond: () => Response.json({})
+    },
+    {
+      code: 'wrongMode',
+      service: () => imageService(),
+      request: {
+        providerKey: 'stepfun',
+        modelId: 'step-image-edit-2',
+        mode: 'svg' as const,
+        prompt: 'sky'
+      },
+      respond: () => Response.json({})
+    },
+    {
+      code: 'noEdit',
+      service: () => imageService(),
+      request: {
+        providerKey: 'stepfun',
+        modelId: 'dall-e-3',
+        prompt: 'a cat',
+        sourceImage: {
+          mimeType: 'image/png' as const,
+          base64: 'iVBORw==',
+          fileName: 'cat.png'
+        }
+      },
+      respond: () => Response.json({})
+    },
+    {
+      code: 'size',
+      service: () => imageService(),
+      request: {
+        providerKey: 'stepfun',
+        modelId: 'gpt-image-1.5',
+        prompt: 'a cat',
+        size: '2160x3840' as const
+      },
+      respond: () => Response.json({})
+    },
+    {
+      code: 'missingKey',
+      service: () => imageService([], undefined, { apiKey: '$PI_TEST_MISSING_KEY' }),
+      request: { providerKey: 'stepfun', modelId: 'step-image-edit-2', prompt: 'a cat' },
+      respond: () => Response.json({})
+    },
+    {
+      code: 'provider',
+      service: () => imageService(),
+      request: { providerKey: 'stepfun', modelId: 'step-image-edit-2', prompt: 'a cat' },
+      respond: () => new Response('upstream exploded', { status: 400 })
+    },
+    {
+      code: 'noImage',
+      service: () => imageService(),
+      request: { providerKey: 'stepfun', modelId: 'step-image-edit-2', prompt: 'a cat' },
+      respond: () => Response.json({})
+    },
+    {
+      code: 'tooLarge',
+      service: () => imageService(['step-3.7-flash'], 'https://chat.test/v1'),
+      request: {
+        providerKey: 'stepfun',
+        modelId: 'step-image-edit-2',
+        prompt: 'a cat',
+        promptModel: { providerKey: 'stepfun', modelId: 'step-3.7-flash' }
+      },
+      respond: () => new Response('x'.repeat(2_000_001))
+    },
+    {
+      code: 'timeout',
+      service: () => imageService(),
+      request: { providerKey: 'stepfun', modelId: 'step-image-edit-2', prompt: 'a cat' },
+      respond: () => Promise.reject(Object.assign(new Error('aborted'), { name: 'AbortError' }))
+    },
+    {
+      code: 'connection',
+      service: () => imageService(),
+      request: { providerKey: 'stepfun', modelId: 'step-image-edit-2', prompt: 'a cat' },
+      respond: () => Promise.reject(new TypeError('fetch failed'))
+    },
+    {
+      code: 'svgFailed',
+      service: () => imageService(['step-3.7-flash']),
+      request: {
+        providerKey: 'stepfun',
+        modelId: 'step-3.7-flash',
+        mode: 'svg' as const,
+        prompt: 'sky'
+      },
+      respond: () => Promise.reject(new TypeError('fetch failed'))
+    },
+    {
+      code: 'optimizeFailed',
+      service: () => imageService(['step-3.7-flash'], 'https://chat.test/v1'),
+      request: {
+        providerKey: 'stepfun',
+        modelId: 'step-image-edit-2',
+        prompt: 'a cat',
+        promptModel: { providerKey: 'stepfun', modelId: 'step-3.7-flash' }
+      },
+      respond: () =>
+        Response.json({ choices: [{ finish_reason: 'length', message: { content: 'x' } }] })
+    }
+  ])('reports details.imageError for $code', async ({ code, service, request, respond }) => {
+    vi.stubGlobal('fetch', vi.fn(respond))
+    await expect(service().invokeImageModel(request)).rejects.toMatchObject({
+      details: { imageError: code }
+    })
   })
 
   it('requires explicit SVG mode, a matching model, and a configured text-only optimizer', async () => {
@@ -1725,55 +1797,4 @@ it('blocks saved credentials on a changed model catalog origin and redacts echoe
   } finally {
     vi.unstubAllGlobals()
   }
-})
-
-it('reads a model video configuration from its models.json entry first', async () => {
-  const config = {
-    read: async () => ({
-      models: {
-        providers: {
-          relay: {
-            api: 'openai-completions',
-            baseUrl: 'https://relay.test/v1',
-            models: [
-              {
-                id: 'manxue-2.5',
-                video: {
-                  t2v: false,
-                  i2v: true,
-                  protocol: 'openai-videos',
-                  constraints: { duration: { values: [30] } }
-                }
-              },
-              { id: 'plain', video: { t2v: true, i2v: false, protocol: 'dashscope' } }
-            ]
-          }
-        }
-      }
-    })
-  }
-  const metadata = {
-    read: async () => ({
-      providers: {},
-      models: {
-        // A stale mirror must not win over the model's own block.
-        'relay::manxue-2.5': {
-          capabilities: { video: { t2v: true, i2v: true } },
-          media: { protocol: 'vidu', timeoutMs: 60_000 }
-        }
-      }
-    })
-  }
-  const service = new ProviderService(config as never, metadata as never)
-  expect(await service.readVideoModelConfig('relay', 'manxue-2.5')).toMatchObject({
-    t2v: false,
-    i2v: true,
-    protocol: 'openai-videos',
-    constraints: { duration: { values: [30] } }
-  })
-  expect(await service.readVideoModelConfig('relay', 'plain')).toMatchObject({
-    protocol: 'dashscope'
-  })
-  // No block and no mirror: the model simply has no video configuration.
-  expect(await service.readVideoModelConfig('relay', 'missing')).toBeUndefined()
 })

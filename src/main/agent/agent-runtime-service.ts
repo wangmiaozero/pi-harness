@@ -48,6 +48,7 @@ import {
   type PermissionMode
 } from '@shared/workspace/permission-mode'
 import { validateAgentImages } from '@shared/workspace/image-attachments'
+import { IMAGE_ERROR_CODES } from '@shared/workspace/image-error-codes'
 import { resolveModelInput } from '@shared/constants/provider-presets'
 import {
   loadPiCodingAgent,
@@ -356,7 +357,7 @@ export class AgentSessionWrapper {
       case 'prompt': {
         const revision = this.abortRevision
         const imageError = validateAgentImages(command.images)
-        if (imageError) throw new AgentError(imageError)
+        if (imageError) throw new AgentError(imageError.message, imageError.details)
         const release = await this.acquirePromptAdmission()
         try {
           if (this.slashCommandRunning) throw new AgentError('Wait for the command to finish')
@@ -545,7 +546,7 @@ export class AgentSessionWrapper {
       case 'steer':
         {
           const imageError = validateAgentImages(command.images)
-          if (imageError) throw new AgentError(imageError)
+          if (imageError) throw new AgentError(imageError.message, imageError.details)
         }
         await this.inner.steer(
           String(command.message ?? ''),
@@ -555,7 +556,7 @@ export class AgentSessionWrapper {
       case 'follow_up':
         {
           const imageError = validateAgentImages(command.images)
-          if (imageError) throw new AgentError(imageError)
+          if (imageError) throw new AgentError(imageError.message, imageError.details)
         }
         await this.inner.followUp(
           String(command.message ?? ''),
@@ -732,7 +733,10 @@ export class AgentSessionWrapper {
       configuredInput: model.input
     })
     if (!effectiveInput.includes('image')) {
-      throw new AgentError(`Model does not support image input: ${model.provider}/${model.id}`)
+      throw new AgentError(`Model does not support image input: ${model.provider}/${model.id}`, {
+        imageError: IMAGE_ERROR_CODES.modelUnsupported,
+        modelId: `${model.provider}/${model.id}`
+      })
     }
     if (!sameInputCapabilities(currentModel?.input, effectiveInput)) {
       await this.inner.setModel({ ...model, input: [...effectiveInput] })
@@ -817,7 +821,9 @@ export function persistExternalImageResult(
     throw new AgentError('Invalid image model')
   }
   if (sourceImages.length > 1 || imageError || !resultImage) {
-    throw new AgentError(imageError ?? 'Invalid image result')
+    throw imageError
+      ? new AgentError(imageError.message, imageError.details)
+      : new AgentError('Invalid image result')
   }
 
   const timestamp = Date.now()

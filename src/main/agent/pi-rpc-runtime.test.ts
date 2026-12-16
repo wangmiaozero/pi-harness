@@ -10,6 +10,8 @@ import type { SessionService } from '../sessions/session-service'
 import { RuntimeManager } from '../runtime/runtime-manager'
 import { PiRpcRuntime } from './pi-rpc-runtime'
 import { DEFAULT_NO_PROGRESS_TIMEOUT_MS } from '@shared/workspace/no-progress-timeout'
+import { IMAGE_ERROR_CODES } from '@shared/workspace/image-error-codes'
+import { MAX_ATTACHED_IMAGES, MAX_ATTACHED_IMAGE_BYTES } from '@shared/workspace/image-attachments'
 import { PiRpcClient } from './pi-rpc-client'
 import { DesktopBridge } from './desktop-bridge'
 import { IPC_EVENT } from '@shared/ipc/channels'
@@ -1342,6 +1344,72 @@ class FakeDesktopExtension {
     this.socket = null
   }
 }
+
+describe('PiRpcRuntime image validation errors', () => {
+  const maxMb = MAX_ATTACHED_IMAGE_BYTES / 1024 / 1024
+  const cases = [
+    {
+      code: IMAGE_ERROR_CODES.imagesNotArray,
+      images: 'not-an-array',
+      message: 'images must be an array'
+    },
+    {
+      code: IMAGE_ERROR_CODES.tooManyImages,
+      images: Array.from({ length: MAX_ATTACHED_IMAGES + 1 }, () => ({
+        type: 'image',
+        data: 'TQ==',
+        mimeType: 'image/png'
+      })),
+      message: `A message can include at most ${MAX_ATTACHED_IMAGES} images`
+    },
+    {
+      code: IMAGE_ERROR_CODES.notAnImage,
+      images: [{ type: 'file', data: 'TQ==', mimeType: 'image/png' }],
+      message: 'Each attachment must be an image'
+    },
+    {
+      code: IMAGE_ERROR_CODES.invalidImageData,
+      images: [{ type: 'image', data: 'not base64', mimeType: 'image/png' }],
+      message: `Each image must be valid base64 image data of ${maxMb}MB or smaller`
+    }
+  ] as const
+
+  const createRuntime = () =>
+    new PiRpcRuntime({} as SessionService, { isChanging: () => false } as unknown as RuntimeManager, {
+      configDir: () => '/tmp/agent',
+      extensionPath: 'fixture-extension.mjs'
+    })
+
+  it.each(cases)(
+    'returns $code when a prompt carries invalid images',
+    async ({ code, images, message }) => {
+      const runtime = createRuntime()
+
+      await expect(runtime.prompt('session-1', 'hello', { images })).rejects.toMatchObject({
+        message,
+        recoverable: true,
+        details: { imageError: code }
+      })
+    }
+  )
+
+  it.each(['steer', 'follow_up'] as const)(
+    'returns $code when a %s command carries invalid images',
+    async (type) => {
+      for (const { code, images, message } of cases) {
+        const runtime = createRuntime()
+        ;(runtime as unknown as { live: Map<string, { slashCommand?: unknown }> }).live.set(
+          'session-1',
+          {}
+        )
+
+        await expect(
+          runtime.executeAgentCommand('session-1', { type, message: 'hello', images })
+        ).rejects.toMatchObject({ message, recoverable: true, details: { imageError: code } })
+      }
+    }
+  )
+})
 
 describe('PiRpcRuntime no-progress watchdog', () => {
   const SESSION_ID = 'watchdog-fixture-session'

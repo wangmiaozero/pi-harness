@@ -8,6 +8,37 @@ vi.mock('./pi-sdk', () => ({ loadPiCodingAgent }))
 
 import { AgentRuntimeService, AgentSessionWrapper, settleWithinLimit } from './agent-runtime-service'
 import type { SessionService } from '../sessions/session-service'
+import { IMAGE_ERROR_CODES } from '@shared/workspace/image-error-codes'
+import { MAX_ATTACHED_IMAGES, MAX_ATTACHED_IMAGE_BYTES } from '@shared/workspace/image-attachments'
+
+const MAX_ATTACHED_IMAGE_MB = MAX_ATTACHED_IMAGE_BYTES / 1024 / 1024
+
+const invalidAgentImageCases = [
+  {
+    code: IMAGE_ERROR_CODES.imagesNotArray,
+    images: 'not-an-array',
+    message: 'images must be an array'
+  },
+  {
+    code: IMAGE_ERROR_CODES.tooManyImages,
+    images: Array.from({ length: MAX_ATTACHED_IMAGES + 1 }, () => ({
+      type: 'image',
+      data: 'TQ==',
+      mimeType: 'image/png'
+    })),
+    message: `A message can include at most ${MAX_ATTACHED_IMAGES} images`
+  },
+  {
+    code: IMAGE_ERROR_CODES.notAnImage,
+    images: [{ type: 'file', data: 'TQ==', mimeType: 'image/png' }],
+    message: 'Each attachment must be an image'
+  },
+  {
+    code: IMAGE_ERROR_CODES.invalidImageData,
+    images: [{ type: 'image', data: 'not base64', mimeType: 'image/png' }],
+    message: `Each image must be valid base64 image data of ${MAX_ATTACHED_IMAGE_MB}MB or smaller`
+  }
+] as const
 
 describe('settleWithinLimit', () => {
   it('reports settled values when everything finishes in time', async () => {
@@ -510,7 +541,13 @@ describe('AgentRuntimeService', () => {
         message: 'describe',
         images: [image]
       })
-    ).rejects.toThrow('Model does not support image input: provider/unlisted-vision-model')
+    ).rejects.toMatchObject({
+      message: 'Model does not support image input: provider/unlisted-vision-model',
+      details: {
+        imageError: IMAGE_ERROR_CODES.modelUnsupported,
+        modelId: 'provider/unlisted-vision-model'
+      }
+    })
     expect(refresh).toHaveBeenCalledWith({ allowNetwork: false })
     expect(inner.setModel).not.toHaveBeenCalled()
     expect(inner.prompt).not.toHaveBeenCalled()
@@ -564,6 +601,92 @@ describe('AgentRuntimeService', () => {
     expect(inner.setModel).not.toHaveBeenCalled()
     expect(inner.steer).toHaveBeenCalledWith('inspect', [image])
   })
+
+  it.each(invalidAgentImageCases)(
+    'returns $code from an SDK image prompt before reaching Pi',
+    async ({ code, images, message }) => {
+      const inner = createAgentSession(createSessionManager())
+      const wrapper = new AgentSessionWrapper(inner)
+
+      await expect(
+        wrapper.send({ type: 'prompt', message: 'describe', images })
+      ).rejects.toMatchObject({ message, recoverable: true, details: { imageError: code } })
+      expect(inner.prompt).not.toHaveBeenCalled()
+      expect(wrapper.isRunning()).toBe(false)
+    }
+  )
+
+  it.each(invalidAgentImageCases)(
+    'returns $code from an SDK image steer before reaching Pi',
+    async ({ code, images, message }) => {
+      const inner = createAgentSession(createSessionManager())
+      inner.steer = vi.fn(async () => 'queued' as const)
+      const wrapper = new AgentSessionWrapper(inner)
+
+      await expect(
+        wrapper.send({ type: 'steer', message: 'inspect', images })
+      ).rejects.toMatchObject({ message, recoverable: true, details: { imageError: code } })
+      expect(inner.steer).not.toHaveBeenCalled()
+    }
+  )
+
+  it.each(invalidAgentImageCases)(
+    'returns $code from an SDK image follow-up before reaching Pi',
+    async ({ code, images, message }) => {
+      const inner = createAgentSession(createSessionManager())
+      inner.followUp = vi.fn(async () => 'queued' as const)
+      const wrapper = new AgentSessionWrapper(inner)
+
+      await expect(
+        wrapper.send({ type: 'follow_up', message: 'inspect', images })
+      ).rejects.toMatchObject({ message, recoverable: true, details: { imageError: code } })
+      expect(inner.followUp).not.toHaveBeenCalled()
+    }
+  )
+
+  it.each([
+    {
+      code: IMAGE_ERROR_CODES.tooManyImages,
+      message: `A message can include at most ${MAX_ATTACHED_IMAGES} images`,
+      sourceImages: Array.from({ length: MAX_ATTACHED_IMAGES + 1 }, () => ({
+        type: 'image',
+        data: 'TQ==',
+        mimeType: 'image/png'
+      })),
+      resultImage: { type: 'image', data: 'TQ==', mimeType: 'image/png' }
+    },
+    {
+      code: IMAGE_ERROR_CODES.notAnImage,
+      message: 'Each attachment must be an image',
+      sourceImages: [{ type: 'file', data: 'TQ==', mimeType: 'image/png' }],
+      resultImage: { type: 'image', data: 'TQ==', mimeType: 'image/png' }
+    },
+    {
+      code: IMAGE_ERROR_CODES.invalidImageData,
+      message: `Each image must be valid base64 image data of ${MAX_ATTACHED_IMAGE_MB}MB or smaller`,
+      sourceImages: [],
+      resultImage: { type: 'image', data: 'not base64', mimeType: 'image/png' }
+    }
+  ] as const)(
+    'returns $code from external image result write-back validation',
+    async ({ code, message, sourceImages, resultImage }) => {
+      const manager = createSessionManager()
+      Object.assign(manager, { appendMessage: vi.fn() })
+      const wrapper = new AgentSessionWrapper(createAgentSession(manager))
+
+      await expect(
+        wrapper.send({
+          type: 'append_external_image_result',
+          prompt: 'draw a lighthouse',
+          provider: 'step-plan',
+          modelId: 'step-image-edit-2',
+          sourceImages,
+          resultImage
+        })
+      ).rejects.toMatchObject({ message, recoverable: true, details: { imageError: code } })
+      expect(manager.appendMessage).not.toHaveBeenCalled()
+    }
+  )
 
   it('applies current catalog image capability before sending to Pi', async () => {
     const inner = createAgentSession(createSessionManager())

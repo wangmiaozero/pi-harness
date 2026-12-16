@@ -4,6 +4,7 @@ import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import type { ElectronApplication, Page } from '@playwright/test'
 import { test, expect } from './fixtures'
+import { IPC_INVOKE } from '../src/shared/ipc/channels'
 
 async function chooseAction(app: ElectronApplication, action: string) {
   await app.evaluate(({ Menu }, selected) => {
@@ -219,29 +220,34 @@ test('switches project chats while the previous Git scan is pending', async ({
   ids.forEach((id, index) => {
     const root = path.join(workspaceRoot, 'project-' + index)
     fs.mkdirSync(root)
+    fs.writeFileSync(path.join(root, 'project-' + index + '.txt'), 'fixture')
     seedSession(piAgentDir, root, id, 'conversation-' + index)
   })
   await page.locator('a[href="#/workspace"]').click()
   await page.getByTestId('workspace-section-workspace').click()
-  await page.getByTestId('workspace-refresh').click()
+  const refresh = page.getByTestId('workspace-refresh')
+  // The transcript can render before switchSession finishes restoring the project.
+  const projectFile = (index: number) =>
+    page.getByTestId('workspace-file-tree').getByText('project-' + index + '.txt', { exact: true })
   const select = (index: number) =>
-    page.getByTestId('session-row-' + ids[index]).getByRole('button').first().click()
+    page
+      .getByTestId('session-row-' + ids[index])
+      .getByRole('button', { name: 'conversation-' + index, exact: true })
+      .click()
   const message = page.locator('[data-message-role="user"]')
   await select(0)
   await expect(message).toContainText('conversation-0')
+  await page.getByTestId('workspace-toggle-files').click()
+  await expect(projectFile(0)).toBeVisible()
 
-  type Probe = { scanStarted: Promise<void>; releaseScan: () => void }
-  await electronApp.evaluate(({ ipcMain }) => {
-    const channel = 'pi-harness:git:status-many'
+  type Probe = { scans: number; releaseScan: () => void }
+  await electronApp.evaluate(({ ipcMain }, channel) => {
     const handlers = (
       ipcMain as unknown as { _invokeHandlers: Map<string, (...args: unknown[]) => Promise<unknown>> }
     )._invokeHandlers
     const original = handlers.get(channel)!
     const probe = globalThis as unknown as Probe
-    let started!: () => void
-    probe.scanStarted = new Promise<void>((resolve) => {
-      started = resolve
-    })
+    probe.scans = 0
     const gate = new Promise<void>((resolve) => {
       probe.releaseScan = () => {
         ipcMain.removeHandler(channel)
@@ -251,20 +257,32 @@ test('switches project chats while the previous Git scan is pending', async ({
     })
     ipcMain.removeHandler(channel)
     ipcMain.handle(channel, async (...args) => {
-      started()
+      probe.scans++
       await gate
       return original(...args)
     })
-  })
+  }, IPC_INVOKE.gitStatusMany)
+  const scans = () => electronApp.evaluate(() => (globalThis as unknown as Probe).scans)
   try {
     await select(1)
     await expect(message).toContainText('conversation-1')
-    await electronApp.evaluate(() => (globalThis as unknown as Probe).scanStarted)
+    await expect(projectFile(1)).toBeVisible()
+    expect(await scans()).toBe(0)
+
+    // A passive chat switch no longer scans Git. Hold an explicit refresh instead.
+    await refresh.click()
+    await expect.poll(scans).toBe(1)
     await select(2)
     await expect(message).toContainText('conversation-2')
+    await expect(projectFile(2)).toBeVisible()
+    await expect(refresh).toBeDisabled()
+    expect(await scans()).toBe(1)
   } finally {
     await electronApp.evaluate(() => (globalThis as unknown as Probe).releaseScan())
   }
+  await expect(refresh).toBeEnabled()
+  await expect(message).toContainText('conversation-2')
+  await expect(projectFile(2)).toBeVisible()
 })
 
 test('project menu pin, rename, open, reveal, export, archive and remove are scoped', async ({

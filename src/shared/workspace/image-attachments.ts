@@ -1,3 +1,9 @@
+import {
+  IMAGE_ERROR_CODES,
+  type ImageErrorCode,
+  type ImageErrorDetails
+} from './image-error-codes'
+
 export const MAX_ATTACHED_IMAGE_BYTES = 10 * 1024 * 1024
 export const MAX_ATTACHED_IMAGES = 10
 export const MAX_ATTACHED_IMAGE_BASE64_LENGTH = 4 * Math.ceil(MAX_ATTACHED_IMAGE_BYTES / 3)
@@ -59,18 +65,53 @@ export function stripImageMetadataSuffix(text: string, hasImages: boolean): stri
   return hasImages ? text.replace(IMAGE_METADATA_SUFFIX, '') : text
 }
 
-export function validateAgentImages(value: unknown): string | null {
+/**
+ * Validation failure for agent image attachments. The English technical text
+ * stays in `message` for logs and the en-US fallback, while `details` carries
+ * the code (and limits) the renderer translates.
+ */
+export interface AgentImagesValidationFailure {
+  code: ImageErrorCode
+  message: string
+  details: ImageErrorDetails
+}
+
+export function validateAgentImages(value: unknown): AgentImagesValidationFailure | null {
   if (value === undefined) return null
-  if (!Array.isArray(value)) return 'images must be an array'
+  if (!Array.isArray(value)) {
+    return {
+      code: IMAGE_ERROR_CODES.imagesNotArray,
+      message: 'images must be an array',
+      details: { imageError: IMAGE_ERROR_CODES.imagesNotArray }
+    }
+  }
   if (value.length > MAX_ATTACHED_IMAGES) {
-    return `A message can include at most ${MAX_ATTACHED_IMAGES} images`
+    return {
+      code: IMAGE_ERROR_CODES.tooManyImages,
+      message: `A message can include at most ${MAX_ATTACHED_IMAGES} images`,
+      details: {
+        imageError: IMAGE_ERROR_CODES.tooManyImages,
+        limit: MAX_ATTACHED_IMAGES
+      }
+    }
   }
   for (const image of value) {
     if (!image || typeof image !== 'object' || (image as { type?: unknown }).type !== 'image') {
-      return 'Each attachment must be an image'
+      return {
+        code: IMAGE_ERROR_CODES.notAnImage,
+        message: 'Each attachment must be an image',
+        details: { imageError: IMAGE_ERROR_CODES.notAnImage }
+      }
     }
     if (!isBase64ImageWithinLimits(image)) {
-      return `Each image must be valid base64 image data of ${MAX_ATTACHED_IMAGE_BYTES / 1024 / 1024}MB or smaller`
+      return {
+        code: IMAGE_ERROR_CODES.invalidImageData,
+        message: `Each image must be valid base64 image data of ${MAX_ATTACHED_IMAGE_BYTES / 1024 / 1024}MB or smaller`,
+        details: {
+          imageError: IMAGE_ERROR_CODES.invalidImageData,
+          maxMb: MAX_ATTACHED_IMAGE_BYTES / 1024 / 1024
+        }
+      }
     }
   }
   return null

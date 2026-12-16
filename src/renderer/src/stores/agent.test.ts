@@ -7,6 +7,12 @@ import { useModelsStore } from './models'
 import { useSessionStore } from './sessions'
 import { useWorkspaceStore } from './workspace'
 import { useImageStudio } from '@renderer/features/image-studio/store'
+import { i18n } from '@renderer/i18n'
+import { IMAGE_ERROR_CODES, type ImageErrorCode } from '@shared/workspace/image-error-codes'
+import {
+  MAX_ATTACHED_IMAGES,
+  MAX_ATTACHED_IMAGE_BYTES
+} from '@shared/workspace/image-attachments'
 import type { AgentMessage } from '@shared/types/workspace'
 describe('agent store new-session handshake', () => {
   beforeEach(() => {
@@ -1850,6 +1856,137 @@ describe('agent store new-session handshake', () => {
 
       expect(agent.messages).toEqual([secondUser])
       expect(agent.entryIds).toEqual(['e2'])
+    }
+  )
+})
+
+describe('chat image validation error copy', () => {
+  const locales = ['en-US', 'zh-CN', 'zh-TW', 'ja-JP', 'ko-KR', 'de-DE', 'fr-FR', 'ru-RU'] as const
+  const maxMb = MAX_ATTACHED_IMAGE_BYTES / 1024 / 1024
+  const cases = [
+    {
+      code: IMAGE_ERROR_CODES.imagesNotArray,
+      details: {},
+      message: 'images must be an array'
+    },
+    {
+      code: IMAGE_ERROR_CODES.tooManyImages,
+      details: { limit: MAX_ATTACHED_IMAGES },
+      message: `A message can include at most ${MAX_ATTACHED_IMAGES} images`
+    },
+    {
+      code: IMAGE_ERROR_CODES.notAnImage,
+      details: {},
+      message: 'Each attachment must be an image'
+    },
+    {
+      code: IMAGE_ERROR_CODES.invalidImageData,
+      details: { maxMb },
+      message: `Each image must be valid base64 image data of ${maxMb}MB or smaller`
+    },
+    {
+      code: IMAGE_ERROR_CODES.modelUnsupported,
+      details: { modelId: 'provider/unlisted-vision-model' },
+      message: 'Model does not support image input: provider/unlisted-vision-model'
+    }
+  ] satisfies Array<{
+    code: ImageErrorCode
+    details: { limit?: number; maxMb?: number; modelId?: string }
+    message: string
+  }>
+
+  const codedFailure = (entry: (typeof cases)[number]) => ({
+    code: 'AGENT_ERROR',
+    message: entry.message,
+    recoverable: true,
+    details: { imageError: entry.code, ...entry.details }
+  })
+
+  const localizedCopy = (entry: (typeof cases)[number], model: string) =>
+    i18n.global.t(`imageOptions.${entry.code}`, {
+      model: entry.details.modelId ?? model,
+      status: '',
+      detail: '',
+      limit: entry.details.limit ?? '',
+      maxMb: entry.details.maxMb ?? ''
+    })
+
+  beforeEach(() => {
+    const data = new Map<string, string>()
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => data.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        data.set(key, value)
+      },
+      removeItem: (key: string) => {
+        data.delete(key)
+      }
+    })
+    setActivePinia(createPinia())
+  })
+
+  afterEach(() => {
+    delete window.piSwitch
+    vi.restoreAllMocks()
+    i18n.global.locale.value = 'en-US'
+  })
+
+  async function errorFromChatSend(entry: (typeof cases)[number]) {
+    window.piSwitch = {
+      agent: {
+        state: vi.fn().mockResolvedValue(agentState('provider', 'gpt-4o')),
+        start: vi.fn().mockResolvedValue({ sessionId: 'session-1', cwd: '/code/project' }),
+        prompt: vi.fn().mockRejectedValue(codedFailure(entry))
+      }
+    } as unknown as PiSwitchAPI
+    const agent = useAgentStore()
+    await agent.send('session-1', '/code/project', 'hello', 'default')
+    return agent.error
+  }
+
+  async function errorFromImageWriteBack(entry: (typeof cases)[number]) {
+    window.piSwitch = {
+      models: {
+        invokeImage: vi.fn().mockResolvedValue({
+          mimeType: 'image/png',
+          base64: 'TQ==',
+          revisedPrompt: null
+        })
+      },
+      agent: { command: vi.fn().mockRejectedValue(codedFailure(entry)) }
+    } as unknown as PiSwitchAPI
+    vi.spyOn(useImageStudio(), 'keep').mockResolvedValue(undefined)
+    const agent = useAgentStore()
+    await agent.sendImage('session-1', '/code/project', 'draw a lighthouse', 'default', {
+      providerKey: 'step-plan',
+      modelId: 'step-image-edit-2'
+    })
+    return agent.error
+  }
+
+  it.each(locales)('localizes every validation code through chat send in %s', async (locale) => {
+    i18n.global.locale.value = locale
+    for (const entry of cases) {
+      const text = await errorFromChatSend(entry)
+      expect(text).toBe(
+        locale === 'en-US' ? entry.message : localizedCopy(entry, '')
+      )
+      if (entry.details.modelId) expect(text).toContain(entry.details.modelId)
+      if (locale !== 'en-US') expect(text).not.toBe(entry.message)
+    }
+  })
+
+  it.each(locales)(
+    'localizes every validation code through image result write-back in %s',
+    async (locale) => {
+      i18n.global.locale.value = locale
+      for (const entry of cases) {
+        const text = await errorFromImageWriteBack(entry)
+        expect(text).toBe(
+          locale === 'en-US' ? entry.message : localizedCopy(entry, 'step-image-edit-2')
+        )
+        if (locale !== 'en-US') expect(text).not.toBe(entry.message)
+      }
     }
   )
 })
