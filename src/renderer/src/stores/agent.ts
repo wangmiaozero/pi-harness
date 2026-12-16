@@ -55,6 +55,19 @@ import { parseSkillInvocation } from '@shared/skills/skill-invocation'
 import { formatProjectReferencePrompt } from '@shared/workspace/project-reference'
 import { agentModeDirective } from '@shared/workspace/agent-mode'
 
+/** One composer send, spelled by field name so callers never count positions. */
+export interface SendAgentRequest {
+  sessionId: string | null
+  cwd: string | null
+  message: string
+  preset: ToolPreset
+  images?: AgentImageAttachment[]
+  displayMessage?: string
+  permissionMode?: PermissionMode
+  busyBehavior?: 'steer' | 'followUp'
+  projectReferences?: PromptAgentInput['projectReferences']
+}
+
 export const useAgentStore = defineStore('agent', () => {
   const messages = shallowRef<AgentMessage[]>([])
   const entryIds = shallowRef<string[]>([])
@@ -511,17 +524,18 @@ export const useAgentStore = defineStore('agent', () => {
     }
   }
 
-  async function send(
-    sessionId: string | null,
-    cwd: string | null,
-    message: string,
-    preset: ToolPreset,
-    images: AgentImageAttachment[] = [],
-    displayMessage = message,
-    permissionMode?: PermissionMode,
-    busyBehavior: 'steer' | 'followUp' = 'followUp',
-    projectReferences?: PromptAgentInput['projectReferences']
-  ) {
+  async function send(request: SendAgentRequest) {
+    const {
+      sessionId,
+      cwd,
+      message,
+      preset,
+      images = [],
+      displayMessage = message,
+      permissionMode,
+      busyBehavior = 'followUp',
+      projectReferences
+    } = request
     // Queue entries are reactive. Send plain data across the Electron bridge.
     const references = projectReferences && {
       cwd: projectReferences.cwd,

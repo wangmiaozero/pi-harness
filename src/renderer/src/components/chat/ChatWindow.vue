@@ -439,17 +439,17 @@ async function sendDraft(
   await completionSound.unlock()
   const sessionId = imageModel
     ? await agent.sendImage(permissionSessionId, cwd, text, effectivePreset, imageModel, images)
-    : await agent.send(
-        permissionSessionId,
+    : await agent.send({
+        sessionId: permissionSessionId,
         cwd,
-        runtimeText,
-        effectivePreset,
+        message: runtimeText,
+        preset: effectivePreset,
         images,
-        displayText,
+        displayMessage: displayText,
         permissionMode,
-        'steer',
-        ...(projectReferences ? [projectReferences] : [])
-      )
+        busyBehavior: 'steer',
+        projectReferences
+      })
   if (agent.error || !sessionId) return
   workspace.clearDraft(draftKey)
   if (sessionId && !permissionSessionId) permission.setMode(sessionId, permissionMode)

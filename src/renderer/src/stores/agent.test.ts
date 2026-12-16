@@ -38,7 +38,12 @@ describe('agent store new-session handshake', () => {
     } as unknown as PiSwitchAPI
     const provider = 'chatgpt-account-493957de-923a-4681-b5b6-d8de350c293a'
     useChatGptAccounts().draftModel = { provider, modelId: 'fixture-model' }
-    await useAgentStore().send(null, '/code/project', 'hello', 'default')
+    await useAgentStore().send({
+      sessionId: null,
+      cwd: '/code/project',
+      message: 'hello',
+      preset: 'default'
+    })
     expect(start).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
         provider,
@@ -53,7 +58,14 @@ describe('agent store new-session handshake', () => {
       agent: { state: vi.fn().mockRejectedValue(new Error('Runtime unavailable')) }
     } as unknown as PiSwitchAPI
     const agent = useAgentStore()
-    await expect(agent.send('existing', '/code/project', 'hello', 'default')).resolves.toBeNull()
+    await expect(
+      agent.send({
+        sessionId: 'existing',
+        cwd: '/code/project',
+        message: 'hello',
+        preset: 'default'
+      })
+    ).resolves.toBeNull()
     expect(agent.error).toBeTruthy()
   })
 
@@ -83,7 +95,12 @@ describe('agent store new-session handshake', () => {
       agent: { start, prompt: vi.fn(async () => undefined) },
       accounts: { chatGpt }
     } as unknown as PiSwitchAPI
-    await useAgentStore().send(null, '/code/project', 'hello', 'default')
+    await useAgentStore().send({
+      sessionId: null,
+      cwd: '/code/project',
+      message: 'hello',
+      preset: 'default'
+    })
     expect(start).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ provider, modelId: model.id })
     )
@@ -131,7 +148,12 @@ describe('agent store new-session handshake', () => {
     } as unknown as PiSwitchAPI
     const agent = useAgentStore()
     agent.setupListeners()
-    const id = await agent.send(null, '/code/project', 'hello', 'default')
+    const id = await agent.send({
+      sessionId: null,
+      cwd: '/code/project',
+      message: 'hello',
+      preset: 'default'
+    })
     if (!id) throw new Error('Expected the new session id')
     await agent.load(id)
     expect(agent.streaming.streamingMessage?.content).toEqual([
@@ -150,7 +172,12 @@ describe('agent store new-session handshake', () => {
 
     const agent = useAgentStore()
     const sessions = useSessionStore()
-    const sessionId = await agent.send(null, '/code/project', 'hello', 'default')
+    const sessionId = await agent.send({
+      sessionId: null,
+      cwd: '/code/project',
+      message: 'hello',
+      preset: 'default'
+    })
 
     expect(sessionId).toBe('session-new')
     expect(start).toHaveBeenCalledWith(
@@ -178,7 +205,13 @@ describe('agent store new-session handshake', () => {
       } as unknown as PiSwitchAPI
       const agent = useAgentStore()
       agent.setupListeners()
-      await agent.send(null, '/code/project', 'hello', 'default', withImage ? [image] : [])
+      await agent.send({
+        sessionId: null,
+        cwd: '/code/project',
+        message: 'hello',
+        preset: 'default',
+        images: withImage ? [image] : []
+      })
       const completed: AgentMessage = {
         role: 'user',
         content: [{ type: 'text', text: 'hello' }, ...(withImage ? [image] : [])],
@@ -214,12 +247,12 @@ describe('agent store new-session handshake', () => {
     const agent = useAgentStore()
     agent.setupListeners()
     for (const timestamp of [1234, 5678]) {
-      await agent.send(
-        timestamp === 1234 ? null : 'session-new',
-        '/code/project',
-        'hello',
-        'default'
-      )
+      await agent.send({
+        sessionId: timestamp === 1234 ? null : 'session-new',
+        cwd: '/code/project',
+        message: 'hello',
+        preset: 'default'
+      })
       onAgentEvent?.({
         sessionId: 'session-new',
         event: {
@@ -250,7 +283,13 @@ describe('agent store new-session handshake', () => {
     const agent = useAgentStore()
     agent.setupListeners()
     const image = { type: 'image' as const, data: 'aGk=', mimeType: 'image/png' }
-    await agent.send(null, '/code/project', text, 'default', [image])
+    await agent.send({
+      sessionId: null,
+      cwd: '/code/project',
+      message: text,
+      preset: 'default',
+      images: [image]
+    })
     // Pi appends an `[Image: …]` metadata line to the persisted user text.
     onAgentEvent?.({
       sessionId: 'session-new',
@@ -326,7 +365,7 @@ describe('agent store new-session handshake', () => {
     } as unknown as PiSwitchAPI
     const agent = useAgentStore()
     agent.setupListeners()
-    await agent.send(null, '/code/project', 'hello', 'default')
+    await agent.send({ sessionId: null, cwd: '/code/project', message: 'hello', preset: 'default' })
     const loading = agent.load('session-new')
     await vi.waitFor(() => expect(running).toHaveBeenCalled())
     onEvent?.([
@@ -376,7 +415,12 @@ describe('agent store new-session handshake', () => {
     const agent = useAgentStore()
     agent.setupListeners()
     await agent.load('existing')
-    await agent.send('existing', '/code/project', 'hello', 'default')
+    await agent.send({
+      sessionId: 'existing',
+      cwd: '/code/project',
+      message: 'hello',
+      preset: 'default'
+    })
     await agent.load('existing')
     expect(agent.messages.filter((message) => message.role === 'user')).toHaveLength(2)
     const second: AgentMessage = { role: 'user', content: 'hello', timestamp: 2 }
@@ -477,14 +521,14 @@ describe('agent store new-session handshake', () => {
 
     const agent = useAgentStore()
     const sessions = useSessionStore()
-    await agent.send(
-      null,
-      '/code/project',
-      '/skill:demo-skill review this',
-      'default',
-      [],
-      '@demo-skill review this'
-    )
+    await agent.send({
+      sessionId: null,
+      cwd: '/code/project',
+      message: '/skill:demo-skill review this',
+      preset: 'default',
+      images: [],
+      displayMessage: '@demo-skill review this'
+    })
 
     expect(prompt).toHaveBeenCalledWith({
       sessionId: 'session-new',
@@ -502,7 +546,7 @@ describe('agent store new-session handshake', () => {
 
     const agent = useAgentStore()
     agent.thinkingLevel = 'high'
-    await agent.send(null, '/code/project', 'hello', 'default')
+    await agent.send({ sessionId: null, cwd: '/code/project', message: 'hello', preset: 'default' })
 
     expect(start).toHaveBeenCalledWith(
       expect.objectContaining({ cwd: '/code/project', thinkingLevel: 'high' })
@@ -519,7 +563,7 @@ describe('agent store new-session handshake', () => {
 
     const agent = useAgentStore()
     agent.thinkingLevel = 'ultra'
-    await agent.send(null, '/code/project', 'hello', 'default')
+    await agent.send({ sessionId: null, cwd: '/code/project', message: 'hello', preset: 'default' })
     expect(start).toHaveBeenCalledWith(
       expect.objectContaining({ cwd: '/code/project', thinkingLevel: 'max' })
     )
@@ -574,7 +618,7 @@ describe('agent store new-session handshake', () => {
 
     const agent = useAgentStore()
     agent.thinkingLevel = 'ultra'
-    await agent.send(null, '/code/project', 'hello', 'default')
+    await agent.send({ sessionId: null, cwd: '/code/project', message: 'hello', preset: 'default' })
     expect(start).toHaveBeenCalledWith(expect.objectContaining({ thinkingLevel: 'high' }))
     expect(agent.thinkingLevel).toBe('ultra')
 
@@ -593,7 +637,13 @@ describe('agent store new-session handshake', () => {
     const image = { type: 'image' as const, data: 'TQ==', mimeType: 'image/png' }
     const agent = useAgentStore()
     const sessions = useSessionStore()
-    await agent.send(null, '/code/project', '', 'default', [image])
+    await agent.send({
+      sessionId: null,
+      cwd: '/code/project',
+      message: '',
+      preset: 'default',
+      images: [image]
+    })
 
     expect(prompt).toHaveBeenCalledWith({
       sessionId: 'session-image',
@@ -875,7 +925,12 @@ describe('agent store new-session handshake', () => {
       'extension_echo',
       'read'
     ])
-    await agent.send('session-1', '/code/project', 'Resume the historic session', 'custom')
+    await agent.send({
+      sessionId: 'session-1',
+      cwd: '/code/project',
+      message: 'Resume the historic session',
+      preset: 'custom'
+    })
     expect(start).toHaveBeenLastCalledWith({ sessionId: 'session-1', thinkingLevel: 'off' })
     const first = agent.setTools('session-1', 'custom', ['extension_echo'])
     await agent.setTools('session-1', 'custom', ['write'])
@@ -929,7 +984,12 @@ describe('agent store new-session handshake', () => {
     const agent = useAgentStore()
     await agent.setThinking('session-1', 'high')
     await agent.setTools('session-1', 'read-only')
-    await agent.send('session-1', '/code/project', 'hello', 'read-only')
+    await agent.send({
+      sessionId: 'session-1',
+      cwd: '/code/project',
+      message: 'hello',
+      preset: 'read-only'
+    })
 
     expect(start).toHaveBeenCalledWith({
       sessionId: 'session-1',
@@ -1006,7 +1066,7 @@ describe('agent store new-session handshake', () => {
 
     const agent = useAgentStore()
     agent.setupListeners()
-    await agent.send(null, '/code/project', 'hello', 'default')
+    await agent.send({ sessionId: null, cwd: '/code/project', message: 'hello', preset: 'default' })
 
     onAgentEvent?.({ sessionId: 'session-new', event: { type: 'agent_end' } })
     expect(agent.completionCount).toBe(0)
@@ -1070,7 +1130,7 @@ describe('agent store new-session handshake', () => {
 
     const agent = useAgentStore()
     agent.setupListeners()
-    await agent.send(null, '/code/project', 'describe', 'default')
+    await agent.send({ sessionId: null, cwd: '/code/project', message: 'describe', preset: 'default' })
 
     onAgentEvent?.({
       sessionId: 'session-new',
@@ -1097,7 +1157,7 @@ describe('agent store new-session handshake', () => {
 
     const agent = useAgentStore()
     agent.setupListeners()
-    await agent.send(null, '/code/project', 'describe', 'default')
+    await agent.send({ sessionId: null, cwd: '/code/project', message: 'describe', preset: 'default' })
 
     onAgentEvent?.({
       sessionId: 'session-new',
@@ -1129,7 +1189,7 @@ describe('agent store new-session handshake', () => {
 
     const agent = useAgentStore()
     agent.setupListeners()
-    await agent.send(null, '/code/project', 'hello', 'default')
+    await agent.send({ sessionId: null, cwd: '/code/project', message: 'hello', preset: 'default' })
 
     onAgentEvent?.({
       sessionId: 'session-new',
@@ -1183,7 +1243,7 @@ describe('agent store new-session handshake', () => {
 
     const agent = useAgentStore()
     agent.setupListeners()
-    await agent.send(null, '/code/project', 'hello', 'default')
+    await agent.send({ sessionId: null, cwd: '/code/project', message: 'hello', preset: 'default' })
 
     onAgentEvent?.([
       { sessionId: 'session-new', event: { type: 'agent_start' } },
@@ -1311,7 +1371,7 @@ describe('agent store new-session handshake', () => {
 
     const agent = useAgentStore()
     agent.setupListeners()
-    await agent.send(null, '/code/project', 'hello', 'default')
+    await agent.send({ sessionId: null, cwd: '/code/project', message: 'hello', preset: 'default' })
 
     onAgentEvent?.({
       sessionId: 'session-new',
@@ -1460,7 +1520,12 @@ describe('agent store new-session handshake', () => {
       const agent = useAgentStore()
       await agent.load('session-1')
       await (method === 'send'
-        ? agent.send('session-2', '/code/project', 'hello', 'default')
+        ? agent.send({
+            sessionId: 'session-2',
+            cwd: '/code/project',
+            message: 'hello',
+            preset: 'default'
+          })
         : agent.sendImage('session-2', '/code/project', 'draw a lighthouse', 'default', {
             providerKey: 'step-plan',
             modelId: 'step-image-edit-2'
@@ -1500,7 +1565,12 @@ describe('agent store new-session handshake', () => {
 
     const agent = useAgentStore()
     agent.setupListeners()
-    const sending = agent.send(null, '/code/project', 'hello', 'read-only')
+    const sending = agent.send({
+      sessionId: null,
+      cwd: '/code/project',
+      message: 'hello',
+      preset: 'read-only'
+    })
     await agent.load('session-1')
     resolveStart({ sessionId: 'session-new', cwd: '/code/project' })
     await sending
