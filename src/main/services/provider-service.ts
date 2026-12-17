@@ -6,6 +6,7 @@ import type { DiscoveredProviderModel, ProviderProfile } from '@shared/types/dom
 import type { ProviderForm, ProviderModelDiscoveryInput } from '@shared/schemas/domain'
 import { providerFormSchema, providerModelDiscoverySchema } from '@shared/schemas/domain'
 import { FREE_PROVIDER_KEY } from '@shared/providers/free-models'
+import type { ProviderAdvancedSettings } from '@shared/providers/advanced-settings'
 import type { JsonStore } from '../services/storage'
 import type { AppMetadata } from '../services/metadata-store'
 import { NetworkError, NotFoundError, ValidationError } from '../services/errors'
@@ -1182,12 +1183,16 @@ export class ProviderService {
                         : {})
                     })
             )
-        const response = await fetch(endpoint, {
-          method: 'POST',
-          headers,
-          body,
-          signal: controller.signal
-        })
+        const response = await fetchProvider(
+          endpoint,
+          {
+            method: 'POST',
+            headers,
+            body,
+            signal: controller.signal
+          },
+          provider.advanced?.proxy
+        )
         const text = await response.text()
         if (!response.ok) {
           const detail = summarizeErrorBody(text)
@@ -1242,7 +1247,11 @@ export class ProviderService {
           throw new ValidationError('Image endpoint returned no image data', {
             imageError: IMAGE_ERROR_CODES.noImage
           })
-        const remote = await fetchImageResult(item.url, controller.signal)
+        const remote = await fetchImageResult(
+          item.url,
+          controller.signal,
+          provider.advanced?.proxy
+        )
         return { ...remote, revisedPrompt: item.revisedPrompt }
       }
       throw new NetworkError('Image request failed after retries')
@@ -1321,24 +1330,28 @@ export class ProviderService {
     )
     try {
       if (controller.signal.aborted) throw imageCancelled()
-      const response = await fetch(endpoint, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          model: modelId,
-          stream: false,
-          max_tokens: Math.min(
-            raw.modelOverrides?.[modelId]?.maxTokens ?? model.maxTokens ?? Infinity,
-            svg ? 32_000 : 2048
-          ),
-          ...(isChatImageModel(modelId) ? { reasoning_effort: 'low' } : {}),
-          messages: [
-            { role: 'system', content: system },
-            { role: 'user', content }
-          ]
-        }),
-        signal: controller.signal
-      })
+      const response = await fetchProvider(
+        endpoint,
+        {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            model: modelId,
+            stream: false,
+            max_tokens: Math.min(
+              raw.modelOverrides?.[modelId]?.maxTokens ?? model.maxTokens ?? Infinity,
+              svg ? 32_000 : 2048
+            ),
+            ...(isChatImageModel(modelId) ? { reasoning_effort: 'low' } : {}),
+            messages: [
+              { role: 'system', content: system },
+              { role: 'user', content }
+            ]
+          }),
+          signal: controller.signal
+        },
+        provider.advanced?.proxy
+      )
       const text = await response.text()
       if (cancellation?.aborted) throw imageCancelled()
       if (!response.ok) {
@@ -1841,7 +1854,8 @@ function detectImageMimeType(bytes: Uint8Array): string {
 
 async function fetchImageResult(
   rawUrl: string,
-  signal: AbortSignal
+  signal: AbortSignal,
+  proxy: ProviderAdvancedSettings['proxy']
 ): Promise<{ mimeType: string; base64: string }> {
   let url: URL
   try {
@@ -1852,7 +1866,7 @@ async function fetchImageResult(
   if (!['http:', 'https:'].includes(url.protocol)) {
     throw new ValidationError('Image endpoint returned an unsupported image URL')
   }
-  const response = await fetch(url, { signal })
+  const response = await fetchProvider(url, { signal }, proxy)
   if (!response.ok)
     throw new ValidationError(`Failed to download generated image (HTTP ${response.status})`)
   const declaredLength = Number(response.headers.get('content-length') ?? 0)
