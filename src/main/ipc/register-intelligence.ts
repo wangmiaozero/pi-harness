@@ -12,8 +12,8 @@ import {
 import type { IpcHandleRegistrar } from './trusted-ipc'
 import type { ProjectIntelligenceService } from '../intelligence/service'
 import { atomicWriteText } from '../services/storage'
-import { ValidationError } from '../services/errors'
 import { ArchitectureViewer, viewerInputSchema } from '../intelligence/viewer'
+import { registerValidatedIpc } from './validated-ipc'
 
 export function registerIntelligenceIpc(
   ipc: IpcHandleRegistrar,
@@ -21,21 +21,28 @@ export function registerIntelligenceIpc(
   service: ProjectIntelligenceService,
   viewer: ArchitectureViewer
 ): void {
-  const wrap = <T>(fn: () => Promise<T>): Promise<unknown> => wrapRequest(async () => fn())
-  function parse<T>(schema: z.ZodType<T>, input: unknown): T {
-    const result = schema.safeParse(input)
-    if (!result.success) throw new ValidationError('Invalid architecture request.')
-    return result.data
-  }
+  const reject = 'Invalid architecture request.'
   const rootSchema = z.object({ root: z.string().min(1).max(4096) }).strict()
-  ipc.handle(IPC_INVOKE.intelligenceViewer, (_e, input) =>
-    wrap(() => viewer.show(parse(viewerInputSchema, input)))
+  registerValidatedIpc(
+    ipc,
+    wrapRequest,
+    IPC_INVOKE.intelligenceViewer,
+    [{ schema: viewerInputSchema, message: reject }],
+    (_e, input) => viewer.show(input)
   )
-  ipc.handle(IPC_INVOKE.intelligenceAnalyze, (_e, input) =>
-    wrap(() => service.analyze(parse(analysisRequestSchema, input)))
+  registerValidatedIpc(
+    ipc,
+    wrapRequest,
+    IPC_INVOKE.intelligenceAnalyze,
+    [{ schema: analysisRequestSchema, message: reject }],
+    (_e, input) => service.analyze(input)
   )
-  ipc.handle(IPC_INVOKE.intelligenceMap, (_e, input) =>
-    wrap(() => service.map(parse(architectureMapRequestSchema, input)))
+  registerValidatedIpc(
+    ipc,
+    wrapRequest,
+    IPC_INVOKE.intelligenceMap,
+    [{ schema: architectureMapRequestSchema, message: reject }],
+    (_e, input) => service.map(input)
   )
   for (const [channel, action] of [
     [IPC_INVOKE.intelligenceStatus, 'status'],
@@ -43,48 +50,64 @@ export function registerIntelligenceIpc(
     [IPC_INVOKE.intelligenceHistory, 'history'],
     [IPC_INVOKE.intelligenceClear, 'clear']
   ] as const)
-    ipc.handle(channel, (_e, input) =>
-      wrap<unknown>(async () => service[action](parse(rootSchema, input).root))
+    registerValidatedIpc(
+      ipc,
+      wrapRequest,
+      channel,
+      [{ schema: rootSchema, message: reject }],
+      (_e, input) => service[action](input.root)
     )
-  ipc.handle(IPC_INVOKE.intelligenceSnapshot, (_e, input) =>
-    wrap(() => {
-      const r = parse(intelligenceRequestSchema, input)
-      return service.snapshot(r.root, r.snapshotId)
-    })
+  registerValidatedIpc(
+    ipc,
+    wrapRequest,
+    IPC_INVOKE.intelligenceSnapshot,
+    [{ schema: intelligenceRequestSchema, message: reject }],
+    (_e, r) => service.snapshot(r.root, r.snapshotId)
   )
-  ipc.handle(IPC_INVOKE.intelligenceQuery, (_e, input) =>
-    wrap(() => {
-      const r = parse(rootSchema.extend({ query: moduleQuerySchema }), input)
-      return service.query(
-        r.root,
-        r.query.moduleId ? 'get_module_details' : 'search_project_modules',
-        r.query
-      )
-    })
+  registerValidatedIpc(
+    ipc,
+    wrapRequest,
+    IPC_INVOKE.intelligenceQuery,
+    [
+      {
+        schema: rootSchema.extend({ query: moduleQuerySchema }),
+        message: reject
+      }
+    ],
+    (_e, r) =>
+      service.query(r.root, r.query.moduleId ? 'get_module_details' : 'search_project_modules', r.query)
   )
-  ipc.handle(IPC_INVOKE.intelligenceSource, (_e, input) =>
-    wrap(() => {
-      const r = parse(
-        rootSchema.extend({
+  registerValidatedIpc(
+    ipc,
+    wrapRequest,
+    IPC_INVOKE.intelligenceSource,
+    [
+      {
+        schema: rootSchema.extend({
           snapshotId: z.string().uuid(),
           moduleId: z.string().max(100),
           path: relativeSourceSchema
         }),
-        input
-      )
-      return service.source(r.root, r.snapshotId, r.moduleId, r.path)
-    })
+        message: reject
+      }
+    ],
+    (_e, r) => service.source(r.root, r.snapshotId, r.moduleId, r.path)
   )
-  ipc.handle(IPC_INVOKE.intelligenceExport, (_e, input) =>
-    wrap(async () => {
-      const r = parse(
-        rootSchema.extend({
+  registerValidatedIpc(
+    ipc,
+    wrapRequest,
+    IPC_INVOKE.intelligenceExport,
+    [
+      {
+        schema: rootSchema.extend({
           snapshotId: z.string().uuid(),
           format: z.enum(['html', 'json', 'png']),
           viewerUrl: viewerInputSchema.shape.url.unwrap().optional()
         }),
-        input
-      )
+        message: reject
+      }
+    ],
+    async (_e, r) => {
       if (r.viewerUrl) await service.viewArtifact(r.root, r.snapshotId, r.viewerUrl)
       const artifact =
         r.format === 'png'
@@ -102,6 +125,6 @@ export function registerIntelligenceIpc(
       if (typeof artifact === 'string') await atomicWriteText(result.filePath, artifact)
       else await fs.writeFile(result.filePath, artifact)
       return true
-    })
+    }
   )
 }

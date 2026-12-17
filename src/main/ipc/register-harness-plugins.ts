@@ -12,17 +12,12 @@ import type { HarnessPluginHost, PluginApproval } from '../harness/plugins/plugi
 import type { PluginRecord } from '@shared/harness-plugins/types'
 import type { IpcHandleRegistrar } from './trusted-ipc'
 import type { FileAccessService } from '../files/file-access-service'
-import { ValidationError } from '../services/errors'
+import { registerValidatedIpc } from './validated-ipc'
 
 type Wrap = <T>(
   fn: () => Promise<T>
 ) => Promise<{ ok: true; data: T } | { ok: false; error: unknown }>
 const none = z.undefined()
-function parse<T>(schema: z.ZodType<T>, value: unknown): T {
-  const result = schema.safeParse(value)
-  if (!result.success) throw new ValidationError('Invalid Harness plugin request')
-  return result.data
-}
 
 /** Native confirmation is owned by Main; a renderer boolean cannot grant code trust. */
 export async function approveHarnessPlugin(
@@ -55,53 +50,67 @@ export function registerHarnessPluginsIpc(
   host: HarnessPluginHost,
   access: FileAccessService
 ): void {
-  ipc.handle(IPC_INVOKE.harnessPluginsList, (_e, input: unknown) =>
-    wrap(async () => {
-      parse(none, input)
-      return host.list()
-    })
+  registerValidatedIpc(
+    ipc,
+    wrap,
+    IPC_INVOKE.harnessPluginsList,
+    [{ schema: none, message: 'Invalid Harness plugin request' }],
+    () => host.list()
   )
-  ipc.handle(IPC_INVOKE.harnessPluginsInstall, (_e, input: unknown) =>
-    wrap(async () => {
-      parse(none, input)
+  registerValidatedIpc(
+    ipc,
+    wrap,
+    IPC_INVOKE.harnessPluginsInstall,
+    [{ schema: none, message: 'Invalid Harness plugin request' }],
+    async () => {
       const chosen = await dialog.showOpenDialog({ properties: ['openDirectory'] })
       if (chosen.canceled || !chosen.filePaths[0]) return null
       return host.install(chosen.filePaths[0])
-    })
+    }
   )
-  ipc.handle(IPC_INVOKE.harnessPluginsToggle, (_e, input: unknown) =>
-    wrap(async () => {
-      const p = parse(pluginToggleSchema, input)
-      await host.setEnabled(p.id, p.enabled)
-    })
+  registerValidatedIpc(
+    ipc,
+    wrap,
+    IPC_INVOKE.harnessPluginsToggle,
+    [{ schema: pluginToggleSchema, message: 'Invalid Harness plugin request' }],
+    (_e, p) => host.setEnabled(p.id, p.enabled)
   )
-  ipc.handle(IPC_INVOKE.harnessPluginsUninstall, (_e, input: unknown) =>
-    wrap(async () => {
-      await host.uninstall(parse(pluginTargetSchema, input).id)
-    })
+  registerValidatedIpc(
+    ipc,
+    wrap,
+    IPC_INVOKE.harnessPluginsUninstall,
+    [{ schema: pluginTargetSchema, message: 'Invalid Harness plugin request' }],
+    (_e, p) => host.uninstall(p.id)
   )
-  ipc.handle(IPC_INVOKE.harnessPluginsEvaluate, (_e, input: unknown) =>
-    wrap(async () => {
-      const p = parse(pluginRunSchema, input)
-      return host.evaluate(p.id, p.contributionId, p.sessionId, p.runId)
-    })
+  registerValidatedIpc(
+    ipc,
+    wrap,
+    IPC_INVOKE.harnessPluginsEvaluate,
+    [{ schema: pluginRunSchema, message: 'Invalid Harness plugin request' }],
+    (_e, p) => host.evaluate(p.id, p.contributionId, p.sessionId, p.runId)
   )
-  ipc.handle(IPC_INVOKE.harnessPluginsExport, (_e, input: unknown) =>
-    wrap(async () => {
-      const p = parse(pluginRunSchema, input)
+  registerValidatedIpc(
+    ipc,
+    wrap,
+    IPC_INVOKE.harnessPluginsExport,
+    [{ schema: pluginRunSchema, message: 'Invalid Harness plugin request' }],
+    async (_e, p) => {
       // Choosing a destination explicitly authorizes this export. Cancel sends no trace to the plugin.
       const result = await exportAuthorizedJson(() =>
         host.exportTrace(p.id, p.contributionId, p.sessionId, p.runId)
       )
       return !result.cancelled
-    })
+    }
   )
-  ipc.handle(IPC_INVOKE.harnessPluginsApplyTeam, (_e, input: unknown) =>
-    wrap(async () => {
-      const p = parse(pluginTemplateInputSchema, input)
+  registerValidatedIpc(
+    ipc,
+    wrap,
+    IPC_INVOKE.harnessPluginsApplyTeam,
+    [{ schema: pluginTemplateInputSchema, message: 'Invalid Harness plugin request' }],
+    async (_e, p) => {
       const chosen = await dialog.showOpenDialog({ properties: ['openDirectory'] })
       if (chosen.canceled || !chosen.filePaths[0]) return null
       return host.applyTeam(p.id, p.contributionId, await access.authorizeRoot(chosen.filePaths[0]))
-    })
+    }
   )
 }

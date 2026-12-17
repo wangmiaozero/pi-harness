@@ -1,9 +1,9 @@
 import { z } from 'zod'
 import { IPC_INVOKE } from '@shared/ipc/channels'
-import { ValidationError } from '../services/errors'
 import type { ModelService } from '../services/model-service'
 import type { ProviderService } from '../services/provider-service'
 import type { IpcHandleRegistrar } from './trusted-ipc'
+import { registerValidatedIpc } from './validated-ipc'
 
 const visibilitySchema = z
   .array(
@@ -29,19 +29,19 @@ export function registerModelPreferences(
   models: Pick<ModelService, 'setVisibility'>,
   providers: Pick<ProviderService, 'fastMode' | 'setFastMode'>
 ) {
-  ipc.handle(IPC_INVOKE.modelSetVisibility, (_event, entries: unknown) =>
-    wrap(async () => {
-      const parsed = visibilitySchema.safeParse(entries)
-      if (!parsed.success) throw new ValidationError('Invalid model visibility')
-      return models.setVisibility(parsed.data)
-    })
+  registerValidatedIpc(
+    ipc,
+    wrap,
+    IPC_INVOKE.modelSetVisibility,
+    [{ schema: visibilitySchema, message: 'Invalid model visibility' }],
+    (_event, parsed) => models.setVisibility(parsed)
   )
-  ipc.handle(IPC_INVOKE.modelFastMode, () => wrap(() => providers.fastMode()))
-  ipc.handle(IPC_INVOKE.modelSetFastMode, (_event, enabled: unknown) =>
-    wrap(async () => {
-      const parsed = z.boolean().safeParse(enabled)
-      if (!parsed.success) throw new ValidationError('Invalid fast mode')
-      return providers.setFastMode(parsed.data)
-    })
+  registerValidatedIpc(ipc, wrap, IPC_INVOKE.modelFastMode, [], () => providers.fastMode())
+  registerValidatedIpc(
+    ipc,
+    wrap,
+    IPC_INVOKE.modelSetFastMode,
+    [{ schema: z.boolean(), message: 'Invalid fast mode' }],
+    (_event, parsed) => providers.setFastMode(parsed)
   )
 }
