@@ -1,4 +1,7 @@
-import { describe, expect, it, vi } from 'vitest'
+import fs from 'node:fs/promises'
+import path from 'node:path'
+import os from 'node:os'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { dialog } from 'electron'
 import { IPC_INVOKE } from '@shared/ipc/channels'
 import { ValidationError } from '../services/errors'
@@ -7,6 +10,11 @@ import type { HarnessPluginHost } from '../harness/plugins/plugin-host'
 import type { FileAccessService } from '../files/file-access-service'
 
 vi.mock('electron', () => ({ dialog: { showOpenDialog: vi.fn(), showSaveDialog: vi.fn() } }))
+
+const temporary: string[] = []
+afterEach(async () => {
+  for (const dir of temporary.splice(0)) await fs.rm(dir, { recursive: true, force: true })
+})
 
 describe('harness plugins IPC', () => {
   function setup() {
@@ -132,9 +140,11 @@ describe('harness plugins IPC', () => {
 
   it('exports a trace only after a native destination is chosen', async () => {
     const { run, host } = setup()
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'harness-plugins-export-'))
+    temporary.push(dir)
     vi.mocked(dialog.showSaveDialog).mockResolvedValue({
       canceled: false,
-      filePath: '/tmp/trace.json'
+      filePath: path.join(dir, 'trace.json')
     })
     await expect(
       run(IPC_INVOKE.harnessPluginsExport, {
