@@ -1,5 +1,4 @@
 import { BrowserWindow, dialog } from 'electron'
-import { z } from 'zod'
 import { IPC_INVOKE } from '@shared/ipc/channels'
 import {
   universalQuerySchema,
@@ -18,6 +17,7 @@ import type { UniversalHandoffService } from '../universal/handoff'
 import type { FileAccessService } from '../files/file-access-service'
 import { UniversalProjectService } from '../universal/project'
 import type { IpcHandleRegistrar } from './trusted-ipc'
+import { registerValidatedIpc } from './validated-ipc'
 
 export function registerUniversalIpc(
   ipc: IpcHandleRegistrar,
@@ -27,60 +27,91 @@ export function registerUniversalIpc(
   access: FileAccessService
 ): void {
   const projects = new UniversalProjectService(history, access)
-  const wrap = <T>(fn: () => Promise<T>) => wrapRequest(async () => fn())
-  function parse<T>(schema: z.ZodType<T>, value: unknown): T {
-    const result = schema.safeParse(value)
-    if (!result.success) throw new ValidationError('Invalid history request.')
-    return result.data
-  }
-  ipc.handle(IPC_INVOKE.universalOrigin, (_e, input: unknown) =>
-    wrap(() => handoff.origin(parse(sessionIdSchema, input)))
+  const invalidHistoryRequest = 'Invalid history request.'
+  registerValidatedIpc(
+    ipc,
+    wrapRequest,
+    IPC_INVOKE.universalOrigin,
+    [{ schema: sessionIdSchema, message: invalidHistoryRequest }],
+    (_e, id) => handoff.origin(id)
   )
-  ipc.handle(IPC_INVOKE.universalList, (_e, input: unknown) =>
-    wrap(() => history.list(parse(universalQuerySchema, input ?? {})))
+  registerValidatedIpc(
+    ipc,
+    wrapRequest,
+    IPC_INVOKE.universalList,
+    [
+      {
+        preprocess: (input) => {
+          const parsed = universalQuerySchema.safeParse(input ?? {})
+          if (!parsed.success) throw new ValidationError(invalidHistoryRequest)
+          return parsed.data
+        }
+      }
+    ],
+    (_e, query) => history.list(query)
   )
-  ipc.handle(IPC_INVOKE.universalRead, (_e, input: unknown) =>
-    wrap(() => history.read(parse(universalReadSchema, input)))
+  registerValidatedIpc(
+    ipc,
+    wrapRequest,
+    IPC_INVOKE.universalRead,
+    [{ schema: universalReadSchema, message: invalidHistoryRequest }],
+    (_e, input) => history.read(input)
   )
-  ipc.handle(IPC_INVOKE.universalSources, (_e, ...args: unknown[]) =>
-    wrap(async () => {
-      parse(noArgsSchema, args)
-      return history.sources()
-    })
+  registerValidatedIpc(
+    ipc,
+    wrapRequest,
+    IPC_INVOKE.universalSources,
+    [{ args: noArgsSchema, message: invalidHistoryRequest }],
+    () => history.sources()
   )
-  ipc.handle(IPC_INVOKE.universalSync, (_e, ...args: unknown[]) =>
-    wrap(async () => {
-      parse(noArgsSchema, args)
-      return history.sync()
-    })
+  registerValidatedIpc(
+    ipc,
+    wrapRequest,
+    IPC_INVOKE.universalSync,
+    [{ args: noArgsSchema, message: invalidHistoryRequest }],
+    () => history.sync()
   )
-  ipc.handle(IPC_INVOKE.universalCancel, (_e, ...args: unknown[]) =>
-    wrap(async () => {
-      parse(noArgsSchema, args)
-      await history.cancelSync()
-    })
+  registerValidatedIpc(
+    ipc,
+    wrapRequest,
+    IPC_INVOKE.universalCancel,
+    [{ args: noArgsSchema, message: invalidHistoryRequest }],
+    () => history.cancelSync()
   )
-  ipc.handle(IPC_INVOKE.universalStatus, (_e, ...args: unknown[]) =>
-    wrap(async () => {
-      parse(noArgsSchema, args)
-      return history.status()
-    })
+  registerValidatedIpc(
+    ipc,
+    wrapRequest,
+    IPC_INVOKE.universalStatus,
+    [{ args: noArgsSchema, message: invalidHistoryRequest }],
+    () => history.status()
   )
-  ipc.handle(IPC_INVOKE.universalWatch, (_e, input: unknown) =>
-    wrap(() => history.setWatch(parse(universalWatchSchema, input).enabled))
+  registerValidatedIpc(
+    ipc,
+    wrapRequest,
+    IPC_INVOKE.universalWatch,
+    [{ schema: universalWatchSchema, message: invalidHistoryRequest }],
+    (_e, input) => history.setWatch(input.enabled)
   )
-  ipc.handle(IPC_INVOKE.universalClear, (_e, ...args: unknown[]) =>
-    wrap(async () => {
-      parse(noArgsSchema, args)
-      await history.clear()
-    })
+  registerValidatedIpc(
+    ipc,
+    wrapRequest,
+    IPC_INVOKE.universalClear,
+    [{ args: noArgsSchema, message: invalidHistoryRequest }],
+    () => history.clear()
   )
-  ipc.handle(IPC_INVOKE.universalForget, (_e, input: unknown) =>
-    wrap(() => history.forget(parse(universalIdSchema, input).id))
+  registerValidatedIpc(
+    ipc,
+    wrapRequest,
+    IPC_INVOKE.universalForget,
+    [{ schema: universalIdSchema, message: invalidHistoryRequest }],
+    (_e, input) => history.forget(input.id)
   )
-  ipc.handle(IPC_INVOKE.universalAddSource, (event, input: unknown) =>
-    wrap(async () => {
-      const { provider } = parse(universalProviderInputSchema, input)
+  registerValidatedIpc(
+    ipc,
+    wrapRequest,
+    IPC_INVOKE.universalAddSource,
+    [{ schema: universalProviderInputSchema, message: invalidHistoryRequest }],
+    async (event, input) => {
       const win = BrowserWindow.fromWebContents(event.sender)
       const options = { properties: ['openDirectory'] as Array<'openDirectory'> }
       const result = win
@@ -88,28 +119,42 @@ export function registerUniversalIpc(
         : await dialog.showOpenDialog(options)
       return result.canceled || !result.filePaths[0]
         ? null
-        : history.addSource(provider, result.filePaths[0])
-    })
+        : history.addSource(input.provider, result.filePaths[0])
+    }
   )
-  ipc.handle(IPC_INVOKE.universalMap, (_e, input: unknown) =>
-    wrap(async () => {
-      const { id, workspacePath, workspaceRoots } = parse(universalMapSchema, input)
-      return projects.map(id, workspacePath, workspaceRoots)
-    })
+  registerValidatedIpc(
+    ipc,
+    wrapRequest,
+    IPC_INVOKE.universalMap,
+    [{ schema: universalMapSchema, message: invalidHistoryRequest }],
+    (_e, input) => projects.map(input.id, input.workspacePath, input.workspaceRoots)
   )
-  ipc.handle(IPC_INVOKE.universalResolveProject, (_e, input: unknown) =>
-    wrap(() => projects.resolve(parse(universalIdSchema, input).id))
+  registerValidatedIpc(
+    ipc,
+    wrapRequest,
+    IPC_INVOKE.universalResolveProject,
+    [{ schema: universalIdSchema, message: invalidHistoryRequest }],
+    (_e, input) => projects.resolve(input.id)
   )
-  ipc.handle(IPC_INVOKE.universalPreview, (_e, input: unknown) =>
-    wrap(async () => {
-      const { id, instruction } = parse(handoffInputSchema, input)
-      return handoff.preview(id, instruction)
-    })
+  registerValidatedIpc(
+    ipc,
+    wrapRequest,
+    IPC_INVOKE.universalPreview,
+    [{ schema: handoffInputSchema, message: invalidHistoryRequest }],
+    (_e, input) => handoff.preview(input.id, input.instruction)
   )
-  ipc.handle(IPC_INVOKE.universalContinue, (_e, input: unknown) =>
-    wrap(() => handoff.continue(parse(universalIdSchema, input).id))
+  registerValidatedIpc(
+    ipc,
+    wrapRequest,
+    IPC_INVOKE.universalContinue,
+    [{ schema: universalIdSchema, message: invalidHistoryRequest }],
+    (_e, input) => handoff.continue(input.id)
   )
-  ipc.handle(IPC_INVOKE.universalOrganize, (_e, input: unknown) =>
-    wrap(() => handoff.organize(parse(universalIdSchema, input).id))
+  registerValidatedIpc(
+    ipc,
+    wrapRequest,
+    IPC_INVOKE.universalOrganize,
+    [{ schema: universalIdSchema, message: invalidHistoryRequest }],
+    (_e, input) => handoff.organize(input.id)
   )
 }
