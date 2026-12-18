@@ -49,6 +49,14 @@ describe('Gemini voice transport', () => {
       expect(sent[1]).toMatchObject({
         realtimeInput: { audio: { mimeType: 'audio/pcm;rate=16000' } }
       })
+      expect(service.screen('other-call', 'AA==')).toBe(false)
+      expect(service.screen(id, 'AA==')).toBe(true)
+      expect(sent.at(-1)).toEqual({
+        realtimeInput: { video: { mimeType: 'image/jpeg', data: 'AA==' } }
+      })
+      socket.bufferedAmount = 300000
+      expect(service.screen(id, 'AA==')).toBe(false)
+      socket.bufferedAmount = 0
       const receive = (message: unknown) =>
         socket.emit('message', Buffer.from(JSON.stringify(message)), true)
       receive({

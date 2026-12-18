@@ -45,6 +45,11 @@ function onEvent(channel: string, listener: IpcEventListener): () => void {
 }
 
 const api: PiSwitchAPI = {
+  skydive: {
+    request: (input) => invoke(IPC_INVOKE.skyHost, input),
+    subscribe: (fn) =>
+      onEvent(IPC_EVENT.skyStatus, (s) => fn(s as import('../shared/skydive').Status))
+  },
   celebrationGift: {
     get: (occasion) => invoke(IPC_INVOKE.celebrationGiftGet, occasion),
     generate: (input) => invoke(IPC_INVOKE.celebrationGiftGenerate, input),

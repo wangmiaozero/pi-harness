@@ -64,6 +64,7 @@ und deine Pi-Sitzungen, Konfiguration, Skills und Erweiterungen funktionieren in
 
 [Pi Coding Agent](https://github.com/earendil-works/pi) funktioniert gut im Terminal. In echten Projekten willst du bald mehr: sehen, was jede Ausführung tatsächlich getan hat, zu einem guten Stand zurückkehren, wenn eine Ausführung schiefgeht, und größere Aufgaben auf mehrere Agenten verteilen. Pi-Harness bündelt das in einer Desktop-App, aufbauend auf demselben Pi:
 
+- Öffne [SkyDive](./docs/skydive.md) unten in der Seitenleiste für Spracheingabe, Bildschirmfreigabe und Desktopaktionen. Jede Freigabe beginnt im Beobachtungsmodus.
 - **Jede Ausführung sehen**: Runs, Trace, Replay und Evaluation zeigen Werkzeugaktivitäten, vergleichen Ergebnisse und helfen, Fehler anhand aufgezeichneter Daten zu untersuchen.
 - **Arbeit wiederherstellbar halten**: Policy, Budget, Checkpoints und Recovery legen Werkzeugberechtigungen und Ausgabengrenzen fest, halten Wiederherstellungspunkte vor und ermöglichen Fortsetzen, Verzweigen oder Wiederholen.
 - **Ein Team koordinieren**: Agent Teams, Task DAG und Worktrees verteilen abhängige Aufgaben, geben Ergebnisse zwischen Pi-Agenten weiter und halten die Änderungen jedes Agenten getrennt.

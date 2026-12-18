@@ -1,3 +1,4 @@
+import { build } from 'vite'
 import { defineConfig } from 'electron-vite'
 import vue from '@vitejs/plugin-vue'
 import tailwindcss from '@tailwindcss/vite'
@@ -79,6 +80,31 @@ export default defineConfig(({ command, mode }) => {
     },
     preload: {
       define: featureDefines,
+      // The sandboxed floating panel cannot import the other preloads' ESM chunks.
+      plugins: [
+        {
+          name: 'skydive-sandbox-preload',
+          async buildStart() {
+            const entry = resolve(import.meta.dirname, 'src/preload/skydive.ts')
+            this.addWatchFile(entry)
+            const result = await build({
+              configFile: false,
+              publicDir: false,
+              logLevel: 'silent',
+              build: {
+                write: false,
+                minify: false,
+                lib: { entry, formats: ['cjs'], fileName: 'skydive' },
+                rolldownOptions: { external: ['electron'] }
+              }
+            })
+            const chunk = Array.isArray(result) && result[0]?.output[0]
+            if (!chunk || chunk.type !== 'chunk' || chunk.imports.some((id: string) => id !== 'electron'))
+              throw Error('SkyDive requires a self-contained preload')
+            this.emitFile({ type: 'asset', fileName: 'skydive.cjs', source: chunk.code })
+          }
+        }
+      ],
       build: {
         rollupOptions: {
           input: {
@@ -115,6 +141,7 @@ export default defineConfig(({ command, mode }) => {
           input: {
             index: resolve(import.meta.dirname, 'src/renderer/index.html'),
             overlay: resolve(import.meta.dirname, 'src/renderer/overlay.html'),
+            skydive: resolve(import.meta.dirname, 'src/renderer/skydive.html'),
             pet: resolve(import.meta.dirname, 'src/renderer/pet.html')
           }
         }

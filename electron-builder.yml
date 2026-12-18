@@ -16,6 +16,8 @@ files:
   - '!**/.release-keys{,/**/*}'
   - '!**/*.{pem,key,p8,p12,pfx,keystore}'
   - package.json
+  - resources/skydive/**/*
+  - '!node_modules/@tesseract.js-data/eng/4.0.0{,/**/*}'
   - '!**/*.{map,d.ts}'
   # Keep only the matching macOS Native Pi TUI addon in each package.
   - '!node_modules/@earendil-works/pi-tui/native/darwin/prebuilds/!(darwin-${arch}){,/**/*}'
@@ -41,7 +43,13 @@ extraResources:
 beforePack: scripts/runtime/before-pack.mjs
 afterPack: scripts/runtime/after-pack.mjs
 afterSign: scripts/release/after-sign.mjs
-asarUnpack: []
+asarUnpack:
+  - resources/skydive/**/*
+  - node_modules/tesseract-wasm/**/*
+  - node_modules/@tesseract.js-data/eng/**/*
+  - node_modules/comlink/**/*
+  - node_modules/koffi/**/*
+  - node_modules/@koromix/koffi-*/**/*
 mac:
   extraResources:
     - from: resources/runtimes/darwin-${arch}
@@ -67,6 +75,8 @@ mac:
   entitlementsInherit: build/entitlements.community.plist
   gatekeeperAssess: false
   extendInfo:
+    NSAppleEventsUsageDescription: SkyDive uses System Events to switch windows after approval.
+    NSScreenCaptureUsageDescription: SkyDive captures the screen you choose for visual guidance.
     NSMicrophoneUsageDescription: Pi-Harness uses your microphone for realtime voice conversations.
     CFBundleDisplayName: Pi-Harness
     CFBundleName: Pi-Harness

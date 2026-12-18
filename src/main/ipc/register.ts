@@ -152,6 +152,7 @@ import { registerSeasonalIpc } from './register-seasonal'
 import { z } from 'zod'
 
 export interface Services {
+  sky?: import('../skydive/host').SkyHost
   runtimes: RuntimeManager
   intelligence: ProjectIntelligenceService
   architectureViewer: ArchitectureViewer
@@ -255,13 +256,18 @@ export function registerIpc(services: Services): void {
     access: services.workspace.access
   })
   registerIntelligenceIpc(ipcMain, wrap, services.intelligence, services.architectureViewer)
-  registerAgentSettingsIpc(
+  const voice = registerAgentSettingsIpc(
     ipcMain,
     wrap,
     config,
     services.workspace.access,
     services.getMainWindow,
-    createVoiceHost(config, services.providers, services.workspace)
+    createVoiceHost(config, services.providers, services.workspace),
+    (event) => services.sky?.voiceEvent(event) ?? false
+  )
+  services.sky?.register(voice, electronIpcMain)
+  ipcMain.handle(IPC_INVOKE.skyHost, (_event, ...args) =>
+    wrap(async () => services.sky?.command(args))
   )
   const runtimePathGrants = new Map<string, string>()
 

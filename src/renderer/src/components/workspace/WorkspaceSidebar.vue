@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import SkyButton from '@renderer/skydive/SkyButton.vue'
+import { useWorkspaceSidebarState } from '@renderer/composables/useWorkspaceSidebarState'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
@@ -75,6 +77,7 @@ type SidebarMenuEntry =
     }
   | { type: 'separator'; id: string }
 
+const { collapsed: skyCollapsed } = useWorkspaceSidebarState()
 const pet = usePetStore()
 
 const props = withDefaults(
@@ -966,7 +969,7 @@ defineExpose({
       </button>
     </div>
 
-    <div data-snow-content class="min-h-0 flex-1 overflow-y-auto">
+    <div data-snow-content class="min-h-0 flex-1 overflow-y-auto after:block after:h-12">
       <template v-if="section === 'workspace'">
         <div class="px-2 py-3" data-testid="workspace-session-tree">
           <section data-testid="workspace-chat-list">
@@ -1293,6 +1296,9 @@ defineExpose({
       </div>
     </div>
 
+    <div v-if="!skyCollapsed" class="absolute bottom-3 right-3 z-10 no-drag">
+      <SkyButton />
+    </div>
     <StarshipEngineHud
       v-if="getActiveVisualSkin(settings.settings)?.id === 'starship-cockpit'"
       :state="pet.state"

@@ -64,6 +64,7 @@ y tus sesiones, configuración, Skills y extensiones de Pi siguen funcionando de
 
 [Pi Coding Agent](https://github.com/earendil-works/pi) funciona bien en una terminal. En proyectos reales pronto quieres más: ver qué hizo realmente cada ejecución, volver a un estado correcto cuando algo sale mal y repartir un trabajo grande entre varios agentes. Pi-Harness reúne todo eso en una aplicación de escritorio, sobre el mismo Pi:
 
+- Abre [SkyDive](./docs/skydive.md) al pie de la barra lateral para hablar, compartir la pantalla o solicitar acciones en el escritorio. Cada sesión de pantalla compartida empieza en modo de observación.
 - **Ver cada ejecución**: Runs, Trace, Replay y Evaluation muestran la actividad de las herramientas, comparan resultados y permiten investigar fallos a partir de la evidencia registrada.
 - **Mantener el trabajo recuperable**: Policy, Budget, Checkpoints y Recovery configuran permisos de herramientas y límites de gasto, guardan puntos de recuperación y permiten reanudar, bifurcar o reintentar.
 - **Coordinar un equipo**: Agent Teams, Task DAG y Worktrees asignan tareas dependientes, pasan resultados entre agentes Pi y mantienen separados los cambios de cada agente.

@@ -42,13 +42,15 @@ export function registerAgentSettingsIpc(
   config: PiConfigService,
   access: FileAccessService,
   getWindow: () => BrowserWindow | null,
-  voiceHost?: VoiceHost
-): void {
+  voiceHost?: VoiceHost,
+  onVoice?: (event: import('@shared/agent-settings/schema').VoiceEvent) => boolean
+): LiveVoiceService {
   const preferences = new AgentPreferencesService(config, access)
   const discovery = new McpDiscoveryService(preferences, access)
   const voice = new LiveVoiceService(
     new JsonStore(path.join(app.getPath('userData'), 'voice.json'), DEFAULT_VOICE),
     (event) => {
+      if (onVoice?.(event)) return
       const win = getWindow()
       if (win && !win.isDestroyed() && !win.webContents.isDestroyed())
         win.webContents.send(IPC_EVENT.voiceEvent, event)
@@ -148,4 +150,5 @@ export function registerAgentSettingsIpc(
     host.extend({ projectId: z.string().min(1).max(256) }),
     ({ id, projectId }) => remote.create(id, projectId)
   )
+  return voice
 }

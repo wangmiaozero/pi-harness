@@ -10,6 +10,9 @@
 const invoke = (name: string) => `pi-harness:${name}` as const
 
 export const IPC_INVOKE = {
+  skyHost: invoke('skydive:host'),
+  skyBar: invoke('skydive:bar'),
+  skyVoice: invoke('skydive:voice'),
   agentSettingsAiGet: invoke('agent-settings:ai:get'),
   agentSettingsAiSet: invoke('agent-settings:ai:set'),
   agentSettingsInstructionsRead: invoke('agent-settings:instructions:read'),
@@ -445,6 +448,8 @@ export const IPC_INVOKE = {
 
 /** Main → renderer push events (one-way, via webContents.send). */
 export const IPC_EVENT = {
+  skyStatus: 'pi-harness:skydive:status',
+  skyPanel: 'pi-harness:skydive:panel',
   voiceEvent: 'pi-harness:voice:event',
   architectureSelected: 'architecture:selected',
   architectureControl: 'architecture:control-event',

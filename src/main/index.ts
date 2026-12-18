@@ -43,6 +43,7 @@ import { ProjectIntelligenceService } from './intelligence/service'
 import { ArchitectureSnapshots } from './intelligence/snapshots'
 import { ArchifyProvider } from './intelligence/archify'
 import { ArchitectureModel } from './intelligence/model'
+import { SkyHost } from './skydive/host'
 import { architectureTools } from './intelligence/tools'
 import { ArchitectureViewer } from './intelligence/viewer'
 import { canUseArchitectureFullscreen } from './intelligence/fullscreen-permission'
@@ -291,6 +292,7 @@ async function bootstrap(): Promise<void> {
     applyAppIcon(settings, mainWindow)
     mainWindow.on('closed', () => {
       screenMotion.stop()
+      sky.close()
       mainWindow = null
     })
     screenMotion.start()
@@ -484,11 +486,13 @@ async function bootstrap(): Promise<void> {
       }
     },
     architectureHint: (cwd) => intelligence.hint(cwd),
-    customTools: async (_cwd, sessionId) =>
-      architectureTools(
+    customTools: async (_cwd, sessionId) => [
+      ...architectureTools(
         intelligence,
         () => workspaceState.getFoldersForSession(sessionId)[0]?.resolvedPath ?? null
       ),
+      ...sky.codingTools(sessionId)
+    ],
     getPrompt: (sessionId) => workspaceState.getPromptForSession(sessionId),
     assertWritable: (target, sessionId, permissionMode, signal) => {
       const folders = workspaceState.getFoldersForSession(sessionId)
@@ -545,6 +549,13 @@ async function bootstrap(): Promise<void> {
   smartCompactionGate.configure(() =>
     normalizeSmartCompaction(settingsStore.peek().smartCompaction)
   )
+  const sky = new SkyHost(() => mainWindow, {
+    agentDir: () => path.dirname(config.modelsPath()),
+    chatGpt,
+    freeModels,
+    providerSettings: desktopHooks.providerSettings,
+    providerNetwork: desktopHooks.providerNetwork
+  })
   const piAgent = new AgentRuntimeService(sessions, desktopHooks, chatGpt, freeModels)
   let rpcAgent: PiRpcRuntime | null = null
   const runtimes = new RuntimeManager({
@@ -781,6 +792,7 @@ async function bootstrap(): Promise<void> {
   seasonal.start()
 
   registerIpc({
+    sky,
     celebrationGift: new CelebrationGiftService(userData(), config, chatGpt, freeModels),
     seasonal,
     runtimes,

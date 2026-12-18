@@ -1,0 +1,82 @@
+import { describe, expect, it, vi } from 'vitest'
+import { barCommand, defaults, preferences } from '@shared/skydive'
+import { point, contains, decision, desktopTools, TaskGate } from './tools'
+
+describe('SkyDive input boundary', () => {
+  it('clamps normalized coordinates at edges on a display left of the primary', () => {
+    const display = { x: -1440, y: -90, width: 1440, height: 900 }
+    expect(point(display, 1000, 1000)).toEqual({ x: -1, y: 809 })
+    expect(point(display, 500, 500)).toEqual({ x: -720, y: 360 })
+    expect(contains(display, { x: 0, y: 50 })).toBe(false)
+  })
+  it('rejects shortcut collisions, invalid regions and extra IPC fields', () => {
+    expect(barCommand.safeParse({ op: 'openPrivacy', target: 'accessibility' }).success).toBe(true)
+    expect(barCommand.safeParse({ op: 'openPrivacy', target: 'https://example.com' }).success).toBe(
+      false
+    )
+    expect(
+      barCommand.safeParse({ op: 'openPrivacy', target: 'screen', url: 'other' }).success
+    ).toBe(false)
+    expect(preferences.parse(defaults)).toEqual(defaults)
+    expect(preferences.safeParse({ ...defaults, wake: defaults.emergency }).success).toBe(false)
+    expect(
+      barCommand.safeParse({
+        op: 'share',
+        source: 'display:1',
+        crop: { x: -1, y: 0, width: 1, height: 1 }
+      }).success
+    ).toBe(false)
+    expect(
+      barCommand.safeParse({ op: 'policy', mode: 'auto', coding: true, approved: true }).success
+    ).toBe(false)
+  })
+  it('requires consent for input and coding access even in automatic mode', () => {
+    expect(decision('move', 'observe', false)).toBe('deny')
+    expect(decision('type', 'observe', true)).toBe('deny')
+    expect(decision('move', 'auto', false)).toBe('allow')
+    expect(decision('scroll', 'review', false)).toBe('ask')
+    expect(decision('screenshot', 'auto', true)).toBe('ask')
+    for (const a of [
+      'click',
+      'keypress',
+      'drag',
+      'type',
+      'launch',
+      'list_windows',
+      'focus_window'
+    ] as const)
+      expect(decision(a, 'auto', false)).toBe('ask')
+  })
+  it('validates each Pi invocation before dispatching any native events', async () => {
+    const fn = vi.fn(async () => ({ text: 'OK' }))
+    const tools = desktopTools(fn)
+    const execute = (name: string, args: object) =>
+      tools
+        .find((t) => t.name === 'desktop_' + name)!
+        .execute('id', args, undefined, undefined, {} as never)
+    await expect(execute('click', { x: 1001, y: 2 })).rejects.toThrow()
+    await expect(execute('type', { text: 'run\n' })).rejects.toThrow()
+    await expect(execute('launch', { text: '/usr/bin/sh' })).rejects.toThrow()
+    expect(fn).not.toHaveBeenCalled()
+    await execute('click', { x: 10, y: 300, button: 'right' })
+    expect(fn).toHaveBeenCalledWith('click', { x: 10, y: 300, button: 'right' }, undefined)
+  })
+  it('rejects concurrency, cancels queued work and expires idle authorizations', async () => {
+    vi.useFakeTimers()
+    try {
+      const gate = new TaskGate()
+      const signal = gate.start(() => gate.cancel())
+      const one = gate.run(signal, async () => 1)
+      await expect(gate.run(signal, async () => 2)).rejects.toThrow('busy')
+      await expect(one).resolves.toBe(1)
+      const queued = gate.run(signal, async () => 2)
+      gate.cancel()
+      await expect(queued).rejects.toThrow()
+      const next = gate.start(() => gate.cancel())
+      vi.advanceTimersByTime(120000)
+      expect(next.aborted).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})

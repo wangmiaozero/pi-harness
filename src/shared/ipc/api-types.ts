@@ -997,6 +997,7 @@ export interface AgentPermissionDecision {
 }
 
 export interface PiSwitchAPI {
+  skydive: import('../skydive').SkyAPI
   celebrationGift: {
     get(occasion: GiftOccasion): Promise<GiftCollectible | null>
     generate(input: GenerateGiftInput): Promise<GiftGreeting | null>

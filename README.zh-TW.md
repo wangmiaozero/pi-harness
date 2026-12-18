@@ -64,6 +64,7 @@
 
 [Pi Coding Agent](https://github.com/earendil-works/pi) 在終端機中就很好用。但在實際專案裡，你很快會需要更多：看清每次執行到底做了什麼、執行出錯時回到正常狀態，以及把較大的工作分給多個智慧體。Pi-Harness 以同一個 Pi 為基礎，把這些都放進一個桌面應用程式：
 
+- 從側欄底部開啟 [SkyDive](./docs/skydive.md)，以語音或文字提問、分享螢幕或要求操作桌面。每次分享預設為僅觀察。
 - **看清每次執行**：Runs、Trace、Replay 與 Evaluation 顯示工具活動、比較執行結果，並依據記錄的證據調查失敗原因。
 - **讓工作可以復原**：Policy、Budget、Checkpoints 與 Recovery 設定工具權限與花費上限、保留復原點，並可繼續、分支或重試。
 - **協調團隊**：Agent Teams、Task DAG 與 Worktrees 指派有相依關係的任務、在 Pi 智慧體之間傳遞結果，並隔離每個智慧體的修改。
