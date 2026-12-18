@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { AgentStateSnapshot } from '@shared/types/workspace'
 import type {
   HarnessArtifact,
@@ -22,32 +22,49 @@ import { EMPTY_BASELINE_STORE } from './regression/regression-service'
 import type { FileUndoService } from './file-undo/file-undo-service'
 import { JsonStore } from '../services/storage'
 
-const tempDirs: string[] = []
+// Retention and run finalization can outlive the assertion that triggered them.
+// Keep their writes local to each runtime so they cannot race directory cleanup.
+class MemoryStore<T extends object> extends JsonStore<T> {
+  private value: T
 
-afterEach(() => {
-  while (tempDirs.length) {
-    const dir = tempDirs.pop()
-    if (dir) rmSync(dir, { recursive: true, force: true })
+  constructor(initial: T) {
+    super('', initial)
+    this.value = structuredClone(initial)
   }
-})
 
-function tempStore<T extends object>(name: string, defaults: T): JsonStore<T> {
-  const dir = mkdtempSync(path.join(tmpdir(), 'pi-harness-test-'))
-  tempDirs.push(dir)
-  return new JsonStore(path.join(dir, name), defaults)
+  override peek(): T {
+    return this.value
+  }
+
+  override async read(): Promise<T> {
+    return this.value
+  }
+
+  override async write(next: T): Promise<void> {
+    this.value = next
+  }
+
+  override async mutate(operation: { apply(current: T): T }): Promise<T> {
+    this.value = operation.apply(this.value)
+    return this.value
+  }
 }
 
-function createRuntime(adapter: HarnessAdapter, fileUndo?: FileUndoService): HarnessRuntime {
+function createRuntime(
+  adapter: HarnessAdapter,
+  fileUndo?: FileUndoService,
+  policyStore: JsonStore<typeof DEFAULT_POLICY_CONFIG> = new MemoryStore(DEFAULT_POLICY_CONFIG)
+): HarnessRuntime {
   return new HarnessRuntime(adapter, {
     fileUndo,
-    policyStore: tempStore('policy.json', structuredClone(DEFAULT_POLICY_CONFIG)),
-    checkpointStore: tempStore('checkpoints.json', EMPTY_CHECKPOINT_STORE),
-    runStore: tempStore('runs.json', { schemaVersion: 1, runs: [] }),
-    traceStore: tempStore('traces.json', EMPTY_TRACE_STORE),
-    artifactStore: tempStore('artifacts.json', EMPTY_ARTIFACT_STORE),
-    evaluationStore: tempStore('evaluations.json', EMPTY_EVALUATION_STORE),
-    baselineStore: tempStore('baselines.json', EMPTY_BASELINE_STORE),
-    storeSettingsStore: tempStore('store-settings.json', DEFAULT_STORE_SETTINGS)
+    policyStore,
+    checkpointStore: new MemoryStore(EMPTY_CHECKPOINT_STORE),
+    runStore: new MemoryStore({ schemaVersion: 1, runs: [] }),
+    traceStore: new MemoryStore(EMPTY_TRACE_STORE),
+    artifactStore: new MemoryStore(EMPTY_ARTIFACT_STORE),
+    evaluationStore: new MemoryStore(EMPTY_EVALUATION_STORE),
+    baselineStore: new MemoryStore(EMPTY_BASELINE_STORE),
+    storeSettingsStore: new MemoryStore(DEFAULT_STORE_SETTINGS)
   })
 }
 
@@ -206,9 +223,12 @@ describe('HarnessRuntime', () => {
     })
   })
 
-  it('persists policy updates and exposes them through snapshots', async () => {
+  it('persists policy updates and exposes them through snapshots', async ({ onTestFinished }) => {
     const { adapter } = createAdapter()
-    const runtime = createRuntime(adapter)
+    const dir = mkdtempSync(path.join(tmpdir(), 'pi-harness-test-'))
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
+    const policyStore = new JsonStore(path.join(dir, 'policy.json'), DEFAULT_POLICY_CONFIG)
+    const runtime = createRuntime(adapter, undefined, policyStore)
 
     const snapshot = await runtime.updatePolicy({
       ...structuredClone(DEFAULT_POLICY_CONFIG),
@@ -216,6 +236,7 @@ describe('HarnessRuntime', () => {
     })
 
     expect(snapshot.config.git.push).toBe('deny')
+    policyStore.invalidate()
     expect((await runtime.getPolicySnapshot()).config.git.push).toBe('deny')
   })
 

@@ -7,6 +7,7 @@ import {
   isChristmasOfferPeriod,
   isSpringOfferPeriod,
   parseSeasonalDate,
+  seasonalThemeSchedule,
   SeasonalThemeService
 } from './seasonal-theme'
 
@@ -236,6 +237,35 @@ describe('SeasonalThemeService', () => {
 })
 
 describe('seasonal dates', () => {
+  it('keeps the system calendar and downloads on normal installed launches', () => {
+    const schedule = seasonalThemeSchedule({
+      packaged: true,
+      isolatedTest: false,
+      date: '2026-06-01',
+      localCatalog: false
+    })
+    expect(schedule.now).toBeUndefined()
+    expect(schedule.prefetchEnabled).toBe(true)
+  })
+
+  it.each([
+    { packaged: true, localCatalog: false },
+    { packaged: false, localCatalog: false },
+    { packaged: false, localCatalog: true }
+  ])(
+    'isolates the test calendar with packaged=$packaged and localCatalog=$localCatalog',
+    ({ packaged, localCatalog }) => {
+      const schedule = seasonalThemeSchedule({
+        packaged,
+        isolatedTest: true,
+        date: '2026-06-01',
+        localCatalog
+      })
+      expect(schedule.now?.()).toEqual(new Date(2026, 5, 1, 12))
+      expect(schedule.prefetchEnabled).toBe(localCatalog)
+    }
+  )
+
   it('uses December 18–31 every year and February 2027 only, in local time', () => {
     for (const year of [2026, 2027, 2030]) {
       expect(isChristmasOfferPeriod(new Date(year, 11, 17, 23, 59))).toBe(false)
