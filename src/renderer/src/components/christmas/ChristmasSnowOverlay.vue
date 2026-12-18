@@ -19,8 +19,7 @@ const LABEL_SELECTOR = [
   '.activity-group-summary',
   '.thinking-summary',
   '.thinking-text',
-  '[data-testid="assistant-turn-duration"]',
-  '.chat-status-hud > *'
+  '[data-testid="assistant-turn-duration"]'
 ].join(', ')
 // These controls stay clickable, but snow and the plow paint over them.
 const PAINT_OVER_SELECTOR = [
@@ -147,16 +146,6 @@ function measure(host: HTMLElement): SnowLayout {
   contentRects = []
   const paintRects: ContentRect[] = []
   const snowEdges: ContentRect[] = []
-  for (const status of host.querySelectorAll('.chat-status-hud')) {
-    if (!status.checkVisibility({ contentVisibilityAuto: true })) continue
-    const r = status.getBoundingClientRect()
-    snowEdges.push({
-      left: r.left - rect.left,
-      right: r.right - rect.left,
-      top: r.top - rect.top - 24,
-      bottom: r.bottom - rect.top
-    })
-  }
   for (const element of host.querySelectorAll(TARGET_SELECTOR)) {
     if (!element.checkVisibility({ contentVisibilityAuto: true })) continue
     const r = element.getBoundingClientRect()
@@ -169,7 +158,7 @@ function measure(host: HTMLElement): SnowLayout {
       bottom: Math.min(r.bottom, viewport.bottom) - rect.top
     }
     if (element.hasAttribute('data-snow-content')) {
-      // The scroll viewport can extend well beyond the last visible sidebar row.
+      // Leave the floor visible below the last sidebar row and the composer hint.
       const contentEnd = Math.max(
         r.top,
         ...Array.from(element.children, (child) => child.getBoundingClientRect().bottom)

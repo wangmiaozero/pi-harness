@@ -1,15 +1,20 @@
 import path from 'node:path'
+import { SPRING_THEME_PACKS } from '@shared/market/style-packs'
+import type { SeasonalThemeOffer } from '@shared/market/types'
 import { JsonStore } from '../services/storage'
 
-export const CHRISTMAS_THEME_PACKAGE = '@piharness/theme-christmas'
 export const CHRISTMAS_THEME_PACK_ID = 'christmas'
+export const CHRISTMAS_THEME_PACKAGE = '@piharness/theme-christmas'
 const PREFETCH_DELAY_MS = 20_000
 const PREFETCH_RETRY_DELAY_MS = 30 * 60_000
 
-interface SeasonalThemeState {
-  christmasPrefetched: boolean
-  christmasOfferYear: number | null
-}
+const packs = {
+  christmasPrefetched: CHRISTMAS_THEME_PACK_ID,
+  springOfTheGoatPrefetched: SPRING_THEME_PACKS.springOfTheGoat,
+  snowySpringFestivalPrefetched: SPRING_THEME_PACKS.snowySpringFestival
+} as const
+type PrefetchKey = keyof typeof packs
+type SeasonalThemeState = Record<PrefetchKey, boolean>
 
 export interface SeasonalThemeMarket {
   installed(): Promise<{ themes: ReadonlyArray<{ packId: string }> }>
@@ -26,8 +31,17 @@ export interface SeasonalThemeOptions {
 }
 
 export function isChristmasOfferPeriod(date: Date): boolean {
-  const day = date.getDate()
-  return date.getMonth() === 11 && day >= 18 && day <= 25
+  return date.getMonth() === 11 && date.getDate() >= 18
+}
+
+export function isSpringOfferPeriod(date: Date): boolean {
+  return date.getFullYear() === 2027 && date.getMonth() === 1
+}
+
+function season(date: Date): SeasonalThemeOffer | null {
+  if (date.getMonth() === 11) return 'christmas'
+  if (date.getFullYear() === 2027 && date.getMonth() <= 1) return 'springFestival'
+  return null
 }
 
 /** Parses a local `YYYY-MM-DD` date used to preview seasonal behavior in development. */
@@ -41,21 +55,23 @@ export function parseSeasonalDate(value: string | undefined): Date | null {
     : null
 }
 
-/**
- * Downloads the Christmas theme quietly once and offers it from December 18 through 25.
- * A theme the user removed is not downloaded again.
- */
 export class SeasonalThemeService {
   private readonly store: JsonStore<SeasonalThemeState>
-  private prefetching: Promise<boolean> | null = null
+  private pending: { season: SeasonalThemeOffer; task: Promise<boolean> } | null = null
   private timer: ReturnType<typeof setTimeout> | null = null
   private started = false
+  private lastMonth: number | null = null
+  private christmasReady = false
 
   constructor(private readonly options: SeasonalThemeOptions) {
-    this.store = new JsonStore(path.join(options.directory, 'seasonal-themes.json'), {
-      christmasPrefetched: false,
-      christmasOfferYear: null
-    })
+    this.store = new JsonStore<SeasonalThemeState>(
+      path.join(options.directory, 'seasonal-themes.json'),
+      {
+        christmasPrefetched: false,
+        springOfTheGoatPrefetched: false,
+        snowySpringFestivalPrefetched: false
+      }
+    )
   }
 
   start(): void {
@@ -70,36 +86,64 @@ export class SeasonalThemeService {
     this.timer = null
   }
 
-  /** Resolves whether the Christmas theme is installed afterwards. */
   prefetch(): Promise<boolean> {
-    this.prefetching ??= this.runPrefetch().finally(() => {
-      this.prefetching = null
-    })
-    return this.prefetching
-  }
-
-  async christmasOffer(): Promise<boolean> {
     const today = this.now()
-    if (!isChristmasOfferPeriod(today)) return false
-    const state = await this.store.read()
-    if (state.christmasOfferYear === today.getFullYear()) return false
-    return this.prefetch()
+    if (this.timer) clearTimeout(this.timer)
+    this.timer = null
+    this.lastMonth = monthId(today)
+    const current = season(today)
+    if (!current) return Promise.resolve(false)
+    if (this.pending?.season === current) return this.pending.task
+    const task = this.runPrefetch(current).finally(() => {
+      if (this.pending?.task === task) this.pending = null
+    })
+    this.pending = { season: current, task }
+    return task
   }
 
-  async answerChristmasOffer(): Promise<void> {
-    await this.store.update({ christmasOfferYear: this.now().getFullYear() })
-  }
-
-  private async runPrefetch(): Promise<boolean> {
-    try {
-      if (await this.installed()) {
-        await this.markPrefetched()
-        return true
+  /** Called on window open and every minute, including across month boundaries. */
+  async offer(): Promise<SeasonalThemeOffer | null> {
+    const today = this.now()
+    const christmas = isChristmasOfferPeriod(today)
+    const spring = isSpringOfferPeriod(today)
+    if (!christmas && !spring) {
+      // The first background check still waits for the normal startup delay.
+      if (this.started && this.lastMonth !== null && this.lastMonth !== monthId(today)) {
+        void this.prefetch()
       }
-      if (this.options.prefetchEnabled === false) return false
-      if ((await this.store.read()).christmasPrefetched) return false
-      await this.options.market.install(CHRISTMAS_THEME_PACKAGE)
-      await this.markPrefetched()
+      return null
+    }
+    if (this.lastMonth !== monthId(today)) await this.prefetch()
+    else if (this.pending) await this.pending.task
+    const now = this.now()
+    if (christmas && isChristmasOfferPeriod(now) && this.christmasReady) return 'christmas'
+    // A removed pack can still be chosen explicitly without silently reinstalling it.
+    return spring && isSpringOfferPeriod(now) ? 'springFestival' : null
+  }
+
+  private async runPrefetch(current: SeasonalThemeOffer): Promise<boolean> {
+    if (current === 'christmas') {
+      this.christmasReady = await this.ensureInstalled('christmasPrefetched')
+      return this.christmasReady
+    }
+    // Sequential installs both write to the market index. Failure of one must not block the other.
+    const goat = await this.ensureInstalled('springOfTheGoatPrefetched')
+    if (season(this.now()) !== current) return false
+    const snow = await this.ensureInstalled('snowySpringFestivalPrefetched')
+    return goat && snow
+  }
+
+  private async ensureInstalled(key: PrefetchKey): Promise<boolean> {
+    try {
+      const packId = packs[key]
+      const { themes } = await this.options.market.installed()
+      const prefetched = (await this.store.read())[key]
+      if (!themes.some((theme) => theme.packId === packId)) {
+        // Respect a user's uninstall, including one after a manual installation.
+        if (prefetched || this.options.prefetchEnabled === false) return false
+        await this.options.market.install(`@piharness/theme-${packId}`)
+      }
+      if (!prefetched) await this.store.update({ [key]: true })
       return true
     } catch (error) {
       this.options.onError?.(error)
@@ -117,17 +161,11 @@ export class SeasonalThemeService {
     this.timer.unref?.()
   }
 
-  private async installed(): Promise<boolean> {
-    const { themes } = await this.options.market.installed()
-    return themes.some((theme) => theme.packId === CHRISTMAS_THEME_PACK_ID)
-  }
-
-  private async markPrefetched(): Promise<void> {
-    if ((await this.store.read()).christmasPrefetched) return
-    await this.store.update({ christmasPrefetched: true })
-  }
-
   private now(): Date {
     return this.options.now?.() ?? new Date()
   }
+}
+
+function monthId(date: Date): number {
+  return date.getFullYear() * 12 + date.getMonth()
 }

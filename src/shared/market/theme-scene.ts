@@ -1,4 +1,12 @@
 import { z } from 'zod'
+import {
+  effectsSchema,
+  festivalPreferencesSchema,
+  frameStyles,
+  verseSchema,
+  modeEffects,
+  type FestivalPreferences
+} from './festival'
 
 // Keep all paths inside the theme's own assets/ tree and within pi-market's segment limit.
 const image = z
@@ -27,10 +35,67 @@ const subject = z
   })
   .strict()
 
+const festival = z
+  .object({
+    presets: z
+      .array(verseSchema.extend({ id, name: label }))
+      .min(1)
+      .max(16)
+      .refine(
+        (entries) =>
+          entries.every((entry) => entry.id !== 'custom') &&
+          new Set(entries.map((x) => x.id)).size === entries.length
+      ),
+    styles: z
+      .array(z.enum(frameStyles))
+      .min(1)
+      .max(frameStyles.length)
+      .refine((styles) => new Set(styles).size === styles.length),
+    defaults: effectsSchema.partial().optional()
+  })
+  .strict()
+export type Festival = z.infer<typeof festival>
+
+export function festivalPreferences(
+  config: Festival,
+  saved?: Partial<FestivalPreferences>
+): FestivalPreferences {
+  const defaults = config.defaults
+  const preset = saved?.preset
+  return {
+    ...modeEffects(defaults?.mode ?? 'grand'),
+    speed: 100,
+    flakeSize: 100,
+    opacity: 85,
+    ...defaults,
+    ...(saved?.mode && saved.mode !== defaults?.mode ? modeEffects(saved.mode) : {}),
+    couplets: true,
+    banner: true,
+    font: 'default',
+    fontSize: 100,
+    scale: 100,
+    ...saved,
+    preset:
+      preset &&
+      ((preset === 'custom' && saved.custom) || config.presets.some((p) => p.id === preset))
+        ? preset
+        : config.presets[0]!.id,
+    style: saved?.style && config.styles.includes(saved.style) ? saved.style : config.styles[0]!
+  }
+}
+export function festivalVerse(config: Festival, prefs: FestivalPreferences) {
+  // An invalid edit must stay in the form, separate from the last valid preview and saved verse.
+  if (prefs.preset === 'custom' && prefs.custom) return { ...prefs.custom }
+  const { upper, lower, banner } =
+    config.presets.find((p) => p.id === prefs.preset) ?? config.presets[0]!
+  return { upper, lower, banner }
+}
+
 export const themeSceneSchema = z
   .object({
     label,
     defaultId: id,
+    festival: festival.optional(),
     layers: z
       .object({
         texture: image.optional(),
@@ -60,7 +125,8 @@ export const scenePreferencesSchema = z
         visible: z.boolean(),
         size: z.number().int().min(60).max(120),
         intensity: z.number().int().min(0).max(100),
-        texture: z.boolean()
+        texture: z.boolean(),
+        festival: festivalPreferencesSchema.partial().optional()
       })
       .strict()
   )

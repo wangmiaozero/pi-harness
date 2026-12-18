@@ -11,7 +11,8 @@ import type {
   MarketInstalled,
   MarketInstallResult,
   MarketProgress,
-  MarketSearchResult
+  MarketSearchResult,
+  SeasonalThemeOffer
 } from '../market/types'
 import type { HarnessPluginsAPI } from '../harness-plugins/types'
 import type {
@@ -1002,10 +1003,8 @@ export interface PiSwitchAPI {
     save(occasion: GiftOccasion, greeting: GiftGreeting): Promise<GiftCollectible>
   }
   seasonal: {
-    /** True on December 25 when the Christmas theme is installed and was not offered this year. */
-    christmasOffer(): Promise<boolean>
-    /** Records that the user accepted or declined this year's Christmas theme offer. */
-    answerChristmasOffer(): Promise<void>
+    /** The local calendar determines eligibility. Dismissal lasts for this window only. */
+    offer(): Promise<SeasonalThemeOffer | null>
   }
   agentSettings: AgentSettingsAPI
   harnessPlugins: HarnessPluginsAPI

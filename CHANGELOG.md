@@ -2,6 +2,27 @@
 
 Release notes describe user-visible additions and fixes.
 
+## 2.4.39 — 2026-12-18
+
+### Added
+
+#### Themes
+
+- Choose from twelve origami birds in Paper Birds and adjust the bird size, paper texture and scenery.
+- Spring of the Goat and Snowy Spring Festival open with a New Year greeting and a pair of doors that swing inward. In Snowy Spring Festival, write your own couplets, preview lettering colors on the banner, or choose black brush calligraphy. Adjust the snowfall, lanterns and fireworks independently.
+- Both New Year themes download in the background starting January 1, 2027. Each launch in February offers a choice of the two themes. Installed themes are reused, and switching is optional.
+- Each year, the Christmas theme downloads from December 1 if needed. From December 18 through 31, each launch offers to switch unless the Christmas theme is already active.
+
+### Fixed
+
+#### Conversations
+
+- The area below the message box keeps the shortcut hints and usage counts without repeating the model and reasoning level shown in the picker.
+
+#### Images
+
+- Chat and Image Studio now show image errors in your selected language. Image requests respect the provider's proxy settings.
+
 ## 2.4.38 — 2026-12-15
 
 ### Fixed

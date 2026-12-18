@@ -24,6 +24,8 @@ export const MASCOT_IMAGES: Record<MascotStyle, string | null> = {
   ropeGrok: PET_MANIFESTS.ropeGrok?.sprite ?? null,
   ropeKimi: PET_MANIFESTS.ropeKimi?.sprite ?? null,
   ropeQwen: PET_MANIFESTS.ropeQwen?.sprite ?? null,
+  snowySpringFestival: marketFileUrl('theme', 'snowy-spring-festival', 'preview.webp'),
+  springOfTheGoat: marketFileUrl('theme', 'spring-of-the-goat', 'preview.webp'),
   paperBirds: marketFileUrl('theme', 'paper-birds', 'preview.webp'),
   christmasSnowman: PET_MANIFESTS.christmasSnowman?.sprite ?? null
 }

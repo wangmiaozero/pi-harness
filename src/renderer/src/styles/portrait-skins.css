@@ -719,7 +719,6 @@ html[data-video-skin='on']:is([data-visual-skin='rope-deepseek'], [data-visual-s
     .app-navigation-rail,
     .workspace-control-panel,
     .workspace-tabbar,
-    .chat-status-hud,
     .session-hud,
     .command-console
   ) {
@@ -2510,38 +2509,6 @@ html[data-video-skin='on']:is([data-visual-skin='rope-deepseek'], [data-visual-s
     [data-visual-skin='zhang-juzheng-snow'],
     [data-visual-skin='ming-moon']
   )
-  .chat-status-hud {
-  position: relative;
-  border-top: 0;
-  background: rgb(8 11 12 / 0.9);
-  backdrop-filter: blur(8px);
-}
-
-:root:is(
-    [data-visual-skin='ming-snow'],
-    [data-visual-skin='zhang-juzheng-snow'],
-    [data-visual-skin='ming-moon']
-  )
-  .chat-status-hud::before {
-  position: absolute;
-  z-index: 3;
-  top: 0;
-  right: 0;
-  left: 0;
-  height: 4px;
-  background-image: var(--ming-frame-rail);
-  background-repeat: repeat-x;
-  background-position: center;
-  background-size: auto 4px;
-  content: '';
-  pointer-events: none;
-}
-
-:root:is(
-    [data-visual-skin='ming-snow'],
-    [data-visual-skin='zhang-juzheng-snow'],
-    [data-visual-skin='ming-moon']
-  )
   .session-hud {
   --text-primary: var(--ming-ink);
   --text-secondary: var(--ming-ink-secondary);
@@ -2584,16 +2551,6 @@ html[data-video-skin='on']:is([data-visual-skin='rope-deepseek'], [data-visual-s
   .chat-window
   > .command-console {
   order: 3;
-}
-
-:root:is(
-    [data-visual-skin='ming-snow'],
-    [data-visual-skin='zhang-juzheng-snow'],
-    [data-visual-skin='ming-moon']
-  )
-  .chat-window
-  > .chat-status-hud {
-  order: 4;
 }
 
 :root:is(

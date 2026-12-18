@@ -1,4 +1,5 @@
 import { shallowRef } from 'vue'
+import { festivalPreferences } from '@shared/market/theme-scene'
 import type { ThemePackVariant } from '@shared/market/theme-manifest'
 import type { ThemeScene, ScenePreferences } from '@shared/market/theme-scene'
 import type { MascotStyle } from '@shared/constants/mascot'
@@ -65,7 +66,8 @@ export function scenePreferences(scene: ThemeScene, saved?: ScenePreferences[str
     selected,
     visible: saved?.visible ?? true,
     size: saved?.size ?? 100,
-    intensity: saved?.intensity ?? 90,
+    intensity: saved?.intensity ?? (scene.festival ? 100 : 90),
+    ...(scene.festival ? { festival: festivalPreferences(scene.festival, saved?.festival) } : {}),
     texture: saved?.texture ?? true
   }
 }

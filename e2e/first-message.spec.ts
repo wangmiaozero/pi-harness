@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import http from 'node:http'
+import { openStreamingProvider } from './streaming-provider'
 import { IPC_INVOKE } from '../src/shared/ipc/channels'
 import { test, expect } from './fixtures'
 
@@ -15,7 +15,6 @@ for (const [withImage, precreated] of [
     piAgentDir,
     testUserData
   }) => {
-    const requests: Array<{ messages: Array<{ role: string; content: unknown }> }> = []
     const starting = path.join(testUserData, 'submission-starting')
     const release = path.join(testUserData, 'submission-release')
     const extensions = path.join(piAgentDir, 'extensions')
@@ -30,54 +29,7 @@ for (const [withImage, precreated] of [
           await new Promise(resolve => setTimeout(resolve, 20));
       }); }`
     )
-    let finishResponse: (() => void) | undefined
-    const provider = http.createServer(async (request, response) => {
-      let body = ''
-      for await (const chunk of request) body += chunk
-      requests.push(JSON.parse(body))
-      response.writeHead(200, { 'Content-Type': 'text/event-stream' })
-      const writeChunk = (delta: Record<string, unknown>, finishReason: string | null) => {
-        response.write(
-          `data: ${JSON.stringify({
-            id: `first-message-${requests.length}`,
-            object: 'chat.completion.chunk',
-            created: 1,
-            model: 'fixture',
-            choices: [{ index: 0, delta, finish_reason: finishReason }]
-          })}\n\n`
-        )
-      }
-      finishResponse = () => {
-        writeChunk({}, 'stop')
-        response.end('data: [DONE]\n\n')
-      }
-      writeChunk({ role: 'assistant', content: 'Local reply' }, null)
-    })
-    await new Promise<void>((resolve) => provider.listen(0, '127.0.0.1', resolve))
-    const address = provider.address()
-    if (!address || typeof address === 'string') throw new Error('Missing fixture provider')
-    fs.writeFileSync(
-      path.join(piAgentDir, 'models.json'),
-      JSON.stringify({
-        providers: {
-          fixture: {
-            api: 'openai-completions',
-            apiKey: 'local-fixture-placeholder',
-            baseUrl: `http://127.0.0.1:${address.port}/v1`,
-            models: [
-              {
-                id: 'fixture',
-                name: 'First message fixture',
-                reasoning: false,
-                input: ['text', 'image'],
-                contextWindow: 128000,
-                maxTokens: 4096
-              }
-            ]
-          }
-        }
-      })
-    )
+    const { provider, requests, finishResponse } = await openStreamingProvider(piAgentDir)
     try {
       await page.evaluate(async () => {
         await window.piSwitch.models.list()
@@ -163,7 +115,7 @@ for (const [withImage, precreated] of [
       const outgoingUsers = requests[0].messages.filter((message) => message.role === 'user')
       expect(outgoingUsers).toHaveLength(1)
       if (withImage) expect(JSON.stringify(outgoingUsers)).toContain('data:image/png;base64,')
-      finishResponse!()
+      finishResponse()
       await expect(composer.getByRole('button', { name: /终止|Abort/, exact: true })).toHaveCount(0)
       await expect(page.locator('[data-testid^="session-row-"]')).toHaveCount(1)
       const session = await page.evaluate(() =>
@@ -345,7 +297,7 @@ for (const [withImage, precreated] of [
           .toBe(true)
         queuedComposerHeight = composerBox.height
       }
-      finishResponse!()
+      finishResponse()
       if (withImage) {
         await expect.poll(() => requests.length).toBe(3)
         expect(lastUserMessage(2)).toContain(queuedText)
@@ -359,18 +311,18 @@ for (const [withImage, precreated] of [
         await expect(queue.getByTestId('composer-queue-paused')).toHaveCount(0)
         await expect(queued).toHaveCount(1)
         await expect(pending).toContainText(nowText)
-        finishResponse!()
+        finishResponse()
         await expect.poll(() => requests.length).toBe(4)
         expect(lastUserMessage(3)).toContain(nowText)
         expect(lastUserMessage(3)).not.toContain('data:image/png;base64,')
         await expect(pending).toHaveCount(0)
         await expect(queued).toHaveCount(1)
-        finishResponse!()
+        finishResponse()
         await expect.poll(() => requests.length).toBe(5)
         expect(lastUserMessage(4)).toContain(laterText)
         await expect(queue).toBeHidden()
         expect((await composer.boundingBox())!.height).toBe(queuedComposerHeight)
-        finishResponse!()
+        finishResponse()
       }
       await expect(composer.getByRole('button', { name: /终止|Abort/, exact: true })).toHaveCount(0)
       const messageCount = withImage ? 5 : 2

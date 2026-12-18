@@ -214,15 +214,10 @@
     rgb(36 18 40 / 0.86);
 }
 
-:root[data-visual-skin='christmas-snowman'] .chat-status-hud,
 :root[data-visual-skin='christmas-snowman'] .session-hud {
   border: 1px solid rgb(246 196 83 / 0.16);
   background: rgb(7 18 40 / 0.86);
   backdrop-filter: blur(12px);
-}
-
-:root[data-visual-skin='christmas-snowman'] .chat-status-tokens > span {
-  transform: translateY(-5px);
 }
 
 :root[data-visual-skin='christmas-snowman'] .command-console {

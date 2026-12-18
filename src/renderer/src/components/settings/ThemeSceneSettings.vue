@@ -4,15 +4,18 @@ import { useI18n } from 'vue-i18n'
 import { Check, RotateCcw } from '@lucide/vue'
 import type { ScenePreferences, ThemeScene as Scene } from '@shared/market/theme-scene'
 import { marketFileUrl } from '@shared/market/urls'
+import FestivalSettings from './FestivalSettings.vue'
 import ThemeScene from '@renderer/components/layout/ThemeScene.vue'
 import Switch from '@renderer/components/ui/Switch.vue'
-import { scenePreferences } from '@renderer/utils/visual-skin'
+import { getActiveVisualSkin, scenePreferences } from '@renderer/utils/visual-skin'
 import { SETTINGS_DRAFT_KEY } from './draft-key'
 
 const props = defineProps<{ scene: Scene; packId: string }>()
 const draft = inject(SETTINGS_DRAFT_KEY)!
 const { locale, t } = useI18n()
 const prefs = computed(() => scenePreferences(props.scene, draft.value.themeScenes?.[props.packId]))
+const hasChoices = computed(() => props.scene.items.length > 1)
+const supportsMotion = computed(() => getActiveVisualSkin(draft.value)?.sceneMotion)
 const label = computed(() => localize(props.scene.label))
 const name = computed(() =>
   localize(props.scene.items.find((item) => item.id === prefs.value.selected)!.name)
@@ -31,10 +34,27 @@ function update(patch: Partial<ScenePreferences[string]>) {
 </script>
 
 <template>
-  <section class="scene-options" :aria-label="label" data-testid="scene-options">
+  <FestivalSettings
+    v-if="scene.festival && prefs.festival"
+    :key="packId"
+    :scene="scene"
+    :config="scene.festival"
+    :options="prefs.festival"
+    :prefs="prefs"
+    :label="label"
+    @change="update"
+  />
+  <section
+    v-else
+    class="scene-options"
+    :class="{ 'scene-single': !hasChoices }"
+    :aria-label="label"
+    data-testid="scene-options"
+  >
     <div class="scene-heading">
       <h3>{{ label }}</h3>
       <button
+        v-if="hasChoices"
         type="button"
         data-testid="scene-reset"
         @click="update({ selected: scene.defaultId, visible: true })"
@@ -46,9 +66,9 @@ function update(patch: Partial<ScenePreferences[string]>) {
     <div class="scene-body">
       <div class="scene-preview">
         <ThemeScene :preview="draft" />
-        <strong>{{ name }}</strong>
+        <strong v-if="hasChoices">{{ name }}</strong>
       </div>
-      <div class="scene-grid" role="group" :aria-label="label">
+      <div v-if="hasChoices" class="scene-grid" role="group" :aria-label="label">
         <button
           v-for="item in scene.items"
           :key="item.id"
@@ -115,6 +135,14 @@ function update(patch: Partial<ScenePreferences[string]>) {
           @input="update({ intensity: ($event.target as HTMLInputElement).valueAsNumber })"
         />
         <output>{{ prefs.intensity }}%</output>
+      </label>
+      <label v-if="supportsMotion">
+        {{ t('settings.petAnimations') }}
+        <Switch
+          v-model="draft.petAnimations"
+          :label="t('settings.petAnimations')"
+          data-testid="scene-motion"
+        />
       </label>
     </div>
   </section>
@@ -233,6 +261,21 @@ function update(patch: Partial<ScenePreferences[string]>) {
   min-width: 4ch;
   font-variant-numeric: tabular-nums;
   text-align: right;
+}
+.scene-single {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 264px), 1fr));
+  column-gap: 24px;
+}
+.scene-single .scene-heading {
+  grid-column: 1 / -1;
+}
+.scene-single .scene-body,
+.scene-single .scene-controls {
+  grid-template-columns: 1fr;
+}
+.scene-single .scene-controls {
+  padding-block: 8px;
 }
 @container (max-width: 710px) {
   .scene-body {

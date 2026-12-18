@@ -890,7 +890,7 @@ export function drawSnowScene(
   drawGlints(ctx, engine)
   drawGifts(ctx, engine, opacity)
   for (const ball of balls) if (!snowmanParts.has(ball)) drawBall(ctx, ball)
-  for (const sweeper of engine.sweepers) drawPlow(ctx, engine, sweeper)
+  for (const sweeper of engine.sweepers) if (!sweeper.ground) drawPlow(ctx, engine, sweeper)
   drawFlakes(ctx, engine, opacity)
   for (const particle of engine.particles) drawParticle(ctx, particle)
   ctx.globalAlpha = 1
@@ -898,6 +898,8 @@ export function drawSnowScene(
   for (const { left, top, right, bottom } of paintMasks) {
     ctx.clearRect(left, top, right - left, bottom - top)
   }
+  // The composer now reaches the floor. Keep the ground plow intact as it passes the hint.
+  for (const sweeper of engine.sweepers) if (sweeper.ground) drawPlow(ctx, engine, sweeper)
   // The star rises above the foliage, so content masks must not crop it.
   for (const tree of engine.trees) drawTreeStar(ctx, engine, tree)
   // Paint the whole snowman, including its plain base ball, in front of the content.

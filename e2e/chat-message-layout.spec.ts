@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import type { ElectronApplication, Page } from '@playwright/test'
 import { test as base, expect } from './fixtures'
+import { selectChristmasFromSettings } from './navigation'
 import { IPC_EVENT } from '../src/shared/ipc/channels'
 import type { AssistantMessage } from '../src/shared/types/workspace'
 
@@ -69,6 +70,19 @@ test('places user messages on the right and visually separates agent output', as
   const toolResult = page.getByTestId('message-activity').first()
   await expect(user).toBeVisible()
   await expect(assistant).toBeVisible()
+  const composer = page.getByTestId('chat-composer')
+  const hint = composer.locator('.command-console-hint')
+  const tokens = hint.getByTestId('chat-status-tokens')
+  await expect(tokens.locator('span')).toHaveText(['7k', '2k'])
+  await expect(hint).not.toContainText(/openai-compatible|gpt-4o/i)
+  await expect(composer.getByTestId('workspace-model-select')).toContainText(/GPT-4o/i)
+  await expect(page.getByTestId('chat-status-hud')).toHaveCount(0)
+  const shortcuts = (await hint.locator('p').boundingBox())!
+  const details = (await tokens.boundingBox())!
+  const input = (await composer.locator('.command-console-input').boundingBox())!
+  expect(shortcuts.x + shortcuts.width).toBeLessThan(details.x)
+  expect(details.y + details.height / 2).toBeCloseTo(shortcuts.y + shortcuts.height / 2, 0)
+  expect(details.x + details.width).toBeCloseTo(input.x + input.width - 8, 0)
   await expect(toolResult).toBeHidden()
   await assistant.getByTestId('assistant-turn-duration').click()
   await expect(toolResult).toBeVisible()
@@ -132,6 +146,7 @@ test('places user messages on the right and visually separates agent output', as
 
   const qaDir = process.env.PI_HARNESS_DESIGN_QA_DIR ?? testInfo.outputDir
   fs.mkdirSync(qaDir, { recursive: true })
+  await expect(page.locator('[data-sonner-toast]')).toHaveCount(0)
   await page.screenshot({ path: path.join(qaDir, 'chat-message-role-layout.png') })
 
   await electronApp.evaluate(({ clipboard }) => {
@@ -194,12 +209,7 @@ test.describe('Christmas skin', () => {
     page,
     workspaceRoot
   }, testInfo) => {
-    await page.locator('a[href="#/settings"]').click()
-    await page.getByTestId('settings-section-mascot').click()
-    await page.getByTestId('mascot-unlock-answer').fill('1024')
-    await page.getByRole('button', { name: '解锁', exact: true }).click()
-    await page.locator('[data-mascot-option="christmasSnowman"]').click()
-    await expect(page.locator('html')).toHaveAttribute('data-visual-skin', 'christmas-snowman')
+    await selectChristmasFromSettings(page)
 
     await openHistory(page, workspaceRoot)
     const effects = page.getByTestId('christmas-snow-panel-toggle')
@@ -256,9 +266,9 @@ test.describe('Christmas skin', () => {
           composerLights: true,
           groundSnow: true,
           composerSnow: true,
-          statusAtBottom: true,
+          composerAtBottom: true,
           transcriptClearance: 40,
-          tokensRaised: true,
+          tokensInHint: true,
           covered: []
         })
     }
@@ -269,7 +279,7 @@ test.describe('Christmas skin', () => {
     await expect.poll(() => christmasDecorations(page)).toMatchObject({
       groundSnowCenter: true,
       composerSnowSettled: true,
-      statusAtBottom: true,
+      composerAtBottom: true,
       transcriptClearance: 40,
       covered: []
     })
@@ -502,7 +512,7 @@ async function christmasDecorations(page: Page, observeManualPlow = false) {
     const composer = bounds('[data-testid="chat-composer"]')
     const draft = bounds('[data-testid="chat-composer"] .composer-band')
     const transcript = bounds('[data-chat-band]')
-    const status = bounds('[data-testid="chat-status-hud"]')
+    const hint = bounds('.command-console-hint')
     const scroller = bounds('[data-testid="chat-scroller"]')
     const titlebar = bounds('.app-titlebar')
     const headerLights = bounds('[data-testid="christmas-titlebar-trim"]')
@@ -585,11 +595,11 @@ async function christmasDecorations(page: Page, observeManualPlow = false) {
       groundSnowCenter: hasSnow(centerLeft, frame.bottom, centerWidth),
       composerSnowSettled,
       ...canvas.observedPlows,
-      statusAtBottom: status.bottom === frame.bottom,
+      composerAtBottom: composer.bottom === frame.bottom,
       transcriptClearance: Math.round(composer.top - scroller.bottom),
-      tokensRaised: (() => {
-        const tokens = bounds('[data-testid="chat-status-tokens"] > span')
-        return tokens.top + tokens.height / 2 <= status.top + status.height / 2 - 4
+      tokensInHint: (() => {
+        const tokens = bounds('[data-testid="chat-status-tokens"]')
+        return tokens.top >= hint.top && tokens.bottom <= hint.bottom && tokens.right <= hint.right
       })(),
       // Keep snow clear of the message bubble.
       covered: ['[data-message-role="user"] [data-snow-surface]'].filter((selector) => {

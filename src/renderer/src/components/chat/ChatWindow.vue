@@ -27,7 +27,6 @@ import Button from '@renderer/components/ui/Button.vue'
 import { useAgentStore } from '@renderer/stores/agent'
 import { useSessionStore } from '@renderer/stores/sessions'
 import { useWorkspaceStore } from '@renderer/stores/workspace'
-import { useModelsStore } from '@renderer/stores/models'
 import { useSettingsStore } from '@renderer/stores/settings'
 import { useHarnessStore } from '@renderer/stores/harness'
 import { useSkillsStore } from '@renderer/stores/skills'
@@ -64,7 +63,6 @@ const active = useChatViewActive()
 const agent = useAgentStore()
 const sessions = useSessionStore()
 const workspace = useWorkspaceStore()
-const models = useModelsStore()
 const settings = useSettingsStore()
 const harness = useHarnessStore()
 const skills = useSkillsStore()
@@ -868,27 +866,21 @@ function duration(value: number): string {
           <span>{{ contextPercentLabel }}</span>
         </button>
       </template>
+      <template #token-usage>
+        <span
+          v-if="stats?.tokens.input || stats?.tokens.output"
+          data-testid="chat-status-tokens"
+          class="ml-auto inline-flex shrink-0 items-center gap-2 text-[11px] text-[var(--text-secondary)] tabular-nums"
+        >
+          <span v-if="stats?.tokens.input" class="inline-flex items-center gap-1">
+            <ArrowUp aria-hidden="true" class="size-3" />{{ compactNumber(stats.tokens.input) }}
+          </span>
+          <span v-if="stats?.tokens.output" class="inline-flex items-center gap-1">
+            <ArrowDown aria-hidden="true" class="size-3" />{{ compactNumber(stats.tokens.output) }}
+          </span>
+        </span>
+      </template>
     </ChatComposer>
-    <div
-      data-testid="chat-status-hud"
-      class="chat-status-hud flex h-9 shrink-0 items-stretch border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[11px] text-[var(--text-secondary)]"
-    >
-      <span class="flex min-w-0 items-center truncate px-3 text-[var(--text-tertiary)]">
-        {{ models.active.providerKey }}/{{ models.active.modelId }} · {{ agent.thinkingLevel }}
-      </span>
-      <div
-        v-if="stats?.tokens.input || stats?.tokens.output"
-        data-testid="chat-status-tokens"
-        class="chat-status-tokens ml-auto inline-flex shrink-0 items-center gap-2 border-l border-[var(--border-subtle)] px-3 tabular-nums"
-      >
-        <span v-if="stats?.tokens.input" class="inline-flex items-center gap-1">
-          <ArrowUp aria-hidden="true" class="size-3" />{{ compactNumber(stats.tokens.input) }}
-        </span>
-        <span v-if="stats?.tokens.output" class="inline-flex items-center gap-1">
-          <ArrowDown aria-hidden="true" class="size-3" />{{ compactNumber(stats.tokens.output) }}
-        </span>
-      </div>
-    </div>
     <FullHistoryDialog
       v-model:open="fullHistoryOpen"
       :detail="fullHistoryDetail"

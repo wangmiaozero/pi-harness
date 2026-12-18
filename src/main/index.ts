@@ -776,7 +776,7 @@ async function bootstrap(): Promise<void> {
     now: seasonalDate ? () => seasonalDate : undefined,
     // Development and test runs download only from a local catalog override.
     prefetchEnabled: app.isPackaged || Boolean(marketCatalogUrl),
-    onError: (error) => log.app.warn('Christmas theme prefetch failed:', error)
+    onError: (error) => log.app.warn('Seasonal theme prefetch failed:', error)
   })
   seasonal.start()
 

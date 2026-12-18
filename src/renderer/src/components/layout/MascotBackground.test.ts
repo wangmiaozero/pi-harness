@@ -12,15 +12,18 @@ describe('MascotBackground', () => {
     expect(wrapper.find('img').exists()).toBe(false)
   })
 
-  it.each(['deepseekPoster', 'deepseekDream', 'paperBirds'] as const)(
-    'renders no standing portrait for the %s wallpaper',
-    (style) => {
-      const wrapper = mount(MascotBackground, { props: { style } })
+  it.each([
+    'deepseekPoster',
+    'deepseekDream',
+    'paperBirds',
+    'springOfTheGoat',
+    'snowySpringFestival'
+  ] as const)('renders no standing portrait for the %s wallpaper', (style) => {
+    const wrapper = mount(MascotBackground, { props: { style } })
 
-      expect(wrapper.find('[data-testid="page-mascot-background"]').exists()).toBe(false)
-      expect(wrapper.find('img').exists()).toBe(false)
-    }
-  )
+    expect(wrapper.find('[data-testid="page-mascot-background"]').exists()).toBe(false)
+    expect(wrapper.find('img').exists()).toBe(false)
+  })
 
   it('renders each standing portrait as decorative content', async () => {
     const wrapper = mount(MascotBackground, { props: { style: 'moonlitMaid' } })

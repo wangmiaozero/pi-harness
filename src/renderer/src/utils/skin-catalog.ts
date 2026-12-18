@@ -25,6 +25,18 @@ export const VISUAL_SKINS = {
   ropeKimi: { id: 'rope-kimi', appearance: 'dark', portrait: true },
   ropeQwen: { id: 'rope-qwen', appearance: 'dark', portrait: true },
   paperBirds: { id: 'paper-birds', appearance: 'light', portrait: false },
+  springOfTheGoat: {
+    id: 'spring-of-the-goat',
+    appearance: 'light',
+    portrait: false,
+    sceneMotion: true
+  },
+  snowySpringFestival: {
+    id: 'snowy-spring-festival',
+    appearance: 'light',
+    portrait: false,
+    sceneMotion: true
+  },
   christmasSnowman: { id: 'christmas-snowman', appearance: 'dark', portrait: false }
 } as const
 
@@ -32,6 +44,7 @@ export interface VisualSkin {
   id: string
   appearance: 'dark' | 'light'
   portrait: boolean
+  sceneMotion?: boolean
   custom?: CustomSkinDescriptor
 }
 

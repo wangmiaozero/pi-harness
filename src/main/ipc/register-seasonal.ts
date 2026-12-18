@@ -8,22 +8,17 @@ import { registerValidatedIpc } from './validated-ipc'
 export function registerSeasonalIpc(
   ipc: IpcHandleRegistrar,
   wrap: <T>(fn: () => Promise<T>) => Promise<unknown>,
-  seasonal: Pick<SeasonalThemeService, 'christmasOffer' | 'answerChristmasOffer'>
+  seasonal: Pick<SeasonalThemeService, 'offer'>
 ): void {
   registerValidatedIpc(
     ipc,
     wrap,
-    IPC_INVOKE.seasonalChristmasOffer,
+    IPC_INVOKE.seasonalThemeOffer,
     [{ args: noArgsSchema, message: 'Invalid seasonal request' }],
-    async () => z.boolean().parse(await seasonal.christmasOffer())
-  )
-  registerValidatedIpc(
-    ipc,
-    wrap,
-    IPC_INVOKE.seasonalChristmasOfferAnswer,
-    [{ args: noArgsSchema, message: 'Invalid seasonal request' }],
-    async () => {
-      await seasonal.answerChristmasOffer()
-    }
+    async () =>
+      z
+        .enum(['christmas', 'springFestival'])
+        .nullable()
+        .parse(await seasonal.offer())
   )
 }

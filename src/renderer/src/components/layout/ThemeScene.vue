@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { festivalVerse } from '@shared/market/theme-scene'
+import FestivalScene from './FestivalScene.vue'
+import FestivalSnow from './FestivalSnow.vue'
 import type { AppSettings } from '@shared/ipc/api-types'
 import { marketFileUrl } from '@shared/market/urls'
 import { useSettingsStore } from '@renderer/stores/settings'
@@ -23,6 +26,14 @@ const view = computed(() => {
   const { layers } = scene
   return {
     subject,
+    festival:
+      scene.festival && prefs.festival
+        ? {
+            options: prefs.festival,
+            intensity: prefs.intensity / 100,
+            verse: festivalVerse(scene.festival, prefs.festival)
+          }
+        : undefined,
     visible: prefs.visible,
     showBase: !subject.floating && Boolean(layers.base),
     style: {
@@ -52,21 +63,34 @@ const view = computed(() => {
     :data-testid="preview ? 'theme-scene-preview' : 'theme-scene'"
   >
     <div class="scenery">
-      <div class="sky-left" />
-      <div class="horizon" />
-      <div class="margin">
-        <div class="sun" />
-        <div class="sky-right" />
-        <div v-if="view.showBase" class="base" />
-        <div
-          v-if="view.visible"
-          class="subject"
-          :class="{ floating: view.subject.floating }"
-          :data-scene-subject="view.subject.id"
-        />
-      </div>
+      <FestivalScene
+        v-if="view.festival"
+        v-bind="view.festival"
+        :preview="!!preview"
+        :subject="view.visible ? view.subject.id : undefined"
+      />
+      <template v-else>
+        <div class="sky-left" />
+        <div class="horizon" />
+        <div class="margin">
+          <div class="sun" />
+          <div class="sky-right" />
+          <div v-if="view.showBase" class="base" />
+          <div
+            v-if="view.visible"
+            class="subject"
+            :class="{ floating: view.subject.floating }"
+            :data-scene-subject="view.subject.id"
+          />
+        </div>
+      </template>
     </div>
   </div>
+  <FestivalSnow
+    v-if="view?.festival?.options.snow && !preview"
+    :options="view.festival.options"
+    front
+  />
 </template>
 
 <style scoped>
@@ -78,9 +102,6 @@ const view = computed(() => {
   container-type: size;
   pointer-events: none;
   user-select: none;
-}
-.theme-scene:not(.theme-scene-preview) {
-  bottom: 2.25rem; /* status bar */
 }
 .theme-scene::before {
   position: absolute;

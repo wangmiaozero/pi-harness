@@ -54,6 +54,7 @@ type Fixtures = {
   themePacks: boolean
   christmasTheme: boolean
   petPacks: boolean
+  seasonalDate: string
   startupBranch: StartupScheme
   waitForStartup: boolean
   electronApp: ElectronApplication
@@ -71,6 +72,8 @@ export const test = base.extend<Fixtures>({
   themePacks: [false, { option: true }],
   christmasTheme: [false, { option: true }],
   petPacks: [false, { option: true }],
+  // Use an off-season date unless the case explicitly exercises a seasonal invitation.
+  seasonalDate: [process.env.PI_HARNESS_SEASONAL_DATE ?? '2026-06-01', { option: true }],
   startupBranch: ['legacy', { option: true }],
   waitForStartup: [true, { option: true }],
   workspaceRoot: async ({}, use) => {
@@ -110,6 +113,7 @@ export const test = base.extend<Fixtures>({
       isolateSystemRuntime,
       fakeAudio,
       freeModelsTest,
+      seasonalDate,
       startupBranch
     },
     use,
@@ -190,6 +194,7 @@ export const test = base.extend<Fixtures>({
         PI_CODING_AGENT_DIR: piAgentDir,
         PI_HARNESS_USER_DATA: testUserData,
         PI_HARNESS_STARTUP: startupBranch,
+        PI_HARNESS_SEASONAL_DATE: seasonalDate,
         PI_HARNESS_DISABLE_ACCOUNT_DISCOVERY: '1',
         PI_HARNESS_FREE_MODELS_TEST: freeModelsTest,
         PI_HARNESS_SESSION_HOME: path.join(testUserData, 'history-home'),

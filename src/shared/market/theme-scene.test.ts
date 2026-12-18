@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { appSettingsPatchSchema } from '../schemas/ipc'
 import { declaredThemeAssets, validateThemePackManifest } from './theme-manifest'
-import { themeSceneSchema } from './theme-scene'
+import { modeEffects } from './festival'
+import { themeSceneSchema, festivalPreferences, festivalVerse } from './theme-scene'
 
 const subject = {
   id: 'iris',
@@ -123,5 +124,110 @@ describe('optional theme scenes', () => {
     ]) {
       expect(appSettingsPatchSchema.safeParse(patch(fields)).success).toBe(false)
     }
+  })
+})
+
+describe('optional festival scene', () => {
+  const words = { upper: '梅开万户春', lower: '瑞雪映千山', banner: 'Pi 纳福' }
+  const preset = { ...words, id: 'spring', name: { 'en-US': 'Spring' } }
+  const manifest = {
+    presets: [preset],
+    styles: ['imperial', 'snow'],
+    defaults: { density: 'medium' }
+  }
+  const parse = (fields: object) =>
+    themeSceneSchema.parse({ ...scene, festival: { ...manifest, ...fields } }).festival!
+  const preferences = (festival: object) =>
+    appSettingsPatchSchema.safeParse({
+      themeScenes: {
+        garden: {
+          selected: 'iris',
+          visible: true,
+          size: 100,
+          intensity: 90,
+          texture: true,
+          festival
+        }
+      }
+    })
+  it('merges pack defaults and saved values, preserving custom text across presets and modes', () => {
+    const config = parse({})
+    const initial = festivalPreferences(config)
+    expect(initial).toMatchObject({
+      preset: 'spring',
+      style: 'imperial',
+      font: 'default',
+      density: 'medium',
+      mode: 'grand',
+      snow: true
+    })
+    const custom = { upper: 'Pi开发123', lower: '百川归大海', banner: '<b>喜</b>' }
+    const saved = festivalPreferences(config, {
+      custom,
+      preset: 'custom',
+      style: 'snow',
+      font: 'brush',
+      speed: 70
+    })
+    const draft = festivalVerse(config, saved)
+    expect(draft).toEqual(custom)
+    draft.upper = ''
+    expect(saved.custom?.upper).toBe('Pi开发123')
+    const changed = festivalPreferences(config, {
+      ...saved,
+      ...modeEffects('elegant'),
+      preset: 'spring'
+    })
+    expect(changed).toMatchObject({
+      custom,
+      style: 'snow',
+      font: 'brush',
+      speed: 70,
+      snow: false,
+      fireworks: false
+    })
+    expect(festivalVerse(config, changed)).toEqual(words)
+    expect(festivalPreferences(config, { preset: 'gone', style: 'paper' })).toEqual(initial)
+    expect(festivalPreferences(config, { mode: 'elegant' }).waves).toBe(false)
+    expect(preferences(saved).success).toBe(true)
+    expect(preferences({ opacity: 10, color: '#fedCBa', speed: 150, scale: 120 }).success).toBe(
+      true
+    )
+  })
+  it('rejects unexpected keys, scripts as fields, invalid counts, text and effects', () => {
+    for (const fields of [
+      { presets: [] },
+      { presets: [preset, preset] },
+      { presets: [{ ...preset, id: 'custom' }] },
+      { presets: [{ ...preset, banner: '春'.repeat(11) }] },
+      { presets: [{ ...preset, upper: '   ' }] },
+      { presets: [{ ...preset, lower: 'a\u202Eb' }] },
+      { presets: [{ ...preset, css: 'display:none' }] },
+      { styles: ['paper', 'paper'] },
+      { styles: [] },
+      { styles: ['unknown'] },
+      { defaults: { speed: 151 } },
+      { defaults: { snow: 'true' } },
+      { script: 'example.js' }
+    ])
+      expect(() => parse(fields)).toThrow()
+    for (const fields of [
+      { color: 'red;display:none' },
+      { color: '#abc' },
+      { opacity: 0 },
+      { opacity: 100.5 },
+      { flakeSize: 166 },
+      { speed: 49 },
+      { font: 'url(https://example.org/font)' },
+      { fontSize: 74 },
+      { scale: 121 },
+      { mode: 'unknown' },
+      { density: 300 },
+      { swing: 42 },
+      { custom: { ...words, upper: '雪'.repeat(13) } },
+      { custom: { ...words, banner: 'a\nb' } },
+      { html: '<b />' }
+    ])
+      expect(preferences(fields).success).toBe(false)
   })
 })

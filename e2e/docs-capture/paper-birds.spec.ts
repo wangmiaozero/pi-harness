@@ -1,107 +1,12 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { once } from 'node:events'
-import { createServer } from 'node:http'
-import { pathToFileURL } from 'node:url'
 import { _electron as electron } from '@playwright/test'
-import { test, expect, mockSessionContextUsage, type Page } from '../fixtures'
-import { openSession, seedConversation, OUTPUT_ROOT } from './helpers'
+import { test, expect, mockSessionContextUsage } from '../fixtures'
+import { openSession, seedConversation } from './helpers'
+import { setupScenePack, scrollSample } from './scene-helpers'
 
-const packages = path.resolve(process.env.PI_HARNESS_PACKAGES_DIR ?? '../pi-Harness-packages')
-const output = path.join(OUTPUT_ROOT, 'paper-birds')
-const server = createServer()
-const originalCatalog = process.env.PI_HARNESS_MARKET_CATALOG
-const name = '@piharness/theme-paper-birds'
+const { output, name, capture, install } = setupScenePack('paper-birds')
 const id = '01a070f4-cc39-79f0-9666-6872c2c3b479'
-
-// Use the distribution checkout's ZIP builder and a loopback catalog. Nothing is published.
-test.beforeAll(async () => {
-  fs.mkdirSync(output, { recursive: true })
-  const { buildPackZip, catalogEntry } = await import(
-    pathToFileURL(path.join(packages, 'scripts/market-lib.mjs')).href
-  )
-  const zip = path.join(output, 'theme-paper-birds.zip')
-  const built = await buildPackZip(path.join(packages, 'theme-paper-birds'), zip)
-  const data = fs.readFileSync(zip)
-  server.listen(0, '127.0.0.1')
-  await once(server, 'listening')
-  const address = server.address()
-  if (!address || typeof address === 'string') throw new Error('Expected a local catalog port')
-  const base = `http://127.0.0.1:${address.port}`
-  const entry = {
-    ...catalogEntry(built, 'local/test'),
-    downloadUrl: base + '/theme.zip',
-    previewUrl: null
-  }
-  server.on('request', (req, res) => {
-    if (req.url === '/catalog.json')
-      res.end(JSON.stringify({ schemaVersion: 1, packages: [entry] }))
-    else if (req.url === '/theme.zip') res.end(data)
-    else res.writeHead(404).end()
-  })
-  process.env.PI_HARNESS_MARKET_CATALOG = base + '/catalog.json'
-})
-
-test.afterAll(() => {
-  server.close()
-  if (originalCatalog) process.env.PI_HARNESS_MARKET_CATALOG = originalCatalog
-  else delete process.env.PI_HARNESS_MARKET_CATALOG
-})
-
-async function capture(page: Page, file: string) {
-  await page.evaluate(async () => {
-    await document.fonts.ready
-    await Promise.all(
-      Array.from(document.querySelectorAll('.theme-scene, .theme-scene *'), async (node) => {
-        const source = getComputedStyle(node).backgroundImage.match(/^url\("(.+)"\)$/)?.[1]
-        if (!source) return
-        const image = new Image()
-        image.src = source
-        await image.decode()
-      })
-    )
-  })
-  await page.screenshot({ path: path.join(output, file + '.png'), scale: 'css' })
-}
-
-// Sample the same real scroller on both palettes. The result is observational, not a CI timing gate.
-async function scrollSample(page: Page) {
-  const scroller = page.getByTestId('chat-scroller')
-  await expect(scroller).toContainText('第 150 轮')
-  const result = await scroller.evaluate(async (node) => {
-    const frames: number[] = []
-    const layer = document.querySelector('[data-testid="theme-scene"]')
-    const nextFrame = () => new Promise<number>((resolve) => requestAnimationFrame(resolve))
-    const bottom = node.scrollHeight - node.clientHeight
-    const distance = Math.min(6000, bottom)
-    let last = await nextFrame()
-    let maxTravel = 0
-    for (let i = 1; i <= 60; i++) {
-      node.scrollTop = bottom - distance * Math.sin((Math.PI * i) / 60)
-      const now = await nextFrame()
-      maxTravel = Math.max(maxTravel, bottom - node.scrollTop)
-      frames.push(now - last)
-      last = now
-    }
-    frames.sort((a, b) => a - b)
-    return {
-      frames: frames.length,
-      medianMs: Number(frames[29].toFixed(2)),
-      p95Ms: Number(frames[56].toFixed(2)),
-      travel: maxTravel,
-      stable: layer === document.querySelector('[data-testid="theme-scene"]'),
-      pixelRatio: window.devicePixelRatio
-    }
-  })
-  expect(result.travel).toBeGreaterThan(1000)
-  expect(result.stable).toBe(true)
-  const editor = page.getByTestId('composer-editor')
-  await editor.fill('多行输入\n保留当前草稿')
-  await editor.press('End')
-  await editor.pressSequentially(' Paper Birds')
-  await expect(editor).toContainText('Paper Birds')
-  return result
-}
 
 test('installs Paper Birds, previews every bird and keeps the chat clear', async ({
   page,
@@ -138,19 +43,7 @@ test('installs Paper Birds, previews every bird and keeps the chat clear', async
       ].join('\n')
     }
   ])
-  await page.locator('a[href="#/settings"]').click()
-  await page.getByTestId('settings-section-mascot').click()
-  await page.getByTestId('mascot-unlock-answer').fill('1024')
-  await page.getByRole('button', { name: /解锁|Unlock/, exact: true }).click()
-  await expect(page.getByTestId('custom-skin-import')).toBeVisible()
-  await page.getByTestId('settings-section-market').click()
-  const card = page.locator(`[data-market-package="${name}"]`)
-  await card.getByRole('button', { name: '安装', exact: true }).click()
-  await expect(card.getByRole('button', { name: '卸载' })).toBeVisible()
-  await page.getByTestId('market-tab-installed').click()
-  const installed = page.locator(`[data-market-installed="${name}"]`)
-  await installed.getByRole('button', { name: '应用' }).click()
-  await expect(page.locator('html')).toHaveAttribute('data-visual-skin', 'paper-birds')
+  await install(page)
   await openSession(page, { cwd, sessionId: id, title: '工作台配色' })
   await expect(page.locator('.assistant-message-body pre code')).toContainText('palette')
   const scene = page.getByTestId('theme-scene')

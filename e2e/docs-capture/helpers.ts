@@ -98,6 +98,7 @@ export function ensureAuroraWorkspace(): string {
 
 export type DemoMessage =
   | { role: 'user'; text: string }
+  | { role: 'bashExecution'; command: string; output: string; exitCode: number }
   | { role: 'assistant'; text: string; model?: string; provider?: string }
 
 /** Seed a Pi session JSONL with a user/assistant conversation. */
@@ -127,7 +128,17 @@ export function seedConversation(
   messages.forEach((message, index) => {
     const id = `demo-${sessionId}-${index}`
     const timestamp = new Date(base + (index + 1) * 65_000).toISOString()
-    if (message.role === 'user') {
+    if (message.role === 'bashExecution') {
+      lines.push(
+        JSON.stringify({
+          type: 'message',
+          id,
+          parentId,
+          timestamp,
+          message: { ...message, cancelled: false, truncated: false, timestamp: Date.parse(timestamp) }
+        })
+      )
+    } else if (message.role === 'user') {
       lines.push(
         JSON.stringify({
           type: 'message',
