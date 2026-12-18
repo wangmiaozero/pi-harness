@@ -22,14 +22,14 @@ test('Snowy Spring Festival keeps live calligraphy and decorations clear of the 
   await openSession(page, { cwd, sessionId: id, title: '桌面工作台布局' })
   const scene = page.getByTestId('theme-scene')
   await expect(page.locator('.assistant-message-body pre code')).toContainText('Aurora Studio')
-  await expect(scene.locator('.festival-couplet.upper')).toHaveText('瑞气盈门福运来')
+  await expect(scene.locator('.festival-couplet.upper')).toHaveText('瑞雪纷飞辞旧岁')
   await expect(page.locator('[data-sonner-toast]')).toHaveCount(0)
   await page.mouse.move(12, 380)
   const band = page.locator('[data-chat-band]')
   const goat = scene.locator('[data-scene-subject]')
   await expect(goat).toHaveCount(1)
-  await expect(scene.locator('.festival-couplet.lower')).toHaveText('三阳开泰万事兴')
-  await expect(scene.locator('.festival-plaque')).toHaveText('万象更新')
+  await expect(scene.locator('.festival-couplet.lower')).toHaveText('红梅绽放报新春')
+  await expect(scene.locator('.festival-plaque')).toHaveText('福满人间')
   await expect(scene.locator('.festival-scene')).toHaveAttribute('data-mode', 'grand')
   await expect(scene).toHaveCSS('pointer-events', 'none')
   await expect(scene).toHaveAttribute('aria-hidden', 'true')
@@ -311,7 +311,7 @@ test('edits live verses, changes intensity and restores the saved scene after re
     ['程序员专属', '永无 Bug'],
     ['开源开发者', '共创未来'],
     ['Agent 工作台', '智启新程'],
-    ['经典新春', '万象更新']
+    ['经典新春', '福满人间']
   ] as const) {
     await choose(page, 'preset', label)
     await expect(preview.locator('.festival-plaque')).toHaveText(banner)
@@ -319,7 +319,7 @@ test('edits live verses, changes intensity and restores the saved scene after re
   await choose(page, 'preset', '自定义春联')
   for (const verse of [
     '梅开万户春',
-    '瑞气盈门福运来',
+    '瑞雪纷飞辞旧岁',
     '千山暮雪长迎新岁至',
     '千山暮雪报春来万户平安',
     'Pi写代码123'
@@ -347,7 +347,7 @@ test('edits live verses, changes intensity and restores the saved scene after re
   await expect(preview.locator('.festival-plaque')).toHaveText('<b>喜</b>')
   await expect(preview.locator('.festival-plaque b')).toHaveCount(0)
   await page.getByTestId('festival-default-text').click()
-  await expect(text('upper')).toHaveValue('瑞气盈门福运来')
+  await expect(text('upper')).toHaveValue('瑞雪纷飞辞旧岁')
   await text('upper').fill('一键构建春风至')
   await text('lower').fill('万行代码喜讯来')
   await text('banner').fill('Pi 纳福')
@@ -594,7 +594,7 @@ test('edits live verses, changes intensity and restores the saved scene after re
       reopened.getByTestId('theme-scene-preview').locator('.festival-plaque')
     ).toHaveCount(0)
     await reopened.locator('a[href="#/workspace"]').click()
-    await expect(restored.locator('.upper')).toHaveText('瑞气盈门福运来')
+    await expect(restored.locator('.upper')).toHaveText('瑞雪纷飞辞旧岁')
     await expect(restored.locator('.festival-plaque')).toHaveCount(0)
     await expect.poll(topInset).toBeLessThan(bannerInset)
     await capture(reopened, 'no-banner')

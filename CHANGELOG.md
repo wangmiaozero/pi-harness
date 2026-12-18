@@ -2,7 +2,7 @@
 
 Release notes describe user-visible additions and fixes.
 
-## 2.4.39 — 2026-12-18
+## 2.4.39 — 2026-12-19
 
 ### Added
 
