@@ -1,3 +1,4 @@
+import { marketFileUrl } from '@shared/market/urls'
 import type { MascotStyle } from '@shared/constants/mascot'
 import { PET_MANIFESTS } from '@renderer/pet/manifests'
 
@@ -23,5 +24,6 @@ export const MASCOT_IMAGES: Record<MascotStyle, string | null> = {
   ropeGrok: PET_MANIFESTS.ropeGrok?.sprite ?? null,
   ropeKimi: PET_MANIFESTS.ropeKimi?.sprite ?? null,
   ropeQwen: PET_MANIFESTS.ropeQwen?.sprite ?? null,
+  paperBirds: marketFileUrl('theme', 'paper-birds', 'preview.webp'),
   christmasSnowman: PET_MANIFESTS.christmasSnowman?.sprite ?? null
 }

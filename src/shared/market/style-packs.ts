@@ -22,7 +22,8 @@ export const THEME_PACK_BY_STYLE: Partial<Record<MascotStyle, string>> = {
   ropeGrok: 'grok',
   ropeKimi: 'kimi',
   ropeQwen: 'qwen',
-  christmasSnowman: 'christmas'
+  christmasSnowman: 'christmas',
+  paperBirds: 'paper-birds'
 }
 
 export function themePackForStyle(style: MascotStyle | null | undefined): string | null {

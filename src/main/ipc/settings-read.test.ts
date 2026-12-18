@@ -50,6 +50,15 @@ function baseSettings(): AppSettings {
 }
 
 describe('normalizeSettingsForRead', () => {
+  it('discards malformed scene preferences before returning settings to the renderer', () => {
+    const settings = baseSettings()
+    expect(normalizeSettingsForRead(settings).themeScenes).toBeUndefined()
+    settings.themeScenes = {
+      meadow: { selected: '../invalid', size: 99, visible: true, intensity: 50, texture: true }
+    }
+    expect(normalizeSettingsForRead(settings).themeScenes).toEqual({})
+  })
+
   it('falls back to the default when the stored no-progress timeout is out of range or malformed', () => {
     const below = baseSettings()
     below.noProgressTimeoutMs = 59_999

@@ -20,10 +20,13 @@ export const MASCOT_STYLES = [
   'ropeGrok',
   'ropeKimi',
   'ropeQwen',
-  'christmasSnowman'
+  'christmasSnowman',
+  'paperBirds'
 ] as const
 
 export type MascotStyle = (typeof MASCOT_STYLES)[number]
+/** Static styles registered without a pet or startup animation. */
+export type SceneOnlyStyle = 'paperBirds'
 
 export const DEFAULT_MASCOT_STYLE: MascotStyle = 'none'
 export const STARSHIP_COCKPIT_MASCOT_STYLE: MascotStyle = 'starshipCockpit'

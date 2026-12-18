@@ -1,0 +1,82 @@
+/* Warm paper surfaces and ink. Keep semantic colours distinct from the clay controls. */
+:root[data-visual-skin='paper-birds'][data-appearance='light'] {
+  --bg-window: #f8efe4;
+  --bg-titlebar: #f7ecdf;
+  --bg-sidebar: #f7ede1;
+  --bg-workspace: #fcf4e9;
+  --bg-surface: #f9efe3;
+  --bg-surface-raised: #fffaf4;
+  --bg-hover: #f2e1cf;
+  --bg-selected: #f5d9bf;
+  --border-subtle: #ecdcca;
+  --border-default: #e1cbb5;
+  --border-strong: #b59880;
+  --control-bg: #fffbf6;
+  --control-bg-hover: #fbf2e8;
+  --control-bg-disabled: #eee4d9;
+  --control-border: #ccb29c;
+  --control-border-hover: #997a62;
+  --control-placeholder: #786353;
+  --text-primary: #382d25;
+  --text-secondary: #5d4a3d;
+  --text-tertiary: #725e50;
+  --text-disabled: #907968;
+  --accent: #99451e;
+  --accent-solid: #b24d19;
+  --accent-hover: #843918;
+  --accent-active: #6d2f15;
+  --accent-border: #d49970;
+  --accent-tint: #f6ddc6;
+  --accent-tint-soft: #fae9d8;
+  --accent-tint-strong: #f1ccab;
+  --composer-surround: transparent;
+  --composer-bg: #fffaf4;
+  --composer-border: #e7cdb5;
+  --composer-shadow: 0 2px 3px rgb(102 55 16 / 5%), 0 9px 28px rgb(102 55 16 / 6%);
+  --shadow-sm: 0 1px 3px rgb(91 52 27 / 7%);
+  --shadow-popover: 0 2px 5px rgb(75 43 23 / 7%), 0 10px 30px rgb(75 43 23 / 12%);
+  --success: #356348;
+  --warning: #885510;
+  --error: #a3373e;
+  --info: #285b78;
+  --tone-vision-text: #246360;
+  --tone-reasoning-text: #684b80;
+  --editor-active-line: #f4e5d2;
+  --code-bg: #f4e9db;
+  --syntax-property: #305871;
+  --syntax-string: #2e6549;
+  --syntax-number: #88461a;
+  --syntax-constant: #704578;
+  --syntax-keyword: #883923;
+  --syntax-comment: #6b6054;
+  --syntax-heading: #674275;
+  --syntax-emphasis: #884338;
+  --syntax-link: #185f73;
+  --diff-added-bg: #e2eddf;
+  --diff-added-text: #24583a;
+  --diff-added-gutter: #bfd8bd;
+  --diff-removed-bg: #f9e1dc;
+  --diff-removed-text: #932f35;
+  --diff-removed-gutter: #efc3bd;
+  --diff-gutter-bg: #f2e8da;
+  --diff-gutter-text: #705d51;
+  --scrollbar-thumb: rgb(95 60 30 / 18%);
+  --scrollbar-thumb-hover: rgb(95 60 30 / 32%);
+}
+
+:root[data-visual-skin='paper-birds'] .workspace-section-tab[aria-pressed='true'] {
+  background-color: var(--bg-selected);
+}
+
+:root[data-visual-skin='paper-birds'] .user-message-body {
+  background: #fae3cf;
+  box-shadow: none;
+}
+
+:root[data-visual-skin='paper-birds'] .markdown-content a {
+  color: var(--syntax-link);
+}
+
+:root[data-visual-skin='paper-birds'] .command-execute-button:not(:disabled) {
+  box-shadow: 0 2px 4px rgb(129 53 23 / 14%);
+}

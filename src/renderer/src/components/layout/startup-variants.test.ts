@@ -19,11 +19,9 @@ describe('startup quantum variants', () => {
   })
 
   it('covers every themed startup with distinct colors and trajectories', () => {
-    const themed = MASCOT_STYLES.filter(
-      (style) =>
-        style !== 'none' &&
-        resolveStartupVariant({ mascotStyle: style, mascotUnlocked: true }) === style
-    )
+    const themed = MASCOT_STYLES.map((mascotStyle) =>
+      resolveStartupVariant({ mascotStyle, mascotUnlocked: true })
+    ).filter((style) => style !== 'none')
     expect(themed).toHaveLength(11)
     expect(new Set(themed.map((style) => STARTUP_PALETTES[style].background)).size).toBe(11)
     const origins = themed.map((style) => particleOrigin(style, 15, 100, 1200, 800, 0.35, 0.6))

@@ -1,4 +1,6 @@
 import { shallowRef } from 'vue'
+import type { ThemePackVariant } from '@shared/market/theme-manifest'
+import type { ThemeScene, ScenePreferences } from '@shared/market/theme-scene'
 import type { MascotStyle } from '@shared/constants/mascot'
 import { resolveMascotStyle, STARSHIP_COCKPIT_MASCOT_STYLE } from '@shared/constants/mascot'
 import { marketFileUrl } from '@shared/market/urls'
@@ -6,6 +8,7 @@ import { themePackForStyle } from '@shared/market/style-packs'
 import { getCustomVisualSkin, getVisualSkin, type VisualSkin } from './skin-catalog'
 import type { CustomSkinTokenKey } from '@shared/types/custom-skin'
 
+const installedScenes = new Map<string, ThemeScene>()
 const installedPacks = new Set<string>()
 const installedPets = new Set<string>()
 let installCatalogReady = false
@@ -17,15 +20,22 @@ export const installRevision = shallowRef(0)
 export interface InstalledThemeAsset {
   packId: string
   styles: string[]
+  variants?: ThemePackVariant[]
   cssImages?: Record<string, string>
   startup?: boolean
 }
 
 export function setInstalledThemeAssets(themes: InstalledThemeAsset[] | null): void {
+  installedScenes.clear()
   installedPacks.clear()
   installCatalogReady = themes !== null
   for (const theme of themes ?? []) {
     installedPacks.add(theme.packId)
+    for (const variant of theme.variants ?? []) {
+      if (variant.scene && themePackForStyle(variant.id as MascotStyle) === theme.packId) {
+        installedScenes.set(variant.id, variant.scene)
+      }
+    }
     for (const style of theme.styles) installedPacks.add(style)
   }
   const root = document.documentElement
@@ -39,6 +49,25 @@ export function setInstalledThemeAssets(themes: InstalledThemeAsset[] | null): v
     }
   }
   installRevision.value += 1
+}
+
+export function activeThemeScene(settings: VisualSkinSettings | null | undefined) {
+  void installRevision.value
+  if (!settings?.mascotUnlocked || settings.customSkinId) return
+  const packId = themePackForStyle(settings.mascotStyle)
+  const scene = installedScenes.get(settings.mascotStyle)
+  if (packId && scene) return { packId, scene }
+}
+
+export function scenePreferences(scene: ThemeScene, saved?: ScenePreferences[string]) {
+  const selected = scene.items.find((item) => item.id === saved?.selected)?.id ?? scene.defaultId
+  return {
+    selected,
+    visible: saved?.visible ?? true,
+    size: saved?.size ?? 100,
+    intensity: saved?.intensity ?? 90,
+    texture: saved?.texture ?? true
+  }
 }
 
 export function installedThemeImage(property: string): string | undefined {
@@ -74,10 +103,12 @@ export function themeCardPreview(
   style: MascotStyle,
   image: string | null,
   failed = false
-): 'empty' | 'image' | 'missing' {
+): 'empty' | 'image' | 'scene' | 'missing' {
   if (!image) return 'empty'
-  if (failed || !themePackInstalled(style)) return 'missing'
-  return 'image'
+  if (!themePackInstalled(style)) return 'missing'
+  // The scene has its own independent thumbnails and preview.
+  if (failed) return installedScenes.has(style) ? 'empty' : 'missing'
+  return installedScenes.has(style) ? 'scene' : 'image'
 }
 
 export function petPackInstalled(id: string | null | undefined): boolean {

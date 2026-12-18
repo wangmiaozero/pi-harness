@@ -1,7 +1,7 @@
 import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 import MascotBackground from './MascotBackground.vue'
-import { MASCOT_STYLES } from '@shared/constants/mascot'
+import { PET_THEME_ORDER } from '@renderer/pet/manifests'
 import { MASCOT_IMAGES } from '@renderer/utils/mascot-images'
 
 describe('MascotBackground', () => {
@@ -12,7 +12,7 @@ describe('MascotBackground', () => {
     expect(wrapper.find('img').exists()).toBe(false)
   })
 
-  it.each(['deepseekPoster', 'deepseekDream'] as const)(
+  it.each(['deepseekPoster', 'deepseekDream', 'paperBirds'] as const)(
     'renders no standing portrait for the %s wallpaper',
     (style) => {
       const wrapper = mount(MascotBackground, { props: { style } })
@@ -22,11 +22,11 @@ describe('MascotBackground', () => {
     }
   )
 
-  it('renders every visual style as decorative content', async () => {
+  it('renders each standing portrait as decorative content', async () => {
     const wrapper = mount(MascotBackground, { props: { style: 'moonlitMaid' } })
 
-    for (const style of MASCOT_STYLES.filter(
-      (style) => style !== 'none' && style !== 'deepseekPoster' && style !== 'deepseekDream'
+    for (const style of PET_THEME_ORDER.filter(
+      (style) => style !== 'deepseekPoster' && style !== 'deepseekDream'
     )) {
       await wrapper.setProps({ style })
       const background = wrapper.get('[data-testid="page-mascot-background"]')

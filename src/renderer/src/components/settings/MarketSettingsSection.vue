@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, inject, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ChevronDown, LoaderCircle } from '@lucide/vue'
 import { toast } from 'vue-sonner'
@@ -12,9 +12,8 @@ import { getApi, getErrorMessage } from '@renderer/composables/useApi'
 import { reloadInstalledCatalog } from '@renderer/market/catalog'
 import { useSettingsStore } from '@renderer/stores/settings'
 import { applyVisualSkin, selectedThemePackMissing } from '@renderer/utils/visual-skin'
-import { DEFAULT_MASCOT_STYLE } from '@shared/constants/mascot'
+import { DEFAULT_MASCOT_STYLE, normalizeMascotStyle } from '@shared/constants/mascot'
 import { MASCOT_ENABLED } from '@shared/feature-flags'
-import type { MascotStyle } from '@shared/constants/mascot'
 import { marketFileUrl } from '@shared/market/urls'
 import type {
   InstalledMarketPackage,
@@ -24,6 +23,9 @@ import type {
   MarketSearchResult
 } from '@shared/market/types'
 
+import { SETTINGS_DRAFT_KEY } from './draft-key'
+
+const draft = inject(SETTINGS_DRAFT_KEY, null)
 const { t, locale } = useI18n()
 const store = useSettingsStore()
 const tab = ref<'theme' | 'pet' | 'installed'>('theme')
@@ -196,8 +198,8 @@ async function uninstall(name: string): Promise<void> {
   try {
     await getApi().market.uninstall(name)
     installed.value = await reloadInstalledCatalog()
-    if (selectedThemePackMissing(store.settings)) {
-      await store.patch({ mascotStyle: DEFAULT_MASCOT_STYLE })
+    if (draft && selectedThemePackMissing(draft.value)) {
+      draft.value.mascotStyle = DEFAULT_MASCOT_STYLE
     }
     toast.success(displayName(name))
   } catch (reason) {
@@ -208,10 +210,16 @@ async function uninstall(name: string): Promise<void> {
   }
 }
 
-async function applyTheme(item: InstalledMarketPackage): Promise<void> {
-  const style = item.manifest?.variants[0]?.id
-  if (!style || !store.settings) return
-  await store.patch({ mascotStyle: style as MascotStyle, mascotUnlocked: true })
+function applyTheme(item: InstalledMarketPackage): void {
+  const style = normalizeMascotStyle(item.manifest?.variants[0]?.id)
+  if (style === DEFAULT_MASCOT_STYLE || !draft) return
+  if (!draft.value.mascotUnlocked) {
+    toast.info(t('settings.mascotLockedHint'))
+    return
+  }
+  // Share the gallery's pending autosave, including a just-completed unlock.
+  draft.value.mascotStyle = style
+  draft.value.customSkinId = null
 }
 
 async function enablePet(item: InstalledMarketPackage): Promise<void> {

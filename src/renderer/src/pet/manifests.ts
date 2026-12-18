@@ -6,5 +6,7 @@ import { PET_MANIFESTS, PET_THEME_ORDER } from '@renderer/pet/manifests-data'
 export { PET_MANIFESTS, PET_THEME_ORDER }
 
 export function getPetManifest(style: MascotStyle): PetManifest | null {
-  return style === 'none' ? null : (PET_MANIFESTS[style] ?? null)
+  return Object.hasOwn(PET_MANIFESTS, style)
+    ? PET_MANIFESTS[style as keyof typeof PET_MANIFESTS]
+    : null
 }

@@ -1,3 +1,4 @@
+import type { ScenePreferences } from '../market/theme-scene'
 import type { AgentSettingsAPI } from '../agent-settings/schema'
 import type {
   GiftCollectible,
@@ -782,6 +783,7 @@ export interface AppSettings {
   appIcon: AppIconPreference
   mascotUnlocked: boolean
   mascotStyle: MascotStyle
+  themeScenes?: ScenePreferences
   customSkinId: string | null
   petAnimations: boolean
   petStatusText: boolean

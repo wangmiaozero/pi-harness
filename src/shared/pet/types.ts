@@ -1,4 +1,4 @@
-import type { MascotStyle } from '../constants/mascot'
+import type { MascotStyle, SceneOnlyStyle } from '../constants/mascot'
 
 export const PET_STATES = [
   'idle',
@@ -18,7 +18,7 @@ export const PET_STATES = [
 
 export type PetState = (typeof PET_STATES)[number]
 export type TemporaryPetState = Extract<PetState, 'success' | 'waving' | 'jumping'>
-export type PetThemeId = Exclude<MascotStyle, 'none'>
+export type PetThemeId = Exclude<MascotStyle, 'none' | SceneOnlyStyle>
 
 export interface PetStateContext {
   hasError: boolean

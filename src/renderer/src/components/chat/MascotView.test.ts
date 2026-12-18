@@ -2,7 +2,7 @@ import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 import { i18n } from '@renderer/i18n'
 import MascotView from './MascotView.vue'
-import { MASCOT_STYLES } from '@shared/constants/mascot'
+import { PET_THEME_ORDER } from '@renderer/pet/manifests'
 import { MASCOT_IMAGES } from '@renderer/utils/mascot-images'
 
 const FIRST_RENDERABLE_STYLE = 'moonlitMaid'
@@ -15,10 +15,10 @@ describe('MascotView', () => {
     expect(wrapper.find('img').exists()).toBe(false)
   })
 
-  it('renders every visual style', async () => {
+  it('renders each pet style', async () => {
     const wrapper = mount(MascotView, { props: { style: FIRST_RENDERABLE_STYLE } })
 
-    for (const style of MASCOT_STYLES.filter((style) => style !== 'none')) {
+    for (const style of PET_THEME_ORDER) {
       await wrapper.setProps({ style })
       expect(wrapper.get('[data-testid="workspace-mascot"]').attributes('data-style')).toBe(style)
       expect(wrapper.get('img').attributes('src')).toBe(MASCOT_IMAGES[style])

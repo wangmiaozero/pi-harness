@@ -101,8 +101,7 @@ import {
 } from '@shared/constants/mascot'
 import { installAppMenu } from '../window/app-menu'
 import { normalizeNavOrder } from '@shared/constants/navigation'
-import { normalizeAppTheme, themeAppearance } from '@shared/constants/theme'
-import { normalizeAppIconPreference } from '@shared/constants/app-icon'
+import { themeAppearance } from '@shared/constants/theme'
 import { normalizeAssistantName, normalizeUserName } from '@shared/constants/chat-participants'
 import {
   normalizeMacOS27Background,
@@ -113,7 +112,6 @@ import {
   appSettingsPatchSchema,
   giftGreetingSchema,
   giftOccasionSchema,
-  pickKnownAppSettings,
   backupReasonSchema,
   backupRetentionSchema,
   configContentSchema,
@@ -896,16 +894,7 @@ export function registerIpc(services: Services): void {
   ipcMain.handle(IPC_INVOKE.settingsSet, (_e, patch: unknown) =>
     wrap(async () => {
       const parsedPatch = parseInput(appSettingsPatchSchema, patch, 'Invalid settings')
-      const current = pickKnownAppSettings(await settingsStore.read())
-      current.theme = normalizeAppTheme(current.theme)
-      current.macos27Background = normalizeMacOS27Background(current.macos27Background)
-      current.macos27BackgroundImage = normalizeMacOS27BackgroundImage(
-        current.macos27BackgroundImage
-      )
-      current.userName = normalizeUserName(current.userName)
-      current.assistantName = normalizeAssistantName(current.assistantName)
-      current.appIcon = normalizeAppIconPreference(current.appIcon)
-      current.navOrder = normalizeNavOrder(current.navOrder)
+      const current = normalizeSettingsForRead(await settingsStore.read())
       const nextPatch: Partial<AppSettings> = { ...parsedPatch }
       if (!current.mascotUnlocked) nextPatch.mascotUnlocked = false
       const mascotUnlocked = current.mascotUnlocked && nextPatch.mascotUnlocked !== false
@@ -927,7 +916,7 @@ export function registerIpc(services: Services): void {
       settings.desktopPet = normalizeDesktopPetSettings(settings.desktopPet)
       settings.mascotStyle = normalizeMascotStyle(settings.mascotStyle)
       settings.navOrder = normalizeNavOrder(settings.navOrder)
-      await settingsStore.write(settings)
+      await settingsStore.update(settings)
       nativeTheme.themeSource = themeAppearance(settings.theme)
       services.setAppIcon(settings)
       services.setDesktopPetSettings(settings.desktopPet, settings.language)

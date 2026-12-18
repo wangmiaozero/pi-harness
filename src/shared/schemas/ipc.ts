@@ -2,6 +2,7 @@ import { shortcutOverridesSchema } from '../agent-settings/schema'
 /** Runtime schemas for non-domain IPC inputs. */
 
 import { z } from 'zod'
+import { scenePreferencesSchema } from '../market/theme-scene'
 import {
   CHATGPT_MODEL_ID,
   CHATGPT_MODEL_MODES,
@@ -163,6 +164,7 @@ const appSettingsFields = {
     z.enum(MASCOT_STYLES)
   ),
   customSkinId: customSkinSelectionSchema,
+  themeScenes: scenePreferencesSchema,
   petAnimations: z.boolean(),
   petStatusText: z.boolean(),
   petAutoSleep: z.boolean(),

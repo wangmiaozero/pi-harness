@@ -1,7 +1,8 @@
 import type { MascotStyle } from '@shared/constants/mascot'
 import { MASCOT_ENABLED } from '@shared/feature-flags'
+import type { PetThemeId } from '@shared/pet/types'
 
-export type StartupVariant = MascotStyle
+export type StartupVariant = 'none' | PetThemeId
 
 export interface StartupPalette {
   background: string
@@ -150,7 +151,9 @@ export function resolveStartupVariant(
   ) {
     return 'none'
   }
-  return Object.hasOwn(STARTUP_PALETTES, settings.mascotStyle) ? settings.mascotStyle : 'none'
+  return Object.hasOwn(STARTUP_PALETTES, settings.mascotStyle)
+    ? (settings.mascotStyle as StartupVariant)
+    : 'none'
 }
 
 export function particleOrigin(

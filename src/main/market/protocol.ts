@@ -32,7 +32,7 @@ export function installMarketProtocol(themeRoot: string, petRoot: string): void 
     const file = path.resolve(base, parsed.id, ...parsed.parts)
     if (file !== base && !file.startsWith(base + path.sep)) return new Response('not found', { status: 404 })
     try {
-      if (vector) {
+      if (parsed.kind === 'theme') {
         const [realFile, realBase] = await Promise.all([fs.realpath(file), fs.realpath(base)])
         if (realFile !== path.join(realBase, parsed.id, ...parsed.parts)) return new Response('not found', { status: 404 })
       }

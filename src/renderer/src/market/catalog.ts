@@ -6,6 +6,7 @@ export function publishInstalledCatalog(installed: MarketInstalled): void {
   setInstalledThemeAssets(
     installed.themes.map((theme) => ({
       packId: theme.packId,
+      variants: theme.manifest?.variants,
       styles: theme.manifest?.variants.flatMap((variant) => [variant.id, variant.skinId]) ?? [],
       cssImages: Object.assign(
         {},
