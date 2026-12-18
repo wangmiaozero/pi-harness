@@ -24,6 +24,7 @@ import {
   remoteApprovalResponseSchema
 } from '@shared/agent-settings/schema'
 import type { IpcHandleRegistrar } from './trusted-ipc'
+import { registerValidatedIpc } from './validated-ipc'
 import type { PiConfigService } from '../pi/config-service'
 import type { FileAccessService } from '../files/file-access-service'
 import { ValidationError } from '../services/errors'
@@ -64,18 +65,23 @@ export function registerAgentSettingsIpc(
     voice.dispose()
     remote.dispose()
   })
+  // An omitted invoke argument arrives as an empty array; normalize it to [undefined].
+  const oneArg = <T>(schema: z.ZodType<T>): z.ZodType<[T]> =>
+    z.preprocess(
+      (args) => (Array.isArray(args) && args.length === 0 ? [undefined] : args),
+      z.tuple([schema])
+    )
   function handle<T>(
     channel: string,
     schema: z.ZodType<T>,
     action: (input: T) => Promise<unknown> | unknown
   ): void {
-    ipc.handle(channel, (_event, input, ...extra) =>
-      wrap(async () => {
-        if (extra.length) throw new ValidationError('Invalid settings request.')
-        const parsed = schema.safeParse(input)
-        if (!parsed.success) throw new ValidationError('Invalid settings request.')
-        return action(parsed.data)
-      })
+    registerValidatedIpc(
+      ipc,
+      wrap,
+      channel,
+      [{ args: oneArg(schema), message: 'Invalid settings request.' }],
+      (_event, [input]) => action(input)
     )
   }
   const none = z.undefined()

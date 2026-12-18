@@ -5,6 +5,9 @@
 @import './christmas-snowman.css';
 @import './portrait-skins.css';
 @import './scene-conversation.css';
+@import './paper-birds.css';
+@import './spring-of-the-goat.css';
+@import './snowy-spring-festival.css';
 
 :root[data-cinematic-flow='on'] #app:empty::before {
   position: fixed;

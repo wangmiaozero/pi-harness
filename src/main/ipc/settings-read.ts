@@ -1,4 +1,5 @@
 import type { AppSettings } from '@shared/ipc/api-types'
+import { scenePreferencesSchema } from '@shared/market/theme-scene'
 import { pickKnownAppSettings } from '@shared/schemas/ipc'
 import { normalizePermissionMode } from '@shared/workspace/permission-mode'
 import { normalizeAgentMode } from '@shared/workspace/agent-mode'
@@ -30,6 +31,9 @@ export function normalizeSettingsForRead(raw: AppSettings): AppSettings {
   settings.assistantName = normalizeAssistantName(settings.assistantName)
   settings.appIcon = normalizeAppIconPreference(settings.appIcon)
   settings.mascotStyle = normalizeMascotStyle(settings.mascotStyle)
+  if (settings.themeScenes !== undefined) {
+    settings.themeScenes = scenePreferencesSchema.safeParse(settings.themeScenes).data ?? {}
+  }
   settings.navOrder = normalizeNavOrder(settings.navOrder)
   settings.noProgressTimeoutMs = normalizeNoProgressTimeoutMs(settings.noProgressTimeoutMs)
   return settings

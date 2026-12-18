@@ -1,0 +1,315 @@
+/* The shell and teleported panels share the same paper, ink and status colours. */
+:root[data-visual-skin='spring-of-the-goat'][data-appearance='light'] {
+  --bg-window: #fbecdc;
+  --bg-titlebar: #fce9d4;
+  --bg-sidebar: #fceddd;
+  --bg-workspace: #fff5e9;
+  --bg-surface: #fcf0e2;
+  --bg-surface-raised: #fffbf4;
+  --bg-hover: #f8e0ce;
+  --bg-selected: #f9d1ba;
+  --border-subtle: #f0dcca;
+  --border-default: #e9ceb2;
+  --border-strong: #b58864;
+  --control-bg: #fffaf2;
+  --control-bg-hover: #fdf0e1;
+  --control-bg-disabled: #eee2d3;
+  --control-border: #caa98b;
+  --control-border-hover: #a77956;
+  --control-placeholder: #80614f;
+  --text-primary: #38241d;
+  --text-secondary: #64402e;
+  --text-tertiary: #785d4e;
+  --text-disabled: #9c8170;
+  --accent: #b93020;
+  --accent-solid: #c93424;
+  --accent-hover: #ad281c;
+  --accent-active: #922217;
+  --accent-border: #e09570;
+  --accent-tint: #fbd7c4;
+  --accent-tint-soft: #fce6d7;
+  --accent-tint-strong: #f7c4a9;
+  --composer-surround: transparent;
+  --composer-bg: #fffaf2;
+  --composer-border: #ecc09d;
+  --composer-shadow: 0 2px 4px rgb(153 62 17 / 6%), 0 8px 24px rgb(140 65 22 / 6%);
+  --shadow-sm: 0 1px 3px rgb(110 52 21 / 7%);
+  --shadow-popover: 0 2px 6px rgb(85 39 17 / 6%), 0 10px 30px rgb(85 39 17 / 12%);
+  --shadow-dialog: 0 16px 48px rgb(76 35 17 / 17%);
+  --dialog-scrim: rgb(55 28 17 / 30%);
+  --success: #276245;
+  --warning: #805006;
+  --error: #aa203d;
+  --info: #2e5979;
+  --tone-vision-text: #246263;
+  --tone-reasoning-text: #694381;
+  --editor-active-line: #f5e3d0;
+  --code-bg: #f7e8d8;
+  --syntax-property: #2c5572;
+  --syntax-string: #286344;
+  --syntax-number: #89471a;
+  --syntax-constant: #714579;
+  --syntax-keyword: #923423;
+  --syntax-comment: #735f52;
+  --syntax-heading: #6a3965;
+  --syntax-emphasis: #994127;
+  --syntax-link: #135e70;
+  --diff-added-bg: #e2efdf;
+  --diff-added-text: #205237;
+  --diff-added-gutter: #bfdcc0;
+  --diff-removed-bg: #fce1da;
+  --diff-removed-text: #942638;
+  --diff-removed-gutter: #f1c1b7;
+  --diff-gutter-bg: #f3e7d9;
+  --diff-gutter-text: #735d4e;
+  --scrollbar-thumb: rgb(98 51 19 / 19%);
+  --scrollbar-thumb-hover: rgb(98 51 19 / 32%);
+  --scrollbar-thumb-active: rgb(98 51 19 / 45%);
+
+  & .app-titlebar {
+    background-image:
+      var(--market-spring-cloud, none),
+      linear-gradient(105deg, #fbe9d6, #ffe4c7 31%, #ffefdb 70%, #ffe6cd);
+    background-position:
+      29% 50%,
+      center;
+    background-repeat: no-repeat;
+    background-size:
+      min(18vw, 270px) auto,
+      cover;
+    box-shadow: inset 0 -1px rgb(203 145 76 / 14%);
+  }
+
+  & [data-scene-texture='false'] {
+    --market-spring-paper: none;
+  }
+
+  & :is(.workspace-control-panel, .app-navigation-rail) {
+    background-image: linear-gradient(#ffedd977, #fff7ed75), var(--market-spring-paper, none);
+    background-size: auto, 380px;
+    background-blend-mode: normal, multiply;
+    --bg-hover: #f9d6c1;
+  }
+
+  & .app-navigation-rail a[aria-current='page'],
+  & .workspace-section-tab[aria-pressed='true'] {
+    color: #85291b;
+    background-color: var(--bg-selected);
+  }
+
+  & .user-message-body {
+    background: #fce0cd;
+    box-shadow: none;
+  }
+
+  & .markdown-content a {
+    color: var(--syntax-link);
+  }
+
+  & .command-console-input:focus-within {
+    border-color: #d98b63;
+    box-shadow:
+      0 0 0 2px rgb(214 164 92 / 19%),
+      var(--composer-shadow);
+  }
+
+  & .command-execute-button:not(:disabled) {
+    box-shadow: 0 2px 5px rgb(164 43 17 / 18%);
+  }
+
+  /* ThemeScene computes the actual margins after the sidebar, editor and chat width. */
+  & .theme-scene::before {
+    opacity: 0.58;
+  }
+
+  & .theme-scene .scenery {
+    --stage: min(100cqw, 35cqh, 352px);
+    --figure: min(var(--stage) * var(--scene-scale), 100cqw, 36cqh);
+    --ledge: min(31cqh, var(--stage) * 0.54 + 12cqh);
+  }
+
+  & .theme-scene .sky-left {
+    left: 0;
+    width: clamp(0px, (var(--left) - 42px) * 10, min(var(--left) * 1.12, 23cqh));
+    height: 29%;
+    opacity: var(--scene-intensity);
+  }
+
+  & .theme-scene .horizon {
+    height: min(52cqh, 35cqw);
+    bottom: -5cqh;
+    mask-image:
+      linear-gradient(
+        to right,
+        black,
+        transparent calc(var(--left) + 7%),
+        transparent calc(100% - var(--space) - 7%),
+        black
+      ),
+      linear-gradient(transparent 45%, rgb(0 0 0 / 14%) 64%, black 92%);
+  }
+
+  & .theme-scene .sky-right {
+    top: 0;
+    width: min(100cqw, 39cqh, 406px);
+    height: auto;
+    aspect-ratio: 2.8;
+    background-size: 100% 100%;
+  }
+
+  /* Both cords start at the branch. Only these two small layers move. */
+  & .theme-scene .sky-right::before,
+  & .theme-scene .sky-right::after {
+    position: absolute;
+    transform-origin: 50% 0;
+    background: var(--market-spring-lantern, none) no-repeat center / contain;
+    content: '';
+  }
+
+  & .theme-scene .sky-right::before {
+    top: 22%;
+    left: 41%;
+    width: 34%;
+    aspect-ratio: 120 / 248;
+  }
+
+  & .theme-scene .sky-right::after {
+    top: 40%;
+    left: 75%;
+    width: 17%;
+    aspect-ratio: 80 / 331;
+    background-image: var(--market-spring-lantern-small, none);
+  }
+
+  & [data-scene-animated='true'] .theme-scene .sky-right::before {
+    animation: spring-lantern 8s ease-in-out infinite alternate;
+  }
+
+  & [data-scene-animated='true'] .theme-scene .sky-right::after {
+    animation: spring-lantern 6s -4s ease-in-out infinite alternate-reverse;
+  }
+
+  & .theme-scene .sun {
+    top: 22%;
+    right: 0;
+    width: 100%;
+    height: 23%;
+    background:
+      var(--market-spring-cloud, none) no-repeat 74% 32% / 72% auto,
+      var(--scene-horizon) no-repeat left 65% / 160% auto;
+    transform: scaleX(-1);
+    mask-image: linear-gradient(to right, black 65%, transparent);
+  }
+
+  & .theme-scene .base {
+    top: calc(100% - var(--ledge) - var(--stage) * 0.12);
+    right: calc(var(--stage) * -0.08);
+    width: calc(var(--stage) * 1.08);
+    height: calc(var(--stage) * 0.46);
+    mask-image: linear-gradient(black 56%, transparent 98%);
+  }
+
+  & .theme-scene .subject {
+    filter: drop-shadow(0 4px 3px rgb(124 52 12 / 11%));
+  }
+
+  & .theme-scene .margin:has(.base) .subject::after {
+    left: calc(21% + 100% * var(--scene-x));
+    top: calc(100% * var(--scene-y) - 2%);
+    width: 58%;
+    height: 6%;
+    mix-blend-mode: multiply;
+  }
+
+  & .theme-scene .margin::after,
+  & .theme-scene .scenery::before,
+  & .theme-scene .scenery::after {
+    position: absolute;
+    background-repeat: no-repeat;
+    opacity: var(--scene-intensity);
+    content: '';
+  }
+
+  & .theme-scene .margin::after {
+    right: 0;
+    bottom: calc(var(--ledge) - var(--stage) * 0.48);
+    width: min(100%, var(--stage) * 1.15);
+    height: calc(var(--stage) * 0.58);
+    background-image: var(--market-spring-cloud, none), var(--market-spring-sprig, none);
+    background-size:
+      144% auto,
+      38% auto;
+    background-position:
+      center bottom,
+      1% 24%;
+    mask-image: linear-gradient(to right, transparent, black 15%);
+  }
+
+  & .theme-scene .scenery::before {
+    bottom: 0;
+    left: 0;
+    z-index: 1;
+    width: min(var(--left), 32cqh);
+    height: 56%;
+    background-image: var(--market-spring-cloud, none), var(--market-spring-sprig, none);
+    background-position:
+      right top,
+      -4cqh 78%;
+    background-size:
+      145% auto,
+      96% auto;
+  }
+
+  & .theme-scene .scenery::after,
+  & .theme-scene .horizon::after {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: min(max(5cqw, var(--space) * 1.35), 52cqh);
+    height: min(max(2cqh, var(--space) * 0.39), 14cqh);
+    background: var(--market-spring-waves, none) no-repeat right bottom / 100% 100%;
+    content: '';
+  }
+
+  & .theme-scene .horizon::after {
+    right: auto;
+    left: 0;
+    bottom: 5cqh;
+    width: min(max(5cqw, var(--left) * 1.4), 36cqh);
+    height: min(max(2cqh, var(--left) * 0.43), 11cqh);
+    transform: scaleX(-1);
+  }
+
+  /* In a short or split workspace leave room below the rock for scroll controls. */
+  @container scene-margin (width < 245px) {
+    & .theme-scene:not(.theme-scene-preview) .margin > :is(.subject, .base),
+    & .theme-scene:not(.theme-scene-preview) .margin::after {
+      --stage: min(100cqw, 27cqh);
+      --figure: min(var(--stage) * var(--scene-scale), 100cqw, 28cqh);
+      --ledge: 40cqh;
+    }
+  }
+
+  @container scene-margin (width < 88px) {
+    & .theme-scene .margin::after {
+      display: none;
+    }
+  }
+
+  & .theme-scene-preview .scenery {
+    --space: min(48cqw, 80cqh);
+    --left: min(40cqw, 68cqh);
+    --stage: 43cqh;
+    --figure: min(var(--stage) * var(--scene-scale), 100cqw, 49cqh);
+    --ledge: 22cqh;
+  }
+}
+
+@keyframes spring-lantern {
+  from {
+    transform: rotate(-1.6deg);
+  }
+  to {
+    transform: rotate(1.6deg);
+  }
+}

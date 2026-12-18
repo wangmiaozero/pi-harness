@@ -23,8 +23,8 @@ import type { ChatGptAccounts } from '../services/chatgpt-accounts'
 import type { LocalAccountDiscovery } from '../services/local-account-discovery'
 import type { ProviderQuota } from '../services/provider-quota'
 import type { OpenRouterAuthorization } from '../services/openrouter-authorization'
-import { ValidationError } from '../services/errors'
 import type { IpcHandleRegistrar } from './trusted-ipc'
+import { registerValidatedIpc } from './validated-ipc'
 
 type Wrap = <T>(fn: () => Promise<T>) => Promise<unknown>
 
@@ -39,27 +39,28 @@ export function registerProviderAccounts(
   openRouter?: Pick<OpenRouterAuthorization, 'connect' | 'cancel'>
 ): void {
   const route = <T, R>(channel: string, schema: z.ZodType<T>, run: (input: T) => R) =>
-    ipc.handle(channel, (_event, input: unknown) =>
-      wrap(async () => {
-        const result = schema.safeParse(input)
-        if (!result.success) throw new ValidationError('Invalid provider account request')
-        return run(result.data)
-      })
+    registerValidatedIpc(
+      ipc,
+      wrap,
+      channel,
+      [{ schema, message: 'Invalid provider account request' }],
+      (_event, input) => run(input)
     )
   route(IPC_INVOKE.localAccounts, localAccountsInputSchema, ({ refresh }) => local.list(refresh))
   route(IPC_INVOKE.chatGptAccounts, z.undefined(), () => chatGpt.list())
-  ipc.handle(IPC_INVOKE.chatGptConnect, (event, input: unknown) =>
-    wrap(async () => {
-      if (!z.undefined().safeParse(input).success)
-        throw new ValidationError('Invalid provider account request')
-      return chatGpt.connect(openAuthorization, () => {
+  registerValidatedIpc(
+    ipc,
+    wrap,
+    IPC_INVOKE.chatGptConnect,
+    [{ schema: z.undefined(), message: 'Invalid provider account request' }],
+    (event) =>
+      chatGpt.connect(openAuthorization, () => {
         if (event.sender.isDestroyed()) return
         event.sender.send(
           IPC_EVENT.chatGptConnectProgress,
           chatGptConnectProgressSchema.parse({ phase: 'exchange' })
         )
       })
-    })
   )
   route(IPC_INVOKE.chatGptCancel, z.undefined(), () => chatGpt.cancelLogin())
   if (openRouter) {
@@ -78,10 +79,12 @@ export function registerProviderAccounts(
   route(IPC_INVOKE.chatGptModelSelection, chatGptModelSelectionSchema, (input) =>
     chatGpt.setModelSelection(input)
   )
-  ipc.handle(IPC_INVOKE.chatGptExportAccount, (event, input) =>
-    wrap(async () => {
-      const result = chatGptExportAccountSchema.safeParse(input)
-      if (!result.success) throw new ValidationError('Invalid provider account request')
+  registerValidatedIpc(
+    ipc,
+    wrap,
+    IPC_INVOKE.chatGptExportAccount,
+    [{ schema: chatGptExportAccountSchema, message: 'Invalid provider account request' }],
+    async (event, parsed) => {
       const owner = BrowserWindow.fromWebContents(event.sender)
       const options = {
         defaultPath: 'chatgpt-account.pihaccount',
@@ -91,14 +94,16 @@ export function registerProviderAccounts(
         ? await dialog.showSaveDialog(owner, options)
         : await dialog.showSaveDialog(options)
       if (chosen.canceled || !chosen.filePath) return false
-      await chatGpt.exportAccount(result.data.id, chosen.filePath, result.data.password)
+      await chatGpt.exportAccount(parsed.id, chosen.filePath, parsed.password)
       return true
-    })
+    }
   )
-  ipc.handle(IPC_INVOKE.chatGptImportAccount, (event, input) =>
-    wrap(async () => {
-      const result = chatGptImportAccountSchema.safeParse(input)
-      if (!result.success) throw new ValidationError('Invalid provider account request')
+  registerValidatedIpc(
+    ipc,
+    wrap,
+    IPC_INVOKE.chatGptImportAccount,
+    [{ schema: chatGptImportAccountSchema, message: 'Invalid provider account request' }],
+    async (event, parsed) => {
       const owner = BrowserWindow.fromWebContents(event.sender)
       const options = {
         properties: ['openFile' as const],
@@ -108,9 +113,9 @@ export function registerProviderAccounts(
         ? await dialog.showOpenDialog(owner, options)
         : await dialog.showOpenDialog(options)
       if (chosen.canceled || !chosen.filePaths[0]) return false
-      await chatGpt.importAccount(chosen.filePaths[0], result.data.password)
+      await chatGpt.importAccount(chosen.filePaths[0], parsed.password)
       return true
-    })
+    }
   )
   route(IPC_INVOKE.chatGptDefaultModel, chatGptVerifySchema.nullable(), (input) =>
     chatGpt.setDefaultModel(input)

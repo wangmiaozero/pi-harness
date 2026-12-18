@@ -19,7 +19,12 @@ import ChristmasSnowOverlay from '@renderer/components/christmas/ChristmasSnowOv
 import ChristmasSnowPanel from '@renderer/components/christmas/ChristmasSnowPanel.vue'
 import { useChristmasEffects } from '@renderer/components/christmas/snow/snow-settings'
 import PetStatus from '@renderer/components/pet/PetStatus.vue'
-import { getActiveVisualSkin, installRevision, isStarshipCockpitActive } from '@renderer/utils/visual-skin'
+import {
+  activeThemeScene,
+  getActiveVisualSkin,
+  installRevision,
+  isStarshipCockpitActive
+} from '@renderer/utils/visual-skin'
 import { isMingDynastySkin } from '@renderer/utils/skin-catalog'
 
 const route = useRoute()
@@ -32,6 +37,12 @@ const visualSkin = computed(() => {
   // Re-resolve when the installed theme catalog finishes loading after startup.
   void installRevision.value
   return getActiveVisualSkin(settings.settings)
+})
+const sceneTexture = computed(() => {
+  const active = activeThemeScene(settings.settings)
+  if (active?.scene.layers.texture)
+    return settings.settings?.themeScenes?.[active.packId]?.texture ?? true
+  return undefined
 })
 const mingDynastyActive = computed(() => isMingDynastySkin(visualSkin.value?.id))
 const christmasActive = computed(() => visualSkin.value?.id === 'christmas-snowman')
@@ -73,6 +84,8 @@ onBeforeUnmount(() => {
     data-testid="app-shell"
     class="app-shell relative flex h-full flex-col overflow-hidden bg-[var(--bg-window)]"
     :data-visual-skin="visualSkin?.id"
+    :data-scene-texture="sceneTexture"
+    :data-scene-animated="visualSkin?.sceneMotion && visualAnimationsEnabled && !reducedMotion"
   >
     <MacOS27OpticsBackdrop />
     <TitleBar

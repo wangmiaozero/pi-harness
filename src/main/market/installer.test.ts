@@ -227,7 +227,11 @@ describe('market installer', () => {
         }
       }
     })
-    const seasonal = new SeasonalThemeService({ directory: userData, market })
+    const seasonal = new SeasonalThemeService({
+      directory: userData,
+      market,
+      now: () => new Date(2027, 11, 1)
+    })
 
     await expect(seasonal.prefetch()).resolves.toBe(compatible)
     expect(requests).toEqual(

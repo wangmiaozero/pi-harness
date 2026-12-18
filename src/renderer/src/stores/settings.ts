@@ -52,8 +52,21 @@ export const useSettingsStore = defineStore('settings', () => {
   }
 
   async function patch(partial: Partial<AppSettings>) {
-    settings.value = await callApi(() => getApi().settings.set(toIpcSettingsPatch(partial)))
-    normalizeExperienceSettings(settings.value)
+    const next = await callApi(() => getApi().settings.set(toIpcSettingsPatch(partial)))
+    normalizeExperienceSettings(next)
+    // Keep unrelated subscribers and the active palette untouched for a scene-only save.
+    const current = settings.value
+    if (
+      current &&
+      next.themeScenes &&
+      partial.themeScenes &&
+      JSON.stringify({ ...current, themeScenes: undefined }) ===
+        JSON.stringify({ ...next, themeScenes: undefined })
+    ) {
+      current.themeScenes = next.themeScenes
+      return current
+    }
+    settings.value = next
     applyLocale(settings.value.language)
     applyExperiencePrefs(settings.value)
     return settings.value

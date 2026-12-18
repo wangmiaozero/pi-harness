@@ -49,16 +49,12 @@ test('renders full history inside the themed Pi-Harness dialog', async ({
   const contextUsage = composer.getByTestId('composer-context-usage')
   await expect(contextUsage).toHaveText('34%')
   const scroller = page.getByTestId('chat-scroller')
-  const statusHud = page.getByTestId('chat-status-hud')
+  const hint = composer.locator('.command-console-hint')
+  await expect(hint).toBeVisible()
   const sessionHud = page.getByRole('region', { name: /会话信息|Session info/ })
   const scrollTop = () => scroller.evaluate((element) => element.scrollTop)
   const layout = () =>
-    Promise.all([
-      composer.boundingBox(),
-      statusHud.boundingBox(),
-      scroller.boundingBox(),
-      scrollTop()
-    ])
+    Promise.all([composer.boundingBox(), hint.boundingBox(), scroller.boundingBox(), scrollTop()])
 
   // Late-rendered history grows the scroll height after the click and can
   // park scrollTop above 0 forever — the poll then races the renderer and

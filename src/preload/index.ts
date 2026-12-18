@@ -51,8 +51,7 @@ const api: PiSwitchAPI = {
     save: (occasion, greeting) => invoke(IPC_INVOKE.celebrationGiftSave, occasion, greeting)
   },
   seasonal: {
-    christmasOffer: () => invoke(IPC_INVOKE.seasonalChristmasOffer),
-    answerChristmasOffer: () => invoke(IPC_INVOKE.seasonalChristmasOfferAnswer)
+    offer: () => invoke(IPC_INVOKE.seasonalThemeOffer)
   },
   agentSettings: {
     ai: {

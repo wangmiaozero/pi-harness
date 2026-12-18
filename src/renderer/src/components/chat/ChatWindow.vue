@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'
 import { useChatViewActive } from '@renderer/composables/chat-view-activity'
+import ThemeScene from '@renderer/components/layout/ThemeScene.vue'
 import MessageHistory from './MessageHistory.vue'
 import MessageView from './MessageView.vue'
 import CelebrationGiftCard from './CelebrationGiftCard.vue'
@@ -25,17 +26,15 @@ import {
 import Button from '@renderer/components/ui/Button.vue'
 import { useAgentStore } from '@renderer/stores/agent'
 import { useSessionStore } from '@renderer/stores/sessions'
-import { useSkillsStore } from '@renderer/stores/skills'
 import { useWorkspaceStore } from '@renderer/stores/workspace'
-import { useModelsStore } from '@renderer/stores/models'
 import { useSettingsStore } from '@renderer/stores/settings'
 import { useHarnessStore } from '@renderer/stores/harness'
+import { useSkillsStore } from '@renderer/stores/skills'
 import { useComposerQueueStore } from '@renderer/stores/composer-queue'
 import { buildMessageFileChanges } from './message-file-changes'
 import { parseSkillInvocation, resolveSkillMention } from './skill-invocation'
 import { projectReferenceId } from '@shared/workspace/project-reference'
 import { referenceEnd } from './composer-mention'
-import { chatReferenceLabel, chatReferencePrompt } from '@shared/workspace/chat-reference'
 import {
   agentModeDirective,
   normalizeAgentMode,
@@ -64,10 +63,9 @@ const active = useChatViewActive()
 const agent = useAgentStore()
 const sessions = useSessionStore()
 const workspace = useWorkspaceStore()
-const skills = useSkillsStore()
-const models = useModelsStore()
 const settings = useSettingsStore()
 const harness = useHarnessStore()
+const skills = useSkillsStore()
 const permission = usePermissionStore()
 const composerQueue = useComposerQueueStore()
 const permissionRequests = computed(() => permission.requestsFor(sessions.currentId))
@@ -268,70 +266,6 @@ function toggleCompletionSound() {
     .catch((error) => toast.error((error as Error).message))
 }
 
-/**
- * Conversation the transcript was positioned at its latest prompt for. A running
- * turn streams far below the prompt that started it, so switching back should
- * show that prompt instead of pinning to the newest tokens (which pushes it
- * thousands of pixels above the viewport). Cleared once the turn settles.
- */
-const revealPromptSessionId = ref<string | null>(null)
-/** The history is still loading, so the prompt to reveal is not in the DOM yet. */
-const revealPromptPending = ref(false)
-
-function lastUserElement(): HTMLElement | null {
-  const users = scroller.value?.querySelectorAll<HTMLElement>('[data-message-role="user"]')
-  return users?.[users.length - 1] ?? null
-}
-
-/**
- * Bring the newest prompt into view. A running turn grows below it, so the
- * prompt is aligned to the top when the remaining content allows it; otherwise
- * the closest reachable position still keeps it on screen.
- */
-function latestPromptScrollTop(container: HTMLElement, target: HTMLElement): number {
-  const band = scrollContent.value
-  if (!band) return container.scrollTop
-  const offset = target.getBoundingClientRect().top - band.getBoundingClientRect().top
-  const maxScroll = Math.max(0, container.scrollHeight - container.clientHeight)
-  const aligned = Math.max(0, offset - 12)
-  if (aligned <= maxScroll) return aligned
-  // Content below is still short (the reply has not rendered yet): the best
-  // possible is the bottom, which keeps the prompt inside the viewport.
-  return maxScroll
-}
-
-function alignToLatestPrompt(deadline = Date.now() + 2500): void {
-  const container = scroller.value
-  if (!container) return
-  const step = () => {
-    if (!active.value || revealPromptSessionId.value !== sessions.currentId) return
-    const target = lastUserElement()
-    if (!target) return
-    const next = Math.round(latestPromptScrollTop(container, target))
-    if (Math.abs(container.scrollTop - next) > 1) container.scrollTop = next
-    if (Date.now() < deadline) requestAnimationFrame(step)
-  }
-  requestAnimationFrame(step)
-}
-
-function scrollToLatestPrompt(): boolean {
-  const container = scroller.value
-  const last = lastUserElement()
-  if (!container || !last) return false
-  releaseFollow()
-  container.scrollTop = Math.round(latestPromptScrollTop(container, last))
-  alignToLatestPrompt()
-  return true
-}
-
-/** Reveal once the transcript for the selected conversation exists. */
-function revealPromptWhenReady(): void {
-  if (!revealPromptPending.value || !active.value) return
-  if (revealPromptSessionId.value !== sessions.currentId) return
-  if (!scrollToLatestPrompt()) return
-  revealPromptPending.value = false
-}
-
 watch(
   () => sessions.currentId,
   async () => {
@@ -340,38 +274,9 @@ watch(
     fullHistoryOpen.value = false
     fullHistoryDetail.value = null
     copiedField.value = null
-    revealPromptSessionId.value = null
-    revealPromptPending.value = false
     stickToLatest()
     await nextTick()
-    if (!active.value) return
-    // The reply below a running prompt is much taller than the viewport, so the
-    // newest tokens would hide the message the user came back for. The history
-    // may still be loading here; the transcript watcher finishes the reveal.
-    if (agent.isBusy(sessions.currentId)) {
-      revealPromptSessionId.value = sessions.currentId
-      revealPromptPending.value = true
-      revealPromptWhenReady()
-      return
-    }
-    scrollToEdge('bottom', 'auto')
-  }
-)
-
-watch([persistedMessages, liveMessage], () => {
-  revealPromptWhenReady()
-})
-
-watch(
-  () => agent.completionCount,
-  () => {
-    // The turn this prompt started has settled: follow the reply again.
-    if (revealPromptSessionId.value !== sessions.currentId) return
-    revealPromptSessionId.value = null
-    revealPromptPending.value = false
-    if (!active.value) return
-    stickToLatest()
-    scrollToEdge('bottom', 'auto')
+    if (active.value) scrollToEdge('bottom', 'auto')
   }
 )
 
@@ -394,14 +299,13 @@ const visibleCelebrationReply = computed(() => {
 async function onSend(
   imageModel: ComposerImageModelTarget | null = null,
   mode?: AgentMode,
-  literal = false,
-  promptOverride?: string
+  literal = false
 ) {
   const key = workspace.draftKey
   if (pendingDrafts.value.has(key)) return
   pendingDrafts.value.set(key, imageModel ? 'image' : 'message')
   try {
-    await sendDraft(imageModel, mode, literal, promptOverride)
+    await sendDraft(imageModel, mode, literal)
   } finally {
     pendingDrafts.value.delete(key)
   }
@@ -410,10 +314,9 @@ async function onSend(
 function composeDraftRequest(
   imageModel: ComposerImageModelTarget | null,
   mode: AgentMode | undefined,
-  literal: boolean,
-  promptOverride?: string
+  literal: boolean
 ) {
-  const text = promptOverride ?? workspace.draft.trim()
+  const text = workspace.draft.trim()
   const references = imageModel ? undefined : workspace.draftReferences
   const projectReferences = references && {
     cwd: references.cwd,
@@ -432,7 +335,6 @@ function composeDraftRequest(
     end: referenceEnd(item) - leadingSpace
   }))
   const selectedSkillName = imageModel ? null : workspace.draftSkill
-  const chatReference = imageModel || literal ? null : workspace.draftChatRef
   const skillInvocation =
     imageModel || literal
       ? null
@@ -451,23 +353,15 @@ function composeDraftRequest(
             referenceRanges
           ))
   const directive = agentModeDirective(normalizeAgentMode(mode))
-  const reference = chatReference ? chatReferencePrompt(chatReference) : null
-  const prompt = [directive, skillInvocation?.prompt ?? text, reference]
-    .filter(Boolean)
-    .join('\n\n')
+  const prompt = [directive, skillInvocation?.prompt ?? text].filter(Boolean).join('\n\n')
   const runtimeText = skillInvocation
     ? [`/skill:${skillInvocation.name}`, prompt].filter(Boolean).join(' ')
     : literal && prompt.startsWith('/')
       ? ` ${prompt}`
       : prompt
-  const displayText = [
-    chatReference ? chatReferenceLabel(chatReference) : null,
-    skillInvocation
-      ? [`@${skillInvocation.name}`, skillInvocation.prompt].filter(Boolean).join(' ')
-      : text
-  ]
-    .filter(Boolean)
-    .join(' ')
+  const displayText = skillInvocation
+    ? [`@${skillInvocation.name}`, skillInvocation.prompt].filter(Boolean).join(' ')
+    : text
   const images: AgentImageAttachment[] = workspace.draftImages.map(({ data, mimeType }) => ({
     type: 'image',
     data,
@@ -491,7 +385,6 @@ function onQueue(mode?: AgentMode) {
     {
       text: workspace.draft,
       skill: workspace.draftSkill,
-      chatRef: workspace.draftChatRef,
       ...(references ? { references } : {}),
       images: [...workspace.draftImages],
       mode: selectedMode
@@ -510,19 +403,16 @@ function onQueue(mode?: AgentMode) {
 async function sendDraft(
   imageModel: ComposerImageModelTarget | null,
   mode: AgentMode | undefined,
-  literal: boolean,
-  promptOverride?: string
+  literal: boolean
 ) {
-  const text = promptOverride ?? workspace.draft.trim()
+  const text = workspace.draft.trim()
   const { skillInvocation, runtimeText, displayText, images, projectReferences } =
-    composeDraftRequest(imageModel, mode, literal, promptOverride)
+    composeDraftRequest(imageModel, mode, literal)
   const draftKey = workspace.draftKey
   if (!displayText && !images.length) return
-  // A new submission always follows its own reply again.
-  revealPromptSessionId.value = null
   stickToLatest()
   const celebration =
-    !imageModel && !skillInvocation && !images.length && !literal && !workspace.draftChatRef && !projectReferences
+    !imageModel && !skillInvocation && !images.length && !literal && !projectReferences
       ? celebrationChatIntent(text)
       : null
   if (celebration) {
@@ -545,47 +435,25 @@ async function sendDraft(
   const permissionSessionId = sessions.currentId
   const cwd = workspace.currentCwd
   const permissionMode = permission.modeFor(permissionSessionId)
-  const draftBinding = workspace.captureSessionBinding()
-  const draftSnapshot = {
-    text: workspace.draft,
-    skill: workspace.draftSkill,
-    chatRef: workspace.draftChatRef,
-    references: workspace.draftReferences,
-    images: [...workspace.draftImages]
-  }
-  // Empty the composer as soon as the message is handed off, so the transcript
-  // reacts immediately instead of waiting for the runtime round trip.
-  workspace.clearDraft(draftKey)
   await completionSound.unlock()
   const sessionId = imageModel
     ? await agent.sendImage(permissionSessionId, cwd, text, effectivePreset, imageModel, images)
-    : await agent.send(
-        permissionSessionId,
+    : await agent.send({
+        sessionId: permissionSessionId,
         cwd,
-        runtimeText,
-        effectivePreset,
+        message: runtimeText,
+        preset: effectivePreset,
         images,
-        displayText,
+        displayMessage: displayText,
         permissionMode,
-        'steer',
-        ...(projectReferences ? [projectReferences] : [])
-      )
-  if (agent.error || !sessionId) {
-    workspace.restoreDraft(draftKey, draftSnapshot)
-    return
-  }
+        busyBehavior: 'steer',
+        projectReferences
+      })
+  if (agent.error || !sessionId) return
+  workspace.clearDraft(draftKey)
   if (sessionId && !permissionSessionId) permission.setMode(sessionId, permissionMode)
-  // A send started from the composer without a conversation must end up in the
-  // session Pi created for it. The view can change while Pi starts (a new empty
-  // chat gets selected), so the draft key alone cannot decide: the workspace
-  // binding keeps a real project switch from being hijacked.
-  const sentFromDraft = permissionSessionId === null
-  if (
-    sessionId &&
-    workspace.isSameSessionBinding(draftBinding) &&
-    (sentFromDraft || (sessionId !== sessions.currentId && workspace.draftKey === draftKey))
-  ) {
-    if (!sentFromDraft || sessionId !== sessions.currentId) workspace.consumeDraftSession()
+  if (sessionId && sessionId !== sessions.currentId && workspace.draftKey === draftKey) {
+    workspace.consumeDraftSession()
     // Persist the selected chat before slower workspace/runtime restoration.
     // A reload immediately after the first reply must reopen this session.
     workspace.ensureChatTab(sessionId, displayText.slice(0, 32) || sessionId)
@@ -653,6 +521,7 @@ function duration(value: number): string {
     class="chat-window flex h-full min-h-0 min-w-0 flex-col"
     :style="{ '--chat-content-max-width': chatContentMaxWidth }"
   >
+    <ThemeScene v-if="active" />
     <UniversalOrigin :session-id="sessions.currentId" />
     <div class="relative min-h-0 flex-1">
       <div
@@ -997,27 +866,21 @@ function duration(value: number): string {
           <span>{{ contextPercentLabel }}</span>
         </button>
       </template>
+      <template #token-usage>
+        <span
+          v-if="stats?.tokens.input || stats?.tokens.output"
+          data-testid="chat-status-tokens"
+          class="ml-auto inline-flex shrink-0 items-center gap-2 text-[11px] text-[var(--text-secondary)] tabular-nums"
+        >
+          <span v-if="stats?.tokens.input" class="inline-flex items-center gap-1">
+            <ArrowUp aria-hidden="true" class="size-3" />{{ compactNumber(stats.tokens.input) }}
+          </span>
+          <span v-if="stats?.tokens.output" class="inline-flex items-center gap-1">
+            <ArrowDown aria-hidden="true" class="size-3" />{{ compactNumber(stats.tokens.output) }}
+          </span>
+        </span>
+      </template>
     </ChatComposer>
-    <div
-      data-testid="chat-status-hud"
-      class="chat-status-hud flex h-9 shrink-0 items-stretch border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[11px] text-[var(--text-secondary)]"
-    >
-      <span class="flex min-w-0 items-center truncate px-3 text-[var(--text-tertiary)]">
-        {{ models.active.providerKey }}/{{ models.active.modelId }} · {{ agent.thinkingLevel }}
-      </span>
-      <div
-        v-if="stats?.tokens.input || stats?.tokens.output"
-        data-testid="chat-status-tokens"
-        class="chat-status-tokens ml-auto inline-flex shrink-0 items-center gap-2 border-l border-[var(--border-subtle)] px-3 tabular-nums"
-      >
-        <span v-if="stats?.tokens.input" class="inline-flex items-center gap-1">
-          <ArrowUp aria-hidden="true" class="size-3" />{{ compactNumber(stats.tokens.input) }}
-        </span>
-        <span v-if="stats?.tokens.output" class="inline-flex items-center gap-1">
-          <ArrowDown aria-hidden="true" class="size-3" />{{ compactNumber(stats.tokens.output) }}
-        </span>
-      </div>
-    </div>
     <FullHistoryDialog
       v-model:open="fullHistoryOpen"
       :detail="fullHistoryDetail"
@@ -1065,6 +928,11 @@ function duration(value: number): string {
     opacity: 0;
     transform: translateY(8px);
   }
+}
+
+.chat-window:has(> .theme-scene) {
+  position: relative;
+  isolation: isolate;
 }
 
 .chat-scroller {

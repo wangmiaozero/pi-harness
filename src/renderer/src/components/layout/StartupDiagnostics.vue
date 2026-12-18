@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { startupChecks } from '@renderer/startup'
 
-defineProps<{ status: string; layout: 'themed' | 'brief' | 'waiting' }>()
+defineProps<{ status: string; layout: 'themed' | 'brief' | 'waiting' | 'festival' }>()
 </script>
 
 <template>
@@ -179,6 +179,31 @@ defineProps<{ status: string; layout: 'themed' | 'brief' | 'waiting' }>()
 .startup-animation__content--brief .startup-animation__check dd,
 .startup-animation__content--waiting .startup-animation__check dd {
   color: #c6b9df;
+}
+.startup-animation__content--festival {
+  --startup-accent: #ffe58d;
+  --startup-text: #fff1c6;
+  position: static;
+  width: auto;
+  transform: none;
+}
+.startup-animation__content--festival .startup-animation__status {
+  color: var(--startup-text);
+}
+.startup-animation__content--festival .startup-animation__checks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 2vw;
+  margin: 4px 0 0;
+}
+.startup-animation__content--festival .startup-animation__check {
+  gap: 7px;
+  min-height: 18px;
+  color: #ffd3a5;
+}
+.startup-animation__content--festival dd {
+  color: var(--startup-text);
 }
 @media (prefers-reduced-motion: reduce) {
   .startup-animation__pulse,

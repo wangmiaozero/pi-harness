@@ -2462,7 +2462,8 @@ onBeforeUnmount(() => {
   <div
     data-testid="chat-composer"
     data-snow-surface="composer"
-    class="command-console relative overflow-visible bg-[var(--bg-workspace)] px-4 py-3 transition-colors min-[1080px]:pr-[132px]"
+    data-snow-content
+    class="command-console relative overflow-visible bg-[var(--composer-surround,var(--bg-workspace))] px-4 py-3 transition-colors min-[1080px]:pr-[132px]"
     :class="[
       dragActive ? 'bg-[var(--accent-tint)] shadow-[inset_0_0_0_1px_var(--accent)]' : '',
       showComposerFire ? 'command-console--ultra' : ''
@@ -3304,11 +3305,16 @@ onBeforeUnmount(() => {
           </div>
         </div>
       </div>
-      <p class="command-console-hint mt-2 px-2 text-[10.5px] text-[var(--text-tertiary)]">
-        {{
-          $t(busy ? 'workspace.sendHintBusy' : 'workspace.sendHint', { modifier: queueModifier })
-        }}
-      </p>
+      <div
+        class="command-console-hint mt-2 flex flex-wrap items-center gap-x-3 gap-y-0.5 px-2 text-[10.5px] text-[var(--text-tertiary)]"
+      >
+        <p>
+          {{
+            $t(busy ? 'workspace.sendHintBusy' : 'workspace.sendHint', { modifier: queueModifier })
+          }}
+        </p>
+        <slot name="token-usage" />
+      </div>
       <div
         v-if="dragActive"
         class="pointer-events-none absolute inset-2 z-20 flex items-center justify-center rounded-[var(--radius-sm)] border border-dashed border-[var(--accent)] bg-[var(--bg-surface-raised)]/90 text-[12px] font-medium text-[var(--accent)]"

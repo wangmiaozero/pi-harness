@@ -53,6 +53,7 @@ const mode = ref<'hold' | 'particle' | 'fish' | 'flow' | 'flow-wait'>(
   startupScheme === 'flow' ? 'flow' : MASCOT_ENABLED ? 'hold' : 'particle'
 )
 const flowComponent = shallowRef<Component | null>(null)
+const newYearTheme = ref<'springOfTheGoat' | 'snowySpringFestival'>()
 const brief = startupScheme === 'legacy'
 const variant = computed(() => resolveStartupVariant(settings.settings))
 const palette = computed(() => STARTUP_PALETTES[variant.value])
@@ -528,7 +529,9 @@ async function beginFlow(animate = true): Promise<void> {
   window.addEventListener('keydown', skipPendingFlow, true)
   flowTimer = setTimeout(() => fallbackFlow(), FLOW_LIMITS.moduleTimeout)
   try {
-    const { default: Flow } = await import('@renderer/cinematic-flow-startup/CinematicFlow.vue')
+    const { default: Flow } = newYearTheme.value
+      ? await import('./NewYearStartup.vue')
+      : await import('@renderer/cinematic-flow-startup/CinematicFlow.vue')
     if (!visible.value || mode.value !== 'flow') return
     if (hasTimeToAnimate()) flowComponent.value = Flow
     else fallbackFlow()
@@ -597,6 +600,17 @@ function considerStartup(): void {
     startupDecided = true
     const reducedMotion = prefersReducedMotion()
     const mediaReady = themePackInstalled(settings.settings.mascotStyle)
+    const { mascotStyle, mascotUnlocked, customSkinId, petAnimations } = settings.settings
+    if (
+      mediaReady &&
+      mascotUnlocked &&
+      !customSkinId &&
+      (mascotStyle === 'springOfTheGoat' || mascotStyle === 'snowySpringFestival')
+    ) {
+      newYearTheme.value = mascotStyle
+      void beginFlow(petAnimations !== false)
+      return
+    }
     const petReady = petPackInstalled(settings.settings.desktopPet?.activePackId)
     const video = mediaReady && usesDeepseekVideoStartup(settings.settings, { reducedMotion })
     const fish =
@@ -682,14 +696,18 @@ onBeforeUnmount(() => {
     :is="flowComponent"
     v-if="visible && mode === 'flow' && flowComponent"
     :ready="startupPhase === 'ready'"
-    :brief="brief"
-    :data-startup-variant="brief ? variant : undefined"
+    :brief="newYearTheme ? undefined : brief"
+    :data-startup-variant="brief ? (newYearTheme ?? variant) : undefined"
     @initialized="clearFlowTimer"
     @finish="finishFlow"
     @fallback="fallbackFlow(false)"
     @timeout="fallbackFlow(true)"
   >
-    <StartupDiagnostics v-if="brief" :status="status" layout="brief" />
+    <StartupDiagnostics
+      v-if="brief"
+      :status="status"
+      :layout="newYearTheme ? 'festival' : 'brief'"
+    />
   </component>
   <div
     v-else-if="visible && (mode === 'particle' || mode === 'flow-wait')"

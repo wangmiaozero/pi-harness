@@ -1,11 +1,11 @@
 import { mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { defineComponent, h, ref } from 'vue'
+import { defineComponent, h, nextTick, ref } from 'vue'
 import { SETTINGS_DRAFT_KEY } from './draft-key'
 import { setInstalledThemeAssets } from '@renderer/utils/visual-skin'
 import MascotSettingsSection from './MascotSettingsSection.vue'
 
-vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
+vi.mock('vue-i18n', () => ({ useI18n: () => ({ locale: ref('zh-CN'), t: (key: string) => key }) }))
 vi.mock('@renderer/stores/settings', () => ({
   useSettingsStore: () => ({
     customSkins: [],
@@ -67,6 +67,137 @@ afterEach(() => {
 })
 
 describe('MascotSettingsSection', () => {
+  it('keeps one selected scene subject per pack, even if a catalog preview fails', async () => {
+    const item = {
+      id: 'first',
+      name: { 'en-US': 'First', 'zh-CN': '第一只' },
+      image: 'assets/first.webp',
+      thumbnail: 'assets/first-small.webp',
+      scale: 1,
+      anchorX: 0.5,
+      anchorY: 0.85
+    }
+    const scene = {
+      label: { 'en-US': 'Bird' },
+      defaultId: 'first',
+      layers: { base: 'assets/base.webp' },
+      items: [
+        item,
+        {
+          ...item,
+          id: 'second',
+          image: 'assets/second.webp',
+          floating: true,
+          name: { 'en-US': 'Second' },
+          thumbnail: 'assets/second-small.webp'
+        }
+      ]
+    }
+    setInstalledThemeAssets([
+      {
+        packId: 'paper-birds',
+        styles: ['paperBirds'],
+        variants: [
+          {
+            id: 'paperBirds',
+            skinId: 'paper-birds',
+            name: 'Paper Birds',
+            appearance: 'light',
+            portrait: false,
+            accent: '#99451e',
+            frameWidth: 832,
+            frameHeight: 832,
+            scene
+          }
+        ]
+      }
+    ])
+    const { wrapper, draft } = mountSleepSection()
+    const card = '[data-mascot-option="paperBirds"]'
+    await wrapper.get(card + ' img').trigger('error')
+    await wrapper.get(card).trigger('click')
+    expect(wrapper.find('[data-testid="mascot-theme-controls"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="scene-motion"]').exists()).toBe(false)
+    expect(wrapper.get('[data-scene-option="first"]').text()).toBe('第一只')
+    expect(wrapper.get('[data-scene-option="second"]').text()).toBe('Second')
+    expect(wrapper.get('[data-scene-subject]').attributes('data-scene-subject')).toBe('first')
+    expect(wrapper.get('.theme-scene').attributes('style')).not.toContain('second.webp')
+    await wrapper.get('[data-scene-option="second"]').trigger('click')
+    expect(wrapper.findAll('[data-scene-subject]')).toHaveLength(1)
+    expect(wrapper.get('[data-scene-subject]').attributes('data-scene-subject')).toBe('second')
+    expect(wrapper.find('.base').exists()).toBe(false)
+    expect(draft.value).toMatchObject({ themeScenes: { 'paper-birds': { selected: 'second' } } })
+    await wrapper.get('[data-testid="scene-visible"]').trigger('click')
+    expect(wrapper.find('[data-scene-subject]').exists()).toBe(false)
+    await wrapper.get('[data-testid="scene-reset"]').trigger('click')
+    expect(wrapper.get('[data-scene-subject]').attributes('data-scene-subject')).toBe('first')
+    Object.assign(draft.value, { themeScenes: { 'paper-birds': { selected: 'removed' } } })
+    await nextTick()
+    expect(wrapper.get('[data-scene-subject]').attributes('data-scene-subject')).toBe('first')
+    setInstalledThemeAssets([])
+    await nextTick()
+    expect(wrapper.find('.theme-scene').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('shares the animation switch with a single-subject scene without offering a redundant picker', async () => {
+    const label = { 'en-US': 'Goat', 'zh-CN': '生肖羊' }
+    setInstalledThemeAssets([
+      {
+        packId: 'spring-of-the-goat',
+        styles: ['springOfTheGoat'],
+        cssImages: { '--market-spring-lantern': 'assets/lantern.svg' },
+        variants: [
+          {
+            id: 'springOfTheGoat',
+            skinId: 'spring-of-the-goat',
+            name: 'Spring of the Goat',
+            appearance: 'light',
+            portrait: false,
+            accent: '#c93424',
+            frameWidth: 896,
+            frameHeight: 896,
+            scene: {
+              label,
+              defaultId: 'goat',
+              layers: { texture: 'assets/paper.webp', base: 'assets/rock.webp' },
+              items: [
+                {
+                  id: 'goat',
+                  name: label,
+                  image: 'assets/goat.webp',
+                  thumbnail: 'assets/thumb.webp',
+                  scale: 1,
+                  anchorX: 0.5,
+                  anchorY: 0.94
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ])
+    const { wrapper, draft } = mountSleepSection()
+    await wrapper.get('[data-mascot-option="springOfTheGoat"]').trigger('click')
+    expect(wrapper.get('[data-testid="scene-options"] h3').text()).toBe('生肖羊')
+    expect(wrapper.findAll('[data-scene-subject]')).toHaveLength(1)
+    expect(wrapper.find('[data-scene-option]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="scene-reset"]').exists()).toBe(false)
+    await wrapper.get('[data-testid="scene-motion"]').trigger('click')
+    expect(draft.value.petAnimations).toBe(false)
+    await wrapper.get('[data-testid="scene-texture"]').trigger('click')
+    expect(wrapper.get('.theme-scene').attributes('style')).not.toContain('paper.webp')
+    await wrapper.get('[data-testid="scene-visible"]').trigger('click')
+    expect(wrapper.find('[data-scene-subject]').exists()).toBe(false)
+    expect(wrapper.get('.theme-scene').attributes('style')).not.toContain('goat.webp')
+    expect(wrapper.find('.base').exists()).toBe(true)
+    setInstalledThemeAssets([])
+    await nextTick()
+    expect(wrapper.find('.theme-scene').exists()).toBe(false)
+    expect(document.documentElement.style.getPropertyValue('--market-spring-lantern')).toBe('')
+    wrapper.unmount()
+  })
+
   it('hides uninstalled theme cards and their switches', () => {
     setInstalledThemeAssets([])
     const wrapper = mountSection()
@@ -109,7 +240,9 @@ describe('MascotSettingsSection', () => {
     await pack.get('[data-mascot-variant="deepseekDream"]').trigger('click')
     expect(pack.get('[data-mascot-option]').attributes('data-mascot-option')).toBe('deepseekDream')
     expect(pack.get('[data-mascot-option]').attributes('aria-pressed')).toBe('true')
-    expect(pack.get('[data-mascot-variant="deepseekDream"]').attributes('aria-pressed')).toBe('true')
+    expect(pack.get('[data-mascot-variant="deepseekDream"]').attributes('aria-pressed')).toBe(
+      'true'
+    )
     expect(pack.find('[data-testid="mascot-selected-badge"]').exists()).toBe(true)
     expect(wrapper.get('[data-mascot-option="none"]').attributes('aria-pressed')).toBe('false')
 

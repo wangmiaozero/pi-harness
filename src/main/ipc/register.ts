@@ -1,12 +1,4 @@
 import { registerImageRequests } from './register-image-requests'
-import { registerMediaOutputRequests } from './register-media-output'
-import { registerVideoRequests } from './register-video-requests'
-import { registerPromptStudioRequests } from './register-prompt-studio'
-import type { VideoService } from '../services/video/video-service'
-import type { VideoTurnCache } from '../services/video/video-turn-cache'
-import type { ImageOutputService } from '../services/media/image-output-service'
-import type { MediaProjectService } from '../services/media/media-project-service'
-import type { PromptStudioService } from '../services/prompt-studio/prompt-studio-service'
 import { registerProviderConnection } from './register-provider-connection'
 import { registerProviderGatewaySwitch } from './register-provider-gateway-switch'
 import { registerModelPreferences } from './register-model-preferences'
@@ -16,8 +8,6 @@ import { registerAgentSettingsIpc } from './register-agent-settings'
 import type { HarnessPluginHost } from '../harness/plugins/plugin-host'
 import { registerHarnessPluginsIpc } from './register-harness-plugins'
 import fs from 'node:fs/promises'
-import path from 'node:path'
-import { homedir } from 'node:os'
 import type { RuntimeManager } from '../runtime/runtime-manager'
 import {
   piMaintenanceTargetSchema,
@@ -111,8 +101,7 @@ import {
 } from '@shared/constants/mascot'
 import { installAppMenu } from '../window/app-menu'
 import { normalizeNavOrder } from '@shared/constants/navigation'
-import { normalizeAppTheme, themeAppearance } from '@shared/constants/theme'
-import { normalizeAppIconPreference } from '@shared/constants/app-icon'
+import { themeAppearance } from '@shared/constants/theme'
 import { normalizeAssistantName, normalizeUserName } from '@shared/constants/chat-participants'
 import {
   normalizeMacOS27Background,
@@ -123,7 +112,6 @@ import {
   appSettingsPatchSchema,
   giftGreetingSchema,
   giftOccasionSchema,
-  pickKnownAppSettings,
   backupReasonSchema,
   backupRetentionSchema,
   configContentSchema,
@@ -182,13 +170,6 @@ export interface Services {
   providerQuota?: ProviderQuota
   freeModels?: import('../services/free-models/free-model-service').FreeModelService
   models: ModelService
-  video: VideoService
-  /** Reference-image files for video turns, indexed under user data. */
-  videoTurnImages: VideoTurnCache
-  imageOutput: ImageOutputService
-  /** Media-only project folders; never merged with Home's imported projects. */
-  mediaProjects: MediaProjectService
-  promptStudio: PromptStudioService
   backup: BackupService
   skills: SkillsService
   capabilities: CapabilityService
@@ -256,8 +237,6 @@ export function registerIpc(services: Services): void {
     config,
     providers,
     models,
-    video,
-    videoTurnImages,
     backup,
     skills,
     capabilities,
@@ -613,9 +592,6 @@ export function registerIpc(services: Services): void {
   )
   ipcMain.handle(IPC_INVOKE.modelGetActive, () => wrap(() => models.getActive()))
   registerImageRequests(ipcMain, wrap, providers)
-  registerMediaOutputRequests(ipcMain, wrap, services.imageOutput, services.mediaProjects)
-  registerVideoRequests(ipcMain, wrap, video, videoTurnImages)
-  registerPromptStudioRequests(ipcMain, wrap, services.promptStudio)
 
   // ---- config ----
   ipcMain.handle(IPC_INVOKE.configRead, () =>
@@ -918,16 +894,7 @@ export function registerIpc(services: Services): void {
   ipcMain.handle(IPC_INVOKE.settingsSet, (_e, patch: unknown) =>
     wrap(async () => {
       const parsedPatch = parseInput(appSettingsPatchSchema, patch, 'Invalid settings')
-      const current = pickKnownAppSettings(await settingsStore.read())
-      current.theme = normalizeAppTheme(current.theme)
-      current.macos27Background = normalizeMacOS27Background(current.macos27Background)
-      current.macos27BackgroundImage = normalizeMacOS27BackgroundImage(
-        current.macos27BackgroundImage
-      )
-      current.userName = normalizeUserName(current.userName)
-      current.assistantName = normalizeAssistantName(current.assistantName)
-      current.appIcon = normalizeAppIconPreference(current.appIcon)
-      current.navOrder = normalizeNavOrder(current.navOrder)
+      const current = normalizeSettingsForRead(await settingsStore.read())
       const nextPatch: Partial<AppSettings> = { ...parsedPatch }
       if (!current.mascotUnlocked) nextPatch.mascotUnlocked = false
       const mascotUnlocked = current.mascotUnlocked && nextPatch.mascotUnlocked !== false
@@ -949,26 +916,7 @@ export function registerIpc(services: Services): void {
       settings.desktopPet = normalizeDesktopPetSettings(settings.desktopPet)
       settings.mascotStyle = normalizeMascotStyle(settings.mascotStyle)
       settings.navOrder = normalizeNavOrder(settings.navOrder)
-      await settingsStore.write(settings)
-      // Media output is the app's own folder or an absolute folder the user
-      // typed here: create it and grant write access instead of failing at save
-      // time. An empty value means the app profile folder, which needs no grant.
-      for (const mediaFolder of [
-        (settings.media?.videoFolder ?? '').trim(),
-        (settings.media?.imageFolder ?? '').trim()
-      ]) {
-        if (!mediaFolder) continue
-        const expanded = mediaFolder.startsWith('~')
-          ? path.join(homedir(), mediaFolder.slice(1))
-          : mediaFolder
-        if (!path.isAbsolute(expanded)) continue
-        try {
-          await fs.mkdir(expanded, { recursive: true })
-          await services.workspace.access.allowMediaRoot(expanded)
-        } catch {
-          throw new ValidationError('The media folder could not be opened for writing')
-        }
-      }
+      await settingsStore.update(settings)
       nativeTheme.themeSource = themeAppearance(settings.theme)
       services.setAppIcon(settings)
       services.setDesktopPetSettings(settings.desktopPet, settings.language)

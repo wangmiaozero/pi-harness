@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { test, expect, type Page } from './fixtures'
+import { selectChristmasFromSettings } from './navigation'
 
 test.use({ christmasTheme: true })
 
@@ -85,12 +86,7 @@ async function waitForComposerGift(
 
 test('Christmas skin runs the snow scene with a floating control panel', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.locator('a[href="#/settings"]').click()
-  await page.getByTestId('settings-section-mascot').click()
-  await page.getByTestId('mascot-unlock-answer').fill('1024')
-  await page.getByRole('button', { name: /解锁|Unlock/, exact: true }).click()
-  await page.locator('[data-mascot-option="christmasSnowman"]').click()
-  await expect(page.locator('html')).toHaveAttribute('data-visual-skin', 'christmas-snowman')
+  await selectChristmasFromSettings(page)
 
   const overlay = page.getByTestId('christmas-snow-overlay')
   const titlebarTrim = page.getByTestId('christmas-titlebar-trim')

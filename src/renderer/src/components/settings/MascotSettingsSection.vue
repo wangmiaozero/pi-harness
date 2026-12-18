@@ -10,10 +10,12 @@ import { DEFAULT_MASCOT_STYLE, MASCOT_STYLES, type MascotStyle } from '@shared/c
 import Button from '@renderer/components/ui/Button.vue'
 import Input from '@renderer/components/ui/Input.vue'
 import Switch from '@renderer/components/ui/Switch.vue'
+import ThemeSceneSettings from './ThemeSceneSettings.vue'
 import PropertyRow from '@renderer/components/ui/PropertyRow.vue'
 import { useSettingsStore } from '@renderer/stores/settings'
 import { MASCOT_IMAGES } from '@renderer/utils/mascot-images'
 import {
+  activeThemeScene,
   installRevision,
   themeAssetsReady,
   themeCardPreview,
@@ -91,6 +93,7 @@ const mascotCards = computed<MascotCard[]>(() => {
   return cards
 })
 
+const scene = computed(() => activeThemeScene(draft.value))
 const themeControlsVisible = computed(() => {
   void installRevision.value
   return draft.value.mascotStyle !== 'none' && themePackInstalled(draft.value.mascotStyle)
@@ -130,7 +133,8 @@ function variantLabel(card: MascotCard, variant: MascotOption): string {
   return rest || variant.label
 }
 
-function selectMascot(style: MascotStyle): void {  draft.value.mascotStyle = style
+function selectMascot(style: MascotStyle): void {
+  draft.value.mascotStyle = style
   draft.value.customSkinId = null
 }
 
@@ -317,12 +321,13 @@ async function unlockMascot(): Promise<void> {
           >
             <div class="mascot-option-preview bg-[var(--bg-window)]/45">
               <img
-                v-if="card.current.preview === 'image'"
+                v-if="card.current.preview === 'image' || card.current.preview === 'scene'"
                 :key="`${card.current.value}:${installRevision}`"
                 :src="card.current.image || undefined"
                 alt=""
                 loading="lazy"
                 class="mascot-option-image"
+                :class="{ 'mascot-scene-preview': card.current.preview === 'scene' }"
                 @error="failedPreviews[card.current.value] = true"
               />
               <div
@@ -434,8 +439,10 @@ async function unlockMascot(): Promise<void> {
             </span>
           </div>
         </div>
-      </template>      <div
-        v-if="themeControlsVisible"
+      </template>
+      <ThemeSceneSettings v-if="scene" :pack-id="scene.packId" :scene="scene.scene" />
+      <div
+        v-else-if="themeControlsVisible"
         data-testid="mascot-theme-controls"
         class="mt-3 divide-y divide-[var(--border-subtle)] overflow-hidden rounded-[var(--radius-sm)] border border-[var(--border-subtle)]"
       >
@@ -567,6 +574,12 @@ async function unlockMascot(): Promise<void> {
   margin-inline: auto;
   object-fit: cover;
   object-position: center top;
+}
+
+.mascot-scene-preview {
+  max-width: none;
+  object-fit: contain;
+  object-position: center;
 }
 
 .mascot-option-copy {

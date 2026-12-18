@@ -27,6 +27,8 @@
 
 推送分支前依次通过 `pnpm typecheck`、`pnpm lint`、`pnpm exec vitest run --maxWorkers=2`。Electron E2E 使用对应源码的构建，必要时先 `pnpm compile`，再用 `pnpm test:e2e:only "$E2E_SPEC" -g "$E2E_CASE"` 定向运行。
 
+- **不要过度运行 E2E**。先核对已有结果。相关代码、构建输入、用例和环境未变时，复用已通过的结果，提交、推送或准备发布都不重复跑。纯文档和规则改动不跑 E2E。
+- 只定向补测受影响或尚未验证的场景，每个场景默认跑一次。仅在用户明确要求或已有流程明确规定时跑全量 E2E。报告时区分复用结果和本次实测。
 - 优先复用已有用例，仅为缺少覆盖的直接相关流程补 E2E。交互变化时同步更新受影响的断言和 helper。允许雪效覆盖按钮时，用正常点击验证操作成功。视觉细节按明确要求断言。
 - 用隔离目录与 mock，不使用真实凭据或发送真实模型请求。单测隔离无关的刷盘、锁和子进程开销。真实持久化、进程和文件通知用集成测试或 Electron 验证。
 - 先订阅再触发，等待真实完成信号。区分扫描完成和事件投递就绪。禁止用 sleep、重试、跳过或调大超时掩盖失败。
@@ -42,7 +44,7 @@
 ## 发布阶段与停止条件
 
 1. **准备候选**。核对远端 `main`、最新公开版本、同名标签及 Release。解决仍影响候选的已知失败。同步 `package.json` 和 `CHANGELOG.md`，用 `## X.Y.Z — YYYY-MM-DD`，只建有内容的 `### Added` 或 `### Fixed`。
-2. **验证并提交**。备好当前平台的 Node、Pi 夹具，启用 `PI_HARNESS_REQUIRE_RUNTIME_TESTS=1`。依次通过类型检查、lint、全量单测、编译、相关 Electron E2E 和 `pnpm security:node --source-only --online --audit --release`。安全检查须退出码 0 且 `overall`、`dependencyAudit.status` 均为 `PASS`。核对提交与验证内容一致。只授权本地提交时，报告完整 SHA 后停止，不打标签。
+2. **验证并提交**。备好当前平台的 Node、Pi 夹具，启用 `PI_HARNESS_REQUIRE_RUNTIME_TESTS=1`。依次通过类型检查、lint、全量单测、编译、相关 Electron E2E 和 `pnpm security:node --source-only --online --audit --release`。E2E 按上文复用有效结果，只补测缺口。安全检查须退出码 0 且 `overall`、`dependencyAudit.status` 均为 `PASS`。核对提交与验证内容一致。只授权本地提交时，报告完整 SHA 后停止，不打标签。
 3. **推送候选**。获准后只推 `main`，不带标签。报告版本、完整 SHA 和验证结果，结束本轮。候选有改动须重新确认新 SHA。
 4. **发布标签**。用户确认该 SHA 必需 CI 全绿并要求发布后，核对提交在远端 `main` 历史中、提交内版本与变更记录匹配且无同名标签或 Release。为该 SHA 创建 `vX.Y.Z` 注释标签，单独推送。报告标签和 SHA 后结束。
 

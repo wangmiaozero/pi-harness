@@ -650,12 +650,11 @@ test('switches original portrait skins, persists selection and restores plain th
       expect(panelBox!.x).toBeCloseTo(chatBox!.x, 0)
       const composer = page.getByTestId('chat-composer')
       const composerBox = (await composer.boundingBox())!
-      const statusBox = (await page.getByTestId('chat-status-hud').boundingBox())!
+      await expect(composer.locator('.command-console-hint')).toBeVisible()
       const sceneBox = (await page.getByTestId('workspace-scene').boundingBox())!
       expect(composerBox.x).toBeCloseTo(sceneBox.x, 0)
       expect(composerBox.width).toBeCloseTo(sceneBox.width, 0)
-      expect(composerBox.y + composerBox.height).toBeCloseTo(statusBox.y, 0)
-      expect(statusBox.y + statusBox.height).toBeCloseTo(sceneBox.y + sceneBox.height, 0)
+      expect(composerBox.y + composerBox.height).toBeCloseTo(sceneBox.y + sceneBox.height, 0)
       const bubbleBox = (await panel.getByTestId('pet-status-bubble').boundingBox())!
       const imageBox = (await image.boundingBox())!
       expect(bubbleBox.y + bubbleBox.height).toBeLessThan(imageBox.y)
@@ -666,7 +665,6 @@ test('switches original portrait skins, persists selection and restores plain th
         page.locator('.app-navigation-rail'),
         page.getByTestId('workspace-sidebar'),
         page.locator('.workspace-tabbar'),
-        page.locator('.chat-status-hud'),
         composer
       ]) {
         await expect(glass).toHaveCSS('backdrop-filter', /blur\(20px\)/)
@@ -797,14 +795,14 @@ test('switches original portrait skins, persists selection and restores plain th
       await statsToggle.click()
       const sessionHud = page.locator('.session-hud')
       await expect(sessionHud).toBeVisible()
-      const [composerBox, sessionBox, statusBox] = await Promise.all([
+      const [composerBox, sessionBox, windowBox] = await Promise.all([
         composer.boundingBox(),
         sessionHud.boundingBox(),
-        page.getByTestId('chat-status-hud').boundingBox()
+        page.getByTestId('chat-window').boundingBox()
       ])
       expect(composerBox).toEqual(before)
       expect(sessionBox!.y + sessionBox!.height).toBeLessThanOrEqual(composerBox!.y)
-      expect(composerBox!.y + composerBox!.height).toBeCloseTo(statusBox!.y, 0)
+      expect(composerBox!.y + composerBox!.height).toBeCloseTo(windowBox!.y + windowBox!.height, 0)
       await statsToggle.click()
       await expect(sessionHud).toHaveCount(0)
       await page.screenshot({
@@ -834,12 +832,10 @@ test('switches original portrait skins, persists selection and restores plain th
           expect(bubbleBox.y + bubbleBox.height).toBeLessThan(imageBox.y)
           expect(bubbleBox.x + bubbleBox.width / 2).toBeCloseTo(imageBox.x + imageBox.width / 2, 0)
           const composerBox = (await page.getByTestId('chat-composer').boundingBox())!
-          const statusBox = (await page.getByTestId('chat-status-hud').boundingBox())!
           expect(imageBox.y + imageBox.height).toBeGreaterThan(composerBox.y)
           expect(composerBox.x).toBeCloseTo(sceneBox.x, 0)
           expect(composerBox.width).toBeCloseTo(sceneBox.width, 0)
-          expect(composerBox.y + composerBox.height).toBeCloseTo(statusBox.y, 0)
-          expect(statusBox.y + statusBox.height).toBeCloseTo(sceneBox.y + sceneBox.height, 0)
+          expect(composerBox.y + composerBox.height).toBeCloseTo(sceneBox.y + sceneBox.height, 0)
           const messageBox = (await assistant.boundingBox())!
           expect(messageBox.x).toBeGreaterThan(imageBox.x + imageBox.width)
           await page.screenshot({
@@ -864,9 +860,10 @@ test('switches original portrait skins, persists selection and restores plain th
     await expect(panel).toBeHidden()
     await expect(page.getByTestId('chat-composer')).toBeVisible()
     {
-      const hudBox = (await page.locator('.chat-status-hud').boundingBox())!
+      const composerBox = (await page.getByTestId('chat-composer').boundingBox())!
       const chatBox = (await page.getByTestId('chat-window').boundingBox())!
-      expect(hudBox.x).toBeCloseTo(chatBox.x, 0)
+      expect(composerBox.x).toBeCloseTo(chatBox.x, 0)
+      expect(composerBox.y + composerBox.height).toBeCloseTo(chatBox.y + chatBox.height, 0)
       const inset = await page
         .getByTestId('chat-scroller')
         .evaluate((element) => parseFloat(getComputedStyle(element).paddingLeft))

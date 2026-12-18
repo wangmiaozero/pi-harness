@@ -105,17 +105,17 @@ export const useComposerQueueStore = defineStore('composerQueue', () => {
     dispatching.add(sessionId)
     let sent: string | null | undefined
     try {
-      sent = await agent.send(
+      sent = await agent.send({
         sessionId,
-        null,
-        item.request.runtimeText,
-        item.request.preset,
-        item.request.images,
-        item.request.displayText,
-        permission.modeFor(sessionId),
+        cwd: null,
+        message: item.request.runtimeText,
+        preset: item.request.preset,
+        images: item.request.images,
+        displayMessage: item.request.displayText,
+        permissionMode: permission.modeFor(sessionId),
         busyBehavior,
-        ...(item.request.projectReferences ? [item.request.projectReferences] : [])
-      )
+        projectReferences: item.request.projectReferences
+      })
     } catch {
       // A thrown send is this send's own failure; do not read the shared error,
       // which unrelated events of the same session also write.

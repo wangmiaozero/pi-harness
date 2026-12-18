@@ -2,13 +2,24 @@
 import { computed } from 'vue'
 import { snowflakes } from './christmas-scene'
 
-const props = withDefaults(defineProps<{ layer?: 'back' | 'front' }>(), { layer: 'back' })
+const props = withDefaults(
+  defineProps<{
+    layer?: 'back' | 'front'
+    count?: number
+    size?: number
+    speed?: number
+    opacity?: number
+  }>(),
+  { layer: 'back', count: undefined, size: 1, speed: 1, opacity: 1 }
+)
 
 const CRYSTAL =
   'M12 1V23M2.5 6.5L21.5 17.5M2.5 17.5L21.5 6.5M12 1L9.5 3.5M12 1L14.5 3.5M12 23L9.5 20.5M12 23L14.5 20.5M2.5 6.5L3.4 9.9M2.5 6.5L5.9 5.6M21.5 17.5L20.6 14.1M21.5 17.5L18.1 18.4M2.5 17.5L5.9 18.4M2.5 17.5L3.4 14.1M21.5 6.5L18.1 5.6M21.5 6.5L20.6 9.9'
 
 const flakes = computed(() =>
-  props.layer === 'front' ? snowflakes(22, 4242, true) : snowflakes(64, 1225)
+  props.layer === 'front'
+    ? snowflakes(props.count ?? 22, 4242, true)
+    : snowflakes(props.count ?? 64, 1225)
 )
 </script>
 
@@ -23,11 +34,11 @@ const flakes = computed(() =>
       focusable="false"
       :style="{
         left: `${flake.left}%`,
-        width: `${flake.size}px`,
-        height: `${flake.size}px`,
-        opacity: flake.opacity,
-        animationDuration: `${flake.duration}s`,
-        animationDelay: `${flake.delay}s`,
+        width: `${flake.size * size}px`,
+        height: `${flake.size * size}px`,
+        opacity: flake.opacity * opacity,
+        animationDuration: `${flake.duration / speed}s`,
+        animationDelay: `${flake.delay / speed}s`,
         '--xmas-drift': `${flake.drift}px`
       }"
     >

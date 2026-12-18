@@ -1,0 +1,66 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import http from 'node:http'
+
+// Keep the local response open until the test has observed the streaming UI.
+export async function openStreamingProvider(piAgentDir: string) {
+  const requests: Array<{ messages: Array<{ role: string; content: unknown }> }> = []
+  let finishResponse: (() => void) | undefined
+  const provider = http.createServer(async (request, response) => {
+    let body = ''
+    for await (const chunk of request) body += chunk
+    requests.push(JSON.parse(body))
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' })
+    const writeChunk = (delta: Record<string, unknown>, finishReason: string | null) => {
+      response.write(
+        `data: ${JSON.stringify({
+          id: `first-message-${requests.length}`,
+          object: 'chat.completion.chunk',
+          created: 1,
+          model: 'fixture',
+          choices: [{ index: 0, delta, finish_reason: finishReason }]
+        })}\n\n`
+      )
+    }
+    finishResponse = () => {
+      writeChunk({}, 'stop')
+      response.end('data: [DONE]\n\n')
+    }
+    writeChunk({ role: 'assistant', content: 'Local reply' }, null)
+  })
+  await new Promise<void>((resolve) => provider.listen(0, '127.0.0.1', resolve))
+  const address = provider.address()
+  if (!address || typeof address === 'string') throw new Error('Missing fixture provider')
+  fs.writeFileSync(
+    path.join(piAgentDir, 'models.json'),
+    JSON.stringify({
+      providers: {
+        fixture: {
+          api: 'openai-completions',
+          apiKey: 'local-fixture-placeholder',
+          baseUrl: `http://127.0.0.1:${address.port}/v1`,
+          models: [
+            {
+              id: 'fixture',
+              name: 'First message fixture',
+              reasoning: false,
+              input: ['text', 'image'],
+              contextWindow: 128000,
+              maxTokens: 4096
+            }
+          ]
+        }
+      }
+    })
+  )
+
+  return {
+    provider,
+    requests,
+    finishResponse() {
+      if (!finishResponse) throw new Error('No open fixture response')
+      finishResponse()
+      finishResponse = undefined
+    }
+  }
+}

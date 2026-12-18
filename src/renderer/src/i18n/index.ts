@@ -9,6 +9,7 @@ import { providerAdvancedEn, providerAdvancedZh } from './provider-advanced'
 import { chatActivity } from './chat-activity'
 import { celebrationGiftMessages } from './celebration-gift'
 import { seasonalThemeMessages } from './seasonal-theme'
+import { festivalMessages } from './festival'
 import { christmasEffectsMessages } from './christmas-effects'
 import { mcpMarketEn, mcpMarketZh } from './mcp-market'
 import { liveVoiceEn, liveVoiceZh } from './live-voice'
@@ -48,6 +49,7 @@ const enMessages = {
   ...enUS,
   celebrationGift: celebrationGiftMessages['en-US'],
   seasonalTheme: seasonalThemeMessages['en-US'],
+  festival: festivalMessages['en-US'],
   christmasEffects: christmasEffectsMessages['en-US'],
   imageStudio: imageStudioMessages['en-US'],
   imageOptions: imageOptions['en-US'],
@@ -70,6 +72,7 @@ const zhMessages = {
   ...zhCN,
   celebrationGift: celebrationGiftMessages['zh-CN'],
   seasonalTheme: seasonalThemeMessages['zh-CN'],
+  festival: festivalMessages['zh-CN'],
   christmasEffects: christmasEffectsMessages['zh-CN'],
   imageStudio: imageStudioMessages['zh-CN'],
   imageOptions: imageOptions['zh-CN'],
@@ -92,6 +95,7 @@ const zhTwMessages = {
   ...zhTW,
   celebrationGift: celebrationGiftMessages['zh-TW'],
   seasonalTheme: seasonalThemeMessages['zh-TW'],
+  festival: festivalMessages['zh-TW'],
   christmasEffects: christmasEffectsMessages['zh-TW'],
   imageStudio: imageStudioMessages['zh-TW'],
   imageOptions: imageOptions['zh-TW'],
@@ -114,6 +118,7 @@ const jaMessages = {
   ...jaJP,
   celebrationGift: celebrationGiftMessages['ja-JP'],
   seasonalTheme: seasonalThemeMessages['ja-JP'],
+  festival: festivalMessages['ja-JP'],
   christmasEffects: christmasEffectsMessages['ja-JP'],
   imageStudio: imageStudioMessages['ja-JP'],
   imageOptions: imageOptions['ja-JP'],
@@ -136,6 +141,7 @@ const koMessages = {
   ...koKR,
   celebrationGift: celebrationGiftMessages['ko-KR'],
   seasonalTheme: seasonalThemeMessages['ko-KR'],
+  festival: festivalMessages['ko-KR'],
   christmasEffects: christmasEffectsMessages['ko-KR'],
   imageStudio: imageStudioMessages['ko-KR'],
   imageOptions: imageOptions['ko-KR'],
@@ -158,6 +164,7 @@ const ruMessages = {
   ...ruRU,
   celebrationGift: celebrationGiftMessages['ru-RU'],
   seasonalTheme: seasonalThemeMessages['ru-RU'],
+  festival: festivalMessages['ru-RU'],
   christmasEffects: christmasEffectsMessages['ru-RU'],
   imageStudio: imageStudioMessages['ru-RU'],
   imageOptions: imageOptions['ru-RU'],
@@ -180,6 +187,7 @@ const frMessages = {
   ...frFR,
   celebrationGift: celebrationGiftMessages['fr-FR'],
   seasonalTheme: seasonalThemeMessages['fr-FR'],
+  festival: festivalMessages['fr-FR'],
   christmasEffects: christmasEffectsMessages['fr-FR'],
   imageStudio: imageStudioMessages['fr-FR'],
   imageOptions: imageOptions['fr-FR'],
@@ -202,6 +210,7 @@ const deMessages = {
   ...deDE,
   celebrationGift: celebrationGiftMessages['de-DE'],
   seasonalTheme: seasonalThemeMessages['de-DE'],
+  festival: festivalMessages['de-DE'],
   christmasEffects: christmasEffectsMessages['de-DE'],
   imageStudio: imageStudioMessages['de-DE'],
   imageOptions: imageOptions['de-DE'],

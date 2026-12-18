@@ -6,9 +6,9 @@ import type { DiscoveredProviderModel, ProviderProfile } from '@shared/types/dom
 import type { ProviderForm, ProviderModelDiscoveryInput } from '@shared/schemas/domain'
 import { providerFormSchema, providerModelDiscoverySchema } from '@shared/schemas/domain'
 import { FREE_PROVIDER_KEY } from '@shared/providers/free-models'
-import { resolveMediaTimeoutMs } from '@shared/media/timeout'
+import type { ProviderAdvancedSettings } from '@shared/providers/advanced-settings'
 import type { JsonStore } from '../services/storage'
-import type { AppMetadata, ModelMeta } from '../services/metadata-store'
+import type { AppMetadata } from '../services/metadata-store'
 import { NetworkError, NotFoundError, ValidationError } from '../services/errors'
 import {
   managedProviderApiKey,
@@ -16,7 +16,6 @@ import {
   secretStore
 } from '../security/secret-store'
 import { readBoundedJson, readBoundedText } from './bounded-json'
-import { resolveImageMimeType } from './media/image-mime'
 import { fetchProvider } from './provider-network'
 import { sendChatThroughGateway, type ChatGatewayRoute } from './provider-chat-gateway'
 import { providerOffersFastMode, withFastServiceTier } from '@shared/providers/fast-mode'
@@ -70,10 +69,6 @@ import { nativeImageRequest } from './image-provider-api'
 import { isProtocolId } from '@shared/constants/protocols'
 import { PI_THINKING_LEVELS } from '@shared/constants'
 import type { ProtocolId } from '@shared/constants/protocols'
-import { isVideoStudioModel } from '@shared/models/video-model'
-import { declaredVideoCapabilities, mergeVideoModelConfig } from '@shared/video/model-config'
-import { parseVideoModelConfig } from '@shared/schemas/video'
-import type { VideoModelConfig } from '@shared/video/types'
 import {
   findModelPreset,
   findProviderPreset,
@@ -88,7 +83,7 @@ import {
 } from '@shared/utils/base-url'
 import { gatewayAccountKey } from '@shared/providers/gateway'
 import { GatewayModelError, gatewayEndpoint, gatewayModel } from './gateway-models'
-import type { PiModelsConfig, PiProviderConfig } from '@shared/types/pi'
+import type { PiProviderConfig } from '@shared/types/pi'
 import {
   extractChatCompletionText,
   sanitizeGeneratedSvg,
@@ -97,81 +92,21 @@ import {
 
 const OPENAI_API_ORIGIN = 'https://api.openai.com'
 
-/**
- * The video configuration of one model inside a models.json snapshot.
- *
- * A connection test already holds one snapshot, so it reads the block from
- * there instead of re-reading the file: an endpoint and its credential stay
- * bound to the same configuration.
- */
-function videoConfigFromSnapshot(
-  providers: PiModelsConfig['providers'],
-  providerKey: string,
-  modelId: string,
-  meta: ModelMeta | undefined
-): VideoModelConfig | undefined {
-  const entry = providers[providerKey]?.models?.find((model) => model.id === modelId)
-  return mergeVideoModelConfig(parseVideoModelConfig(entry?.video), {
-    media: meta?.media,
-    t2v: meta?.capabilities?.video?.t2v,
-    i2v: meta?.capabilities?.video?.i2v
-  })
-}
-
-/** What the provider connection test needs from the video router. */
-export interface ProviderServiceVideoProbe {
-  test(
-    input: { providerKey?: string; modelId?: string },
-    cancellation?: AbortSignal
-  ): Promise<{ rejection: 'rejected' | 'unreadable'; httpStatus: number; endpoint: string }>
-}
-
 export class ProviderService {
   private readonly queues = new Map<string, ProviderRequestQueue>()
   private readonly chatRoutes = new Map<string, ChatGatewayRoute>()
   private imageAccountToken:
     ((providerKey: string, modelId: string) => Promise<string | null>) | null = null
-  /** Video models answer a task API, so their connection test is routed there. */
-  private videoProbe: ProviderServiceVideoProbe | null = null
   constructor(
     private readonly config: PiConfigService,
     private readonly metadata: JsonStore<AppMetadata>
   ) {}
-
-  useVideoProbe(probe: ProviderServiceVideoProbe): void {
-    this.videoProbe = probe
-  }
-
-  /**
-   * The video configuration of one model.
-   *
-   * models.json is the source of truth (`models[].video`), so a model that the
-   * provider never lists is configured exactly like an imported one. The
-   * Pi-Harness metadata mirror is read only when the entry has no block yet.
-   */
-  async readVideoModelConfig(
-    providerKey: string,
-    modelId: string
-  ): Promise<VideoModelConfig | undefined> {
-    if (!providerKey || !modelId) return undefined
-    const { models } = await this.config.read()
-    const meta = (await this.metadata.read()).models?.[`${providerKey}::${modelId}`]
-    return videoConfigFromSnapshot(models.providers, providerKey, modelId, meta)
-  }
 
   /** ChatGPT accounts are not models.json providers; their token is resolved here. */
   useImageAccountToken(
     resolve: (providerKey: string, modelId: string) => Promise<string | null>
   ): void {
     this.imageAccountToken = resolve
-  }
-
-  /**
-   * Resolve a provider credential for non-chat media endpoints (video tasks).
-   * The secret stays inside Main; callers only ever use it to sign a request.
-   */
-  async resolveProviderCredential(provider: ProviderProfile): Promise<string | null> {
-    return resolveCredentialForTest(provider)
   }
 
   async list(): Promise<ProviderProfile[]> {
@@ -1223,15 +1158,11 @@ export class ProviderService {
 
     const stepPlan = !gptImage && isStepPlanImageApi(root)
     const size = input.size ?? (stepPlan ? DEFAULT_COMPATIBLE_IMAGE_SIZE : undefined)
-    const modelTimeout = (await this.readVideoModelConfig(input.providerKey, input.modelId))
-      ?.timeoutMs
     const controller = new AbortController()
     const unbind = bindImageCancellation(controller, cancellation)
     const timer = setTimeout(
       () => controller.abort(),
-      modelTimeout
-        ? resolveMediaTimeoutMs(modelTimeout)
-        : Math.min(provider.timeout ?? 120_000, 300_000)
+      Math.min(provider.timeout ?? 120_000, 300_000)
     )
     try {
       for (let attempt = 1; attempt <= IMAGE_REQUEST_MAX_ATTEMPTS; attempt += 1) {
@@ -1252,12 +1183,16 @@ export class ProviderService {
                         : {})
                     })
             )
-        const response = await fetch(endpoint, {
-          method: 'POST',
-          headers,
-          body,
-          signal: controller.signal
-        })
+        const response = await fetchProvider(
+          endpoint,
+          {
+            method: 'POST',
+            headers,
+            body,
+            signal: controller.signal
+          },
+          provider.advanced?.proxy
+        )
         const text = await response.text()
         if (!response.ok) {
           const detail = summarizeErrorBody(text)
@@ -1303,7 +1238,7 @@ export class ProviderService {
         if (item.base64) {
           const bytes = decodeImageBase64(item.base64)
           return {
-            mimeType: resolveImageMimeType(bytes),
+            mimeType: detectImageMimeType(bytes),
             base64: item.base64,
             revisedPrompt: item.revisedPrompt
           }
@@ -1312,7 +1247,11 @@ export class ProviderService {
           throw new ValidationError('Image endpoint returned no image data', {
             imageError: IMAGE_ERROR_CODES.noImage
           })
-        const remote = await fetchImageResult(item.url, controller.signal)
+        const remote = await fetchImageResult(
+          item.url,
+          controller.signal,
+          provider.advanced?.proxy
+        )
         return { ...remote, revisedPrompt: item.revisedPrompt }
       }
       throw new NetworkError('Image request failed after retries')
@@ -1391,24 +1330,28 @@ export class ProviderService {
     )
     try {
       if (controller.signal.aborted) throw imageCancelled()
-      const response = await fetch(endpoint, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          model: modelId,
-          stream: false,
-          max_tokens: Math.min(
-            raw.modelOverrides?.[modelId]?.maxTokens ?? model.maxTokens ?? Infinity,
-            svg ? 32_000 : 2048
-          ),
-          ...(isChatImageModel(modelId) ? { reasoning_effort: 'low' } : {}),
-          messages: [
-            { role: 'system', content: system },
-            { role: 'user', content }
-          ]
-        }),
-        signal: controller.signal
-      })
+      const response = await fetchProvider(
+        endpoint,
+        {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            model: modelId,
+            stream: false,
+            max_tokens: Math.min(
+              raw.modelOverrides?.[modelId]?.maxTokens ?? model.maxTokens ?? Infinity,
+              svg ? 32_000 : 2048
+            ),
+            ...(isChatImageModel(modelId) ? { reasoning_effort: 'low' } : {}),
+            messages: [
+              { role: 'system', content: system },
+              { role: 'user', content }
+            ]
+          }),
+          signal: controller.signal
+        },
+        provider.advanced?.proxy
+      )
       const text = await response.text()
       if (cancellation?.aborted) throw imageCancelled()
       if (!response.ok) {
@@ -1531,39 +1474,6 @@ export class ProviderService {
     root.search = ''
     root.hash = ''
     const baseUrl = normalizeProviderBaseUrl(root.href).url
-
-    // A video model speaks an async task API, not Chat Completions. Probing it
-    // through the chat path reports a false `model_not_found`, so the video
-    // router answers instead — read-only, using the same route it generates with.
-    // The block comes from this test's own snapshot, so one read covers both the
-    // endpoint and what the model expects.
-    const videoConfig = videoConfigFromSnapshot(
-      snapshot.models.providers,
-      providerKey,
-      modelId,
-      metadata.models[`${providerKey}::${modelId}`]
-    )
-    const declaredVideo = declaredVideoCapabilities(videoConfig)
-    if (
-      !input.draft &&
-      this.videoProbe &&
-      isVideoStudioModel({
-        modelId,
-        capabilities: { video: declaredVideo }
-      })
-    ) {
-      const deadline = AbortSignal.timeout(Math.min(provider.timeout ?? 30_000, 120_000))
-      const signal = cancellation ? AbortSignal.any([cancellation, deadline]) : deadline
-      try {
-        const probe = await this.videoProbe.test({ providerKey, modelId }, signal)
-        httpStatus = probe.httpStatus
-        endpoint = probe.endpoint
-        network.transport = 'node_fetch'
-        return result(probe.rejection === 'rejected' ? 'success' : 'invalid_response')
-      } catch (error) {
-        return result(classifyConnectionError(error, signal, deadline).status)
-      }
-    }
     const savedChatCompatibility = [
       nativeProvider?.modelOverrides?.[modelId]?.compat?.maxTokensField,
       nativeProvider?.models?.find((model) => model.id === modelId)?.compat?.maxTokensField,
@@ -1922,9 +1832,30 @@ function imageResultItem(payload: unknown): {
   }
 }
 
+function detectImageMimeType(bytes: Uint8Array): string {
+  if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) {
+    return 'image/png'
+  }
+  if (bytes[0] === 0xff && bytes[1] === 0xd8) return 'image/jpeg'
+  if (
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50
+  ) {
+    return 'image/webp'
+  }
+  return 'image/png'
+}
+
 async function fetchImageResult(
   rawUrl: string,
-  signal: AbortSignal
+  signal: AbortSignal,
+  proxy: ProviderAdvancedSettings['proxy']
 ): Promise<{ mimeType: string; base64: string }> {
   let url: URL
   try {
@@ -1935,7 +1866,7 @@ async function fetchImageResult(
   if (!['http:', 'https:'].includes(url.protocol)) {
     throw new ValidationError('Image endpoint returned an unsupported image URL')
   }
-  const response = await fetch(url, { signal })
+  const response = await fetchProvider(url, { signal }, proxy)
   if (!response.ok)
     throw new ValidationError(`Failed to download generated image (HTTP ${response.status})`)
   const declaredLength = Number(response.headers.get('content-length') ?? 0)
@@ -1945,9 +1876,7 @@ async function fetchImageResult(
     throw new ValidationError('Generated image must be between 1 byte and 20 MB')
   }
   return {
-    // Some providers serve a generated image as `application/octet-stream`, so
-    // the declared type is only used when the bytes cannot be identified.
-    mimeType: resolveImageMimeType(bytes, response.headers.get('content-type')),
+    mimeType: response.headers.get('content-type')?.split(';')[0] || detectImageMimeType(bytes),
     base64: Buffer.from(bytes).toString('base64')
   }
 }

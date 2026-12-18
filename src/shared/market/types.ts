@@ -1,5 +1,7 @@
 import type { ThemePackManifest } from './theme-manifest'
 
+export type SeasonalThemeOffer = 'christmas' | 'springFestival'
+
 export interface MarketPackageSummary {
   name: string
   kind: 'theme' | 'pet'

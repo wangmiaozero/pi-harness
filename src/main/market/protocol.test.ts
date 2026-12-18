@@ -25,7 +25,20 @@ afterEach(async () => {
   await fs.rm(root, { recursive: true, force: true })
 })
 
-describe('theme SVG assets', () => {
+describe('theme assets', () => {
+  it('rejects a raster layer redirected outside its theme by a directory symlink', async () => {
+    const theme = path.join(root, 'themes', 'garden')
+    const other = path.join(root, 'themes', 'other', 'assets')
+    await fs.mkdir(theme, { recursive: true })
+    await fs.mkdir(other, { recursive: true })
+    await fs.writeFile(path.join(other, 'paper.webp'), 'test')
+    await fs.symlink(other, path.join(theme, 'assets'), 'junction')
+    expect((await request('pi-market://theme/garden/assets/paper.webp')).status).toBe(404)
+    const image = await request('pi-market://theme/other/assets/paper.webp')
+    expect(image.headers.get('content-type')).toBe('image/webp')
+    expect(await image.text()).toBe('test')
+  })
+
   it('serves an SVG image with a sandbox and no network access', async () => {
     const assets = path.join(root, 'themes', 'winter', 'assets')
     await fs.mkdir(assets, { recursive: true })
