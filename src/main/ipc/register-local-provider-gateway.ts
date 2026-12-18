@@ -1,8 +1,8 @@
 import { z } from 'zod'
 import { IPC_INVOKE } from '@shared/ipc/channels'
 import type { LocalProviderGateway } from '../services/local-provider-gateway'
-import { ValidationError } from '../services/errors'
 import type { IpcHandleRegistrar } from './trusted-ipc'
+import { registerValidatedIpc } from './validated-ipc'
 
 const startInput = z.strictObject({ port: z.number().int().min(0).max(65535) })
 
@@ -12,29 +12,32 @@ export function registerLocalProviderGateway(
   gateway: Pick<LocalProviderGateway, 'status' | 'start' | 'stop' | 'copyKey'>,
   copy: (value: string) => void
 ): void {
-  ipc.handle(IPC_INVOKE.providerGatewayState, (_event, input) =>
-    wrap(async () => {
-      if (input !== undefined) throw new ValidationError('Invalid gateway status request')
-      return gateway.status()
-    })
+  registerValidatedIpc(
+    ipc,
+    wrap,
+    IPC_INVOKE.providerGatewayState,
+    [{ schema: z.undefined(), message: 'Invalid gateway status request' }],
+    () => gateway.status()
   )
-  ipc.handle(IPC_INVOKE.providerGatewayStart, (_event, input) =>
-    wrap(async () => {
-      const parsed = startInput.safeParse(input)
-      if (!parsed.success) throw new ValidationError('Invalid gateway port')
-      return gateway.start(parsed.data.port)
-    })
+  registerValidatedIpc(
+    ipc,
+    wrap,
+    IPC_INVOKE.providerGatewayStart,
+    [{ schema: startInput, message: 'Invalid gateway port' }],
+    (_event, parsed) => gateway.start(parsed.port)
   )
-  ipc.handle(IPC_INVOKE.providerGatewayStop, (_event, input) =>
-    wrap(async () => {
-      if (input !== undefined) throw new ValidationError('Invalid gateway stop request')
-      return gateway.stop()
-    })
+  registerValidatedIpc(
+    ipc,
+    wrap,
+    IPC_INVOKE.providerGatewayStop,
+    [{ schema: z.undefined(), message: 'Invalid gateway stop request' }],
+    () => gateway.stop()
   )
-  ipc.handle(IPC_INVOKE.providerGatewayCopyKey, (_event, input) =>
-    wrap(async () => {
-      if (input !== undefined) throw new ValidationError('Invalid gateway key request')
-      gateway.copyKey(copy)
-    })
+  registerValidatedIpc(
+    ipc,
+    wrap,
+    IPC_INVOKE.providerGatewayCopyKey,
+    [{ schema: z.undefined(), message: 'Invalid gateway key request' }],
+    () => gateway.copyKey(copy)
   )
 }

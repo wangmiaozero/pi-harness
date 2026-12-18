@@ -165,9 +165,14 @@ export async function fetchProvider(
     if (diagnostic) diagnostic.transport = 'node_fetch'
     return fetch(input, init)
   }
-  const partition = await abortable(isolatedSession(route), init.signal).catch((error: unknown) => {
-    throw new ProviderTransportError('proxy_error', error)
-  })
+  const partition = await abortable(isolatedSession(route), init.signal).catch(
+    (error: unknown) => {
+      // A caller-initiated abort (image timeout, cancellation) must keep its
+      // AbortError so callers can distinguish it from a proxy failure.
+      if (init.signal?.aborted) throw init.signal.reason
+      throw new ProviderTransportError('proxy_error', error)
+    }
+  )
   init.signal?.throwIfAborted()
   if (diagnostic) diagnostic.transport = 'electron_fetch'
   return partition.fetch(input instanceof URL ? input.href : input, {

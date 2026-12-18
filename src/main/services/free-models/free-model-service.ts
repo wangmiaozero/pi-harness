@@ -13,9 +13,11 @@ import {
   type FreeModelSnapshot
 } from '@shared/providers/free-models'
 import type { PiConfigService } from '../../pi/config-service'
-import { AgentError, ValidationError } from '../errors'
+import { AgentError } from '../errors'
 import { log } from '../logger'
 import { atomicWriteJson, readJsonFile } from '../storage'
+import { registerValidatedIpc } from '../../ipc/validated-ipc'
+import type { IpcHandleRegistrar } from '../../ipc/trusted-ipc'
 import { buildKiloCatalog, type CatalogEntry } from './ofm/catalog.js'
 import { effortPatchFor } from './ofm/effort.js'
 import { UpstreamError } from './ofm/http.js'
@@ -64,12 +66,12 @@ export function registerFreeModelHandlers(
   service: FreeModelService
 ): void {
   const bind = (channel: string, action: () => Promise<FreeModelSnapshot>) =>
-    ipc.handle(channel, (_event, ...args) =>
-      wrap(async () => {
-        if (!noArgsSchema.safeParse(args).success)
-          throw new ValidationError('Invalid free model request')
-        return action()
-      })
+    registerValidatedIpc(
+      ipc as IpcHandleRegistrar,
+      wrap,
+      channel,
+      [{ args: noArgsSchema, message: 'Invalid free model request' }],
+      action
     )
   bind(IPC_INVOKE.freeModelsSnapshot, async () => service.snapshot())
   bind(IPC_INVOKE.freeModelsRefresh, async () => {

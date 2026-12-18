@@ -3,6 +3,7 @@ import { testConnectionRequestIdSchema, testConnectionSchema } from '@shared/sch
 import { ValidationError } from '../services/errors'
 import type { ProviderService } from '../services/provider-service'
 import type { IpcHandleRegistrar } from './trusted-ipc'
+import { registerValidatedIpc } from './validated-ipc'
 
 export function registerProviderConnection(
   ipc: IpcHandleRegistrar,
@@ -10,11 +11,13 @@ export function registerProviderConnection(
   providers: Pick<ProviderService, 'testConnection'>
 ) {
   const pending = new Map<string, AbortController>()
-  ipc.handle(IPC_INVOKE.providerTestConnection, (_event, input: unknown) =>
-    wrap(async () => {
-      const parsed = testConnectionSchema.safeParse(input)
-      if (!parsed.success) throw new ValidationError('Invalid test input')
-      const { requestId, ...test } = parsed.data
+  registerValidatedIpc(
+    ipc,
+    wrap,
+    IPC_INVOKE.providerTestConnection,
+    [{ schema: testConnectionSchema, message: 'Invalid test input' }],
+    async (_event, parsed) => {
+      const { requestId, ...test } = parsed
       if (!requestId) return providers.testConnection(test)
       if (pending.has(requestId)) throw new ValidationError('Connection test already running')
       const controller = new AbortController()
@@ -24,13 +27,15 @@ export function registerProviderConnection(
       } finally {
         pending.delete(requestId)
       }
-    })
+    }
   )
-  ipc.handle(IPC_INVOKE.providerCancelConnectionTest, (_event, input: unknown) =>
-    wrap(async () => {
-      const parsed = testConnectionRequestIdSchema.safeParse(input)
-      if (!parsed.success) throw new ValidationError('Invalid connection test ID')
-      pending.get(parsed.data)?.abort()
-    })
+  registerValidatedIpc(
+    ipc,
+    wrap,
+    IPC_INVOKE.providerCancelConnectionTest,
+    [{ schema: testConnectionRequestIdSchema, message: 'Invalid connection test ID' }],
+    (_event, requestId) => {
+      pending.get(requestId)?.abort()
+    }
   )
 }
