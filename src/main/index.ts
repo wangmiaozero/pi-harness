@@ -60,7 +60,7 @@ import { installAppMenu } from './window/app-menu'
 import { ScreenMotionOverlayController } from './window/screen-motion-overlay'
 import { PetService, userPetPacksRoot, type PetEventAgentSource } from './pet/service'
 import { MarketService } from './market/service'
-import { parseSeasonalDate, SeasonalThemeService } from './market/seasonal-theme'
+import { seasonalThemeSchedule, SeasonalThemeService } from './market/seasonal-theme'
 import type { AgentEvent } from '@shared/types/workspace'
 import type { AppSettings } from '@shared/ipc/api-types'
 import { APP_NAME } from '@shared/constants/index'
@@ -270,10 +270,12 @@ async function bootstrap(): Promise<void> {
 
   let mainWindow: BrowserWindow | null = null
   const selectWindowStartup = createStartupSelector()
+  const isolatedStartupTest =
+    process.env.PI_HARNESS_STARTUP_TEST === '1' && Boolean(process.env.PI_HARNESS_USER_DATA?.trim())
   const forcedStartup = startupOverride(
     process.env.PI_HARNESS_STARTUP,
     !app.isPackaged,
-    process.env.PI_HARNESS_STARTUP_TEST === '1' && Boolean(process.env.PI_HARNESS_USER_DATA)
+    isolatedStartupTest
   )
   const screenMotion = new ScreenMotionOverlayController()
 
@@ -767,15 +769,15 @@ async function bootstrap(): Promise<void> {
     }
   }
   market.start()
-  const seasonalDate = app.isPackaged
-    ? null
-    : parseSeasonalDate(process.env.PI_HARNESS_SEASONAL_DATE)
   const seasonal = new SeasonalThemeService({
     directory: userData(),
     market,
-    now: seasonalDate ? () => seasonalDate : undefined,
-    // Development and test runs download only from a local catalog override.
-    prefetchEnabled: app.isPackaged || Boolean(marketCatalogUrl),
+    ...seasonalThemeSchedule({
+      packaged: app.isPackaged,
+      isolatedTest: isolatedStartupTest,
+      date: process.env.PI_HARNESS_SEASONAL_DATE,
+      localCatalog: Boolean(marketCatalogUrl)
+    }),
     onError: (error) => log.app.warn('Seasonal theme prefetch failed:', error)
   })
   seasonal.start()

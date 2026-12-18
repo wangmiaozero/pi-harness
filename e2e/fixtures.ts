@@ -193,6 +193,7 @@ export const test = base.extend<Fixtures>({
         PI_HARNESS_PI_CONFIG_DIR: piAgentDir,
         PI_CODING_AGENT_DIR: piAgentDir,
         PI_HARNESS_USER_DATA: testUserData,
+        PI_HARNESS_STARTUP_TEST: '1',
         PI_HARNESS_STARTUP: startupBranch,
         PI_HARNESS_SEASONAL_DATE: seasonalDate,
         PI_HARNESS_DISABLE_ACCOUNT_DISCOVERY: '1',

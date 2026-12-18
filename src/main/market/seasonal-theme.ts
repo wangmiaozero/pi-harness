@@ -44,7 +44,19 @@ function season(date: Date): SeasonalThemeOffer | null {
   return null
 }
 
-/** Parses a local `YYYY-MM-DD` date used to preview seasonal behavior in development. */
+/** Only development and isolated startup tests may override the local calendar. */
+export function seasonalThemeSchedule(options: {
+  packaged: boolean
+  isolatedTest: boolean
+  date: string | undefined
+  localCatalog: boolean
+}): Pick<SeasonalThemeOptions, 'now' | 'prefetchEnabled'> {
+  if (options.packaged && !options.isolatedTest) return { prefetchEnabled: true }
+  const date = parseSeasonalDate(options.date)
+  return { now: date ? () => date : undefined, prefetchEnabled: options.localCatalog }
+}
+
+/** Parses a local `YYYY-MM-DD` date. */
 export function parseSeasonalDate(value: string | undefined): Date | null {
   const match = value?.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/)
   if (!match) return null
