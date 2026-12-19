@@ -107,7 +107,7 @@ function catalogPackage(
     compatible: '>=2.4.0',
     partOf: null,
     parts: [],
-    previewUrl: null,
+    previewUrl: `${base}/${file}-preview.webp`,
     downloadUrl: `${base}/${file}`,
     sha256: built.sha256,
     compressedSize: built.compressedSize,

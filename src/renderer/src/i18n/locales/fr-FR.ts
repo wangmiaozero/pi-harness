@@ -877,6 +877,8 @@ export const frFR: MessageTree = {
     mascotSnowySpringFestivalHint: 'Écrivez vos vœux sous les lanternes et la neige, en compagnie d’un agneau en cape rouge.',
     mascotSpringOfTheGoat: 'Printemps de la Chèvre',
     mascotSpringOfTheGoatHint: 'Une chèvre en origami porte une écharpe rouge parmi les nuages dorés, les fleurs de prunier et les lanternes.',
+    mascotForgedDark: 'Azeroth Expedition',
+    mascotForgedDarkHint: 'Forteresse, écu au lion et portail magique sur fer noir, chêne et bronze.',
     mascotPaperBirds: 'Oiseaux en papier',
     mascotPaperBirdsHint: 'Un oiseau en origami entre les montagnes et une branche fleurie sur un papier ivoire.',
     sceneReset: 'Rétablir le choix initial',

@@ -35,10 +35,11 @@ export function setupScenePack(slug: string, ...additional: string[]) {
       const built = await buildPackZip(path.join(packages, 'theme-' + id), zip)
       const route = '/theme-' + id + '.zip'
       archives.set(route, fs.readFileSync(zip))
+      archives.set(route + '.webp', built.pack.preview.data)
       entries.push({
         ...catalogEntry(built, 'local/test'),
         downloadUrl: base + route,
-        previewUrl: null
+        previewUrl: base + route + '.webp'
       })
     }
     server.on('request', (req, res) => {
@@ -46,7 +47,7 @@ export function setupScenePack(slug: string, ...additional: string[]) {
       if (route === '/catalog.json')
         res.end(JSON.stringify({ schemaVersion: 1, packages: entries }))
       else if (archives.has(route)) {
-        downloads.push(route)
+        if (route.endsWith('.zip')) downloads.push(route)
         res.end(archives.get(route))
       } else res.writeHead(404).end()
     })

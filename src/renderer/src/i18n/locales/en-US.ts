@@ -875,6 +875,8 @@ export const enUS = {
     mascotSnowySpringFestivalHint: 'Write your own spring couplets beneath snowy eaves and glowing lanterns, with a lamb in a red cape.',
     mascotSpringOfTheGoat: 'Spring of the Goat',
     mascotSpringOfTheGoatHint: 'A paper goat in a red scarf stands among golden clouds, plum blossoms and lanterns.',
+    mascotForgedDark: 'Azeroth Expedition',
+    mascotForgedDarkHint: 'A mountain keep, lion shield and arcane gate framed in iron, oak and bronze.',
     mascotPaperBirds: 'Paper Birds',
     mascotPaperBirdsHint: 'One folded bird among pale mountains and blossoms on warm paper.',
     sceneReset: 'Reset selection',

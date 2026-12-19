@@ -24,6 +24,7 @@ export const VISUAL_SKINS = {
   ropeGrok: { id: 'rope-grok', appearance: 'dark', portrait: true },
   ropeKimi: { id: 'rope-kimi', appearance: 'dark', portrait: true },
   ropeQwen: { id: 'rope-qwen', appearance: 'dark', portrait: true },
+  forgedDark: { id: 'forged-dark', appearance: 'dark', portrait: false, sceneMotion: true },
   paperBirds: { id: 'paper-birds', appearance: 'light', portrait: false },
   springOfTheGoat: {
     id: 'spring-of-the-goat',

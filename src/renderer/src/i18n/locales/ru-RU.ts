@@ -877,6 +877,8 @@ export const ruRU: MessageTree = {
     mascotSnowySpringFestivalHint: 'Сочините весенние пожелания под снежными крышами в компании ягнёнка в красной накидке.',
     mascotSpringOfTheGoat: 'Весна Козы',
     mascotSpringOfTheGoatHint: 'Бумажная коза в красном шарфе среди золотых облаков, цветущих слив и фонариков.',
+    mascotForgedDark: 'Azeroth Expedition',
+    mascotForgedDarkHint: 'Замок, щит со львом и магический портал в обрамлении железа, дуба и бронзы.',
     mascotPaperBirds: 'Бумажные птицы',
     mascotPaperBirdsHint: 'Птица оригами, горы и цветущая ветка на бумаге тёплого оттенка.',
     sceneReset: 'Сбросить выбор',

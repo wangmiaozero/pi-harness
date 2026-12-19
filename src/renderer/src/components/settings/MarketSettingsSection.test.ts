@@ -74,6 +74,7 @@ vi.mock('@renderer/composables/useApi', () => ({
             name: '@piharness/pet-bigfish-12',
             kind: 'pet',
             version: '1.0.3',
+            previewUrl: `pi-market://preview/${'a'.repeat(64)}.webp`,
             description: '大肥鱼动作包 12：给大肥鱼桌宠添加 10 个新动作 / BigFish action pack 12',
             author: 'wangmiao',
             license: 'MIT',
@@ -129,12 +130,24 @@ describe('MarketSettingsSection', () => {
     ])
     expect(cards.every((card) => card.find('[data-testid="market-in-use"]').exists())).toBe(true)
     const pet = cards[1]
+    expect(pet.get('img').attributes('src')).toBe('pi-market://pet/bigfish/preview.webp')
     expect(pet.find('[data-market-action-pack]').exists()).toBe(false)
     await pet.get('[data-testid="market-action-packs-toggle"]').trigger('click')
     expect(pet.findAll('[data-market-action-pack]').map((item) => item.text())).toEqual([
       expect.stringContaining('settings.marketActionPackName:BigFish,1'),
       expect.stringContaining('settings.marketActionPackName:BigFish,2')
     ])
+    wrapper.unmount()
+  })
+
+  it('loads an uninstalled action screenshot lazily and handles a failed image', async () => {
+    const wrapper = mountSection()
+    await flushPromises()
+    const card = wrapper.get('[data-market-package="@piharness/pet-bigfish-12"]')
+    expect(card.get('img').attributes('loading')).toBe('lazy')
+    expect(card.get('img').attributes('src')).toBe(`pi-market://preview/${'a'.repeat(64)}.webp`)
+    await card.get('img').trigger('error')
+    expect(card.find('[data-testid="market-card-placeholder"]').exists()).toBe(true)
     wrapper.unmount()
   })
 

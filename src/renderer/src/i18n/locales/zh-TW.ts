@@ -848,6 +848,8 @@ export const zhTW: MessageTree = {
     mascotSnowySpringFestivalHint: '燈火映雪，紅梅迎春。寫一副春聯，讓披著紅斗篷的小羊陪你寫程式。',
     mascotSpringOfTheGoat: '羊年新春',
     mascotSpringOfTheGoatHint: '紅梅映著宮燈，披紅圍巾的摺紙羊立於祥雲和遠山之間。',
+    mascotForgedDark: '艾澤拉斯 · 遠征',
+    mascotForgedDarkHint: '古堡、獅盾與秘法傳送門，搭配黑鐵、橡木和古銅。',
     mascotPaperBirds: '摺紙飛鳥',
     mascotPaperBirdsHint: '暖色紙面上，摺紙鳥與遠山、花枝相伴。',
     sceneReset: '還原預設選擇',

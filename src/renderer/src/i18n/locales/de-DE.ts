@@ -878,6 +878,8 @@ export const deDE: MessageTree = {
     mascotSnowySpringFestivalHint: 'Schreibe Neujahrsverse im Licht der Laternen, begleitet von einem Lamm im roten Umhang.',
     mascotSpringOfTheGoat: 'Frühling der Ziege',
     mascotSpringOfTheGoatHint: 'Eine Papierziege mit rotem Schal zwischen goldenen Wolken, Pflaumenblüten und Laternen.',
+    mascotForgedDark: 'Azeroth Expedition',
+    mascotForgedDarkHint: 'Burg, Löwenschild und magisches Portal mit Eisen, Eiche und Bronze.',
     mascotPaperBirds: 'Papiervögel',
     mascotPaperBirdsHint: 'Ein gefalteter Vogel vor sanften Bergen und Blüten auf warmem Papier.',
     sceneReset: 'Auswahl zurücksetzen',

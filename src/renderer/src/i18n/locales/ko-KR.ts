@@ -869,6 +869,8 @@ export const koKR: MessageTree = {
     mascotSnowySpringFestivalHint: '눈 쌓인 처마와 등불 아래서 빨간 망토를 두른 양과 함께 춘련을 써 보세요.',
     mascotSpringOfTheGoat: '양띠의 새봄',
     mascotSpringOfTheGoatHint: '황금빛 구름과 홍매화, 등불 사이에 빨간 목도리를 두른 종이 염소가 서 있습니다.',
+    mascotForgedDark: 'Azeroth Expedition',
+    mascotForgedDarkHint: '검은 철과 참나무, 청동으로 꾸민 고성, 사자 방패와 마법의 문.',
     mascotPaperBirds: '종이새',
     mascotPaperBirdsHint: '따뜻한 종이 위에 종이새 한 마리와 은은한 산, 꽃가지를 담았습니다.',
     sceneReset: '기본 선택 복원',

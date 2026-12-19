@@ -42,6 +42,11 @@ describe('CustomSkinService', () => {
     20_000
   )
 
+  it('requires a screenshot for a custom skin', async () => {
+    await writeManifest()
+    await expect(service.importProject(projectRoot)).rejects.toMatchObject({ code: 'VALIDATION_ERROR' })
+  })
+
   it('rejects traversal and symlinks that escape the project', async () => {
     const outside = path.join(sandbox, 'outside.png')
     await fs.writeFile(outside, 'outside')

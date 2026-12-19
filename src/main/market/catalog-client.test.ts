@@ -41,7 +41,7 @@ const pack = {
   sha256: 'ab'.repeat(32),
   compressedSize: 10,
   unpackedSize: 20,
-  previewUrl: null
+  previewUrl: 'https://github.com/wangmiaozero/pi-Harness-packages/releases/download/theme-deepseek-v1.0.0/preview.webp'
 }
 
 describe('market catalog client', () => {
@@ -75,7 +75,7 @@ describe('market catalog client', () => {
       cacheFile,
       ttlMs: 0,
       fetcher: async () =>
-        new Response(JSON.stringify({ schemaVersion: 1, packages: [{ ...pack, downloadUrl }] }), { status: 200 })
+        new Response(JSON.stringify({ schemaVersion: 1, packages: [{ ...pack, downloadUrl, previewUrl: `${base}/preview.webp` }] }), { status: 200 })
     })
     expect((await first.search('', 'theme', true)).packages.map((item) => item.name)).toEqual(['@piharness/theme-deepseek'])
     const second = new MarketCatalogClient({
@@ -95,5 +95,58 @@ describe('market catalog client', () => {
     const client = new MarketCatalogClient({ appVersion: '2.4.0', catalogUrl: `${base}/catalog.json`, ttlMs: 0 })
     const result = await client.search('', 'all', true)
     expect(result).toMatchObject({ offline: true, packages: [] })
+  })
+})
+
+describe('market screenshots', () => {
+  function previewClient(fetchImage: typeof fetch) {
+    return new MarketCatalogClient({
+      appVersion: '2.4.0',
+      fetcher: async (input, init) => {
+        if (String(input).endsWith('catalog.json')) {
+          return Response.json({ schemaVersion: 1, packages: [{ ...pack, downloadUrl: pack.previewUrl + '.zip' }] })
+        }
+        return fetchImage(input, init)
+      }
+    })
+  }
+
+  it('only fetches screenshots on demand and shares redirected downloads', async () => {
+    const url = 'https://release-assets.githubusercontent.com/assets/preview.webp'
+    const requests: string[] = []
+    const image = Buffer.from('UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoBAAEAAwA0JaQAA3AA/vuUAAA=', 'base64')
+    const client = previewClient(async (input, init) => {
+      requests.push(String(input))
+      expect(init).toMatchObject({ redirect: 'manual', credentials: 'omit' })
+      if (input === pack.previewUrl) return Response.redirect(url)
+      return new Response(image)
+    })
+    const result = await client.search('', 'theme')
+    expect(result.packages[0].previewUrl).toBe(`pi-market://preview/${pack.sha256}.webp`)
+    expect((await client.preview('00'.repeat(32))).status).toBe(404)
+    expect(requests).toEqual([])
+    const responses = await Promise.all([client.preview(pack.sha256), client.preview(pack.sha256)])
+    for (const response of [...responses, await client.preview(pack.sha256)]) {
+      expect(response.headers.get('content-type')).toBe('image/webp')
+      expect(Buffer.from(await response.arrayBuffer())).toEqual(image)
+    }
+    expect(requests).toEqual([pack.previewUrl, url])
+  })
+
+  it('refuses external redirects, oversized responses and non-images', async () => {
+    const replies = [
+      Response.redirect('https://example.org/leak'),
+      new Response('large', { headers: { 'content-length': '5000000' } }),
+      new Response(new Uint8Array(4 * 1024 * 1024 + 1)),
+      new Response('<html>Not found</html>')
+    ]
+    const client = previewClient(async (input) => {
+      expect(input).toBe(pack.previewUrl)
+      return replies.shift()!
+    })
+    await client.search('', 'theme')
+    for (const pattern of [/official/, /response/, /size limit/, /image/]) {
+      await expect(client.preview(pack.sha256)).rejects.toThrow(pattern)
+    }
   })
 })

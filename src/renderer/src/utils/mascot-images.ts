@@ -1,3 +1,4 @@
+import { themePackForStyle } from '@shared/market/style-packs'
 import { marketFileUrl } from '@shared/market/urls'
 import type { MascotStyle } from '@shared/constants/mascot'
 import { PET_MANIFESTS } from '@renderer/pet/manifests'
@@ -26,6 +27,7 @@ export const MASCOT_IMAGES: Record<MascotStyle, string | null> = {
   ropeQwen: PET_MANIFESTS.ropeQwen?.sprite ?? null,
   snowySpringFestival: marketFileUrl('theme', 'snowy-spring-festival', 'preview.webp'),
   springOfTheGoat: marketFileUrl('theme', 'spring-of-the-goat', 'preview.webp'),
+  forgedDark: marketFileUrl('theme', themePackForStyle('forgedDark')!, 'preview.webp'),
   paperBirds: marketFileUrl('theme', 'paper-birds', 'preview.webp'),
   christmasSnowman: PET_MANIFESTS.christmasSnowman?.sprite ?? null
 }

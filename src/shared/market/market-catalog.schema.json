@@ -53,7 +53,7 @@
         "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
         "compressedSize": { "type": "integer", "minimum": 1 },
         "unpackedSize": { "type": "integer", "minimum": 1 },
-        "previewUrl": { "type": ["string", "null"] }
+        "previewUrl": { "type": "string", "pattern": "\\.webp$" }
       }
     }
   }

@@ -33,8 +33,8 @@ export interface CustomSkinManifest {
   description?: string
   author?: string
   appearance: 'dark' | 'light'
-  assets?: {
-    preview?: string
+  assets: {
+    preview: string
     wallpaper?: string
     portrait?: string
   }

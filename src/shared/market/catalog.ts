@@ -20,7 +20,7 @@ export interface CatalogPackage {
   sha256: string
   compressedSize: number
   unpackedSize: number
-  previewUrl: string | null
+  previewUrl: string
 }
 
 export interface MarketCatalog {
@@ -100,7 +100,9 @@ function parsePackage(value: unknown, names: Set<string>): CatalogPackage {
   }
   if (partOf && parts.length) throw new Error('Market catalog package is invalid')
   if (typeof body.downloadUrl !== 'string' || !body.downloadUrl) throw new Error('Market catalog package is invalid')
-  if (body.previewUrl !== null && typeof body.previewUrl !== 'string') throw new Error('Market catalog package is invalid')
+  if (typeof body.previewUrl !== 'string' || !body.previewUrl.endsWith('.webp') || body.previewUrl === body.downloadUrl) {
+    throw new Error('Market catalog package preview is invalid')
+  }
   return {
     name: parsed.name,
     kind: parsed.kind,

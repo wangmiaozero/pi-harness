@@ -869,6 +869,8 @@ export const jaJP: MessageTree = {
     mascotSnowySpringFestivalHint: '雪の軒先に灯る提灯。赤いマントの子羊と一緒に、春聯を書いてみましょう。',
     mascotSpringOfTheGoat: '未年の春',
     mascotSpringOfTheGoatHint: '金色の雲と紅梅、灯籠に囲まれた赤いマフラーの折り紙のヤギ。',
+    mascotForgedDark: 'Azeroth Expedition',
+    mascotForgedDarkHint: '古城と獅子の盾、魔法の門を黒鉄と樫、青銅で飾ります。',
     mascotPaperBirds: '折り紙の鳥',
     mascotPaperBirdsHint: '温かな和紙に、折り紙の鳥と淡い山並み、花の枝をあしらいました。',
     sceneReset: '既定の選択に戻す',

@@ -67,3 +67,26 @@ describe('theme assets', () => {
     ]) expect((await request(url)).status).toBe(404)
   })
 })
+
+describe('market previews', () => {
+  it('exposes only the action pack screenshot', async () => {
+    const dir = path.join(root, 'addons', encodeURIComponent('@piharness/pet-bigfish-2'))
+    await fs.mkdir(dir, { recursive: true })
+    await fs.writeFile(path.join(dir, 'preview.webp'), 'action')
+    await fs.writeFile(path.join(dir, 'other.webp'), 'private')
+    expect(await (await request('pi-market://addon/bigfish-2/preview.webp')).text()).toBe('action')
+    expect((await request('pi-market://addon/bigfish-2/other.webp')).status).toBe(404)
+    expect((await request('pi-market://addon/%ff/preview.webp')).status).toBe(404)
+  })
+
+  it('passes only a valid digest to the preview loader and isolates network errors', async () => {
+    vi.clearAllMocks()
+    const load = vi.fn().mockRejectedValue(new Error('offline'))
+    installMarketProtocol(path.join(root, 'themes'), path.join(root, 'pets'), load)
+    expect((await request('pi-market://preview/bad.webp')).status).toBe(404)
+    expect(load).not.toHaveBeenCalled()
+    const hash = 'ab'.repeat(32)
+    expect((await request(`pi-market://preview/${hash}.webp`)).status).toBe(502)
+    expect(load).toHaveBeenCalledWith(hash)
+  })
+})

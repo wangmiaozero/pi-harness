@@ -4,6 +4,8 @@ export type SeasonalThemeOffer = 'christmas' | 'springFestival'
 
 export interface MarketPackageSummary {
   name: string
+  /** Opaque pi-market URL for the separately published cover. */
+  previewUrl: string
   kind: 'theme' | 'pet'
   version: string
   description: string

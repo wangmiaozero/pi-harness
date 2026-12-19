@@ -29,6 +29,7 @@ export const THEME_PACK_BY_STYLE: Partial<Record<MascotStyle, string>> = {
   ropeKimi: 'kimi',
   ropeQwen: 'qwen',
   christmasSnowman: 'christmas',
+  forgedDark: 'azeroth-expedition',
   paperBirds: 'paper-birds',
   ...SPRING_THEME_PACKS
 }

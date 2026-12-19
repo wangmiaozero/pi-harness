@@ -11,6 +11,7 @@ import {
 import { parseMarketPackageName } from '@shared/market/package-name'
 import type { MarketPackageSummary, MarketSearchResult } from '@shared/market/types'
 import { MARKET_LIMITS } from './limits'
+import { MarketPreviews } from './previews'
 
 const RELEASE_HOSTS = new Set([
   'release-assets.githubusercontent.com',
@@ -26,6 +27,7 @@ interface StoredCatalog {
 
 export class MarketCatalogClient {
   private memory: StoredCatalog | null = null
+  private readonly previews = new MarketPreviews()
 
   constructor(
     private readonly options: {
@@ -76,7 +78,7 @@ export class MarketCatalogClient {
     if (pack.compressedSize > MARKET_LIMITS.maxTarballBytes) throw new Error('Package archive exceeds the size limit')
     if (pack.unpackedSize > MARKET_LIMITS.maxUnpackedBytes) throw new Error('Package unpack size exceeds the limit')
     this.assertAssetUrl(pack.downloadUrl)
-    if (pack.previewUrl) this.assertAssetUrl(pack.previewUrl)
+    this.assertAssetUrl(pack.previewUrl)
   }
 
   assertAssetUrl(assetUrl: string): void {
@@ -85,6 +87,17 @@ export class MarketCatalogClient {
 
   assertRedirect(assetUrl: string): void {
     this.assertHop(assetUrl, false)
+  }
+
+  async preview(sha256: string): Promise<Response> {
+    // Only a package from the current catalog can initiate a preview request.
+    // Browsing a cover does not require an installable version of the package.
+    const pack = this.memory?.catalog.packages.find((item) => item.sha256 === sha256)
+    if (!pack?.previewUrl || pack.previewUrl === pack.downloadUrl) {
+      return new Response(null, { status: 404 })
+    }
+    this.assertAssetUrl(pack.previewUrl)
+    return this.previews.load(pack.previewUrl, this.options.fetcher ?? fetch, (url) => this.assertRedirect(url))
   }
 
   private assertHop(assetUrl: string, initial: boolean): void {
@@ -119,6 +132,7 @@ export class MarketCatalogClient {
     for (const partName of pack.parts) unpackedSize += byName.get(partName)?.unpackedSize ?? 0
     return {
       name: pack.name,
+      previewUrl: `pi-market://preview/${pack.sha256}.webp`,
       kind: pack.kind,
       version: pack.version,
       description: pack.description,
@@ -189,7 +203,7 @@ export class MarketCatalogClient {
     for (const item of catalog.packages) {
       try {
         this.assertAssetUrl(item.downloadUrl)
-        if (item.previewUrl) this.assertAssetUrl(item.previewUrl)
+        this.assertAssetUrl(item.previewUrl)
       } catch {
         throw new Error('Market catalog is invalid')
       }

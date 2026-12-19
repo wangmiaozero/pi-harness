@@ -14,6 +14,21 @@ const installedPacks = new Set<string>()
 const installedPets = new Set<string>()
 let installCatalogReady = false
 const installedThemeImages = new Map<string, string>()
+// Material slots are shared by skins. Only the selected variant can populate them.
+const skinImages = new Map<string, Map<string, string>>()
+const appliedSlots = new Set<string>()
+
+function applySkinImages(root: HTMLElement): void {
+  const images = skinImages.get(root.dataset.visualSkin ?? '')
+  for (const key of appliedSlots) {
+    if (!images?.has(key)) root.style.removeProperty(key)
+  }
+  appliedSlots.clear()
+  images?.forEach((url, key) => {
+    root.style.setProperty(key, `url("${url}")`)
+    appliedSlots.add(key)
+  })
+}
 
 /** Bumped when the installed catalog changes so settings previews re-render. */
 export const installRevision = shallowRef(0)
@@ -28,11 +43,25 @@ export interface InstalledThemeAsset {
 
 export function setInstalledThemeAssets(themes: InstalledThemeAsset[] | null): void {
   installedScenes.clear()
+  skinImages.clear()
   installedPacks.clear()
   installCatalogReady = themes !== null
   for (const theme of themes ?? []) {
     installedPacks.add(theme.packId)
     for (const variant of theme.variants ?? []) {
+      const style = variant.id as MascotStyle
+      if (
+        themePackForStyle(style) === theme.packId &&
+        getVisualSkin(style)?.id === variant.skinId
+      ) {
+        const images = new Map<string, string>()
+        for (const [key, file] of Object.entries(variant.cssImages ?? {})) {
+          if (key.startsWith('--market-skin-')) {
+            images.set(key, marketFileUrl('theme', theme.packId, file))
+          }
+        }
+        if (images.size) skinImages.set(variant.skinId, images)
+      }
       if (variant.scene && themePackForStyle(variant.id as MascotStyle) === theme.packId) {
         installedScenes.set(variant.id, variant.scene)
       }
@@ -44,11 +73,13 @@ export function setInstalledThemeAssets(themes: InstalledThemeAsset[] | null): v
   installedThemeImages.clear()
   for (const theme of themes ?? []) {
     for (const [property, file] of Object.entries(theme.cssImages ?? {})) {
+      if (property.startsWith('--market-skin-')) continue
       const url = marketFileUrl('theme', theme.packId, file)
       root.style.setProperty(property, `url("${url}")`)
       installedThemeImages.set(property, url)
     }
   }
+  applySkinImages(root)
   installRevision.value += 1
 }
 
@@ -173,6 +204,7 @@ export function applyVisualSkin(settings: VisualSkinSettings | null | undefined)
   clearCustomSkinProperties(root)
   if (skin) {
     root.dataset.visualSkin = skin.id
+    applySkinImages(root)
     root.dataset.portraitSkin = String(skin.portrait)
     root.dataset.theme = skin.appearance
     root.dataset.appearance = skin.appearance
@@ -193,6 +225,7 @@ export function applyVisualSkin(settings: VisualSkinSettings | null | undefined)
   }
 
   delete root.dataset.visualSkin
+  applySkinImages(root)
   delete root.dataset.portraitSkin
 }
 

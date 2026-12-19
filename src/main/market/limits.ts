@@ -1,4 +1,6 @@
 export const MARKET_LIMITS = {
+  maxPreviewBytes: 4 * 1024 * 1024,
+  previewCacheBytes: 24 * 1024 * 1024,
   maxTarballBytes: 650 * 1024 * 1024,
   maxUnpackedBytes: 750 * 1024 * 1024,
   maxEntries: 40_000,

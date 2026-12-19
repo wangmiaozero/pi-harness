@@ -142,7 +142,7 @@ export async function createPackDir(parent: string, options: PackFixtureOptions)
     baseHeight: 160,
     fps: 24,
     clips,
-    ...(options.preview ? { preview: 'preview.png' } : {}),
+    ...(options.preview !== false ? { preview: 'preview.png' } : {}),
     ...(options.defaultAnimation ? { defaultAnimation: options.defaultAnimation } : {}),
     ...(options.agentStateMapping ? { agentStateMapping: options.agentStateMapping } : {})
   }
@@ -166,8 +166,8 @@ export async function createPackDir(parent: string, options: PackFixtureOptions)
       )
     }
   }
-  if (options.preview) {
-    await fs.writeFile(path.join(root, 'preview.png'), options.preview === true ? pngImage() : options.preview)
+  if (options.preview !== false) {
+    await fs.writeFile(path.join(root, 'preview.png'), Buffer.isBuffer(options.preview) ? options.preview : pngImage())
   }
   const manifestJson = JSON.stringify(manifest)
   return { root, manifest, manifestJson }
