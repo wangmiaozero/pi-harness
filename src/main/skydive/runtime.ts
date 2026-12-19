@@ -16,7 +16,7 @@ import {
 import { resolvePreload } from '../window/preload-path'
 import { getIsDev } from '../services/app-paths'
 import type { LiveVoiceService } from '../agent-settings/voice-service'
-import { Brain, type Providers } from './brain'
+import { Brain, ModelFailure, type Providers } from './brain'
 import { Desktop, bounds, openPrivacy, permissions, visibility, Takeover } from './desktop'
 import { desktopTools, decision, TaskGate, type Action, type Args, type Result } from './tools'
 
@@ -233,7 +233,7 @@ export class SkyRuntime {
           }
         this.sync()
       })
-      .catch(() => this.error('model'))
+      .catch(() => this.error('modelUnavailable'))
       .finally(() => {
         this.loading = undefined
       })
@@ -414,6 +414,7 @@ export class SkyRuntime {
     const signal = (this.turn = this.gate.start(() => this.stop(true)))
     p.chat = [...p.chat.slice(-38), { role: 'user', text }]
     this.sync()
+    let issue = 'capture'
     try {
       let jpeg: string | undefined
       if (p.source) {
@@ -428,24 +429,26 @@ export class SkyRuntime {
         }
         jpeg = snapshot.jpeg
       }
+      issue = 'modelUnavailable'
       if (!p.models.length) await this.load()
       signal.throwIfAborted()
       const model = p.models.find((m) => m.key === p.prefs.model)
-      if (jpeg && !model?.vision) {
+      if (!model) {
+        this.error('modelUnavailable')
+        return
+      }
+      if (jpeg && !model.vision) {
         this.error('vision')
         return
       }
-      if (!model) {
-        this.error('model')
-        return
-      }
+      issue = 'replyFailed'
       const reply = await this.brain.ask(model.key, text, jpeg, signal)
       signal.throwIfAborted()
-      if (reply) p.chat.push({ role: 'assistant', text: reply })
-    } catch {
+      p.chat.push({ role: 'assistant', text: reply })
+    } catch (error) {
       if (!signal.aborted) {
         this.brain.reset()
-        this.error('model')
+        this.error(error instanceof ModelFailure ? error.issue : issue)
       }
     } finally {
       if (this.turn === signal) {

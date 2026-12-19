@@ -108,3 +108,76 @@ it('uses the native in-memory Pi session with only desktop tools and an isolated
     await rm(dir, { force: true, recursive: true })
   }
 })
+
+it('lists a newly registered ChatGPT vision model on first load and uses the selected account', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'sky-chatgpt-'))
+  const id = 'chatgpt-account-493957de-923a-4681-b5b6-d8de350c293a'
+  const modelId = 'gpt-6.2-sol'
+  const key = id + '/' + modelId
+  const requests: string[] = []
+  let denied = false
+  const text = { type: 'output_text', text: 'I can help', annotations: [] }
+  const message = {
+    type: 'message',
+    id: 'msg_fixture',
+    role: 'assistant',
+    status: 'completed',
+    content: [text]
+  }
+  const events = [
+    { type: 'response.output_item.added', output_index: 0, item: { ...message, content: [] } },
+    {
+      type: 'response.content_part.added',
+      output_index: 0,
+      content_index: 0,
+      part: { ...text, text: '' }
+    },
+    { type: 'response.output_text.delta', output_index: 0, content_index: 0, delta: text.text },
+    { type: 'response.output_item.done', output_index: 0, item: message },
+    {
+      type: 'response.completed',
+      response: { id: 'resp_fixture', status: 'completed', output: [message] }
+    }
+  ]
+  const brain = new Brain(
+    {
+      agentDir: () => dir,
+      chatGpt: {
+        list: async () => [
+          {
+            id,
+            label: 'local',
+            status: 'authorized',
+            models: [{ id: modelId, name: 'GPT-6.2 Sol', vision: true, verified: true }]
+          }
+        ],
+        fetchResponses: async (account: string, model: string) => {
+          requests.push(account + '/' + model)
+          if (denied)
+            return Response.json({ error: { message: 'private fixture' } }, { status: 401 })
+          return new Response(events.map((e) => 'data: ' + JSON.stringify(e) + '\n\n').join(''), {
+            headers: { 'Content-Type': 'text/event-stream' }
+          })
+        }
+      },
+      providerSettings: async () => undefined,
+      providerNetwork: { list: async () => [] },
+      freeModels: { registration: async () => null }
+    } as unknown as Providers,
+    desktopTools(async () => ({ text: 'test' }))
+  )
+  const signal = new AbortController().signal
+  try {
+    const models = await brain.load(signal)
+    expect(models).toContainEqual({ key, vision: true })
+    expect(await brain.ask(key, '你能干什么', undefined, signal)).toBe(text.text)
+    expect(requests).toEqual([key])
+    denied = true
+    await expect(brain.ask(key, 'hello', undefined, signal)).rejects.toMatchObject({
+      message: 'modelAuth'
+    })
+  } finally {
+    brain.reset()
+    await rm(dir, { recursive: true, force: true })
+  }
+})

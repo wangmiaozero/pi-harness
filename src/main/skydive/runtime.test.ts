@@ -13,6 +13,8 @@ const stub = vi.hoisted(() => ({
   openPrivacy: vi.fn(),
   dispose: vi.fn(),
   sample: vi.fn(),
+  inspect: vi.fn(async () => ({ text: 'controls', jpeg: 'frame', signature: 'observed' })),
+  ask: vi.fn(),
   perform: vi.fn(),
   stop: vi.fn(),
   send: vi.fn(),
@@ -38,9 +40,11 @@ vi.mock('electron', () => ({
     destroy = stub.destroy
   }
 }))
-vi.mock('./brain', () => ({
+vi.mock('./brain', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./brain')>()),
   Brain: class {
-    load = async () => []
+    load = async () => [{ key: 'fixture/vision', vision: true }]
+    ask = stub.ask
     reset = vi.fn()
   }
 }))
@@ -58,7 +62,8 @@ vi.mock('./desktop', () => ({
     read = async () => 'mock frame'
     dispose = stub.dispose
     perform = stub.perform
-    inspect = async () => ({ text: 'controls', jpeg: 'frame', signature: 'observed' })
+    inspect = stub.inspect
+    locate = vi.fn()
   }
 }))
 function setup(safe = true) {
@@ -162,6 +167,33 @@ describe('SkyDive lifecycle', () => {
       rt.dispose()
     }
     expect(stub.destroy).toHaveBeenCalledOnce()
+  })
+  it('distinguishes capture and model errors and accepts the next prompt on the same share', async () => {
+    const rt = setup()
+    try {
+      await enable(rt)
+      stub.inspect.mockRejectedValueOnce(new Error('private window title'))
+      await rt['prompt']('first')
+      expect(state().issue).toBe('capture')
+      expect(stub.ask).not.toHaveBeenCalled()
+      stub.ask.mockRejectedValueOnce(new Error('private provider response'))
+      await rt['prompt']('second')
+      expect(state()).toMatchObject({ phase: 'error', issue: 'replyFailed' })
+      expect(JSON.stringify(state())).not.toContain('private')
+      stub.ask.mockResolvedValueOnce('hello')
+      await rt['prompt']('third')
+      expect(stub.ask).toHaveBeenLastCalledWith(
+        'fixture/vision',
+        'third',
+        'frame',
+        expect.any(AbortSignal)
+      )
+      expect(state().issue).toBeUndefined()
+      expect(state().phase).toBe('open')
+      expect(state().chat.at(-1)).toEqual({ role: 'assistant', text: 'hello' })
+    } finally {
+      rt.dispose()
+    }
   })
   it('requires a matching review ID and strips frames from coding results', async () => {
     const rt = setup()

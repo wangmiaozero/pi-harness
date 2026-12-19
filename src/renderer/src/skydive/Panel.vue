@@ -21,6 +21,7 @@ import {
   RefreshCw,
   Monitor
 } from '@lucide/vue'
+import { CHATGPT_PROVIDER_PREFIX } from '@shared/providers/account-management'
 import type { BarAPI, BarCommand, Panel } from '@shared/skydive'
 import { i18n, type AppLocale } from '../i18n'
 import { createVoiceCall } from '../features/agent-settings/useVoiceCall'
@@ -54,7 +55,24 @@ const title = computed(() =>
         ? t('sky.pause')
         : t('sky.control')
 )
+function modelLabel(key: string) {
+  const slash = key.indexOf('/')
+  if (!key.startsWith(CHATGPT_PROVIDER_PREFIX) || slash < 0) return key
+  return key.slice(slash + 1) + ' · ChatGPT …' + key.slice(slash - 4, slash)
+}
 const issue = ref('')
+const panelError = computed(() => {
+  const code = panel.value?.issue
+  if (code === 'voice') return t('liveVoice.setupHint')
+  if (code === 'vision') return t('sky.vision')
+  if (code === 'capture') return t('sky.capture')
+  if (code === 'shortcut') return t('sky.shortcut')
+  if (code === 'modelUnavailable') return t('sky.modelUnavailable')
+  if (code === 'modelAuth') return t('sky.modelAuth')
+  if (code === 'modelLimit') return t('sky.modelLimit')
+  if (code === 'replyFailed') return t('sky.replyFailed')
+  return t('sky.fail')
+})
 const privacyTarget = computed(() => {
   const p = panel.value
   if (!p?.privacyApp) return undefined
@@ -228,13 +246,14 @@ onBeforeUnmount(() => {
       <div class="row">
         <select
           :aria-label="t('sky.model')"
+          :title="modelLabel(panel.prefs.model)"
           :value="panel.prefs.model"
           @pointerenter="!panel.models.length && request({ op: 'models' })"
           @focus="!panel.models.length && request({ op: 'models' })"
           @change="request({ op: 'model', key: ($event.target as HTMLSelectElement).value })"
         >
           <option v-if="!panel.models.some((m) => m.key === panel?.prefs.model)" value="">
-            {{ panel.prefs.model || t('sky.model') }}
+            {{ modelLabel(panel.prefs.model) || t('sky.model') }}
           </option>
           <option
             v-for="m in panel.models"
@@ -242,7 +261,7 @@ onBeforeUnmount(() => {
             :value="m.key"
             :disabled="!!panel.source && !m.vision"
           >
-            {{ m.key }}
+            {{ modelLabel(m.key) }}
           </option>
         </select>
         <button :aria-label="t('sky.history')" :aria-pressed="history" @click="history = !history">
@@ -335,18 +354,7 @@ onBeforeUnmount(() => {
         "
         role="alert"
       >
-        {{
-          issue ||
-          error ||
-          (panel.issue === 'voice'
-            ? t('liveVoice.setupHint')
-            : t(
-                'sky.' +
-                  (['vision', 'capture', 'shortcut'].includes(panel.issue ?? '')
-                    ? panel.issue
-                    : 'fail')
-              ))
-        }}
+        {{ issue || error || panelError }}
       </div>
       <div ref="chat" class="scroll">
         <template v-if="history"

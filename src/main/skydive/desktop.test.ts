@@ -21,6 +21,7 @@ vi.mock('electron', () => ({
   },
   screen: {
     getCursorScreenPoint: () => ({ x: 0, y: 0 }),
+    dipToScreenPoint: (point: object) => point,
     getAllDisplays: () => [{ id: 2, bounds: { x: -1280, y: 0, width: 1280, height: 720 } }]
   },
   nativeImage: { createFromBitmap: () => image },
@@ -125,4 +126,48 @@ it('places the compact capsule below the menu bar and restores its anchor after 
   expect(anchor.fit(screen, anchor.fit(screen, bar, { width: 408, height: 504 }), size)).toEqual(
     bar
   )
+})
+
+it('keeps a shared display observation stable while reading accessibility controls', async () => {
+  vi.stubEnv('DISPLAY', ':1')
+  vi.stubEnv('WAYLAND_DISPLAY', '')
+  mock.trusted.mockReturnValue(true)
+  const desktop = new Desktop(bar)
+  let start!: () => void
+  let finish!: () => void
+  const started = new Promise<void>((resolve) => (start = resolve))
+  const finished = new Promise<void>((resolve) => (finish = resolve))
+  const bitmap = vi.spyOn(image, 'toBitmap')
+  try {
+    desktop.select('display:2')
+    Object.assign(desktop, {
+      access: {
+        run: async () => {
+          start()
+          await finished
+          return null
+        },
+        focus: async () => null,
+        close: vi.fn()
+      }
+    })
+    const inspection = desktop.inspect(signal)
+    await started
+    bitmap.mockImplementation(() => Buffer.alloc(640 * 360 * 4, 1))
+    const preview = await desktop.sample(signal)
+    finish()
+    await expect(inspection).resolves.toMatchObject({
+      jpeg: Buffer.from('frame').toString('base64')
+    })
+    expect(preview).toBeUndefined()
+    expect(mock.sources).toHaveBeenCalledTimes(1)
+    await desktop.sample(signal)
+    expect(mock.sources).toHaveBeenCalledTimes(2)
+  } finally {
+    finish()
+    desktop.dispose()
+    bitmap.mockRestore()
+    mock.trusted.mockReturnValue(false)
+    vi.unstubAllEnvs()
+  }
 })

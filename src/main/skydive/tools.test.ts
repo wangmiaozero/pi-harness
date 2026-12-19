@@ -56,8 +56,18 @@ describe('SkyDive input boundary', () => {
         .execute('id', args, undefined, undefined, {} as never)
     await expect(execute('click', { x: 1001, y: 2 })).rejects.toThrow()
     await expect(execute('type', { text: 'run\n' })).rejects.toThrow()
+    await expect(execute('type', { text: 'a\u200bb' })).rejects.toThrow()
+    await expect(execute('keypress', { text: 'Ctrl+!' })).rejects.toThrow()
+    await expect(execute('keypress', { text: 'X'.repeat(49) })).rejects.toThrow()
     await expect(execute('launch', { text: '/usr/bin/sh' })).rejects.toThrow()
     expect(fn).not.toHaveBeenCalled()
+    for (const name of ['desktop_type', 'desktop_keypress']) {
+      expect(tools.find((t) => t.name === name)!.parameters).not.toHaveProperty(
+        'properties.text.pattern'
+      )
+    }
+    await execute('type', { text: '你好' })
+    await execute('keypress', { text: 'Ctrl+A' })
     await execute('click', { x: 10, y: 300, button: 'right' })
     expect(fn).toHaveBeenCalledWith('click', { x: 10, y: 300, button: 'right' }, undefined)
   })

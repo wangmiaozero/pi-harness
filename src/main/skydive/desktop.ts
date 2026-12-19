@@ -118,6 +118,7 @@ export class Desktop {
   private source = ''
   private crop?: Rect
   private inflight?: Promise<string>
+  private inspections = 0
   area?: Rect
   constructor(private bar: BrowserWindow) {}
   async list() {
@@ -237,7 +238,8 @@ export class Desktop {
     return jpeg
   }
   async sample(signal: AbortSignal) {
-    if (this.overlay) return
+    // Preview capture must not replace the frame being paired with accessibility data.
+    if (this.overlay || this.inspections) return
     const data = await this.read(signal)
     if (this.overlay) return
     if (this.previous === this.signature) return
@@ -248,6 +250,14 @@ export class Desktop {
     return (this.access ??= load('./controls/platform').platformAccess() as Access)
   }
   async inspect(signal: AbortSignal) {
+    this.inspections++
+    try {
+      return await this.inspectFrame(signal)
+    } finally {
+      this.inspections--
+    }
+  }
+  private async inspectFrame(signal: AbortSignal) {
     this.clear()
     if (!this.bar.isDestroyed() && this.bar.isFocused()) visibility.letGo(this.bar)
     const jpeg = await this.read(signal)

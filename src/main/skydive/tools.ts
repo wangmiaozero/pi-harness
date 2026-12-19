@@ -22,14 +22,17 @@ const schemas = {
       .max(600)
       .refine((n) => n !== 0)
   }),
+  // JSON Schema patterns lose JS flags. Keep Unicode and case checks in the local parser.
   type: z.strictObject({
     text: z
       .string()
       .min(1)
       .max(512)
-      .regex(/^[^\p{Cc}\p{Cf}]+$/u)
+      .refine((value) => /^[^\p{Cc}\p{Cf}]+$/u.test(value))
   }),
-  keypress: z.strictObject({ text: text.regex(/^[a-z0-9+.,=\u002f[\] -]{1,48}$/i) }),
+  keypress: z.strictObject({
+    text: text.max(48).refine((value) => /^[a-z0-9+.,=\u002f[\] -]+$/i.test(value))
+  }),
   annotate: z.strictObject({
     ...xy,
     x2: unit.optional(),

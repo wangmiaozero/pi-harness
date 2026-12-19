@@ -1,7 +1,9 @@
+import { once } from 'node:events'
 import { writeFile } from 'node:fs/promises'
 import { defaults } from '../src/shared/skydive'
 import { IPC_EVENT } from '../src/shared/ipc/channels'
 import { test, expect } from './fixtures'
+import { openStreamingProvider } from './streaming-provider'
 
 test('SkyDive opens one idle capsule, isolates the workspace and releases its window', async ({
   page,
@@ -164,4 +166,51 @@ test('SkyDive explains disabled controls and routes permission checks through th
   await guide.getByRole('button', { name: '重新检测' }).click()
   await expect(guide).toHaveCount(0)
   await bar.locator('header button').last().click()
+})
+
+test('SkyDive answers a prompt about a shared window using a local vision model', async ({
+  page,
+  electronApp,
+  piAgentDir
+}) => {
+  const { provider, requests, finishResponse } = await openStreamingProvider(piAgentDir)
+  try {
+    await electronApp.evaluate(({ desktopCapturer, nativeImage, systemPreferences }) => {
+      // Never enumerate windows or send a real screenshot to the fixture.
+      const thumbnail = nativeImage.createFromBitmap(Buffer.alloc(64 * 64 * 4, 255), {
+        width: 64,
+        height: 64
+      })
+      Object.defineProperty(desktopCapturer, 'getSources', {
+        value: async () => [{ id: 'window:123:0', name: 'Mock window', thumbnail }]
+      })
+      Object.defineProperty(systemPreferences, 'getMediaAccessStatus', { value: () => 'granted' })
+    })
+    await page.locator('a[href="#/workspace"]').click()
+    const opened = electronApp.waitForEvent('window')
+    await page.getByTestId('skydive-trigger').filter({ visible: true }).click()
+    const bar = await opened
+    await bar.getByTestId('sky-capsule').locator('.title').click()
+    const model = bar.locator('select').first()
+    await model.focus()
+    await model.selectOption('fixture/fixture')
+    await bar.getByRole('button', { name: /共享屏幕|Share screen/ }).click()
+    await bar.locator('.picker select').selectOption('window:123:0')
+    await bar.locator('.picker .primary').click()
+    await expect(bar.locator('.scroll > img')).toBeVisible()
+    const input = bar.locator('.composer textarea')
+    const sent = once(provider, 'request')
+    await input.fill('你能干什么')
+    await input.press('Enter')
+    await expect(bar.locator('.bubble.user')).toHaveText('你能干什么')
+    await sent
+    await expect.poll(() => requests.length).toBe(1)
+    finishResponse()
+    await expect(bar.locator('.bubble.assistant')).toContainText('Local reply')
+    await expect(bar.getByRole('alert')).toHaveCount(0)
+    expect(JSON.stringify(requests[0].messages)).toContain('data:image/jpeg;base64,')
+  } finally {
+    provider.closeAllConnections()
+    provider.close()
+  }
 })

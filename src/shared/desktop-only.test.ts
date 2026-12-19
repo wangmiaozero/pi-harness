@@ -11,7 +11,7 @@ function runtimeSources(directory: string): string[] {
 }
 
 describe('desktop-only runtime', () => {
-  it('allows only fixed downloads and trusted catalog homepages', () => {
+  it('limits external links and system settings to audited destinations', () => {
     const sourcePaths = runtimeSources(join(process.cwd(), 'src'))
     // Only `shell.openExternal` call sites are restricted: renderer and
     // preload may reference the bridged `system.openExternal` API, but the
@@ -27,10 +27,20 @@ describe('desktop-only runtime', () => {
     )
     const updaterSource = readFileSync(join(process.cwd(), 'src/main/updater/index.ts'), 'utf8')
 
+    const skyDesktop = join(process.cwd(), 'src/main/skydive/desktop.ts')
     expect(externalCallSites).toEqual([
       join(process.cwd(), 'src/main/ipc/register.ts'),
+      skyDesktop,
       join(process.cwd(), 'src/main/updater/index.ts')
     ])
+    const skySource = readFileSync(skyDesktop, 'utf8')
+    expect(skySource.match(/\bshell\.openExternal\b/g)).toHaveLength(1)
+    expect(skySource).toMatch(
+      /shell\.openExternal\(\s*'x-apple\.systempreferences:com\.apple\.preference\.security\?' \+ privacyPanes\[target\]\s*\)/
+    )
+    expect(skySource).toMatch(
+      /const privacyPanes = \{\s*accessibility: 'Privacy_Accessibility',\s*screen: 'Privacy_ScreenCapture',\s*microphone: 'Privacy_Microphone'\s*\} as const/
+    )
     expect(registerSource.match(/\bshell\.openExternal\b/g)).toHaveLength(5)
     expect(registerSource).toContain('(authorizationUrl) => shell.openExternal(authorizationUrl)')
     const chatGpt = readFileSync(
