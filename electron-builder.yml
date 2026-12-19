@@ -52,11 +52,10 @@ mac:
     # WebP frames are data sealed by the outer app's resource signature.
     - /Contents/Resources/petpacks/.*\.webp$
   category: public.app-category.developer-tools
+  # The macOS build selects arm64 and beforePack rejects other architectures.
   target:
-    - target: dmg
-      arch: [arm64]
-    - target: zip
-      arch: [arm64]
+    - dmg
+    - zip
   icon: build/icon.icns
   hardenedRuntime: true
   identity: '-'
