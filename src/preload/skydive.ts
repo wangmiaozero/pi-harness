@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import { IPC_INVOKE, IPC_EVENT } from '../shared/ipc/channels'
-import type { BarAPI } from '../shared/skydive'
+import type { SkyBarAPI, SkyBarCommand } from '../shared/ipc/api-types'
 function listen<T>(channel: string, fn: (e: T) => void) {
   const handler = (_: IpcRendererEvent, data: T) => fn(data)
   ipcRenderer.on(channel, handler)
@@ -11,8 +11,8 @@ async function voice<T>(op: string, data: object = {}): Promise<T> {
   if (!result.ok) throw new Error(result.error)
   return result.data
 }
-const bar: BarAPI = {
-  request: (input) => ipcRenderer.invoke(IPC_INVOKE.skyBar, input),
+const bar: SkyBarAPI = {
+  request: (input: SkyBarCommand) => ipcRenderer.invoke(IPC_INVOKE.skyBar, input),
   subscribe: (fn) => listen(IPC_EVENT.skyPanel, fn),
   voice: {
     get: () => voice('get'),

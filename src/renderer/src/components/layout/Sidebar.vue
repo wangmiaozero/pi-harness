@@ -26,7 +26,6 @@ import {
   type NavItemId
 } from '@shared/constants/navigation'
 import SkyButton from '@renderer/skydive/SkyButton.vue'
-import { useWorkspaceSidebarState } from '@renderer/composables/useWorkspaceSidebarState'
 import NavigationTooltip from './NavigationTooltip.vue'
 import { marketFileUrl } from '@shared/market/urls'
 import { themePackForStyle } from '@shared/market/style-packs'
@@ -35,7 +34,6 @@ import { isMingDynastySkin, getVisualSkin } from '@renderer/utils/skin-catalog'
 const route = useRoute()
 const { t } = useI18n()
 const settings = useSettingsStore()
-const { collapsed } = useWorkspaceSidebarState()
 const mingActive = computed(() =>
   isMingDynastySkin(getVisualSkin(settings.settings?.mascotStyle ?? 'none')?.id)
 )
@@ -187,7 +185,7 @@ function isActive(path: string): boolean {
     <div
       class="relative z-10 flex w-full shrink-0 flex-col items-center justify-center gap-1 px-2 py-3"
     >
-      <SkyButton v-if="collapsed || !isActive('/workspace')" />
+      <SkyButton />
       <NavigationTooltip :label="catalog.settings.label">
         <RouterLink
           to="/settings"

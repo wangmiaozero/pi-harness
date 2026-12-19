@@ -7,21 +7,17 @@ import {
   systemPreferences,
   nativeImage
 } from 'electron'
-import { createRequire } from 'node:module'
 import { createHash } from 'node:crypto'
 import path from 'node:path'
-import { execFile, spawn } from 'node:child_process'
+import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { setTimeout as delay } from 'node:timers/promises'
 import type { Rect } from '@shared/skydive'
 import { contains, point, type Args, type Action } from './tools'
-import { resolvePreload } from '../window/preload-path'
+import { loadSky as load, type OpenCommand } from './commands'
+import { openProgram } from './launcher'
 const exec = promisify(execFile)
-const root = path.join(
-  app.isPackaged ? app.getAppPath() : path.resolve(path.dirname(resolvePreload()), '../..'),
-  'resources/skydive'
-)
-const load = createRequire(path.join(root, 'package.json'))
+const root = path.dirname(load.resolve('./package.json'))
 type Point = { x: number; y: number }
 interface Driver {
   move: (p: Point) => void | Promise<void>
@@ -120,7 +116,18 @@ export class Desktop {
   private inflight?: Promise<string>
   private inspections = 0
   area?: Rect
-  constructor(private bar: BrowserWindow) {}
+  constructor(
+    private bar: BrowserWindow,
+    private regions?: () => Rect[] | undefined
+  ) {}
+  private barRects() {
+    const b = this.bar.getBounds()
+    const rects = this.regions?.()
+    return rects ? rects.map((r) => ({ ...r, x: b.x + r.x, y: b.y + r.y })) : [b]
+  }
+  private overBar(p: Point) {
+    return this.barRects().some((r) => contains(r, p))
+  }
   async list() {
     const screens = screen.getAllDisplays().map((d) => ({
       id: 'display:' + d.id,
@@ -205,9 +212,8 @@ export class Desktop {
       // On ScreenCaptureKit content protection alone does not exclude our windows.
       const { width, height } = img.getSize()
       const pixels = img.toBitmap()
-      for (const window of [this.bar]) {
-        if (!window || window.isDestroyed() || !window.isVisible()) continue
-        const r = window.getBounds()
+      const protectedAreas = this.bar.isDestroyed() || !this.bar.isVisible() ? [] : this.barRects()
+      for (const r of protectedAreas) {
         const x = Math.max(0, Math.floor((r.x - area.x) * sx)),
           end = Math.min(width, Math.ceil((r.x + r.width - area.x) * sx))
         if (end <= x) continue
@@ -341,12 +347,32 @@ export class Desktop {
     win.showInactive()
     this.timer = setTimeout(() => this.clear(), 4000)
   }
+  async open(command: OpenCommand, signal: AbortSignal) {
+    signal.throwIfAborted()
+    if (
+      this.crop ||
+      (this.source && (!this.source.startsWith('display:') || !permissions().control))
+    )
+      throw Error('Cannot switch applications in this share')
+    this.target = undefined
+    await openProgram(command, signal)
+  }
+  pointer() {
+    const area = this.area
+    const pos = screen.getCursorScreenPoint()
+    if (!area || !contains(area, pos) || this.overBar(pos)) throw Error('pointer')
+    return {
+      x: Math.round(((pos.x - area.x) * 1000) / area.width),
+      y: Math.round(((pos.y - area.y) * 1000) / area.height)
+    }
+  }
   async perform(action: Action, args: Args, signal: AbortSignal, automatic = false) {
     signal.throwIfAborted()
     if (!this.area || !permissions().control) throw Error('permission')
-    if (action === 'launch' || action === 'focus_window') {
+    if (action === 'launch') return this.open({ action: 'open', text: args.text! }, signal)
+    if (action === 'focus_window') {
       if (this.crop) throw Error('Region access cannot switch applications')
-      await activate(action, args.text!, signal)
+      await activate(args.text!, signal)
       this.target = undefined
       return
     }
@@ -376,7 +402,7 @@ export class Desktop {
     const pos = (x: number, y: number) => {
       const p = point(this.area!, x, y)
       const native = windows ? screen.dipToScreenPoint(p) : p
-      if (!contains(focus.frame!, native) || contains(this.bar.getBounds(), p)) throw Error('focus')
+      if (!contains(focus.frame!, native) || this.overBar(p)) throw Error('focus')
       return native
     }
     const p = pos(args.x!, args.y!)
@@ -421,28 +447,7 @@ export class Desktop {
     }
   }
 }
-async function activate(action: Action, value: string, signal: AbortSignal) {
-  if (action === 'launch') {
-    const apps = {
-      browser: ['Safari', 'msedge.exe', 'firefox'],
-      calculator: ['Calculator', 'calc.exe', 'gnome-calculator'],
-      notes: ['TextEdit', 'notepad.exe', 'gnome-text-editor']
-    }
-    const app = apps[value as keyof typeof apps]
-    if (!app) throw Error('app')
-    if (mac) await exec('/usr/bin/open', ['-a', app[0]], { signal })
-    else
-      await new Promise<void>((resolve, reject) => {
-        signal.throwIfAborted()
-        const child = spawn(windows ? app[1] : app[2], [], { stdio: 'ignore', detached: true })
-        child.once('error', reject)
-        child.once('spawn', () => {
-          child.unref()
-          resolve()
-        })
-      })
-    return
-  }
+async function activate(value: string, signal: AbortSignal) {
   const id = /^window:(\d+):/.exec(value)?.[1]
   if (!id) throw Error('window')
   if (mac) {

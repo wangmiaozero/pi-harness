@@ -51,10 +51,12 @@ function everywhere(win) {
   });
 }
 
-// Above other windows. Windows puts the usual level right behind the taskbar,
-// which a full-screen window pushes down, and Opensky would go down with it.
+// Keep the panel above full-screen apps and the annotation overlay. Restacking
+// must never make the bar the keyboard target of a desktop command.
 function onTop(win, platform = process.platform) {
-  win.setAlwaysOnTop(true, platform === "win32" ? "pop-up-menu" : "floating");
+  if (win.isDestroyed()) return;
+  win.setAlwaysOnTop(true, "screen-saver", platform === "darwin" ? 1 : 0);
+  if (win.isVisible()) win.moveTop();
 }
 
 function watchActiveWindow(win, onActive, intervalMs = 200) {

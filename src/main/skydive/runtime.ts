@@ -3,7 +3,15 @@ import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import path from 'node:path'
 import { z } from 'zod'
-import type { BarCommand, BarEvent, Panel, Preferences, Phase } from '@shared/skydive'
+import {
+  capsule,
+  type Rect,
+  type BarCommand,
+  type BarEvent,
+  type Panel,
+  type Preferences,
+  type Phase
+} from '@shared/skydive'
 import { IPC_EVENT } from '@shared/ipc/channels'
 import {
   voiceStartSchema,
@@ -18,7 +26,18 @@ import { getIsDev } from '../services/app-paths'
 import type { LiveVoiceService } from '../agent-settings/voice-service'
 import { Brain, ModelFailure, type Providers } from './brain'
 import { Desktop, bounds, openPrivacy, permissions, visibility, Takeover } from './desktop'
-import { desktopTools, decision, TaskGate, type Action, type Args, type Result } from './tools'
+import { LocalCommands, type LocalStep } from './commands'
+import { destination } from './launcher'
+import {
+  desktopTools,
+  contains,
+  decision,
+  schemas,
+  TaskGate,
+  type Action,
+  type Args,
+  type Result
+} from './tools'
 
 const audioCommand = z.discriminatedUnion('op', [
   z.strictObject({ op: z.enum(['prepare', 'get']) }),
@@ -37,13 +56,18 @@ export class SkyRuntime {
   private sharing?: AbortController
   private sampling?: NodeJS.Timeout
   private gate = new TaskGate()
+  private commands = new LocalCommands()
   private turn?: AbortSignal
   private codingSession?: string
+  private changingApproval = false
   private pending?: (ok: boolean) => void
   private panel: Panel
   private voiceId?: string
   private listening = false
   private expanded = false
+  private compactHeight: number = capsule.height
+  private regions?: Rect[]
+  private through = false
   private zoom = 1
   private observed = ''
   private lastPhase?: Phase
@@ -75,7 +99,7 @@ export class SkyRuntime {
       providers,
       desktopTools((...a) => this.tool(...a))
     )
-    const size = { width: 242, height: 36 }
+    const size = { width: capsule.width, height: capsule.height }
     const position = this.anchor.fit(
       screen,
       { x: prefs.x ?? -999999, y: prefs.y ?? -999999, ...size },
@@ -90,11 +114,11 @@ export class SkyRuntime {
       transparent: true,
       backgroundColor: '#00000000',
       skipTaskbar: true,
-      alwaysOnTop: prefs.top,
-      hasShadow: true,
+      alwaysOnTop: true,
+      hasShadow: false,
       title: 'SkyDive',
       fullscreenable: false,
-      ...(mac ? { type: 'panel', vibrancy: 'hud', visualEffectState: 'active' } : {}),
+      ...(mac ? { type: 'panel' } : {}),
       webPreferences: {
         preload: resolvePreload('skydive'),
         contextIsolation: true,
@@ -104,20 +128,31 @@ export class SkyRuntime {
         spellcheck: false
       }
     })
-    this.desktop = new Desktop(this.bar)
+    this.desktop = new Desktop(this.bar, () => this.regions)
     this.bar.webContents.on('will-navigate', (e) => e.preventDefault())
     this.bar.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     this.bar.webContents.once('render-process-gone', () => this.close())
     this.bar.once('closed', () => this.close())
     this.bar.setContentProtection(true)
     visibility.everywhere(this.bar)
-    if (prefs.top) visibility.onTop(this.bar)
+    this.raise()
+    this.bar.on('show', this.raise)
+    this.bar.on('restore', this.raise)
+    // blur() may order a macOS panel behind the new key window. Reassert its
+    // level after the native focus handoff, without asking for focus back.
+    this.bar.on('blur', () => setImmediate(this.raise))
+    this.bar.on('always-on-top-changed', (_event, onTop) => {
+      if (!onTop) this.raise()
+    })
     this.bar.on('focus', () => {
-      if (this.expanded && this.refreshPermissions()) this.sync()
+      if (this.refreshPermissions()) this.sync()
     })
     this.bar.on('moved', () => this.remember())
     screen.on('display-removed', this.displayChanged)
     screen.on('display-metrics-changed', this.displayChanged)
+  }
+  private raise = () => {
+    if (!this.life.signal.aborted) visibility.onTop(this.bar)
   }
   private displayChanged = () => {
     this.stop()
@@ -126,20 +161,59 @@ export class SkyRuntime {
   private remember() {
     if (this.bar.isDestroyed()) return
     const r = this.bar.getBounds()
-    const position = { x: Math.round(r.x + r.width / 2 - 121), y: r.y }
+    const position = { x: Math.round(r.x + r.width / 2 - capsule.width / 2), y: r.y }
     Object.assign(this.panel.prefs, position)
     void this.save(position).catch(() => this.error('settings'))
   }
   private resize(expanded: boolean) {
     if (this.bar.isDestroyed()) return
+    if (expanded !== this.expanded) {
+      this.passThrough(false)
+      this.regions = undefined
+      this.compactHeight = capsule.height
+      if (process.platform === 'linux') this.bar.setShape([])
+    }
     this.expanded = expanded
-    const size = expanded ? { width: 408, height: 504 } : { width: 242, height: 36 }
-    this.bar.setBounds(
-      this.anchor.fit(screen, this.bar.getBounds(), {
-        width: size.width * this.zoom,
-        height: size.height * this.zoom
-      })
-    )
+    const size = expanded
+      ? { width: 408, height: 504 }
+      : {
+          width: this.compactHeight > capsule.height ? capsule.outputWidth : capsule.width,
+          height: this.compactHeight
+        }
+    const current = this.bar.getBounds()
+    const next = this.anchor.fit(screen, current, {
+      width: size.width * this.zoom,
+      height: size.height * this.zoom
+    })
+    this.bar.setBounds(next)
+  }
+  private passThrough(enabled: boolean) {
+    if (this.through === enabled || process.platform === 'linux') return
+    this.bar.setIgnoreMouseEvents(enabled, { forward: true })
+    this.through = enabled
+  }
+  private surface(c: Extract<BarCommand, { op: 'surface' }>) {
+    if (this.expanded || this.bar.isDestroyed()) return
+    if (this.compactHeight !== c.height) {
+      this.compactHeight = c.height
+      this.resize(false)
+    }
+    const width = c.height > capsule.height ? capsule.outputWidth : capsule.width
+    const rects = [{ x: (width - 246) / 2, y: 4, width: 246, height: 40 }, ...c.regions]
+    this.regions = rects.map((r) => ({
+      x: Math.floor(r.x * this.zoom),
+      y: Math.floor(r.y * this.zoom),
+      width: Math.ceil(r.width * this.zoom),
+      height: Math.ceil(r.height * this.zoom)
+    }))
+    if (process.platform === 'linux') {
+      this.bar.setShape(this.regions)
+    } else {
+      const b = this.bar.getBounds()
+      const cursor = screen.getCursorScreenPoint()
+      const point = { x: cursor.x - b.x, y: cursor.y - b.y }
+      this.passThrough(contains(b, cursor) && !this.regions.some((r) => contains(r, point)))
+    }
   }
   async open() {
     const dev = getIsDev() && process.env.ELECTRON_RENDERER_URL
@@ -178,8 +252,7 @@ export class SkyRuntime {
     if (prefs.model !== this.panel.prefs.model || !safe) this.stop()
     this.safe = safe
     this.panel.prefs = { ...prefs }
-    if (prefs.top) visibility.onTop(this.bar)
-    else this.bar.setAlwaysOnTop(false)
+    this.raise()
     this.sync()
   }
   private controlBlock(): Panel['controlBlock'] {
@@ -240,6 +313,7 @@ export class SkyRuntime {
     return this.loading
   }
   private cancel() {
+    this.commands.reset()
     this.gate.cancel()
     this.turn = undefined
     this.codingSession = undefined
@@ -318,6 +392,12 @@ export class SkyRuntime {
         await openPrivacy(c.target)
         this.refreshPermissions()
         break
+      case 'surface':
+        this.surface(c)
+        return
+      case 'passThrough':
+        if (!this.expanded) this.passThrough(c.enabled)
+        return
       case 'expand':
         this.resize(c.open)
         if (c.open) {
@@ -376,11 +456,27 @@ export class SkyRuntime {
         p.sources = [selected]
         p.issue = undefined
         p.source = c.source
+        this.refreshPermissions()
+        if (!p.source) break
+        if (c.mode === 'control' && !this.controlBlock()) p.mode = 'control'
         this.desktop.select(c.source, c.crop)
         this.sharing = new AbortController()
         void this.sample(this.sharing.signal)
         break
       }
+      case 'approval':
+        if (this.changingApproval || p.prefs.approval === c.value) return
+        this.changingApproval = true
+        try {
+          // A new setting never answers a pending question or resumes an old task.
+          if (this.turn || this.codingSession) this.cancel()
+          await this.save({ approval: c.value })
+          p.prefs = { ...p.prefs, approval: c.value }
+          if (p.issue === 'declined') p.issue = undefined
+        } finally {
+          this.changingApproval = false
+        }
+        break
       case 'policy':
         this.refreshPermissions()
         if (!p.source || p.paused) break
@@ -392,6 +488,7 @@ export class SkyRuntime {
         if (c.coding && !p.models.length) void this.load()
         p.coding = c.coding
         p.mode = c.mode
+        if (p.mode !== 'observe' && p.issue === 'controlRequired') p.issue = undefined
         break
       case 'model':
         if (!p.models.some((m) => m.key === c.key)) throw Error()
@@ -408,7 +505,8 @@ export class SkyRuntime {
   }
   private async prompt(text: string) {
     const p = this.panel
-    if (p.paused || this.turn || this.pending) return
+    if (p.paused || this.turn || this.pending || this.changingApproval) return
+    this.raise()
     if (this.codingSession) this.cancel()
     p.issue = undefined
     const signal = (this.turn = this.gate.start(() => this.stop(true)))
@@ -416,6 +514,12 @@ export class SkyRuntime {
     this.sync()
     let issue = 'capture'
     try {
+      const step = this.commands.match(text)
+      if (step && step.action !== 'copy_region' && step.action !== 'record') {
+        issue = step.action === 'open' || step.action === 'search' ? 'openFailed' : 'operation'
+        await this.local(step, signal)
+        return
+      }
       let jpeg: string | undefined
       if (p.source) {
         const snapshot = await this.desktop.inspect(signal)
@@ -447,18 +551,83 @@ export class SkyRuntime {
       p.chat.push({ role: 'assistant', text: reply })
     } catch (error) {
       if (!signal.aborted) {
-        this.brain.reset()
+        if (issue === 'replyFailed') this.brain.reset()
         this.error(error instanceof ModelFailure ? error.issue : issue)
       }
     } finally {
       if (this.turn === signal) {
         this.turn = undefined
         this.gate.cancel()
+        this.raise()
         this.sync()
       }
     }
   }
-  private approve(action: Action, args: Args, signal: AbortSignal, coding: boolean) {
+  // Only a direct message from the trusted bar may enter the built-in command path.
+  // Models, screenshots and voice transcripts never confer permission to launch.
+  private async local(step: LocalStep, signal: AbortSignal) {
+    const p = this.panel
+    const opening = step.action === 'open' || step.action === 'search'
+    if (!opening && !p.source) return this.error('shareRequired')
+    if (!this.safe) return this.error('shortcut')
+    if (p.source && (p.mode === 'observe' || this.controlBlock()))
+      return this.error('controlRequired')
+    let summary: string
+    if (opening) {
+      const target = destination(step)
+      const action = step.action === 'open' ? 'launch' : 'search'
+      summary = step.action === 'search' ? target + ' · ' + step.text : target
+      const rule = decision(action, 'control', p.prefs.approval, 'local')
+      const approved =
+        rule === 'allow' ||
+        (rule === 'ask' && (await this.approve(action, { text: summary }, signal, false)))
+      signal.throwIfAborted()
+      p.audit = [...p.audit.slice(-39), action + (approved ? ' ✓' : ' ×')]
+      if (!approved) return this.error('declined')
+      if (p.source && (p.mode === 'observe' || this.controlBlock()))
+        return this.error('controlRequired')
+      await this.desktop.open(step, signal)
+    } else {
+      const frame = await this.desktop.inspect(signal)
+      signal.throwIfAborted()
+      this.observed = frame.signature
+      let action: Action
+      let args: Args
+      switch (step.action) {
+        case 'press':
+        case 'type':
+          action = step.action === 'press' ? 'keypress' : 'type'
+          args = { text: step.text }
+          break
+        case 'scroll':
+          action = 'scroll'
+          args = { ...this.desktop.pointer(), dy: step.dy }
+          break
+        case 'click':
+        case 'right_click':
+        case 'double_click':
+          action = 'click'
+          args = {
+            ...this.desktop.pointer(),
+            button:
+              step.action === 'click' ? 'left' : step.action === 'right_click' ? 'right' : 'double'
+          }
+          break
+        case 'label':
+          action = 'annotate'
+          args = { text: step.text, x: 500, y: 400 }
+          break
+        default:
+          return this.error('operation')
+      }
+      await this.tool(action, schemas[action].parse(args), signal)
+      summary = action
+    }
+    signal.throwIfAborted()
+    this.commands.completed(step)
+    p.chat.push({ role: 'local', text: summary })
+  }
+  private approve(action: Action | 'search', args: Args, signal: AbortSignal, coding: boolean) {
     const id = randomUUID()
     this.panel.preview = {
       id,
@@ -503,8 +672,11 @@ export class SkyRuntime {
   ): Promise<Result> {
     const p = this.panel
     const coding = sessionId !== undefined
+    if (!p.source && !coding && this.turn)
+      throw Error('Ask the user to share a display and choose a control mode before desktop input.')
     if (
       this.life.signal.aborted ||
+      this.changingApproval ||
       !p.source ||
       p.paused ||
       (coding &&
@@ -528,7 +700,7 @@ export class SkyRuntime {
       return { text: 'Stopped' }
     }
     return this.gate.run(signal, async () => {
-      const rule = decision(action, p.mode, coding)
+      const rule = decision(action, p.mode, p.prefs.approval, coding ? 'coding' : 'model')
       this.panel.audit = [
         ...p.audit.slice(-39),
         new Date().toLocaleTimeString() + ' · ' + action + ' · ' + rule
@@ -559,7 +731,7 @@ export class SkyRuntime {
         const result = await this.desktop.inspect(signal)
         this.observed = result.signature
         if (!coding) return result
-        // Only the reviewed description may enter the coding session's JSONL.
+        // Only the text description may enter the coding session's JSONL.
         if (action === 'get_state') return { text: result.text }
         const key = p.prefs.model
         if (!p.models.some((m) => m.key === key && m.vision))

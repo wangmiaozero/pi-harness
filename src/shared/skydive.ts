@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { PERMISSION_MODES } from './workspace/permission-mode'
 import type { AgentSettingsAPI } from './agent-settings/schema'
 
 const shortcut = z
@@ -6,6 +7,7 @@ const shortcut = z
   .regex(
     /^(?:CommandOrControl|Alt|Control|Command)\+(?:Shift\+|Alt\+)?(?:[A-Z0-9]|Escape|Space|F[1-9])$/
   )
+const approval = z.enum(PERMISSION_MODES)
 export const preferences = z
   .strictObject({
     wake: shortcut,
@@ -13,7 +15,7 @@ export const preferences = z
     model: z.string().max(512),
     input: z.string().max(256),
     output: z.string().max(256),
-    top: z.boolean(),
+    approval: approval.default('auto'),
     x: z.int().optional(),
     y: z.int().optional()
   })
@@ -25,7 +27,7 @@ export const defaults: Preferences = {
   model: '',
   input: '',
   output: '',
-  top: true
+  approval: 'auto'
 }
 export const region = z.strictObject({
   x: z.int().min(0),
@@ -34,7 +36,16 @@ export const region = z.strictObject({
   height: z.int().positive()
 })
 export type Rect = z.infer<typeof region>
-export const mode = z.enum(['observe', 'review', 'auto'])
+// Logical sizes before the panel zoom is applied. Only the capsule and visible
+// response surfaces participate in hit-testing inside the transparent window.
+export const capsule = { width: 274, height: 60, outputWidth: 396, maxHeight: 464 } as const
+const surfaceRect = z.strictObject({
+  x: z.int().min(0).max(capsule.outputWidth),
+  y: z.int().min(0).max(capsule.maxHeight),
+  width: z.int().positive().max(capsule.outputWidth),
+  height: z.int().positive().max(capsule.maxHeight)
+})
+export const mode = z.enum(['observe', 'control'])
 export const hostCommand = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('toggle') }),
   z.strictObject({ op: z.literal('status') }),
@@ -67,7 +78,19 @@ export const barCommand = z.discriminatedUnion('op', [
     target: z.enum(['accessibility', 'screen', 'microphone'])
   }),
   z.strictObject({ op: z.literal('expand'), open: z.boolean() }),
-  z.strictObject({ op: z.literal('share'), source: z.string().max(128), crop: region.optional() }),
+  z.strictObject({
+    op: z.literal('surface'),
+    height: z.int().min(capsule.height).max(capsule.maxHeight),
+    regions: z.array(surfaceRect).max(16)
+  }),
+  z.strictObject({ op: z.literal('passThrough'), enabled: z.boolean() }),
+  z.strictObject({
+    op: z.literal('share'),
+    source: z.string().max(128),
+    crop: region.optional(),
+    mode: mode.optional()
+  }),
+  z.strictObject({ op: z.literal('approval'), value: approval }),
   z.strictObject({ op: z.literal('policy'), mode, coding: z.boolean() }),
   z.strictObject({ op: z.literal('prompt'), text: z.string().trim().min(1).max(4000) }),
   z.strictObject({ op: z.literal('model'), key: z.string().min(1).max(512) }),

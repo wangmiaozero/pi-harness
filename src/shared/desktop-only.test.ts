@@ -28,11 +28,19 @@ describe('desktop-only runtime', () => {
     const updaterSource = readFileSync(join(process.cwd(), 'src/main/updater/index.ts'), 'utf8')
 
     const skyDesktop = join(process.cwd(), 'src/main/skydive/desktop.ts')
+    const skyLauncher = join(process.cwd(), 'src/main/skydive/launcher.ts')
     expect(externalCallSites).toEqual([
       join(process.cwd(), 'src/main/ipc/register.ts'),
       skyDesktop,
+      skyLauncher,
       join(process.cwd(), 'src/main/updater/index.ts')
     ])
+    const launcher = readFileSync(skyLauncher, 'utf8')
+    expect(launcher.match(/\bshell\.openExternal\b/g)).toHaveLength(2)
+    expect(launcher).toContain("new URL('https://www.google.com/search')")
+    expect(launcher).toContain("url.searchParams.set('q', name)")
+    expect(launcher).toContain('shell.openExternal(url.href)')
+    expect(launcher).toContain('shell.openExternal(target)')
     const skySource = readFileSync(skyDesktop, 'utf8')
     expect(skySource.match(/\bshell\.openExternal\b/g)).toHaveLength(1)
     expect(skySource).toMatch(

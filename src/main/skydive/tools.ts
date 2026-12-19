@@ -1,16 +1,17 @@
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent'
 import { Type } from 'typebox'
 import { z } from 'zod'
-import type { Rect } from '@shared/skydive'
+import type { Panel, Rect } from '@shared/skydive'
+import { appNames } from './commands'
 const unit = z.int().min(0).max(1000)
 const xy = { x: unit, y: unit }
 const text = z.string().trim().min(1).max(100)
-const schemas = {
+export const schemas = {
   get_state: z.strictObject({}),
   screenshot: z.strictObject({}),
   list_windows: z.strictObject({}),
   focus_window: z.strictObject({ text }),
-  launch: z.strictObject({ text: z.enum(['browser', 'calculator', 'notes']) }),
+  launch: z.strictObject({ text: z.enum(appNames) }),
   click: z.strictObject({ ...xy, button: z.enum(['left', 'right', 'double']).optional() }),
   move: z.strictObject(xy),
   drag: z.strictObject({ ...xy, x2: unit, y2: unit }),
@@ -98,17 +99,23 @@ export function point(box: Rect, x: number, y: number) {
 export function contains(box: Rect, p: { x: number; y: number }) {
   return p.x >= box.x && p.x < box.x + box.width && p.y >= box.y && p.y < box.y + box.height
 }
-export function decision(action: Action, mode: 'review' | 'auto' | 'observe', coding: boolean) {
+export function decision(
+  action: Action | 'search',
+  mode: Panel['mode'],
+  approval: Panel['prefs']['approval'],
+  origin: 'local' | 'model' | 'coding'
+) {
   if (action === 'stop') return 'allow'
-  if (coding)
-    return mode === 'observe' &&
-      !['screenshot', 'get_state', 'annotate', 'wait', 'list_windows'].includes(action)
-      ? 'deny'
-      : 'ask'
-  if (['screenshot', 'get_state', 'annotate', 'wait'].includes(action)) return 'allow'
-  if (action === 'list_windows') return 'ask'
-  if (mode === 'observe') return 'deny'
-  return mode === 'auto' && ['move', 'scroll'].includes(action) ? 'allow' : 'ask'
+  const passive = ['screenshot', 'get_state', 'annotate', 'wait'].includes(action)
+  if (!passive && action !== 'list_windows' && mode === 'observe') return 'deny'
+  if (approval === 'auto' || (passive && origin !== 'coding')) return 'allow'
+  // Assisted approval covers direct app shortcuts and navigation. Searches send
+  // text off-device, and coding tools can expose screen contents to another session.
+  if (approval === 'accept-edits' && origin !== 'coding') {
+    if (action === 'move' || action === 'scroll' || (origin === 'local' && action === 'launch'))
+      return 'allow'
+  }
+  return 'ask'
 }
 export class TaskGate {
   private current?: AbortController

@@ -4,6 +4,8 @@ import { defaults, type Panel } from '@shared/skydive'
 import { SkyRuntime } from './runtime'
 
 const stub = vi.hoisted(() => ({
+  raise: vi.fn(),
+  save: vi.fn(async (_patch: Partial<typeof defaults>) => {}),
   access: vi.fn(() => ({
     control: true,
     screen: 'granted',
@@ -11,6 +13,7 @@ const stub = vi.hoisted(() => ({
     privacyApp: 'Electron'
   })),
   openPrivacy: vi.fn(),
+  launch: vi.fn(),
   dispose: vi.fn(),
   sample: vi.fn(),
   inspect: vi.fn(async () => ({ text: 'controls', jpeg: 'frame', signature: 'observed' })),
@@ -21,7 +24,7 @@ const stub = vi.hoisted(() => ({
   destroy: vi.fn()
 }))
 vi.mock('electron', () => ({
-  screen: new EventEmitter(),
+  screen: Object.assign(new EventEmitter(), { getCursorScreenPoint: () => ({ x: 100, y: 16 }) }),
   BrowserWindow: class extends EventEmitter {
     webContents = {
       ...new EventEmitter(),
@@ -34,7 +37,9 @@ vi.mock('electron', () => ({
     focus = vi.fn()
     setContentProtection = vi.fn()
     setBounds = vi.fn()
-    getBounds = vi.fn()
+    setShape = vi.fn()
+    setIgnoreMouseEvents = vi.fn()
+    getBounds = () => ({ x: 0, y: 0, width: 396, height: 180 })
     isDestroyed = () => false
     isFocused = () => false
     destroy = stub.destroy
@@ -53,12 +58,14 @@ vi.mock('./desktop', () => ({
   permissions: stub.access,
   openPrivacy: stub.openPrivacy,
   bounds: () => ({ fit: vi.fn() }),
-  visibility: { everywhere: vi.fn(), onTop: vi.fn() },
+  visibility: { everywhere: vi.fn(), onTop: stub.raise },
   Desktop: class {
     clear = vi.fn()
     list = async () => [{ id: 'display:1', label: 'mock display' }]
     select = vi.fn()
+    open = stub.launch
     sample = stub.sample
+    signature = 'observed'
     read = async () => 'mock frame'
     dispose = stub.dispose
     perform = stub.perform
@@ -66,16 +73,16 @@ vi.mock('./desktop', () => ({
     locate = vi.fn()
   }
 }))
-function setup(safe = true) {
+function setup(safe = true, approval = defaults.approval) {
   vi.clearAllMocks()
   return new SkyRuntime(
-    defaults,
+    { ...defaults, approval },
     {} as never,
     { prepare: async () => 'test-call', stop: stub.stop, screen: vi.fn() } as never,
     safe,
     vi.fn(),
     vi.fn(),
-    vi.fn()
+    stub.save
   )
 }
 function state(): Panel {
@@ -84,7 +91,7 @@ function state(): Panel {
 async function enable(rt: SkyRuntime) {
   await rt.command({ op: 'sources' })
   await rt.command({ op: 'share', source: 'display:1' })
-  await rt.command({ op: 'policy', mode: 'review', coding: true })
+  await rt.command({ op: 'policy', mode: 'control', coding: true })
 }
 describe('SkyDive lifecycle', () => {
   it('guides only on missing permission, refreshes on focus and never auto-grants control', async () => {
@@ -105,8 +112,8 @@ describe('SkyDive lifecycle', () => {
       rt.bar.emit('focus')
       expect(state().controlBlock).toBeUndefined()
       expect(state().mode).toBe('observe')
-      await rt.command({ op: 'policy', mode: 'review', coding: false })
-      expect(state().mode).toBe('review')
+      await rt.command({ op: 'policy', mode: 'control', coding: false })
+      expect(state().mode).toBe('control')
       stub.access.mockReturnValue({ ...allowed, control: false })
       await rt.command({ op: 'checkPermissions' })
       expect(state().mode).toBe('observe')
@@ -139,7 +146,7 @@ describe('SkyDive lifecycle', () => {
     }
   })
   it('cancels pending approval on pause, rejects stale tools and releases the mic and display', async () => {
-    const rt = setup()
+    const rt = setup(true, 'ask')
     try {
       await enable(rt)
       await rt.audio({ op: 'prepare' })
@@ -196,7 +203,7 @@ describe('SkyDive lifecycle', () => {
     }
   })
   it('requires a matching review ID and strips frames from coding results', async () => {
-    const rt = setup()
+    const rt = setup(true, 'ask')
     try {
       await enable(rt)
       const action = rt.codingTools('my-session').find((t) => t.name === 'desktop_get_state')!
@@ -210,4 +217,200 @@ describe('SkyDive lifecycle', () => {
       rt.dispose()
     }
   })
+})
+
+describe('built-in desktop commands', () => {
+  it.each([
+    ['打开浏览器', 'open', 'browser'],
+    ['打开我本地电脑qq', 'open', 'qq'],
+    ['打开浏览器,搜索b站', 'search', 'b站']
+  ])('reviews %s locally without a model, camera or display', async (input, action, text) => {
+    const rt = setup(true, 'ask')
+    try {
+      const task = rt['prompt'](input)
+      expect(state().preview).toBeDefined()
+      const id = state().preview!.id
+      expect(stub.launch).not.toHaveBeenCalled()
+      await rt.command({ op: 'answer', id, allow: true })
+      await task
+      expect(stub.launch).toHaveBeenCalledWith({ action, text }, expect.any(AbortSignal))
+      expect(stub.inspect).not.toHaveBeenCalled()
+      expect(stub.ask).not.toHaveBeenCalled()
+      expect(state().chat.at(-1)?.role).toBe('local')
+    } finally {
+      rt.dispose()
+    }
+  })
+})
+
+it('rejects stale approvals, decline, stop and expired requests without launching', async () => {
+  vi.useFakeTimers()
+  const rt = setup(true, 'ask')
+  try {
+    const first = rt['prompt']('打开浏览器')
+    const id = state().preview!.id
+    await rt.command({ op: 'answer', id, allow: false })
+    await first
+    expect(state().issue).toBe('declined')
+    const second = rt['prompt']('打开QQ')
+    await rt.command({ op: 'answer', id, allow: true })
+    expect(state().preview!.id).not.toBe(id)
+    await rt.command({ op: 'stop' })
+    await second
+    const third = rt['prompt']('open chrome')
+    vi.advanceTimersByTime(25000)
+    await third
+    expect(state().issue).toBe('declined')
+    expect(stub.launch).not.toHaveBeenCalled()
+    expect(stub.ask).not.toHaveBeenCalled()
+  } finally {
+    rt.dispose()
+    vi.useRealTimers()
+  }
+})
+
+it('keeps input and model tools behind screen sharing and respects observation mode', async () => {
+  const rt = setup()
+  try {
+    await rt['prompt']('向下滚动')
+    expect(state().issue).toBe('shareRequired')
+    await expect(rt['tool']('launch', { text: 'qq' })).rejects.toThrow()
+    await rt.command({ op: 'sources' })
+    await rt.command({ op: 'share', source: 'display:1' })
+    await rt['prompt']('打开浏览器')
+    expect(state().issue).toBe('controlRequired')
+    expect(stub.launch).not.toHaveBeenCalled()
+    expect(stub.perform).not.toHaveBeenCalled()
+    expect(stub.ask).not.toHaveBeenCalled()
+  } finally {
+    rt.dispose()
+  }
+})
+
+it('reports failed launches without exposing the native error or trying a model', async () => {
+  const rt = setup()
+  try {
+    stub.launch.mockRejectedValueOnce(new Error('private path'))
+    await rt['prompt']('打开qq')
+    expect(state().issue).toBe('openFailed')
+    expect(JSON.stringify(state())).not.toContain('private path')
+    expect(stub.launch).toHaveBeenCalledTimes(1)
+    expect(stub.ask).not.toHaveBeenCalled()
+  } finally {
+    rt.dispose()
+  }
+})
+
+it('restacks the bar after blur, restore and a lowered level without focusing the bar', async () => {
+  const rt = setup()
+  try {
+    stub.raise.mockClear()
+    rt.bar.emit('blur')
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(stub.raise).toHaveBeenCalledWith(rt.bar)
+    rt.bar.emit('restore')
+    rt.bar.emit('always-on-top-changed', {}, false)
+    expect(stub.raise).toHaveBeenCalledTimes(3)
+    expect(rt.bar.focus).not.toHaveBeenCalled()
+  } finally {
+    rt.dispose()
+  }
+})
+
+it('executes shortcuts and search immediately by default, with no sharing or pending prompt', async () => {
+  const rt = setup()
+  try {
+    await rt['prompt']('打开浏览器')
+    await rt['prompt']('打开浏览器,搜索b站')
+    expect(stub.launch).toHaveBeenCalledTimes(2)
+    expect(state().preview).toBeUndefined()
+    expect(stub.inspect).not.toHaveBeenCalled()
+    expect(stub.ask).not.toHaveBeenCalled()
+  } finally {
+    rt.dispose()
+  }
+})
+
+it('uses full access for desktop input and opted-in Pi tools without exposing the raw frame', async () => {
+  const rt = setup()
+  try {
+    await rt.command({ op: 'sources' })
+    await rt.command({ op: 'share', source: 'display:1', mode: 'control' })
+    expect(state().mode).toBe('control')
+    expect(rt.codingTools('session')).toEqual([])
+    await rt['prompt']('按下向右键')
+    expect(stub.perform).toHaveBeenCalledWith(
+      'keypress',
+      { text: 'right' },
+      expect.any(AbortSignal),
+      true
+    )
+    stub.ask.mockImplementationOnce(async () => {
+      await rt['tool']('click', { x: 30, y: 60 })
+      return 'clicked'
+    })
+    await rt['prompt']('perform the next step')
+    expect(stub.perform).toHaveBeenCalledWith(
+      'click',
+      { x: 30, y: 60 },
+      expect.any(AbortSignal),
+      true
+    )
+    expect(state().preview).toBeUndefined()
+    await rt.command({ op: 'policy', mode: 'control', coding: true })
+    const tool = rt.codingTools('session').find((t) => t.name === 'desktop_get_state')!
+    const result = await tool.execute('read', {}, undefined, undefined, {} as never)
+    expect(result.content).toEqual([{ type: 'text', text: 'controls' }])
+    expect(state().preview).toBeUndefined()
+  } finally {
+    rt.dispose()
+  }
+})
+
+it('discards stale approvals when switching and retains the old mode if saving fails', async () => {
+  const rt = setup(true, 'ask')
+  try {
+    const task = rt['prompt']('打开QQ')
+    const id = state().preview!.id
+    await rt.command({ op: 'approval', value: 'accept-edits' })
+    expect(stub.save).toHaveBeenCalledWith({ approval: 'accept-edits' })
+    await rt.command({ op: 'answer', id, allow: true })
+    await task
+    expect(stub.launch).not.toHaveBeenCalled()
+    expect(state().preview).toBeUndefined()
+    stub.save.mockRejectedValueOnce(Error('write failed'))
+    await expect(rt.command({ op: 'approval', value: 'auto' })).rejects.toThrow()
+    expect(state().prefs.approval).toBe('accept-edits')
+    await rt['prompt']('打开QQ')
+    expect(stub.launch).toHaveBeenCalledOnce()
+    const search = rt['prompt']('打开浏览器,搜索b站')
+    expect(state().preview?.action).toBe('search')
+    await rt.command({ op: 'approval', value: 'auto' })
+    await search
+    expect(stub.launch).toHaveBeenCalledOnce()
+  } finally {
+    rt.dispose()
+  }
+})
+
+it('limits click-through to the floating layout and restores the entire panel on expansion', async () => {
+  const rt = setup()
+  try {
+    const reply = { x: 128, y: 90, width: 110, height: 42 }
+    const surface = { op: 'surface' as const, height: 180, regions: [reply] }
+    await rt.command(surface)
+    expect(rt['regions']).toContainEqual(reply)
+    await rt.command({ op: 'passThrough', enabled: true })
+    if (process.platform === 'linux')
+      expect(rt.bar.setShape).toHaveBeenCalledWith(expect.arrayContaining([reply]))
+    else expect(rt.bar.setIgnoreMouseEvents).toHaveBeenCalledWith(true, { forward: true })
+    await rt.command({ op: 'expand', open: true })
+    await rt.command(surface)
+    await rt.command({ op: 'passThrough', enabled: true })
+    expect(rt['regions']).toBeUndefined()
+    if (process.platform === 'linux') expect(rt.bar.setShape).toHaveBeenLastCalledWith([])
+    else expect(rt.bar.setIgnoreMouseEvents).toHaveBeenLastCalledWith(false, { forward: true })
+  } finally {
+    rt.dispose()
+  }
 })

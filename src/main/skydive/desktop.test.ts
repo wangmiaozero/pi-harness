@@ -1,5 +1,6 @@
 import { it, expect, vi, beforeEach } from 'vitest'
 import type { BrowserWindow } from 'electron'
+import { capsule } from '@shared/skydive'
 import { Desktop, bounds, openPrivacy, permissions } from './desktop'
 const mock = vi.hoisted(() => ({
   sources: vi.fn(),
@@ -120,9 +121,9 @@ it('places the compact capsule below the menu bar and restores its anchor after 
     getPrimaryDisplay: () => ({ workArea })
   } as unknown as typeof import('electron').screen
   const anchor = bounds(),
-    size = { width: 242, height: 36 }
+    size = { width: capsule.width, height: capsule.height }
   const bar = anchor.fit(screen, { x: -9999, y: -9999, ...size }, size)
-  expect(bar).toEqual({ x: 743, y: 45, ...size })
+  expect(bar).toEqual({ x: 727, y: 45, ...size })
   expect(anchor.fit(screen, anchor.fit(screen, bar, { width: 408, height: 504 }), size)).toEqual(
     bar
   )
@@ -169,5 +170,28 @@ it('keeps a shared display observation stable while reading accessibility contro
     bitmap.mockRestore()
     mock.trusted.mockReturnValue(false)
     vi.unstubAllEnvs()
+  }
+})
+
+it('protects captions on a shared display while leaving transparent desktop gaps usable', async () => {
+  const fakeBar = {
+    ...bar,
+    isVisible: () => true,
+    getBounds: () => ({ x: -1280, y: 0, width: 396, height: 220 })
+  } as BrowserWindow
+  const areas = [{ x: 100, y: 60, width: 140, height: 50 }]
+  const d = new Desktop(fakeBar, () => areas)
+  const pixels = Buffer.alloc(640 * 360 * 4)
+  const bitmap = vi.spyOn(image, 'toBitmap').mockReturnValueOnce(pixels)
+  try {
+    d.select('display:2')
+    await d.read(signal)
+    expect(pixels[(35 * 640 + 55) * 4]).toBe(255)
+    expect(pixels[(35 * 640 + 10) * 4]).toBe(0)
+    expect(d['overBar']({ x: -1170, y: 70 })).toBe(true)
+    expect(d['overBar']({ x: -1260, y: 70 })).toBe(false)
+  } finally {
+    bitmap.mockRestore()
+    d.dispose()
   }
 })

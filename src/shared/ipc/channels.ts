@@ -11,6 +11,7 @@ const invoke = (name: string) => `pi-harness:${name}` as const
 
 export const IPC_INVOKE = {
   skyHost: invoke('skydive:host'),
+  // Only the isolated SkyDive panel sends BarCommand, including approvals and surface geometry.
   skyBar: invoke('skydive:bar'),
   skyVoice: invoke('skydive:voice'),
   agentSettingsAiGet: invoke('agent-settings:ai:get'),

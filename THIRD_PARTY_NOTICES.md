@@ -4,7 +4,7 @@ Pi-Harness original code is licensed under the terms in [LICENSE](./LICENSE) and
 
 ## SkyDive
 
-- [Opensky](https://github.com/saadkamal/opensky/tree/4c1b65e199a25457c8016cfb10d27100ceb5aba6), commit `4c1b65e199a25457c8016cfb10d27100ceb5aba6`. Copyright (c) 2026 Saad Kamal and Opensky contributors. MIT. Adapted window positioning, visibility, input drivers and guards, accessibility, overlay code and styles. See [the retained license](./resources/skydive/LICENSE).
+- [Opensky](https://github.com/saadkamal/opensky/tree/4c1b65e199a25457c8016cfb10d27100ceb5aba6), commit `4c1b65e199a25457c8016cfb10d27100ceb5aba6`. Copyright (c) 2026 Saad Kamal and Opensky contributors. MIT. Adapted local command recognition, multilingual phrases, shortcuts, app and folder launchers, window positioning, visibility, input drivers and guards, accessibility, overlay code and styles. See [the retained license](./resources/skydive/LICENSE).
 - [Koffi](https://koffi.dev/) and platform bindings 3.5.0. Copyright (C) 2026 Niels Martignène. MIT. See [the retained license](./resources/skydive/KOFFI-LICENSE.txt).
 - [tesseract-wasm](https://github.com/robertknight/tesseract-wasm) 0.11.0, Copyright (c) 2022 Robert Knight and tesseract-wasm contributors, [BSD-2-Clause](./resources/skydive/TESSERACT-WASM-LICENSE.md). The bundled OCR engine uses [Tesseract](https://github.com/tesseract-ocr/tesseract). [Comlink](https://github.com/GoogleChromeLabs/comlink) 4.4.2, Copyright 2019 Google LLC, and Tesseract are distributed under [Apache-2.0](./resources/skydive/Apache-2.0.txt).
 - [@tesseract.js-data/eng](https://github.com/naptha/tessdata) 1.0.0 by Balearica and contributors, [MIT](./resources/skydive/ENG-MIT.txt), supplies the English best_int data for local label detection.

@@ -27,16 +27,39 @@ describe('SkyDive input boundary', () => {
       }).success
     ).toBe(false)
     expect(
-      barCommand.safeParse({ op: 'policy', mode: 'auto', coding: true, approved: true }).success
+      barCommand.safeParse({ op: 'policy', mode: 'control', coding: true, approved: true }).success
     ).toBe(false)
   })
-  it('requires consent for input and coding access even in automatic mode', () => {
-    expect(decision('move', 'observe', false)).toBe('deny')
-    expect(decision('type', 'observe', true)).toBe('deny')
-    expect(decision('move', 'auto', false)).toBe('allow')
-    expect(decision('scroll', 'review', false)).toBe('ask')
-    expect(decision('screenshot', 'auto', true)).toBe('ask')
-    for (const a of [
+  it('bounds desktop layout updates and rejects invalid click-through input', () => {
+    const rect = { x: 10, y: 20, width: 12, height: 15 }
+    const layout = { op: 'surface', height: 96, regions: [rect] }
+    expect(barCommand.safeParse(layout).success).toBe(true)
+    expect(barCommand.safeParse({ ...layout, height: 5000 }).success).toBe(false)
+    expect(barCommand.safeParse({ ...layout, regions: Array(17).fill(rect) }).success).toBe(false)
+    expect(barCommand.safeParse({ ...layout, regions: [{ ...rect, x: -1 }] }).success).toBe(false)
+    expect(barCommand.safeParse({ op: 'passThrough', enabled: 'false' }).success).toBe(false)
+  })
+  it('defaults old settings to full access and validates approval changes', () => {
+    expect(preferences.strip().parse({ ...defaults, approval: undefined, top: false })).toEqual(
+      defaults
+    )
+    expect(defaults.approval).toBe('auto')
+    expect(barCommand.safeParse({ op: 'approval', value: 'ask' }).success).toBe(true)
+    expect(barCommand.safeParse({ op: 'approval', value: 'always' }).success).toBe(false)
+    expect(barCommand.safeParse({ op: 'approval', value: 'auto', coding: true }).success).toBe(
+      false
+    )
+  })
+  it('checks the scope before approvals and distinguishes direct shortcuts from model launches', () => {
+    expect(decision('move', 'observe', 'auto', 'model')).toBe('deny')
+    expect(decision('type', 'observe', 'auto', 'coding')).toBe('deny')
+    expect(decision('launch', 'observe', 'auto', 'local')).toBe('deny')
+    expect(decision('launch', 'control', 'accept-edits', 'local')).toBe('allow')
+    expect(decision('search', 'control', 'accept-edits', 'local')).toBe('ask')
+    expect(decision('scroll', 'control', 'ask', 'model')).toBe('ask')
+    expect(decision('move', 'control', 'accept-edits', 'model')).toBe('allow')
+    expect(decision('screenshot', 'observe', 'accept-edits', 'coding')).toBe('ask')
+    for (const action of [
       'click',
       'keypress',
       'drag',
@@ -44,8 +67,11 @@ describe('SkyDive input boundary', () => {
       'launch',
       'list_windows',
       'focus_window'
-    ] as const)
-      expect(decision(a, 'auto', false)).toBe('ask')
+    ] as const) {
+      expect(decision(action, 'control', 'accept-edits', 'model')).toBe('ask')
+      expect(decision(action, 'control', 'auto', 'model')).toBe('allow')
+      expect(decision(action, 'control', 'auto', 'coding')).toBe('allow')
+    }
   })
   it('validates each Pi invocation before dispatching any native events', async () => {
     const fn = vi.fn(async () => ({ text: 'OK' }))

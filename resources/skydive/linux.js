@@ -84,12 +84,13 @@ function chord(value) {
   return { mods: parts.map((k) => modifiers[k]), key: symbols[key] || key };
 }
 const apps = {
+  qq: ["qq"],
   files: ["xdg-open", homedir()],
-  browser: ["xdg-open", "https://www.google.com"],
+  browser: ["firefox"],
   mail: ["xdg-email"],
   calculator: ["gnome-calculator"],
   calendar: ["gnome-calendar"],
-  notes: ["obsidian"],
+  notes: ["gnome-text-editor"],
   chrome: ["chromium"],
   music: ["spotify"],
   spotify: ["spotify"],

@@ -19,6 +19,10 @@ import { JsonStore } from '../services/storage'
 import type { Providers } from './brain'
 import type { SkyRuntime } from './runtime'
 
+// The store merges patches into the original object. Keep legacy fields (including
+// the old top switch) on disk but only expose validated preferences to the bar.
+const storedPreferences = preferences.strip()
+
 export class SkyHost {
   private store = new JsonStore<Preferences>(
     path.join(app.getPath('userData'), 'skydive.json'),
@@ -76,7 +80,7 @@ export class SkyHost {
     void this.store
       .read()
       .then((value) => {
-        this.prefs = preferences.parse({ ...defaults, ...value })
+        this.prefs = storedPreferences.parse(value)
         this.shortcuts(this.prefs)
         this.publish()
       })
@@ -132,7 +136,11 @@ export class SkyHost {
         throw Error('Shortcut unavailable')
       }
       try {
-        this.prefs = await this.store.update(c.value)
+        // The settings form may have been open while the bar changed its access level.
+        const { wake, emergency, model, input, output } = c.value
+        this.prefs = storedPreferences.parse(
+          await this.store.update({ wake, emergency, model, input, output })
+        )
       } catch (e) {
         this.shortcuts(old)
         throw e
@@ -164,7 +172,7 @@ export class SkyHost {
           if (this.runtime === runtime) this.close()
         },
         async (patch) => {
-          this.prefs = await this.store.update(patch)
+          this.prefs = storedPreferences.parse(await this.store.update(patch))
           this.publish()
         }
       ))

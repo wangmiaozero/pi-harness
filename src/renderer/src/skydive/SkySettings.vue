@@ -53,7 +53,7 @@ async function save() {
       >
     </div>
     <div class="feature-row">
-      <label><input v-model="prefs.top" type="checkbox" /> {{ t('sky.top') }}</label>
+      <span>{{ t('sky.top') }} ✓</span>
       <span v-if="issue" role="alert">{{ t('sky.shortcut') }}</span>
       <Button type="submit">{{ t('sky.save') }} {{ saved ? '✓' : '' }}</Button>
     </div>

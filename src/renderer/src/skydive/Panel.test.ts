@@ -59,7 +59,7 @@ it('explains control requirements and rechecks permission without opting the use
     const guide = wrapper.get('.guide')
     expect(guide.text()).toContain('系统设置 → 隐私与安全性 → 辅助功能')
     expect(guide.text()).toContain('Electron')
-    expect(wrapper.findAll('option:disabled')).toHaveLength(2)
+    expect(wrapper.findAll('option:disabled')).toHaveLength(1)
     await guide.get('.primary').trigger('click')
     expect(request).toHaveBeenCalledWith({ op: 'openPrivacy', target: 'accessibility' })
     await guide.get('button:last-child').trigger('click')
@@ -130,6 +130,83 @@ it('sends multiline Markdown intact and formats both roles without formatting ap
     expect(wrapper.findAll('.assistant td')).toHaveLength(2)
     expect(wrapper.find('a[href^="javascript:"]').exists()).toBe(false)
     expect(wrapper.get('.approval pre').text()).toBe('**raw**')
+  } finally {
+    cleanup()
+  }
+})
+
+it('clears a disabled voice warning when a typed command starts', async () => {
+  const { wrapper, request, panel, deliver, cleanup } = mountPanel()
+  const locale = i18n.global.locale.value
+  try {
+    i18n.global.locale.value = 'zh-CN'
+    Object.assign(window.piSwitch!.agentSettings.voice, {
+      get: async () => ({ enabled: false }),
+      prepare: async () => {
+        throw new Error('Check Live Voice settings, credentials and microphone access.')
+      }
+    })
+    deliver({ op: 'panel', panel })
+    await wrapper.get('.title').trigger('click')
+    await wrapper.get('header button[aria-pressed]').trigger('click')
+    await vi.waitFor(() => expect(wrapper.get('[role=alert]').text()).toContain('实时语音'))
+    await wrapper.get('textarea').setValue('打开我本地电脑qq')
+    await wrapper.get('textarea').trigger('keydown', { key: 'Enter' })
+    expect(request).toHaveBeenCalledWith({ op: 'prompt', text: '打开我本地电脑qq' })
+    expect(wrapper.find('[role=alert]').exists()).toBe(false)
+  } finally {
+    i18n.global.locale.value = locale
+    cleanup()
+  }
+})
+
+it('offers control for displays and allows observation even with full approval', async () => {
+  const { wrapper, request, panel, deliver, cleanup } = mountPanel()
+  try {
+    deliver({
+      op: 'panel',
+      panel: { ...panel, control: true, sources: [{ id: 'display:1', label: 'Display' }] }
+    })
+    await wrapper.vm.$nextTick()
+    await wrapper.get('.title').trigger('click')
+    const share = wrapper.get('section .row:nth-child(2) > button')
+    await share.trigger('click')
+    await wrapper.vm.$nextTick()
+    const mode = wrapper.get('.picker select:nth-child(2)')
+    expect((mode.element as HTMLSelectElement).value).toBe('control')
+    await mode.setValue('observe')
+    await wrapper.get('.picker .primary').trigger('click')
+    expect(request).toHaveBeenCalledWith(
+      expect.objectContaining({ op: 'share', mode: 'observe', source: 'display:1' })
+    )
+  } finally {
+    cleanup()
+  }
+})
+
+it('supports IME input, cancellation and dismissing local output without replaying it', async () => {
+  const { wrapper, request, panel, deliver, cleanup } = mountPanel()
+  try {
+    deliver({ op: 'panel', panel })
+    const input = wrapper.get('.glass input')
+    await input.setValue('打开浏览器')
+    await input.trigger('keydown', { key: 'Enter', isComposing: true })
+    expect(request).not.toHaveBeenCalledWith(expect.objectContaining({ op: 'prompt' }))
+    await input.trigger('keydown', { key: 'Enter' })
+    expect(request).toHaveBeenCalledWith({ op: 'prompt', text: '打开浏览器' })
+    const chat = [
+      { role: 'user', text: '打开浏览器' },
+      { role: 'local', text: 'Safari' }
+    ]
+    deliver({ op: 'panel', panel: { ...panel, chat } })
+    await wrapper.vm.$nextTick()
+    expect(wrapper.get('.reply').text()).toContain('Safari')
+    await wrapper.get('.dismiss').trigger('click')
+    deliver({ op: 'panel', panel: { ...panel, chat, phase: 'working' } })
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('.reply').exists()).toBe(false)
+    await wrapper.get('.halt').trigger('click')
+    expect(request).toHaveBeenCalledWith({ op: 'stop' })
   } finally {
     cleanup()
   }
