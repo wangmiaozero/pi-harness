@@ -19,6 +19,7 @@ export interface Manifest {
   previewPlatforms?: string[]
 }
 export const releasePlatforms: string[]
+export const previewPlatforms: string[]
 export const releaseVariants: string[]
 export const stableVersion: RegExp
 export const keyIdentifier: RegExp

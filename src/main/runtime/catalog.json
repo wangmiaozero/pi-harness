@@ -16,15 +16,6 @@
           "pi": "a330b4fdc4135994ad04a33c5c6045f6a20e3cf5c0273c300c4c8cbc854f6723"
         }
       },
-      "darwin-x64": {
-        "file": "pi-darwin-x64.tar.gz",
-        "sha256": "ef00212bb6347f81c9c0ab1fde4d07ba958ffb26078e07e6c6202ab1907fe4e6",
-        "treeSha256": "e0cdf62c4fcfe3cddb4f2a2f581c8994110ba6c1e0c5153233c42e5850af800f",
-        "signedFileContentSha256": {
-          "native/darwin/prebuilds/darwin-x64/darwin-platform.node": "d2c16cc8dc69b8321f4b08cad4ea5bbe16867e4922692562bad51bf9bf677b68",
-          "pi": "20ad7d1081c9fdd5415f9eae1316c0d0d76a924bdbbf226148819ae6d0d803f0"
-        }
-      },
       "linux-arm64": {
         "file": "pi-linux-arm64.tar.gz",
         "sha256": "8a481b3a167f8442813e2263b1f6025a99480ac39b1d02f841b4627a8b2aaaba",
@@ -65,11 +56,6 @@
         "file": "node-v24.22.1-darwin-arm64.tar.gz",
         "sha256": "89c682593d76cd44233fa53b1563264e7de9cbb189cad169135c5b4fadfbc0a7",
         "treeSha256": "98bc32d74e1432e70713480c2ffa98db5de7c88422f758d0ddf524157f596ac2"
-      },
-      "darwin-x64": {
-        "file": "node-v24.22.1-darwin-x64.tar.gz",
-        "sha256": "d132557e7ee2b85af08b0c8c34338e65c6430f2238d01f727728ef42dc83b035",
-        "treeSha256": "89ac3f5c0d2833c4aac3ce75b29d4cb98d43f68030d1417d6eb53d67531557e7"
       },
       "linux-arm64": {
         "file": "node-v24.22.1-linux-arm64.tar.gz",

@@ -94,7 +94,7 @@ https://github.com/user-attachments/assets/98708766-f490-4506-a33f-f1376d41770f
 
 | | |
 | :-- | :-- |
-| **macOS** | 选择 Apple Silicon（`arm64`）或 Intel（`x64`）对应的 `.dmg`，打开后将 Pi-Harness 拖入“应用程序” |
+| **macOS** | 选择 Apple Silicon（`arm64`）对应的 `.dmg`，打开后将 Pi-Harness 拖入“应用程序” |
 | **Windows** | x64 `.exe` 安装程序，运行后选择安装目录 |
 | **Linux** | x64 `.AppImage`，授予执行权限后打开 |
 
@@ -103,7 +103,7 @@ chmod +x "./Pi-Harness-VERSION.AppImage"   # 将 VERSION 替换为下载的版�
 ./Pi-Harness-VERSION.AppImage
 ```
 
-<sub>安装包内置 Pi、Node.js、npm 与 npx：无需提前安装 Pi 或 Node.js，也无需克隆仓库或安装 pnpm。版本验证覆盖 macOS Apple Silicon、macOS Intel、Windows x64 与 Linux x64，每个版本提供哪些平台以其验证结果为准。Linux 验证以 Ubuntu 24.04 为目标；其他发行版以及 FUSE、桌面集成需分别确认。Windows/Linux ARM64 仍为预览目标。旧版安装包的要求可能不同，请以所下载版本的说明为准。macOS 安装包为 Ad-hoc 签名，Windows 安装程序未签名，详见<a href="#verify-your-download">校验下载文件</a>。</sub>
+<sub>安装包内置 Pi、Node.js、npm 与 npx：无需提前安装 Pi 或 Node.js，也无需克隆仓库或安装 pnpm。版本验证覆盖 macOS Apple Silicon、Windows x64 与 Linux x64，每个版本提供哪些平台以其验证结果为准。Linux 验证以 Ubuntu 24.04 为目标；其他发行版以及 FUSE、桌面集成需分别确认。Windows/Linux ARM64 仍为预览目标。旧版安装包的要求可能不同，请以所下载版本的说明为准。macOS 安装包为 Ad-hoc 签名，Windows 安装程序未签名，详见<a href="#verify-your-download">校验下载文件</a>。</sub>
 
 **2 · 检查环境。** 启动 Pi-Harness，在概览页检查运行环境。
 

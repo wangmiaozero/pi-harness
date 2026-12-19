@@ -60,7 +60,6 @@ async function setup(
 }
 it.each([
   ['darwin', 'arm64', 'standard'],
-  ['darwin', 'x64', 'standard'],
   ['win32', 'x64', 'standard'],
   ['linux', 'x64', 'standard']
 ])(

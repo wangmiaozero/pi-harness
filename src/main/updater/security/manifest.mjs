@@ -3,19 +3,19 @@ import { createPublicKey, verify, createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import fs from 'node:fs/promises'
 
-export const releasePlatforms = ['darwin-arm64', 'darwin-x64', 'win32-x64', 'linux-x64']
+export const releasePlatforms = ['darwin-arm64', 'win32-x64', 'linux-x64']
+export const previewPlatforms = ['win32-arm64', 'linux-arm64']
 export const releaseVariants = ['standard']
 export const stableVersion = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/
 export const keyIdentifier = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/
 
 export function assetNames(version, platform, variant) {
+  if (!releasePlatforms.includes(platform) && !previewPlatforms.includes(platform))
+    throw new Error('Unsupported release platform')
   const [os, arch] = platform.split('-')
   if (variant !== 'standard') throw new Error('Unknown release variant')
   if (os === 'darwin')
-    return [
-      `Pi-Harness-${version}${arch === 'arm64' ? `-${arch}` : ''}.dmg`,
-      `Pi-Harness-${version}${arch === 'arm64' ? `-${arch}` : ''}-mac.zip`
-    ]
+    return [`Pi-Harness-${version}-arm64.dmg`, `Pi-Harness-${version}-arm64-mac.zip`]
   if (os === 'win32')
     return [`Pi-Harness-Setup-${version}${arch === 'arm64' ? '-arm64' : ''}.exe`]
   return [
@@ -83,7 +83,7 @@ export function parseManifest(bytes, version, revision) {
   if (
     !Array.isArray(previews) ||
     new Set(previews).size !== previews.length ||
-    previews.some((target) => !['win32-arm64', 'linux-arm64'].includes(target))
+    previews.some((target) => !previewPlatforms.includes(target))
   )
     throw new Error('Invalid signed preview platforms')
   const expected = [...releasePlatforms, ...previews].flatMap((platform) =>
@@ -125,8 +125,10 @@ export function verifiedManifest(bytes, signatureBytes, trust, version, revision
 }
 
 export function selectInstaller(manifest, platform, arch, variant) {
+  const target = `${platform}-${arch}`
   if (
-    ![...releasePlatforms, ...(manifest.previewPlatforms ?? [])].includes(`${platform}-${arch}`) ||
+    (!releasePlatforms.includes(target) &&
+      !(previewPlatforms.includes(target) && manifest.previewPlatforms?.includes(target))) ||
     !releaseVariants.includes(variant)
   )
     throw new Error('No signed installer for this platform/architecture/variant')

@@ -36,7 +36,8 @@ export async function verifyMacBundle(app, arch) {
 }
 export default async function afterSign(context) {
   if (context.electronPlatformName !== 'darwin') return
-  const arch = { 1: 'x64', 3: 'arm64' }[context.arch]
+  if (context.arch !== 3) throw new Error('macOS signing requires Apple silicon (arm64)')
+  const arch = 'arm64'
   const app = path.join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`)
   const result = await verifyMacBundle(app, arch)
   const directory = path.join(context.packager.projectDir, 'out/runtime-validation')

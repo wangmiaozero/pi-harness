@@ -7,6 +7,8 @@ import {
   root,
   assetNames,
   metadataName,
+  platforms,
+  experimentalPlatforms,
   validateBuiltMetadata,
   variants,
   digest,
@@ -19,6 +21,8 @@ import { sourceDigest } from './source-digest.mjs'
 import { copyDmgApplication } from './mac-dmg.mjs'
 const exec = promisify(execFile)
 const platform = `${process.platform}-${process.arch}`
+if (!platforms.includes(platform) && !experimentalPlatforms.includes(platform))
+  throw new Error(`Unsupported package target: ${platform}`)
 if (process.env.PI_HARNESS_EXPECTED_ARCH && process.env.PI_HARNESS_EXPECTED_ARCH !== process.arch)
   throw new Error('Native runner architecture mismatch')
 if (channel !== 'community')

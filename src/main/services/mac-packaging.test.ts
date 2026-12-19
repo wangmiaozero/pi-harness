@@ -48,12 +48,7 @@ it('removes all staging apps only after macOS artifacts finish', async () => {
     const { projectDir, directory, preserved } = await fixture()
     const artifacts = preserved.filter((file) => /\.(dmg|zip)$/.test(file))
     builder.build.mockImplementation(async (options) => {
-      expect(options.targets.get(Platform.MAC)).toEqual(
-        new Map([
-          [Arch.arm64, []],
-          [Arch.x64, []]
-        ])
-      )
+      expect(options.targets.get(Platform.MAC)).toEqual(new Map([[Arch.arm64, []]]))
       expect(options.config).toBe('electron-builder.yml')
       for (const name of unpacked)
         await expect(fs.stat(path.join(directory, name, 'Pi-Harness.app'))).resolves.toBeTruthy()
@@ -61,9 +56,7 @@ it('removes all staging apps only after macOS artifacts finish', async () => {
       await fs.writeFile(artifacts[1], 'completed')
       return artifacts
     })
-    await expect(buildMac({ projectDir, arches: ['arm64', 'x64'] })).resolves.toEqual(
-      artifacts
-    )
+    await expect(buildMac({ projectDir })).resolves.toEqual(artifacts)
     for (const name of unpacked)
       await expect(fs.stat(path.join(directory, name))).rejects.toMatchObject({ code: 'ENOENT' })
     for (const file of preserved)
@@ -92,8 +85,8 @@ it('fails packaging when staging app cleanup fails', async () => {
 
 it('cleans upgrade staging on a failed DMG build without accepting partial artifacts', async () => {
     const { projectDir } = await fixture()
-    const directory = path.join(projectDir, 'out/update-validation/darwin-x64', 'standard', '2.3.19')
-    const app = path.join(directory, 'mac/Pi-Harness.app')
+    const directory = path.join(projectDir, 'out/update-validation/darwin-arm64', 'standard', '2.3.19')
+    const app = path.join(directory, 'mac-arm64/Pi-Harness.app')
     await fs.mkdir(app, { recursive: true })
     const zip = path.join(directory, 'Pi-Harness.zip')
     const options = { config: { directories: { output: directory } } }
