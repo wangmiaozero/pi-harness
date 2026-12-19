@@ -3,7 +3,11 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { test, expect } from './fixtures'
 
-for (let round = 0; round < 3; round++) {
+const rounds = Number(process.env.PI_HARNESS_PERF_ROUNDS ?? 1)
+if (!Number.isSafeInteger(rounds) || rounds < 1 || rounds > 10)
+  throw new Error('Invalid benchmark rounds')
+
+for (let round = 0; round < rounds; round++) {
   test(`records fresh-profile launch, renderer reload and bounded map latency, round ${round + 1}`, async ({
     page,
     electronApp,

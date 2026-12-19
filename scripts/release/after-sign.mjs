@@ -6,6 +6,7 @@ import { binaryIdentity } from '../../src/main/runtime/binary-identity.mjs'
 import { verifyDistribution } from '../../src/main/runtime/distribution.mjs'
 const exec = promisify(execFile)
 export async function verifyMacBundle(app, arch) {
+  if (arch !== 'arm64') throw new Error('macOS verification requires Apple silicon (arm64)')
   let binaries = 0
   async function walk(directory) {
     for (const entry of await fs.readdir(directory, { withFileTypes: true })) {

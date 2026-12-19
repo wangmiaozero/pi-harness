@@ -18,7 +18,7 @@ export async function binaryIdentity(file) {
       const cpu = header.readUInt32LE(4)
       return {
         platform: 'darwin',
-        arch: cpu === 0x100000c ? 'arm64' : cpu === 0x1000007 ? 'x64' : 'unsupported'
+        arch: cpu === 0x100000c ? 'arm64' : 'unsupported'
       }
     }
     if (header.toString('ascii', 0, 2) === 'MZ') {

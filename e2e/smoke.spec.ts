@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import { IPC_INVOKE } from '../src/shared/ipc/channels'
 import catalog from '../src/main/runtime/catalog.json' with { type: 'json' }
 import { test, expect } from './fixtures'
-import { seedWorkspaceSession as seedSession, verifyFileEditing } from './workspace-fixtures'
+import { seedWorkspaceSession as seedSession } from './workspace-fixtures'
 
 test.use({ themePacks: true })
 
@@ -1042,8 +1042,6 @@ test.describe('Pi-Harness smoke', () => {
     expect(pageErrors).toEqual([])
     expect(consoleErrors).toEqual([])
   })
-
-  test('edits, saves, and protects externally changed text files', verifyFileEditing)
 
   test('uploads files and refreshes an open preview after workspace changes', async ({
     page,

@@ -1,5 +1,7 @@
 // @vitest-environment node
 import fs from 'node:fs/promises'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -12,7 +14,7 @@ import {
   validateBuiltMetadata,
   digest
 } from '../../../scripts/release/policy.mjs'
-import { publishRelease } from '../../../scripts/release/publish.mjs'
+import { publishRelease, validateReleaseEvidence } from '../../../scripts/release/publish.mjs'
 import { collect } from '../../../scripts/release/collect.mjs'
 import { renderReleaseNotes } from '../../../scripts/release/release-notes.mjs'
 import { createHash } from 'node:crypto'
@@ -36,6 +38,7 @@ it('renders English release summaries and feature sections without weakening cha
   expect(preview).toContain('Build previews are unsigned and are not trusted releases')
 })
 it('uses the builder Linux ARM64 metadata suffix without changing existing feeds', () => {
+  expect(() => metadataName('darwin-x64', 'standard')).toThrow('Unsupported')
   expect(metadataName('linux-arm64', 'standard')).toBe('latest-linux-arm64.yml')
   expect(metadataName('darwin-arm64', 'standard')).toBe('latest-mac.yml')
   expect(metadataName('win32-arm64', 'standard')).toBe('latest.yml')
@@ -223,7 +226,8 @@ it('collects only complete native variants and detects transport corruption befo
   const { platforms, variants } = await import('../../../scripts/release/policy.mjs')
   const { verifyCandidate } = await import('../../../scripts/release/verify-candidate.mjs')
   const input = await directory()
-  const output = path.join(await directory(), 'candidate')
+  const workspace = await directory()
+  const output = path.join(workspace, 'release-artifacts')
   for (const platform of platforms) {
     const target = path.join(input, `packages-${platform}`)
     await fs.mkdir(target)
@@ -263,7 +267,41 @@ it('collects only complete native variants and detects transport corruption befo
     }
     await fs.writeFile(path.join(target, 'evidence.json'), JSON.stringify(report))
   }
-  await collect(input, output, '2.0.1', 'source')
+  const reports = await collect(input, output, '2.0.1', 'source')
+  const readiness = { readiness: 'READY', channel: 'community', version: '2.0.1', reports }
+  const check = (items: unknown) =>
+    validateReleaseEvidence({ ...readiness, reports: items }, '2.0.1', 'source')
+  expect(() => check([...reports].reverse())).not.toThrow()
+  expect(() => check(reports.slice(1))).toThrow('Missing release platforms')
+  expect(() => check([reports[1], ...reports.slice(1)])).toThrow('duplicate')
+  for (const platform of ['darwin-x64', 'linux-arm64', 'win32-arm64']) {
+    const extra = { ...reports[0], platform }
+    expect(() => check([...reports, extra])).toThrow('Unexpected')
+    expect(() => check([extra, ...reports.slice(1)])).toThrow('Unexpected')
+  }
+  for (const changes of [
+    { readiness: 'NOT_READY' },
+    { version: '2.0.0' },
+    { revision: 'other' },
+    { native: false },
+    { channel: 'verified' }
+  ])
+    expect(() => check([{ ...reports[0], ...changes }, ...reports.slice(1)])).toThrow('tag')
+
+  // Run the actual tag entry point without credentials. An unsigned fixture must stop at signing.
+  await fs.writeFile(path.join(workspace, 'package.json'), JSON.stringify({ version: '2.0.1' }))
+  await fs.writeFile(path.join(workspace, 'release-readiness.json'), JSON.stringify(readiness))
+  await expect(
+    promisify(execFile)(process.execPath, [path.resolve('scripts/release/publish.mjs')], {
+      cwd: workspace,
+      env: {
+        GITHUB_EVENT_NAME: 'push',
+        GITHUB_REF_TYPE: 'tag',
+        GITHUB_SHA: 'source',
+        RELEASE_TAG: 'v2.0.1'
+      }
+    })
+  ).rejects.toThrow('Required release signature is missing')
   await expect(verifyCandidate(output, '2.0.1', 'source')).resolves.toBeUndefined()
   expect(await fs.readdir(output)).not.toContain('latest-mac.yml')
   const installer = assetNames('2.0.1', 'darwin-arm64', 'standard')[0]

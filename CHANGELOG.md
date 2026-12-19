@@ -2,6 +2,21 @@
 
 Release notes describe user-visible additions and fixes.
 
+## 2.4.41 — 2026-12-19
+
+Pi-Harness for macOS requires Apple silicon. If your current version cannot verify the update, download the installer from [GitHub Releases](https://github.com/wangmiaozero/pi-harness/releases), verify it and install it manually.
+
+### Added
+
+- Ask SkyDive questions from a floating desktop window, use voice input and read replies without switching back to the workspace. Share a window for visual context and choose when SkyDive asks for approval before opening apps or searching.
+- Customize the twelve origami birds in Paper Birds. Add your own couplets to Snowy Spring Festival and adjust the snow, lanterns and fireworks independently.
+- Choose a New Year theme at launch in February 2027. The Christmas theme is available each year from December 18 through 31.
+
+### Fixed
+
+- Image requests use the proxy configured for the provider. Chat and Image Studio show image errors in your selected language.
+- The message box displays the model and reasoning level only once.
+
 ## 2.4.40 — 2026-12-19
 
 Starting with v2.4.40, Pi-Harness for macOS requires Apple silicon. Intel Macs are no longer supported.
