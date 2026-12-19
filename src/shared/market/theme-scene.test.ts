@@ -231,3 +231,35 @@ describe('optional festival scene', () => {
       expect(preferences(fields).success).toBe(false)
   })
 })
+
+describe('local ambient tracks', () => {
+  const track = {
+    id: 'brook',
+    name: scene.label,
+    file: 'assets/audio/brook.mp3',
+    gain: 30,
+    license: 'CC0'
+  }
+  const manifest = (tracks: (typeof track)[]) =>
+    validateThemePackManifest({
+      ...pack,
+      variants: [{ ...variant, scene: { ...scene, audio: { label: scene.label, tracks } } }]
+    })
+  it('requires each installed sound', () => {
+    expect(declaredThemeAssets(manifest([track]))).toContain(track.file)
+  })
+  it('rejects duplicate voices and unbounded gain', () => {
+    expect(() => manifest([track, track])).toThrow()
+    expect(() => manifest([{ ...track, gain: 105 }])).toThrow()
+  })
+  it.each([
+    '../a.mp3',
+    'assets/audio/../a.mp3',
+    'https://a.com/a.mp3',
+    'assets/audio/a.wav',
+    'assets/audio/a.mp3?b',
+    'assets/audio/a%2fb.mp3'
+  ])('rejects %s', (file) => {
+    expect(() => manifest([{ ...track, file }])).toThrow()
+  })
+})

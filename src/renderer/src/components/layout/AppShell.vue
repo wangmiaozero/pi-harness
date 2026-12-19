@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, provide, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { useSettingsStore } from '@renderer/stores/settings'
 import { normalizeMascotStyle } from '@shared/constants/mascot'
@@ -7,6 +7,10 @@ import MascotBackground from './MascotBackground.vue'
 import MingShellFrame from './MingShellFrame.vue'
 import MacOS27OpticsBackdrop from './MacOS27OpticsBackdrop.vue'
 import { usePetStore } from '@renderer/stores/pet'
+import { useAmbience } from '@renderer/utils/ambience'
+import ThemeScene from './ThemeScene.vue'
+import DesktopBar from './DesktopBar.vue'
+import { desktopPack, desktopSettings } from '@renderer/utils/desktop'
 import Sidebar from './Sidebar.vue'
 import TitleBar from './TitleBar.vue'
 import StarshipCockpitBackdrop from '@renderer/components/starship/StarshipCockpitBackdrop.vue'
@@ -21,10 +25,15 @@ import { useChristmasEffects } from '@renderer/components/christmas/snow/snow-se
 import PetStatus from '@renderer/components/pet/PetStatus.vue'
 import {
   activeThemeScene,
+  scenePreferences,
   getActiveVisualSkin,
   installRevision,
   isStarshipCockpitActive
 } from '@renderer/utils/visual-skin'
+import { muralOptions, muralStyle } from '@renderer/utils/mural'
+import { landscapeOptions, landscapeStyle } from '@renderer/utils/landscape'
+import { journalOptions, journalStyle } from '@renderer/utils/journal'
+import { panoramaStyle, panoramaOptions, panoramaMotion } from '@renderer/utils/panorama'
 import { isMingDynastySkin } from '@renderer/utils/skin-catalog'
 
 const route = useRoute()
@@ -38,6 +47,46 @@ const visualSkin = computed(() => {
   void installRevision.value
   return getActiveVisualSkin(settings.settings)
 })
+const activeScene=computed(()=>activeThemeScene(settings.settings))
+const ambientStyle=useAmbience(activeScene)
+provide('chat-code-colors', computed(() => !!activeScene.value?.scene.mural))
+const artwork = computed(() => {
+  const active = activeThemeScene(settings.settings)
+  if (!active) return
+  const preset = settings.settings?.themeScenes?.[active.packId]?.selected ?? active.scene.defaultId
+  if (active.scene.mural) {
+    const prefs = scenePreferences(active.scene, settings.settings?.themeScenes?.[active.packId])
+    const options = muralOptions(active.scene.mural, prefs.selected, prefs.mural?.[prefs.selected])
+    return {
+      preset: prefs.selected,
+      mural: options,
+      style: muralStyle(options, prefs.texture, prefs.visible)
+    }
+  }
+  if (desktopPack(active.packId)) {
+    const { options } = desktopSettings(active.packId)
+    return {
+      preset,
+      desktop: active.packId,
+      style: {
+        '--desktop-font': options.value.font
+          ? 'Tahoma, Verdana, Arial, "Microsoft YaHei", sans-serif'
+          : 'inherit'
+      }
+    }
+  }
+  if (active.scene.journal)
+    return {
+      preset,
+      style: journalStyle(journalOptions(active.packId, active.scene.journal, preset))
+    }
+  if (active.scene.panorama) {
+    const options = panoramaOptions(active.packId, preset, active.scene.panorama)
+    return { preset, style: panoramaStyle(options) }
+  }
+  const options = landscapeOptions(active.packId, preset)
+  return options ? { preset, style: landscapeStyle(options) } : undefined
+})
 const sceneTexture = computed(() => {
   const active = activeThemeScene(settings.settings)
   if (active?.scene.layers.texture)
@@ -46,12 +95,24 @@ const sceneTexture = computed(() => {
 })
 const mingDynastyActive = computed(() => isMingDynastySkin(visualSkin.value?.id))
 const christmasActive = computed(() => visualSkin.value?.id === 'christmas-snowman')
+const focused = ref(document.hasFocus())
+function syncFocus() {
+  focused.value = document.hasFocus()
+}
 const pageVisible = ref(document.visibilityState === 'visible')
 const visualAnimationsEnabled = computed(
   () => (settings.settings?.petAnimations ?? true) && pageVisible.value
 )
 const motionQuery = window.matchMedia?.('(prefers-reduced-motion: reduce)') ?? null
 const reducedMotion = ref(motionQuery?.matches ?? false)
+provide(
+  panoramaMotion,
+  computed(() => ({
+    enabled:
+      !!visualSkin.value?.sceneMotion && visualAnimationsEnabled.value && !reducedMotion.value,
+    focused: focused.value
+  }))
+)
 // Stays mounted while the window is hidden so settled snow survives; it only pauses.
 const christmasEffectsEnabled = computed(
   () => christmasActive.value && (settings.settings?.petAnimations ?? true) && !reducedMotion.value
@@ -70,10 +131,14 @@ function syncMotion(): void {
 }
 
 onMounted(() => {
+  window.addEventListener('focus', syncFocus)
+  window.addEventListener('blur', syncFocus)
   document.addEventListener('visibilitychange', syncVisibility)
   motionQuery?.addEventListener('change', syncMotion)
 })
 onBeforeUnmount(() => {
+  window.removeEventListener('focus', syncFocus)
+  window.removeEventListener('blur', syncFocus)
   document.removeEventListener('visibilitychange', syncVisibility)
   motionQuery?.removeEventListener('change', syncMotion)
 })
@@ -84,10 +149,15 @@ onBeforeUnmount(() => {
     data-testid="app-shell"
     class="app-shell relative flex h-full flex-col overflow-hidden bg-[var(--bg-window)]"
     :data-visual-skin="visualSkin?.id"
+    :style="[artwork?.style,ambientStyle]"
+    :data-mural-night="artwork?.mural?.switches.night"
+    :data-landscape="artwork?.preset"
+    :data-art-paused="artwork ? !focused : undefined"
     :data-scene-texture="sceneTexture"
     :data-scene-animated="visualSkin?.sceneMotion && visualAnimationsEnabled && !reducedMotion"
   >
     <MacOS27OpticsBackdrop />
+    <ThemeScene v-if="activeScene?.scene.weather && isWorkspace" shell />
     <TitleBar
       :starship-cockpit="starshipCockpitActive"
       :ming-dynasty="mingDynastyActive"
@@ -154,6 +224,7 @@ onBeforeUnmount(() => {
         />
       </div>
     </div>
+    <DesktopBar v-if="artwork && 'desktop' in artwork && artwork.desktop" :pack-id="artwork.desktop" />
     <StarshipCockpitFrame v-if="starshipCockpitActive" />
     <MingShellFrame v-if="mingDynastyActive" />
     <ChristmasSnowOverlay v-if="christmasEffectsEnabled" :animated="pageVisible" />

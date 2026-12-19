@@ -30,6 +30,15 @@ export const THEME_PACK_BY_STYLE: Partial<Record<MascotStyle, string>> = {
   ropeQwen: 'qwen',
   christmasSnowman: 'christmas',
   forgedDark: 'azeroth-expedition',
+  mingYongleSunset: 'ming-yongle-sunset',
+  xpClassic: 'xp-classic',
+  mistyJiangnan: 'misty-jiangnan',
+  rainyRetreat: 'rainy-retreat',
+  summerKonbini: 'summer-konbini',
+  viceCitySunset: 'vice-city-sunset',
+  wuxiaWanderingSwordsman: 'wuxia-wandering-swordsman',
+  xuXiakeWandering: 'xu-xiake-wandering',
+  communistUtopia: 'communist-utopia',
   paperBirds: 'paper-birds',
   ...SPRING_THEME_PACKS
 }

@@ -97,7 +97,8 @@ export function scenePreferences(scene: ThemeScene, saved?: ScenePreferences[str
     selected,
     visible: saved?.visible ?? true,
     size: saved?.size ?? 100,
-    intensity: saved?.intensity ?? (scene.festival ? 100 : 90),
+    intensity: saved?.intensity ?? (scene.festival || scene.mural ? 100 : 90),
+    ...(scene.mural ? { mural: saved?.mural ?? {} } : {}),
     ...(scene.festival ? { festival: festivalPreferences(scene.festival, saved?.festival) } : {}),
     texture: saved?.texture ?? true
   }

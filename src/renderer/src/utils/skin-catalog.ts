@@ -25,6 +25,26 @@ export const VISUAL_SKINS = {
   ropeKimi: { id: 'rope-kimi', appearance: 'dark', portrait: true },
   ropeQwen: { id: 'rope-qwen', appearance: 'dark', portrait: true },
   forgedDark: { id: 'forged-dark', appearance: 'dark', portrait: false, sceneMotion: true },
+  mingYongleSunset: {
+    id: 'ming-yongle-sunset',
+    appearance: 'light',
+    portrait: false,
+    sceneMotion: true
+  },
+  xpClassic: { id: 'xp-classic', appearance: 'light', portrait: false, sceneMotion: true },
+  mistyJiangnan: { id: 'misty-jiangnan', appearance: 'light', portrait: false, sceneMotion: true },
+  rainyRetreat: { id: 'rainy-retreat', appearance: 'dark', portrait: false, sceneMotion: true },
+  summerKonbini: { id: 'summer-konbini', appearance: 'light', portrait: false, sceneMotion: true },
+  communistUtopia: {
+    id: 'communist-utopia',
+    appearance: 'light',
+    portrait: false,
+    sceneMotion: true,
+    themedMenu: true
+  },
+  viceCitySunset: { id: 'vice-city-sunset', appearance: 'light', portrait: false, sceneMotion: true },
+  wuxiaWanderingSwordsman: { id: 'wuxia-wandering-swordsman', appearance: 'light', portrait: false, sceneMotion: true },
+  xuXiakeWandering: { id: 'xu-xiake-wandering', appearance: 'light', portrait: false, sceneMotion: true },
   paperBirds: { id: 'paper-birds', appearance: 'light', portrait: false },
   springOfTheGoat: {
     id: 'spring-of-the-goat',
@@ -84,4 +104,12 @@ export function getSkinAppearance(id: string | undefined): 'dark' | 'light' | un
 
 export function isMingDynastySkin(id: string | undefined): boolean {
   return id === 'ming-snow' || id === 'zhang-juzheng-snow' || id === 'ming-moon'
+}
+
+export function usesThemedContextMenu(id: string | undefined): boolean {
+  return (
+    isMingDynastySkin(id) ||
+    id === 'xp-classic' ||
+    Object.values(VISUAL_SKINS).some((skin) => skin.id === id && 'themedMenu' in skin && skin.themedMenu)
+  )
 }
