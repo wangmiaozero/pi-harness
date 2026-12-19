@@ -2,6 +2,7 @@ import path from 'node:path'
 import { assessNodeSecurity } from '../../src/shared/runtime/node-security-policy.mjs'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
+import electronChecksums from 'electron/checksums.json' with { type: 'json' }
 
 export default async function beforePack(context) {
   if (
@@ -9,6 +10,9 @@ export default async function beforePack(context) {
     !process.versions.node.startsWith('24.')
   )
     throw new Error('Packaging requires security-patched Node 24 LTS')
+  // Use the same SHA-256 manifest as Electron's installer. Without it, @electron/get
+  // fetches SHASUMS256.txt from the network even when the ZIP is already cached.
+  context.packager.config.electronDownload ??= { checksums: electronChecksums }
   const resources = context.packager.config.extraResources ?? []
   context.packager.config.extraResources = resources.filter((entry) =>
     typeof entry === 'string'
