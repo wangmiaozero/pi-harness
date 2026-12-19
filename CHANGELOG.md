@@ -4,6 +4,10 @@ Release notes describe user-visible additions and fixes.
 
 ## 2.4.40 — 2026-12-19
 
+Starting with v2.4.40, Pi-Harness for macOS requires Apple silicon. Intel Macs are no longer supported.
+
+If your current version cannot verify the update, download the installer for your platform from [GitHub Releases](https://github.com/wangmiaozero/pi-harness/releases), verify the download and install it manually.
+
 ### Added
 
 #### Themes

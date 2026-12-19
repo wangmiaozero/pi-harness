@@ -7,12 +7,14 @@ import { createHash, generateKeyPairSync, sign } from 'node:crypto'
 import { execFile, spawn } from 'node:child_process'
 import { promisify } from 'node:util'
 import { build, Platform, Arch } from 'electron-builder'
-import { root, platforms, variants, assetNames, digest } from './policy.mjs'
+import { root, platforms, experimentalPlatforms, variants, assetNames, digest } from './policy.mjs'
 import { sourceDigest } from './source-digest.mjs'
 import { verifyMacBundle } from './after-sign.mjs'
 import { buildMacWithCleanup } from '../electron-builder-mac.mjs'
 const exec = promisify(execFile)
 const target = `${process.platform}-${process.arch}`
+if (!platforms.includes(target) && !experimentalPlatforms.includes(target))
+  throw new Error(`Unsupported upgrade target: ${target}`)
 if (
   process.platform === 'win32' &&
   process.env.GITHUB_ACTIONS !== 'true' &&

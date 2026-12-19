@@ -62,7 +62,6 @@ it('protects the historical release and rejects noncanonical or mismatched tags'
 it('keeps all supported installer names unique across architectures and variants', () => {
   const names = [
     'darwin-arm64',
-    'darwin-x64',
     'win32-x64',
     'win32-arm64',
     'linux-x64',
@@ -70,7 +69,8 @@ it('keeps all supported installer names unique across architectures and variants
   ].flatMap((platform) => assetNames('2.0.1', platform, 'standard'))
   expect(new Set(names).size).toBe(names.length)
   expect(names).toContain('Pi-Harness-Setup-2.0.1.exe')
-  expect(names).toContain('Pi-Harness-2.0.1-mac.zip')
+  expect(names).toContain('Pi-Harness-2.0.1-arm64-mac.zip')
+  expect(() => assetNames('2.4.40', 'darwin-x64', 'standard')).toThrow('Unsupported')
 })
 it('validates generated payload bytes and rejects wrong variant or unsafe metadata', async () => {
   const dir = await directory()
@@ -86,9 +86,10 @@ it('validates generated payload bytes and rejects wrong variant or unsafe metada
   await fs.writeFile(path.join(dir, file), 'altered')
   await expect(validateMetadata(dir, 'latest.yml', '2.0.1', [file])).rejects.toThrow('integrity')
 })
-it.each(['darwin-x64', 'darwin-arm64'])(
-  'rebuilds missing metadata for complete %s installers and verifies the ZIP',
-  async (platform) => {
+it(
+  'rebuilds missing metadata for complete Apple silicon installers and verifies the ZIP',
+  async () => {
+    const platform = 'darwin-arm64'
     const dir = await directory()
     const version = '2.4.18'
     const [dmg, zip] = assetNames(version, platform, 'standard')
@@ -113,7 +114,7 @@ it.each(['darwin-x64', 'darwin-arm64'])(
 it('requires both macOS installers before rebuilding missing metadata', async () => {
   const dir = await directory()
   const version = '2.4.18'
-  const platform = 'darwin-x64'
+  const platform = 'darwin-arm64'
   const [dmg, zip] = assetNames(version, platform, 'standard')
   await fs.writeFile(path.join(dir, zip), 'installer zip fixture')
   await expect(validateBuiltMetadata(dir, platform, 'standard', version)).rejects.toMatchObject({

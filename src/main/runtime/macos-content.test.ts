@@ -1,6 +1,5 @@
 // @vitest-environment node
 import fs from 'node:fs/promises'
-import { existsSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { execFile } from 'node:child_process'
@@ -42,25 +41,22 @@ it.skipIf(process.platform !== 'darwin')(
   30000
 )
 
-it.skipIf(
-  process.platform !== 'darwin' ||
-    !existsSync(path.resolve('resources/runtimes/darwin-x64/pi/runtime-receipt.json'))
-)(
-  'verifies x64 nested native module re-signing without executing foreign binaries and rejects changed module code',
+it.skipIf(process.platform !== 'darwin')(
+  'verifies arm64 nested native module re-signing and rejects changed module code',
   async () => {
     const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'pi-nested-signature-'))
     try {
       const directory = path.join(temporary, 'pi')
-      await fs.cp(path.resolve('resources/runtimes/darwin-x64/pi'), directory, { recursive: true })
-      for (const relative of ['native/darwin/prebuilds/darwin-x64/darwin-platform.node', 'pi'])
+      await fs.cp(path.resolve('resources/runtimes/darwin-arm64/pi'), directory, { recursive: true })
+      for (const relative of ['native/darwin/prebuilds/darwin-arm64/darwin-platform.node', 'pi'])
         await promisify(execFile)('/usr/bin/codesign', [
           '--force',
           '--sign',
           '-',
           path.join(directory, relative)
         ])
-      await expect(verifyDistribution(directory, 'pi', 'darwin', 'x64')).resolves.toBeTruthy()
-      const addon = path.join(directory, 'native/darwin/prebuilds/darwin-x64/darwin-platform.node')
+      await expect(verifyDistribution(directory, 'pi', 'darwin', 'arm64')).resolves.toBeTruthy()
+      const addon = path.join(directory, 'native/darwin/prebuilds/darwin-arm64/darwin-platform.node')
       const file = await fs.open(addon, 'r+')
       try {
         const byte = Buffer.alloc(1)
@@ -71,7 +67,7 @@ it.skipIf(
         await file.close()
       }
       await promisify(execFile)('/usr/bin/codesign', ['--force', '--sign', '-', addon])
-      await expect(verifyDistribution(directory, 'pi', 'darwin', 'x64')).rejects.toThrow('content')
+      await expect(verifyDistribution(directory, 'pi', 'darwin', 'arm64')).rejects.toThrow('content')
     } finally {
       await fs.rm(temporary, { recursive: true, force: true })
     }

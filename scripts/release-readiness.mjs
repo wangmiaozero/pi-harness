@@ -1,8 +1,8 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { releasePlatforms as requiredPlatforms } from '../src/main/updater/security/manifest.mjs'
 
 const reports = process.argv.slice(2)
-const requiredPlatforms = ['darwin-arm64', 'darwin-x64', 'win32-x64', 'linux-x64']
 const requiredChecks = [
   'typecheck',
   'lint',

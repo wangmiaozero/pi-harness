@@ -4,9 +4,11 @@ Download Pi-Harness from the [official Releases page](https://github.com/wangmia
 Choose the package for your operating system and architecture. Themes and desktop pets are
 installed from the Resource Market.
 
-- macOS: DMG or ZIP. Community builds use ad-hoc signing, not an Apple Developer identity or notarization.
+- Starting with v2.4.40, the macOS DMG and ZIP require Apple silicon (arm64). Community builds use ad-hoc signing and are distributed without notarization.
 - Windows: NSIS installer. Community installers are unsigned and may show a SmartScreen warning.
 - Linux: AppImage.
+
+Older versions may expect Intel Mac installers and fail to verify the update on any platform. In that case, download the installer for your platform directly from the official Releases page and install it manually after verification.
 
 Verify the download against the release's `SHA256SUMS`. A matching checksum checks file
 consistency, not publisher identity; use the official repository.

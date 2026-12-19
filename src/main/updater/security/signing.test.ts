@@ -104,7 +104,10 @@ it.each([
 })
 it('selects the installer for the exact architecture and refuses unsupported or missing packages', () => {
   const f = signingFixture()
-  expect(selectInstaller(f.manifest, 'darwin', 'x64', 'standard').file).toBe('Pi-Harness-2.0.1.dmg')
+  expect(selectInstaller(f.manifest, 'darwin', 'arm64', 'standard').file).toBe(
+    'Pi-Harness-2.0.1-arm64.dmg'
+  )
+  expect(() => selectInstaller(f.manifest, 'darwin', 'x64', 'standard')).toThrow()
   expect(selectInstaller(f.manifest, 'win32', 'x64', 'standard').file).toBe(
     'Pi-Harness-Setup-2.0.1.exe'
   )

@@ -25,6 +25,8 @@ export default async function beforePack(context) {
   })
   const arch = { 1: 'x64', 3: 'arm64' }[context.arch]
   if (!arch) throw new Error('Only official x64 and arm64 runtime distributions can be packaged')
+  if (context.electronPlatformName === 'darwin' && arch !== 'arm64')
+    throw new Error('macOS packaging requires Apple silicon (arm64)')
   const args = [
     path.join(context.packager.projectDir, 'scripts/runtime/prepare-runtime.mjs'),
     `--platform=${context.electronPlatformName}`,

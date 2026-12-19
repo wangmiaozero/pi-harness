@@ -52,13 +52,11 @@ mac:
     # WebP frames are data sealed by the outer app's resource signature.
     - /Contents/Resources/petpacks/.*\.webp$
   category: public.app-category.developer-tools
-  # Default: host arch only. Building arm64+x64 leaves two unpacked .app
-  # folders under release/ which Spotlight indexes as duplicate apps.
-  # Use `pnpm build:mac:all` when you need both DMGs for release.
   target:
-    - dmg
-    # MacUpdater installs from the ZIP payload; DMG remains the manual installer.
-    - zip
+    - target: dmg
+      arch: [arm64]
+    - target: zip
+      arch: [arm64]
   icon: build/icon.icns
   hardenedRuntime: true
   identity: '-'

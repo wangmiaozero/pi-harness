@@ -68,7 +68,7 @@ it('does not promote a single native platform or repeated reports into cross-pla
 it('requires matching source trees and every required command, rather than a reported READY label', async () => {
   const file = await reportFile('darwin', 'arm64', { readiness: 'READY', checks: [] })
   expect((await readiness([file])).success).toBe(false)
-  const other = await reportFile('darwin', 'x64', { sourceDigest: 'b'.repeat(64) })
+  const other = await reportFile('linux', 'x64', { sourceDigest: 'b'.repeat(64) })
   const result = await readiness([await reportFile('darwin', 'arm64'), other])
   expect(result.success).toBe(false)
   expect(result.data.errors.join('\n')).toContain('different source trees')
@@ -77,7 +77,6 @@ it('accepts complete matching fixture reports and fails for absent evidence', as
   const files = await Promise.all(
     [
       ['darwin', 'arm64'],
-      ['darwin', 'x64'],
       ['win32', 'x64'],
       ['linux', 'x64']
     ].map(([platform, arch]) => reportFile(platform, arch))

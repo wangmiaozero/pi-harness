@@ -101,7 +101,7 @@ https://github.com/user-attachments/assets/98708766-f490-4506-a33f-f1376d41770f
 
 | | |
 | :-- | :-- |
-| **macOS** | The `.dmg` for Apple Silicon (`arm64`) or Intel (`x64`). Open it and drag Pi-Harness to Applications |
+| **macOS** | The `.dmg` for Apple Silicon (`arm64`). Open it and drag Pi-Harness to Applications |
 | **Windows** | The x64 `.exe` installer. Run it and choose an installation directory |
 | **Linux** | The x64 `.AppImage`. Make it executable, then open it |
 
@@ -110,7 +110,7 @@ chmod +x "./Pi-Harness-VERSION.AppImage"   # replace VERSION with the downloaded
 ./Pi-Harness-VERSION.AppImage
 ```
 
-<sub>Installers include Pi, Node.js, npm and npx: you don't need to install Pi or Node.js, clone this repository or install pnpm. Release validation covers macOS Apple Silicon, macOS Intel, Windows x64 and Linux x64, and each release's verified results decide which platforms it ships for. Linux validation targets Ubuntu 24.04; other distributions and FUSE or desktop integration need their own checks. Windows and Linux ARM64 are preview targets. Older packages may have different requirements, so follow the notes for the version you download. macOS builds are ad-hoc signed and Windows installers are unsigned: see <a href="#verify-your-download">Verify your download</a>.</sub>
+<sub>Installers include Pi, Node.js, npm and npx: you don't need to install Pi or Node.js, clone this repository or install pnpm. Release validation covers macOS Apple Silicon, Windows x64 and Linux x64, and each release's verified results decide which platforms it ships for. Linux validation targets Ubuntu 24.04; other distributions and FUSE or desktop integration need their own checks. Windows and Linux ARM64 are preview targets. Older packages may have different requirements, so follow the notes for the version you download. macOS builds are ad-hoc signed and Windows installers are unsigned: see <a href="#verify-your-download">Verify your download</a>.</sub>
 
 **2 · Check the environment.** Launch Pi-Harness and check the environment in Overview.
 

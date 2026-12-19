@@ -6,6 +6,7 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
+import { releasePlatforms } from '../src/main/updater/security/manifest.mjs'
 import { gitSourceFiles } from './release/source-digest.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -153,29 +154,17 @@ try {
     'e2e/quality-performance.spec.ts'
   ])
   if (packageRequested) {
+    if (process.platform === 'darwin' && process.arch !== 'arm64')
+      throw new Error('macOS packaging requires Apple silicon (arm64)')
     const command =
       process.platform === 'darwin'
-        ? process.arch === 'arm64'
-          ? 'build:mac'
-          : 'build:mac:intel'
+        ? 'build:mac'
         : process.platform === 'win32'
           ? 'build:win'
           : 'build:linux'
     if (!(await run('package', [command])))
       throw new Error('Packaging failed; no stale executable will be tested')
-    let relative =
-      process.platform === 'darwin'
-        ? path.join(
-            'release',
-            process.arch === 'arm64' ? 'mac-arm64' : 'mac',
-            'Pi-Harness.app',
-            'Contents',
-            'MacOS',
-            'Pi-Harness'
-          )
-        : process.platform === 'win32'
-          ? path.join('release', 'win-unpacked', 'Pi-Harness.exe')
-          : path.join('release', 'linux-unpacked', 'pi-harness')
+    let relative
     if (process.platform === 'darwin') {
       const metadata = await fs.readFile(path.join(root, 'release', 'latest-mac.yml'), 'utf8')
       const payload = metadata.match(/^\s*- url: (.+\.zip)\s*$/m)?.[1]
@@ -188,6 +177,10 @@ try {
         root,
         path.join(stagedPackage, 'Pi-Harness.app', 'Contents', 'MacOS', 'Pi-Harness')
       )
+    } else {
+      relative = process.platform === 'win32'
+        ? path.join('release', 'win-unpacked', 'Pi-Harness.exe')
+        : path.join('release', 'linux-unpacked', 'pi-harness')
     }
     const executable = path.join(root, relative)
     if (!(await fs.stat(executable)).isFile()) throw new Error('Packaged executable is missing')
@@ -229,7 +222,7 @@ try {
     exitCode: stable ? 0 : 1
   })
   if (!stable) process.exitCode = 1
-  for (const platform of ['darwin-arm64', 'darwin-x64', 'win32-x64', 'linux-x64'])
+  for (const platform of releasePlatforms)
     report.platformVerification[platform] ??= 'NOT_RUN'
   // Native executable smoke tests do not stand in for installation or upgrade
   // evidence. Keep these requirements blocked until dedicated runners exist.

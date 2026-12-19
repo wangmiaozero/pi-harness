@@ -150,10 +150,6 @@ jobs:
             platform: darwin
             arch: arm64
             experimental: false
-          - os: macos-15-intel
-            platform: darwin
-            arch: x64
-            experimental: false
           - os: windows-2025
             platform: win32
             arch: x64
@@ -222,10 +218,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-15-intel
-            platform: darwin
-            arch: x64
-            experimental: false
           - os: windows-2025
             platform: win32
             arch: x64
@@ -245,7 +237,6 @@ jobs:
             experimental: true
     continue-on-error: ${{ matrix.experimental }}
     runs-on: ${{ matrix.os }}
-    # The installer build uses most of an hour on macOS.
     timeout-minutes: 90
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
@@ -301,10 +292,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-15-intel
-            platform: darwin
-            arch: x64
-            experimental: false
           - os: windows-2025
             platform: win32
             arch: x64

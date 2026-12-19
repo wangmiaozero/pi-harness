@@ -313,7 +313,7 @@ export class NodeInstaller {
 }
 
 export function artifactName(version: string, platform: NodeJS.Platform, arch: string): string {
-  if (!['x64', 'arm64'].includes(arch)) {
+  if (!['x64', 'arm64'].includes(arch) || (platform === 'darwin' && arch !== 'arm64')) {
     throw new EnvironmentError('NODE_INSTALL_FAILED', `Unsupported Node.js architecture: ${arch}`)
   }
   if (platform === 'win32') return `node-${version}-win-${arch}.zip`
@@ -323,6 +323,7 @@ export function artifactName(version: string, platform: NodeJS.Platform, arch: s
 }
 
 function releaseSupports(release: NodeRelease, platform: NodeJS.Platform, arch: string): boolean {
+  if (platform === 'darwin' && arch !== 'arm64') return false
   const key =
     platform === 'win32'
       ? `win-${arch}-zip`
