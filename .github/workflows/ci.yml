@@ -150,10 +150,6 @@ jobs:
             platform: darwin
             arch: arm64
             experimental: false
-          - os: macos-15-intel
-            platform: darwin
-            arch: x64
-            experimental: false
           - os: windows-2025
             platform: win32
             arch: x64
@@ -222,10 +218,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-15-intel
-            platform: darwin
-            arch: x64
-            experimental: false
           - os: windows-2025
             platform: win32
             arch: x64
@@ -245,7 +237,6 @@ jobs:
             experimental: true
     continue-on-error: ${{ matrix.experimental }}
     runs-on: ${{ matrix.os }}
-    # The installer build uses most of an hour on macOS.
     timeout-minutes: 90
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
@@ -301,10 +292,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-15-intel
-            platform: darwin
-            arch: x64
-            experimental: false
           - os: windows-2025
             platform: win32
             arch: x64
@@ -395,6 +382,11 @@ jobs:
           echo "::error::Native regressions did not pass. Only the independent upgrade check can run."
           exit 1
       - *package-cache
+      - name: Cache macOS DMG and ZIP tool downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/Library/Caches/electron-builder/downloads
+          key: electron-builder-${{ runner.os }}-${{ matrix.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
       # The Pi RPC bridge opens a Unix socket under TMPDIR. Use a short,
       # private directory per phase regardless of the runner workspace path.
       - name: Build, install and execute

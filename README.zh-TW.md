@@ -95,7 +95,7 @@ https://github.com/user-attachments/assets/98708766-f490-4506-a33f-f1376d41770f
 
 | | |
 | :-- | :-- |
-| **macOS** | Apple Silicon（`arm64`）或 Intel（`x64`）的 `.dmg`。開啟後將 Pi-Harness 拖曳到「應用程式」 |
+| **macOS** | Apple Silicon（`arm64`）的 `.dmg`。開啟後將 Pi-Harness 拖曳到「應用程式」 |
 | **Windows** | x64 `.exe` 安裝程式。執行後選擇安裝目錄 |
 | **Linux** | x64 `.AppImage`。設定為可執行後開啟 |
 
@@ -104,7 +104,7 @@ chmod +x "./Pi-Harness-VERSION.AppImage"   # 將 VERSION 換成下載的版本�
 ./Pi-Harness-VERSION.AppImage
 ```
 
-<sub>安裝程式內含 Pi、Node.js、npm 與 npx：不需要安裝 Pi 或 Node.js，也不需要複製本儲存庫或安裝 pnpm。發行驗證涵蓋 macOS Apple Silicon、macOS Intel、Windows x64 和 Linux x64，每個版本實際提供哪些平台以該版本的驗證結果為準。Linux 驗證以 Ubuntu 24.04 為目標，其他發行版以及 FUSE 或桌面整合需要自行確認。Windows 與 Linux ARM64 為預覽目標。舊版安裝套件的需求可能不同，請依照所下載版本的說明操作。macOS 組建使用 ad-hoc 簽署，Windows 安裝程式未簽署：請見<a href="#verify-your-download">驗證下載檔案</a>。</sub>
+<sub>安裝程式內含 Pi、Node.js、npm 與 npx：不需要安裝 Pi 或 Node.js，也不需要複製本儲存庫或安裝 pnpm。發行驗證涵蓋 macOS Apple Silicon、Windows x64 和 Linux x64，每個版本實際提供哪些平台以該版本的驗證結果為準。Linux 驗證以 Ubuntu 24.04 為目標，其他發行版以及 FUSE 或桌面整合需要自行確認。Windows 與 Linux ARM64 為預覽目標。舊版安裝套件的需求可能不同，請依照所下載版本的說明操作。macOS 組建使用 ad-hoc 簽署，Windows 安裝程式未簽署：請見<a href="#verify-your-download">驗證下載檔案</a>。</sub>
 
 **2 · 檢查環境。** 啟動 Pi-Harness，在總覽頁檢查執行環境。
 

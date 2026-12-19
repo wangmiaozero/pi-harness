@@ -95,7 +95,7 @@ https://github.com/user-attachments/assets/98708766-f490-4506-a33f-f1376d41770f
 
 | | |
 | :-- | :-- |
-| **macOS** | Le `.dmg` pour Apple Silicon (`arm64`) ou Intel (`x64`). Ouvrez-le et faites glisser Pi-Harness dans Applications |
+| **macOS** | Le `.dmg` pour Apple Silicon (`arm64`). Ouvrez-le et faites glisser Pi-Harness dans Applications |
 | **Windows** | L’installateur `.exe` x64. Lancez-le et choisissez un dossier d’installation |
 | **Linux** | Le `.AppImage` x64. Rendez-le exécutable, puis ouvrez-le |
 
@@ -104,7 +104,7 @@ chmod +x "./Pi-Harness-VERSION.AppImage"   # remplacez VERSION par la version t�
 ./Pi-Harness-VERSION.AppImage
 ```
 
-<sub>Les installateurs incluent Pi, Node.js, npm et npx : inutile d’installer Pi ou Node.js, de cloner ce dépôt ou d’installer pnpm. La validation des versions couvre macOS Apple Silicon, macOS Intel, Windows x64 et Linux x64, et les résultats vérifiés de chaque version déterminent les plateformes pour lesquelles elle est publiée. La validation Linux cible Ubuntu 24.04 ; les autres distributions ainsi que FUSE et l’intégration au bureau doivent être vérifiés séparément. Windows et Linux ARM64 sont des cibles en préversion. Les anciens paquets peuvent avoir d’autres exigences : suivez les notes de la version que vous téléchargez. Les builds macOS ont une signature ad hoc et les installateurs Windows ne sont pas signés : voir <a href="#verify-your-download">Vérifier le téléchargement</a>.</sub>
+<sub>Les installateurs incluent Pi, Node.js, npm et npx : inutile d’installer Pi ou Node.js, de cloner ce dépôt ou d’installer pnpm. La validation des versions couvre macOS Apple Silicon, Windows x64 et Linux x64, et les résultats vérifiés de chaque version déterminent les plateformes pour lesquelles elle est publiée. La validation Linux cible Ubuntu 24.04 ; les autres distributions ainsi que FUSE et l’intégration au bureau doivent être vérifiés séparément. Windows et Linux ARM64 sont des cibles en préversion. Les anciens paquets peuvent avoir d’autres exigences : suivez les notes de la version que vous téléchargez. Les builds macOS ont une signature ad hoc et les installateurs Windows ne sont pas signés : voir <a href="#verify-your-download">Vérifier le téléchargement</a>.</sub>
 
 **2 · Vérifier l’environnement.** Lancez Pi-Harness et vérifiez l’environnement dans la vue d’ensemble.
 

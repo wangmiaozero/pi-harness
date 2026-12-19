@@ -95,7 +95,7 @@ https://github.com/user-attachments/assets/98708766-f490-4506-a33f-f1376d41770f
 
 | | |
 | :-- | :-- |
-| **macOS** | Apple Silicon（`arm64`）または Intel（`x64`）用の `.dmg`。開いて Pi-Harness を「アプリケーション」にドラッグします |
+| **macOS** | Apple Silicon（`arm64`）用の `.dmg`。開いて Pi-Harness を「アプリケーション」にドラッグします |
 | **Windows** | x64 用 `.exe` インストーラー。実行してインストール先を選びます |
 | **Linux** | x64 用 `.AppImage`。実行可能にしてから開きます |
 
@@ -104,7 +104,7 @@ chmod +x "./Pi-Harness-VERSION.AppImage"   # VERSION をダウンロードした
 ./Pi-Harness-VERSION.AppImage
 ```
 
-<sub>インストーラーには Pi、Node.js、npm、npx が含まれています。Pi や Node.js のインストール、このリポジトリの clone、pnpm のインストールは不要です。リリースの検証は macOS Apple Silicon、macOS Intel、Windows x64、Linux x64 を対象とし、各リリースがどのプラットフォーム向けに提供されるかは検証結果によって決まります。Linux の検証は Ubuntu 24.04 を対象としており、ほかのディストリビューションや FUSE、デスクトップ統合は個別の確認が必要です。Windows と Linux の ARM64 はプレビュー対象です。古いパッケージは要件が異なる場合があるため、ダウンロードするバージョンの説明に従ってください。macOS 版は ad-hoc 署名、Windows インストーラーは未署名です。<a href="#verify-your-download">ダウンロードの検証</a>を参照してください。</sub>
+<sub>インストーラーには Pi、Node.js、npm、npx が含まれています。Pi や Node.js のインストール、このリポジトリの clone、pnpm のインストールは不要です。リリースの検証は macOS Apple Silicon、Windows x64、Linux x64 を対象とし、各リリースがどのプラットフォーム向けに提供されるかは検証結果によって決まります。Linux の検証は Ubuntu 24.04 を対象としており、ほかのディストリビューションや FUSE、デスクトップ統合は個別の確認が必要です。Windows と Linux の ARM64 はプレビュー対象です。古いパッケージは要件が異なる場合があるため、ダウンロードするバージョンの説明に従ってください。macOS 版は ad-hoc 署名、Windows インストーラーは未署名です。<a href="#verify-your-download">ダウンロードの検証</a>を参照してください。</sub>
 
 **2 · 環境を確認。** Pi-Harness を起動し、概要で環境を確認します。
 

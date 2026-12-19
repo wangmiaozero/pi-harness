@@ -17,10 +17,7 @@ test('verifies, cancels, resumes and manually upgrades a real installed package 
   workspaceRoot,
   testUserData
 }) => {
-  // The full flow (throttled download, 25s Squirrel probe, a real restart with
-  // full startup health checks and two persisted turns) exceeds three minutes
-  // on the slowest runner (macos-15-intel). Give it generous room instead of
-  // flaking near the deadline.
+  // Includes a throttled download, a Squirrel probe, restart and startup health checks.
   test.setTimeout(420_000)
   const nextExecutable = process.env.PI_HARNESS_UPDATE_TEST_NEW_EXECUTABLE
   test.skip(!nextExecutable, 'Native old/new packages are supplied by release:test-upgrade')

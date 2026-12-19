@@ -95,7 +95,7 @@ https://github.com/user-attachments/assets/98708766-f490-4506-a33f-f1376d41770f
 
 | | |
 | :-- | :-- |
-| **macOS** | Apple Silicon(`arm64`) 또는 Intel(`x64`)용 `.dmg`. 열고 Pi-Harness를 응용 프로그램 폴더로 드래그합니다 |
+| **macOS** | Apple Silicon(`arm64`)용 `.dmg`. 열고 Pi-Harness를 응용 프로그램 폴더로 드래그합니다 |
 | **Windows** | x64 `.exe` 설치 프로그램. 실행하고 설치 디렉터리를 선택합니다 |
 | **Linux** | x64 `.AppImage`. 실행 권한을 준 뒤 엽니다 |
 
@@ -104,7 +104,7 @@ chmod +x "./Pi-Harness-VERSION.AppImage"   # VERSION을 다운로드한 버전�
 ./Pi-Harness-VERSION.AppImage
 ```
 
-<sub>설치 파일에는 Pi, Node.js, npm, npx가 포함되어 있어 Pi나 Node.js를 설치하거나 이 저장소를 복제하거나 pnpm을 설치할 필요가 없습니다. 릴리스 검증은 macOS Apple Silicon, macOS Intel, Windows x64, Linux x64를 대상으로 하며, 각 릴리스가 제공되는 플랫폼은 검증 결과에 따라 정해집니다. Linux 검증은 Ubuntu 24.04를 기준으로 하며, 다른 배포판과 FUSE 또는 데스크톱 통합은 별도 확인이 필요합니다. Windows와 Linux ARM64는 미리보기 대상입니다. 이전 패키지는 요구 사항이 다를 수 있으니 다운로드한 버전의 안내를 따르세요. macOS 빌드는 ad-hoc 서명되고 Windows 설치 프로그램은 서명되지 않았습니다. <a href="#verify-your-download">다운로드 확인</a>을 참고하세요.</sub>
+<sub>설치 파일에는 Pi, Node.js, npm, npx가 포함되어 있어 Pi나 Node.js를 설치하거나 이 저장소를 복제하거나 pnpm을 설치할 필요가 없습니다. 릴리스 검증은 macOS Apple Silicon, Windows x64, Linux x64를 대상으로 하며, 각 릴리스가 제공되는 플랫폼은 검증 결과에 따라 정해집니다. Linux 검증은 Ubuntu 24.04를 기준으로 하며, 다른 배포판과 FUSE 또는 데스크톱 통합은 별도 확인이 필요합니다. Windows와 Linux ARM64는 미리보기 대상입니다. 이전 패키지는 요구 사항이 다를 수 있으니 다운로드한 버전의 안내를 따르세요. macOS 빌드는 ad-hoc 서명되고 Windows 설치 프로그램은 서명되지 않았습니다. <a href="#verify-your-download">다운로드 확인</a>을 참고하세요.</sub>
 
 **2 · 환경 확인.** Pi-Harness를 실행하고 개요에서 환경을 확인합니다.
 

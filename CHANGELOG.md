@@ -2,6 +2,34 @@
 
 Release notes describe user-visible additions and fixes.
 
+## 2.4.40 — 2026-12-19
+
+Starting with v2.4.40, Pi-Harness for macOS requires Apple silicon. Intel Macs are no longer supported.
+
+If your current version cannot verify the update, download the installer for your platform from [GitHub Releases](https://github.com/wangmiaozero/pi-harness/releases), verify the download and install it manually.
+
+### Added
+
+#### Themes
+
+- Pick from twelve origami birds in Paper Birds and customize their size, paper texture and surroundings.
+- Spring of the Goat and Snowy Spring Festival welcome you with a New Year greeting as the doors open. In Snowy Spring Festival, write your own couplets, preview the lettering and adjust the snow, lanterns and fireworks separately.
+- Choose a New Year theme at launch in February 2027. Both themes download in the background starting in January. The Christmas theme is offered each year from December 18 through 31 unless it is already active.
+
+### Fixed
+
+#### Conversations
+
+- The message box shows the model and reasoning level only once, leaving the shortcut hints and usage counts below it.
+
+#### Images
+
+- Image requests now use the proxy configured for the provider. Chat and Image Studio display image errors in your selected language.
+
+#### macOS
+
+- When the required downloads are cached, you can build the DMG and ZIP on Apple silicon even if GitHub is unreachable.
+
 ## 2.4.39 — 2026-12-19
 
 ### Added

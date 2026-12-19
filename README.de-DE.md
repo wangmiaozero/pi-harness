@@ -95,7 +95,7 @@ https://github.com/user-attachments/assets/98708766-f490-4506-a33f-f1376d41770f
 
 | | |
 | :-- | :-- |
-| **macOS** | Die `.dmg` für Apple Silicon (`arm64`) oder Intel (`x64`). Öffnen und Pi-Harness in den Ordner „Programme“ ziehen |
+| **macOS** | Die `.dmg` für Apple Silicon (`arm64`). Öffnen und Pi-Harness in den Ordner „Programme“ ziehen |
 | **Windows** | Der x64-Installer `.exe`. Ausführen und ein Installationsverzeichnis wählen |
 | **Linux** | Das x64-`.AppImage`. Ausführbar machen und dann öffnen |
 
@@ -104,7 +104,7 @@ chmod +x "./Pi-Harness-VERSION.AppImage"   # VERSION durch die heruntergeladene 
 ./Pi-Harness-VERSION.AppImage
 ```
 
-<sub>Die Installer enthalten Pi, Node.js, npm und npx: Du musst weder Pi noch Node.js installieren, dieses Repository klonen oder pnpm installieren. Die Release-Validierung umfasst macOS Apple Silicon, macOS Intel, Windows x64 und Linux x64; die geprüften Ergebnisse jedes Releases entscheiden, für welche Plattformen es erscheint. Die Linux-Validierung zielt auf Ubuntu 24.04; andere Distributionen sowie FUSE und Desktop-Integration erfordern eigene Prüfungen. Windows und Linux ARM64 sind Vorschauziele. Ältere Pakete können andere Anforderungen haben, beachte daher die Hinweise zur heruntergeladenen Version. macOS-Builds sind ad hoc signiert, Windows-Installer sind unsigniert: siehe <a href="#verify-your-download">Download prüfen</a>.</sub>
+<sub>Die Installer enthalten Pi, Node.js, npm und npx: Du musst weder Pi noch Node.js installieren, dieses Repository klonen oder pnpm installieren. Die Release-Validierung umfasst macOS Apple Silicon, Windows x64 und Linux x64; die geprüften Ergebnisse jedes Releases entscheiden, für welche Plattformen es erscheint. Die Linux-Validierung zielt auf Ubuntu 24.04; andere Distributionen sowie FUSE und Desktop-Integration erfordern eigene Prüfungen. Windows und Linux ARM64 sind Vorschauziele. Ältere Pakete können andere Anforderungen haben, beachte daher die Hinweise zur heruntergeladenen Version. macOS-Builds sind ad hoc signiert, Windows-Installer sind unsigniert: siehe <a href="#verify-your-download">Download prüfen</a>.</sub>
 
 **2 · Umgebung prüfen.** Starte Pi-Harness und prüfe die Umgebung in der Übersicht.
 

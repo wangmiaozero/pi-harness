@@ -2,6 +2,7 @@ import path from 'node:path'
 import { assessNodeSecurity } from '../../src/shared/runtime/node-security-policy.mjs'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
+import electronChecksums from 'electron/checksums.json' with { type: 'json' }
 
 export default async function beforePack(context) {
   if (
@@ -9,6 +10,9 @@ export default async function beforePack(context) {
     !process.versions.node.startsWith('24.')
   )
     throw new Error('Packaging requires security-patched Node 24 LTS')
+  // Use the same SHA-256 manifest as Electron's installer. Without it, @electron/get
+  // fetches SHASUMS256.txt from the network even when the ZIP is already cached.
+  context.packager.config.electronDownload ??= { checksums: electronChecksums }
   const resources = context.packager.config.extraResources ?? []
   context.packager.config.extraResources = resources.filter((entry) =>
     typeof entry === 'string'
@@ -21,6 +25,8 @@ export default async function beforePack(context) {
   })
   const arch = { 1: 'x64', 3: 'arm64' }[context.arch]
   if (!arch) throw new Error('Only official x64 and arm64 runtime distributions can be packaged')
+  if (context.electronPlatformName === 'darwin' && arch !== 'arm64')
+    throw new Error('macOS packaging requires Apple silicon (arm64)')
   const args = [
     path.join(context.packager.projectDir, 'scripts/runtime/prepare-runtime.mjs'),
     `--platform=${context.electronPlatformName}`,

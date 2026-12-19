@@ -10,12 +10,13 @@ const builder = createRequire(require.resolve('electron-builder'))
 export const yaml = builder('js-yaml')
 import {
   assetNames,
+  previewPlatforms,
   releasePlatforms,
   releaseVariants
 } from '../../src/main/updater/security/manifest.mjs'
 export { assetNames }
 export const platforms = releasePlatforms
-export const experimentalPlatforms = ['win32-arm64', 'linux-arm64']
+export const experimentalPlatforms = previewPlatforms
 export const variants = releaseVariants
 export const channel = process.env.PI_HARNESS_RELEASE_CHANNEL ?? 'community'
 if (!['community', 'verified'].includes(channel)) throw new Error('Unknown release channel')
