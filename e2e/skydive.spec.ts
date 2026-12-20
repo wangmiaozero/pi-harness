@@ -207,18 +207,29 @@ test('SkyDive answers a prompt about a shared window using a local vision model'
         value: async () => [{ id: 'window:123:0', name: 'Mock window', thumbnail }]
       })
       Object.defineProperty(systemPreferences, 'getMediaAccessStatus', { value: () => 'granted' })
+      // Exercise the display control picker on macOS without requesting accessibility access.
+      if (process.platform === 'darwin') {
+        Object.defineProperty(systemPreferences, 'isTrustedAccessibilityClient', {
+          value: () => true
+        })
+      }
     })
     await page.locator('a[href="#/workspace"]').click()
     const opened = electronApp.waitForEvent('window')
     await page.getByTestId('skydive-trigger').filter({ visible: true }).click()
     const bar = await opened
     await bar.getByTestId('sky-capsule').locator('.title').click()
-    const model = bar.locator('select').first()
+    const model = bar.getByRole('combobox', { name: /^(模型|Model)$/ })
     await model.focus()
     await model.selectOption('fixture/fixture')
-    await bar.getByRole('button', { name: /共享屏幕|Share screen/ }).click()
-    await bar.locator('.picker select').selectOption('window:123:0')
-    await bar.locator('.picker .primary').click()
+    const share = /^(共享屏幕|Share screen)$/
+    await bar.getByRole('button', { name: share }).click()
+    const picker = bar.locator('.picker')
+    if (process.platform === 'darwin') await expect(picker.getByRole('combobox')).toHaveCount(2)
+    const source = picker.getByRole('combobox', { name: share })
+    await source.selectOption('window:123:0')
+    await expect(source).toHaveValue('window:123:0')
+    await picker.getByRole('button', { name: share }).click()
     await expect(bar.locator('.scroll > img')).toBeVisible()
     const input = bar.locator('.composer textarea')
     const native = await electronApp.browserWindow(bar)
