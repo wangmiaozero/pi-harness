@@ -2,8 +2,6 @@ export const NAV_ITEM_IDS = [
   'workspace',
   'git',
   'ai-sessions',
-  'images',
-  'media',
   'models',
   'skills',
   'settings'
@@ -35,8 +33,6 @@ export function normalizeNavOrder(value: unknown): NavItemId[] {
     if (seen.has(id)) continue
     // Older saved orders predate the history page. Add it beside Git rather than at the tail.
     if (id === 'ai-sessions' && next.includes('git')) next.splice(next.indexOf('git') + 1, 0, id)
-    else if (id === 'images' && next.includes('media')) next.splice(next.indexOf('media'), 0, id)
-    else if (id === 'media' && next.includes('images')) next.splice(next.indexOf('images') + 1, 0, id)
     else next.push(id)
   }
   return next

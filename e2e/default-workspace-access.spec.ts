@@ -45,12 +45,6 @@ test('restores existing managed scratch access before opening Workspace without 
   await page.locator('a[href="#/workspace"]').click()
   await expect(page.getByTestId('composer-editor')).toBeVisible()
   await page.getByTestId('workspace-toggle-files').click()
-  // The managed workspace is browsable without a conversation; the parent stays denied.
-  await expect(page.getByTestId('workspace-file-tree')).toBeVisible()
-  await expect(
-    page.getByTestId('workspace-file-tree').getByRole('button', {
-      name: 'scratch-marker.txt',
-      exact: true
-    })
-  ).toBeVisible()
+  await expect(page.getByTestId('workspace-file-tree')).toHaveCount(0)
+  await expect(page.getByText('scratch-marker.txt', { exact: true })).toHaveCount(0)
 })

@@ -11,7 +11,6 @@ import {
 import { APP_LANGUAGES } from '../constants/language'
 import { MASCOT_STYLES } from '../constants/mascot'
 import { normalizeNavOrder } from '../constants/navigation'
-import { normalizeMediaSettings } from '../media/settings'
 import { normalizeDesktopPetSettings } from '../pet/desktop'
 import { APP_THEMES } from '../constants/theme'
 import { APP_ICON_PREFERENCES } from '../constants/app-icon'
@@ -193,8 +192,7 @@ const appSettingsFields = {
   screenMotionEnabled: z.boolean(),
   composerFireEnabled: z.boolean(),
   desktopPet: z.unknown().transform((v) => normalizeDesktopPetSettings(v)),
-  navOrder: z.array(z.unknown()).max(32).transform(normalizeNavOrder),
-  media: z.unknown().transform((v) => normalizeMediaSettings(v))
+  navOrder: z.array(z.unknown()).max(32).transform(normalizeNavOrder)
 }
 
 export const appSettingsPatchSchema = z.object(appSettingsFields).partial().strict()

@@ -226,13 +226,13 @@ defineExpose({ closeActiveFile })
         </IconButton>
       </div>
     </header>
-    <template v-if="workspace.canBrowseFiles">
+    <template v-if="workspace.hasSessionWorkspace">
       <div
         v-if="panelMode === 'tree'"
         data-testid="workspace-file-tree"
         class="file-panel-tree min-h-0 flex-1 overflow-auto"
       >
-        <FileExplorer :key="sessions.currentId ?? 'workspace'" />
+        <FileExplorer :key="sessions.currentId!" />
       </div>
       <RunChangesPreview v-else-if="panelMode === 'changes' && workspace.changePreview" />
       <div
@@ -242,7 +242,7 @@ defineExpose({ closeActiveFile })
       >
         <WorkspaceTabs ref="fileTabs" scope="files" />
         <div class="min-h-0 flex-1 overflow-hidden">
-          <FileViewer :key="sessions.currentId ?? 'workspace'" />
+          <FileViewer :key="sessions.currentId!" />
         </div>
       </div>
     </template>

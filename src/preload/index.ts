@@ -82,7 +82,6 @@ const api: PiSwitchAPI = {
     voice: {
       get: () => invoke(IPC_INVOKE.voiceSettingsGet),
       save: (input) => invoke(IPC_INVOKE.voiceSettingsSave, input),
-      reset: () => invoke(IPC_INVOKE.voiceSettingsReset),
       prepare: (input) => invoke(IPC_INVOKE.voicePrepare, input ?? {}),
       start: (callId, offerSdp) =>
         invoke(IPC_INVOKE.voiceStart, { callId, ...(offerSdp ? { offerSdp } : {}) }),
@@ -262,28 +261,10 @@ const api: PiSwitchAPI = {
     setActive: (input, options) => invoke(IPC_INVOKE.modelSetActive, input, options ?? {}),
     getActive: () => invoke(IPC_INVOKE.modelGetActive),
     setVisibility: (entries) => invoke(IPC_INVOKE.modelSetVisibility, entries),
-    setCapabilities: (ids, patch) => invoke(IPC_INVOKE.modelSetCapabilities, { ids, patch }),
     fastMode: () => invoke(IPC_INVOKE.modelFastMode),
     setFastMode: (enabled) => invoke(IPC_INVOKE.modelSetFastMode, enabled),
     invokeImage: (input) => invoke(IPC_INVOKE.modelInvokeImage, input),
-    cancelImage: (requestId) => invoke(IPC_INVOKE.modelCancelImage, requestId),
-    saveImage: (input) => invoke(IPC_INVOKE.mediaSaveImage, input)
-  },
-  media: {
-    listProjects: () => invoke(IPC_INVOKE.mediaListProjects),
-    addProject: (root) => invoke(IPC_INVOKE.mediaAddProject, { root }),
-    removeProject: (root) => invoke(IPC_INVOKE.mediaRemoveProject, { root })
-  },
-  video: {
-    generate: (input) => invoke(IPC_INVOKE.videoGenerate, input),
-    query: (operationId) => invoke(IPC_INVOKE.videoQuery, { operationId }),
-    list: (limit) => invoke(IPC_INVOKE.videoList, limit === undefined ? {} : { limit }),
-    cancel: (requestId) => invoke(IPC_INVOKE.videoCancel, requestId),
-    saveTurnImage: (input) => invoke(IPC_INVOKE.videoSaveTurnImage, input)
-  },
-  promptStudio: {
-    generate: (input) => invoke(IPC_INVOKE.promptStudioGenerate, input),
-    adjust: (input) => invoke(IPC_INVOKE.promptStudioAdjust, input)
+    cancelImage: (requestId) => invoke(IPC_INVOKE.modelCancelImage, requestId)
   },
   config: {
     read: () => invoke(IPC_INVOKE.configRead),
@@ -450,8 +431,8 @@ const api: PiSwitchAPI = {
     exportProject: (name, sessionIds, format) =>
       invoke(IPC_INVOKE.projectExport, { name, sessionIds, format }),
     viewFullHistory: (sessionId) => invoke(IPC_INVOKE.sessionViewHistory, sessionId),
-    contextMenu: (sessionId, isWorktree, isPinned, locale, canRename) =>
-      invoke(IPC_INVOKE.sessionContextMenu, { sessionId, isWorktree, isPinned, locale, canRename }),
+    contextMenu: (sessionId, isWorktree, isPinned, locale) =>
+      invoke(IPC_INVOKE.sessionContextMenu, { sessionId, isWorktree, isPinned, locale }),
     previewCleanup: (options) => invoke(IPC_INVOKE.sessionCleanupPreview, options),
     executeCleanup: (previewToken) => invoke(IPC_INVOKE.sessionCleanupExecute, { previewToken })
   },

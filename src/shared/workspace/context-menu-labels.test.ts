@@ -26,7 +26,6 @@ describe('session context menu labels', () => {
       open: '打开',
       edit: '编辑',
       rename: '重命名',
-      instructions: '指令',
       exportHtml: '导出 HTML',
       exportMarkdown: '导出 Markdown',
       reveal: '在 Finder 中显示',

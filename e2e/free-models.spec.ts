@@ -176,11 +176,13 @@ test('selects a keyless free model, runs a Pi tool and restores the original mod
     page.getByTestId('provider-row').filter({ hasText: 'Fixture Free Coder' })
   ).toHaveCount(0)
 
-  const executablePath = await electronApp.evaluate(() => process.execPath)
+  const child = electronApp.process()
+  const executablePath = child.spawnfile
+  const args = child.spawnargs.slice(1)
   await electronApp.close()
   const relaunched = await electron.launch({
     executablePath,
-    args: process.env.PI_HARNESS_E2E_EXECUTABLE ? [] : [path.resolve('out/main/index.js')],
+    args,
     env: {
       ...process.env,
       ELECTRON_RUN_AS_NODE: undefined,

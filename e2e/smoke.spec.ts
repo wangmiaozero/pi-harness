@@ -231,9 +231,8 @@ test.describe('Pi-Harness smoke', () => {
     await workspaceSidebar.dispatchEvent('dragleave')
     await expect(page.getByTestId('project-drop-overlay')).toHaveCount(0)
     await page.getByTestId('workspace-toggle-files').click()
-    // The managed default workspace is a real folder, so the tree lists it without a session.
-    await expect(page.getByTestId('workspace-files-unavailable')).toHaveCount(0)
-    await expect(page.getByTestId('workspace-file-tree')).toBeVisible()
+    await expect(page.getByTestId('workspace-files-unavailable')).toBeVisible()
+    await expect(page.getByTestId('workspace-files-unavailable').getByRole('button')).toHaveCount(0)
     if (process.env.PI_HARNESS_DESIGN_QA_DIR) {
       await page.screenshot({
         path: path.join(process.env.PI_HARNESS_DESIGN_QA_DIR, 'workspace-default.png')
@@ -409,8 +408,7 @@ test.describe('Pi-Harness smoke', () => {
     await expect(page.getByTestId('workspace-project-0')).toContainText('explicit-project')
     await expect(page.getByTestId('workspace-draft-session')).toBeVisible()
     await page.getByTestId('workspace-toggle-files').click()
-    await expect(page.getByTestId('workspace-files-unavailable')).toHaveCount(0)
-    await expect(page.getByTestId('workspace-file-tree')).toBeVisible()
+    await expect(page.getByTestId('workspace-files-unavailable')).toBeVisible()
     // The imported project shows up in the workspace-wide Git view without a session.
     await openOverflowPage(page, 'git')
     await expect(page.getByTestId('git-repository-sidebar')).toContainText('explicit-project')
@@ -521,22 +519,6 @@ test.describe('Pi-Harness smoke', () => {
     await expect(tree.getByTestId(`session-row-${sessionB}`)).toBeVisible()
     await expect(tree.getByTestId(`session-row-${sessionC}`)).toBeVisible()
     await expect(page.getByTestId('workspace-new-session')).toBeEnabled()
-
-    // Clicking a project opens one of its conversations instead of starting a new one.
-    await page.getByTestId('workspace-project-1').click()
-    await expect
-      .poll(() =>
-        page.evaluate(
-          () => JSON.parse(localStorage.getItem('pi-harness.workspace.v1') ?? '{}').activeTabId
-        )
-      )
-      .toBe(`chat:${sessionB}`)
-    // The new conversation stays under the project it was started for.
-    await expect(
-      tree.locator(
-        '[data-testid="workspace-project-group-1"] [data-testid^="workspace-project-draft-session-"]'
-      )
-    ).toHaveCount(0)
 
     const projectE = path.join(workspaceRoot, 'import-e')
     fs.mkdirSync(projectE, { recursive: true })
@@ -698,10 +680,6 @@ test.describe('Pi-Harness smoke', () => {
     await expect(
       page.getByTestId('workspace-session-tree').getByTestId(/^workspace-project-group-/)
     ).toHaveCount(1)
-    await expect(page.getByTestId('workspace-project-draft-session-0')).toBeVisible()
-    // Opening a different project drops an untouched new conversation from the list.
-    await sessionRow.click()
-    await expect(page.getByTestId('workspace-project-draft-session-0')).toHaveCount(0)
 
     await electronApp.evaluate(({ Menu }) => {
       Menu.buildFromTemplate = ((template: Electron.MenuItemConstructorOptions[]) =>

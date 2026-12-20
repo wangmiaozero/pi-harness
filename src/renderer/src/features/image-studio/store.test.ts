@@ -59,9 +59,6 @@ describe('image generation and version navigation', () => {
     const root = { ...parent, id: 'first' }
     vi.spyOn(library, 'readImageLibrary').mockResolvedValue([root, parent])
     vi.spyOn(library, 'removeStudioImage').mockResolvedValue(undefined)
-    const saveImage = vi
-      .fn<PiSwitchAPI['models']['saveImage']>()
-      .mockRejectedValue(new Error('Disk full'))
     const write = vi.spyOn(library, 'writeStudioImage').mockResolvedValue('third')
     let respond!: (result: ImageModelResult) => void
     const response = new Promise<ImageModelResult>((resolve) => {
@@ -69,7 +66,6 @@ describe('image generation and version navigation', () => {
     })
     window.piSwitch = {
       models: {
-        saveImage,
         invokeImage: vi.fn<PiSwitchAPI['models']['invokeImage']>().mockReturnValue(response)
       }
     } as unknown as PiSwitchAPI
@@ -82,13 +78,6 @@ describe('image generation and version navigation', () => {
     await studio.remove(parent.id)
     respond({ mimeType: 'image/png', base64: 'TQ==', revisedPrompt: null })
     const work = await request
-    expect(saveImage).toHaveBeenCalledWith({
-      scope: 'session',
-      name: parent.modelId,
-      mimeType: 'image/png',
-      base64: 'TQ=='
-    })
-    expect(studio.error).toContain('Disk full')
     expect(write).toHaveBeenCalledWith(
       expect.objectContaining({ parentId: 'second', rootId: 'first' })
     )

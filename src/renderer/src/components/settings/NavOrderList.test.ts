@@ -20,10 +20,8 @@ it('uses translated navigation names for every supported language and preserves 
     expect(wrapper.emitted('update:modelValue')?.[0]?.[0]).toEqual([
       'workspace',
       'git',
-      'images',
-      'ai-sessions',
-      'media',
       'models',
+      'ai-sessions',
       'skills',
       'settings'
     ])

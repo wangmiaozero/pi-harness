@@ -285,19 +285,14 @@ async function focusComposer(owner: Element | null = document.activeElement) {
 async function startNewSession() {
   if (initializingWorkspace.value) return
   const focusOwner = document.activeElement
-  let draft: Promise<boolean> | null = null
   if (!workspace.canChat) {
     await workspace.ensureDefaultWorkspace(t('workspace.defaultWorkspace'))
   } else if (sessions.currentId) {
-    // Snapshot the conversation's folders before the selection moves: the new
-    // chat has to open in the same project, and the previous transcript must
-    // not stay on screen while the workspace sync runs.
-    draft = workspace.startDraftFromActiveWorkspace()
+    await workspace.startDraftFromActiveWorkspace()
   }
   sessions.selectSession(null)
   workspace.ensureChatTab('new', t('workspace.newSession'))
   void focusComposer(focusOwner)
-  if (draft) await draft
 }
 
 function openProject() {

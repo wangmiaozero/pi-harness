@@ -27,7 +27,6 @@ export const IPC_INVOKE = {
   agentSettingsMcpRemove: invoke('agent-settings:mcp:remove'),
   voiceSettingsGet: invoke('voice:settings:get'),
   voiceSettingsSave: invoke('voice:settings:save'),
-  voiceSettingsReset: invoke('voice:settings:reset'),
   mcpScan: invoke('agent-settings:mcp:scan'),
   mcpMarket: invoke('agent-settings:mcp:market'),
   mcpCatalogInstall: invoke('agent-settings:mcp:catalog-install'),
@@ -167,30 +166,10 @@ export const IPC_INVOKE = {
   modelSetActive: invoke('models:set-active'),
   modelGetActive: invoke('models:get-active'),
   modelSetVisibility: invoke('models:set-visibility'),
-  modelSetCapabilities: invoke('models:set-capabilities'),
   modelFastMode: invoke('models:fast-mode'),
   modelSetFastMode: invoke('models:set-fast-mode'),
   modelInvokeImage: invoke('models:invoke-image'),
   modelCancelImage: invoke('models:cancel-image'),
-
-  // generated media output (image scope/project folder resolution)
-  mediaSaveImage: invoke('media:save-image'),
-  // media-only project folders (separate from Home's imported projects)
-  mediaListProjects: invoke('media:list-projects'),
-  mediaAddProject: invoke('media:add-project'),
-  mediaRemoveProject: invoke('media:remove-project'),
-
-  // video generation (async tasks; create POST is never retried)
-  videoGenerate: invoke('video:generate'),
-  videoQuery: invoke('video:query'),
-  videoList: invoke('video:list'),
-  videoCancel: invoke('video:cancel'),
-  /** Reference-image cache for a finished turn (files under user data). */
-  videoSaveTurnImage: invoke('video:save-turn-image'),
-
-  // prompt studio (one paid chat completion per request)
-  promptStudioGenerate: invoke('prompt-studio:generate'),
-  promptStudioAdjust: invoke('prompt-studio:adjust'),
 
   // config (Pi native config service)
   configRead: invoke('config:read'),

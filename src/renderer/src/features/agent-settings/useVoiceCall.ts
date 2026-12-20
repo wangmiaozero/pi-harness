@@ -38,9 +38,6 @@ export function createVoiceCall(devices?: () => { input: string; output: string 
   async function loadSettings() {
     settings.value = await getApi().agentSettings.voice.get()
   }
-  async function resetSettings() {
-    return (settings.value = await getApi().agentSettings.voice.reset())
-  }
   let callId: string | null = null,
     generation = 0,
     stream: MediaStream | null = null,
@@ -386,7 +383,6 @@ export function createVoiceCall(devices?: () => { input: string; output: string 
     stop,
     toggleMute,
     loadSettings,
-    resetSettings,
     review,
     resumeAudio,
     dismiss,

@@ -11,8 +11,7 @@ const mocks = vi.hoisted(() => ({
   pair: vi.fn(),
   audio: vi.fn(),
   mute: vi.fn(),
-  get: vi.fn(),
-  reset: vi.fn()
+  get: vi.fn()
 }))
 vi.mock('electron', () => ({ app: { getPath: () => '/fixture', once: vi.fn() } }))
 vi.mock('../agent-settings/preferences-service', () => ({
@@ -40,7 +39,6 @@ vi.mock('../agent-settings/voice-service', () => ({
     audio = mocks.audio
     mute = mocks.mute
     settings = mocks.get
-    reset = mocks.reset
   }
 }))
 import { registerAgentSettingsIpc } from './register-agent-settings'
@@ -103,12 +101,6 @@ describe('agent settings IPC', () => {
     await expect(invoke(IPC_INVOKE.voiceMute, { callId: 'wrong', muted: true })).rejects.toThrow(
       'Invalid'
     )
-    await expect(invoke(IPC_INVOKE.voiceSettingsReset, { adapter: 'doubao-realtime' })).rejects.toThrow(
-      'Invalid'
-    )
-    await expect(invoke(IPC_INVOKE.voiceSettingsReset, undefined, 'extra')).rejects.toThrow(
-      'Invalid'
-    )
     await expect(
       invoke(IPC_INVOKE.remoteHostsPair, {
         label: 'Host',
@@ -163,13 +155,10 @@ describe('agent settings IPC', () => {
       callId: '00000000-0000-4000-8000-000000000000',
       muted: false
     })
-    await invoke(IPC_INVOKE.voiceSettingsReset)
     expect(mocks.ai).toHaveBeenCalledOnce()
     expect(mocks.instructions).toHaveBeenCalledWith({})
     expect(mocks.mcp).toHaveBeenCalledWith({ root: '/project' })
     expect(mocks.pair).toHaveBeenCalledWith(input)
     expect(mocks.mute).toHaveBeenCalledWith('00000000-0000-4000-8000-000000000000', false)
-    expect(mocks.reset).toHaveBeenCalledOnce()
-    expect(mocks.reset).toHaveBeenCalledWith()
   })
 })

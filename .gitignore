@@ -81,6 +81,3 @@ e2e/.auth/
 
 # Agents documentation
 AGENTS.md
-
-# Local debug captures
-build/__tb.png

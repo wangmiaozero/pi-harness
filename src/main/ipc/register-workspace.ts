@@ -451,11 +451,7 @@ export function registerWorkspaceIpc(
       if (!parsed.success)
         throw new ValidationError('Invalid menu', { issues: parsed.error.issues })
       const win = BrowserWindow.fromWebContents(e.sender)
-      return showSessionMenu(
-        win,
-        parsed.data.locale ?? 'en-US',
-        parsed.data.canRename !== false
-      )
+      return showSessionMenu(win, parsed.data.locale ?? 'en-US')
     })
   )
 
@@ -748,8 +744,7 @@ export function registerWorkspaceIpc(
 
 function showSessionMenu(
   win: BrowserWindow | null,
-  locale: 'zh-CN' | 'en-US',
-  canRename: boolean
+  locale: 'zh-CN' | 'en-US'
 ): Promise<SessionContextAction | null> {
   return new Promise((resolve) => {
     const labels = getSessionContextMenuLabels(locale, process.platform)
@@ -759,11 +754,10 @@ function showSessionMenu(
       settled = true
       resolve(action)
     }
-    const items: Electron.MenuItemConstructorOptions[] = []
-    if (canRename) {
-      items.push({ id: 'rename', label: labels.rename, click: () => finish('rename') })
-    }
-    items.push({ id: 'delete', label: labels.delete, click: () => finish('delete') })
+    const items: Electron.MenuItemConstructorOptions[] = [
+      { id: 'rename', label: labels.rename, click: () => finish('rename') },
+      { id: 'delete', label: labels.delete, click: () => finish('delete') }
+    ]
     const menu = Menu.buildFromTemplate(items)
     menu.popup({
       window: win ?? undefined,
@@ -818,11 +812,6 @@ function showProjectMenu(
       { id: 'open', label: labels.open, click: () => finish('open') },
       { id: 'edit', label: labels.edit, click: () => finish('edit') },
       { id: 'rename', label: labels.rename, click: () => finish('rename') },
-      {
-        id: 'instructions',
-        label: labels.instructions,
-        click: () => finish('instructions')
-      },
       { id: 'archive-chats', label: labels.archiveChats, click: () => finish('archive-chats') },
       {
         id: 'create-worktree',

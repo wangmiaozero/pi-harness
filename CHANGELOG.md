@@ -212,11 +212,6 @@ If your current version cannot verify the update, download the installer for you
 
 ### Added
 
-#### Files
-
-- Browse the project files panel without having to select a conversation first.
-- Hover over or focus any file or folder in the files panel to copy its absolute path.
-
 #### Themes
 
 - Try the Christmas Night theme with falling snow, lights, snowmen, snowplows, and clickable gifts with festive wishes.

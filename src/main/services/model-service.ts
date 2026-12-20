@@ -4,22 +4,13 @@
 
 import type { ActiveModel, ModelDefinition, ModelVisibilityUpdate } from '@shared/types/domain'
 import type { ModelForm } from '@shared/schemas/domain'
-import {
-  modelCapabilitiesPatchSchema,
-  modelFormSchema,
-  setActiveModelSchema
-} from '@shared/schemas/domain'
+import { modelFormSchema, setActiveModelSchema } from '@shared/schemas/domain'
 import type { JsonStore } from '../services/storage'
-import type { AppMetadata, ModelMeta } from '../services/metadata-store'
+import type { AppMetadata } from '../services/metadata-store'
 import { modelMetaKey } from '../services/metadata-store'
 import { NotFoundError, ValidationError } from '../services/errors'
 import type { PiConfigService, WriteOptions } from '../pi/config-service'
-import {
-  applyVideoFormToPiModel,
-  domainModelToPi,
-  modelToDomain,
-  providerProtocolFromPi
-} from '../pi/adapter'
+import { domainModelToPi, modelToDomain, providerProtocolFromPi } from '../pi/adapter'
 import type { PiModelConfig, PiModelsConfig } from '@shared/types/pi'
 import { PI_THINKING_LEVELS } from '@shared/constants/index'
 import {
@@ -212,7 +203,13 @@ export class ModelService {
       ...prevMeta,
       displayName: form.displayName,
       enabled: form.enabled,
-      ...mergeMediaMeta(prevMeta, form),
+      capabilities: {
+        text: true,
+        vision: form.vision,
+        tools: form.tools,
+        reasoning: form.reasoning,
+        streaming: form.streaming
+      },
       updatedAt: Date.now(),
       createdAt: prevMeta?.createdAt ?? Date.now()
     }
@@ -306,138 +303,6 @@ export class ModelService {
     return this.list()
   }
 
-  /**
-   * Applies one capability patch to many models at once. Vision also rewrites
-   * Pi's `input` modes so the model picker and the runtime agree; every other
-   * capability is Pi-Harness metadata only.
-   */
-  async setCapabilities(ids: string[], rawPatch: unknown): Promise<ModelDefinition[]> {
-    const patch = modelCapabilitiesPatchSchema.safeParse(rawPatch)
-    if (!patch.success) throw new ValidationError('Invalid capability patch')
-    const known = new Set((await this.list()).map((model) => model.id))
-    const unknown = ids.find((id) => !known.has(id))
-    if (unknown) throw new NotFoundError(`Model not found: ${unknown}`)
-
-    const targets = new Set(ids)
-    const next = patch.data
-    if (next.vision !== undefined) {
-      await this.config.patchModels(
-        (models) => {
-          const providers = { ...models.providers }
-          for (const [key, provider] of Object.entries(providers)) {
-            let touched = false
-            const entries = (provider.models ?? []).map((model) => {
-              if (!targets.has(`${key}::${model.id}`)) return model
-              touched = true
-              const input: PiModelConfig['input'] = next.vision
-                ? ['text', 'image']
-                : ['text']
-              return { ...model, input }
-            })
-            if (touched) providers[key] = { ...provider, models: entries }
-          }
-          return { ...models, providers }
-        },
-        { reason: `batch set vision for ${ids.length} model(s)` }
-      )
-    }
-
-    // Video routing lives on the model's own models.json entry, so a batch that
-    // flips the capability also writes there instead of only to the metadata
-    // mirror. `i2v` follows the model's current value when the patch omits it.
-    if (next.video !== undefined || next.videoProtocol !== undefined || next.timeoutMs !== undefined) {
-      await this.config.patchModels(
-        (models) => {
-          const providers = { ...models.providers }
-          for (const [key, provider] of Object.entries(providers)) {
-            let touched = false
-            const entries = (provider.models ?? []).map((model) => {
-              if (!targets.has(`${key}::${model.id}`)) return model
-              touched = true
-              const current = (model.video ?? {}) as { t2v?: boolean; i2v?: boolean }
-              const media: NonNullable<ModelForm['media']> = {}
-              if (next.video !== undefined) {
-                media.video = next.video
-                  ? { t2v: next.video.t2v, i2v: next.video.i2v ?? current.i2v === true }
-                  : null
-              }
-              if (next.videoProtocol !== undefined) media.protocol = next.videoProtocol
-              if (next.timeoutMs !== undefined) media.timeoutMs = next.timeoutMs
-              return applyVideoFormToPiModel(model, media)
-            })
-            if (touched) providers[key] = { ...provider, models: entries }
-          }
-          return { ...models, providers }
-        },
-        { reason: `batch set video routing for ${ids.length} model(s)` }
-      )
-    }
-
-    const now = Date.now()
-    await this.metadata.mutate({
-      apply: (meta) => {
-        const models = { ...meta.models }
-        for (const id of ids) {
-          const [providerKey, ...rest] = id.split('::')
-          const key = modelMetaKey(providerKey!, rest.join('::'))
-          const prev = models[key]
-          const capabilities = { ...(prev?.capabilities ?? {}) }
-          if (next.vision !== undefined) capabilities.vision = next.vision
-          if (next.tools !== undefined) capabilities.tools = next.tools
-          if (next.reasoning !== undefined) capabilities.reasoning = next.reasoning
-          if (next.streaming !== undefined) capabilities.streaming = next.streaming
-          if (next.image !== undefined) capabilities.image = next.image
-          if (next.video !== undefined) {
-            capabilities.video = next.video
-              ? { t2v: next.video.t2v, i2v: next.video.i2v ?? prev?.capabilities?.video?.i2v === true }
-              : undefined
-          }
-
-          // Turning video off drops the routing too, so no orphan protocol
-          // survives a model that no longer generates video. A timeout set by
-          // the same batch survives, because image models use it as well.
-          const clearsVideo = next.video === null
-          const routingChanged = next.videoProtocol !== undefined
-          const timeoutChanged = next.timeoutMs !== undefined
-          // Clearing video drops its routing, but a media timeout is shared with
-          // image models, so it survives on its own.
-          const keptTimeout = prev?.media?.timeoutMs
-          let media = clearsVideo
-            ? keptTimeout === undefined
-              ? undefined
-              : { timeoutMs: keptTimeout }
-            : prev?.media
-          if (media || routingChanged || timeoutChanged || capabilities.video) {
-            const routing = { ...(media ?? {}) }
-            // Older builds stored a separate request format; the protocol now
-            // decides the shape, so the stale key is dropped instead of kept.
-            delete (routing as { parameterFormat?: unknown }).parameterFormat
-            if (next.videoProtocol !== undefined) {
-              routing.protocol = next.videoProtocol ?? undefined
-            }
-            if (timeoutChanged) {
-              if (next.timeoutMs === null || next.timeoutMs === undefined)
-                delete routing.timeoutMs
-              else routing.timeoutMs = next.timeoutMs
-            }
-            media = Object.keys(routing).length ? routing : undefined
-          }
-
-          models[key] = {
-            ...prev,
-            capabilities,
-            ...(media ? { media } : {}),
-            createdAt: prev?.createdAt ?? now,
-            updatedAt: now
-          }
-          if (!media) delete models[key]!.media
-        }
-        return { ...meta, models }
-      }
-    })
-    return this.list()
-  }
-
   async getActive(): Promise<ActiveModel> {
     return this.config.getActiveModel()
   }
@@ -475,77 +340,25 @@ export class ModelService {
     form: ModelForm
   ): Promise<void> {
     const meta = await this.metadata.read()
-    const key = modelMetaKey(providerKey, modelId)
-    const prevMeta = meta.models[key]
     const now = Date.now()
     await this.metadata.write({
       ...meta,
       models: {
         ...meta.models,
-        [key]: {
-          ...prevMeta,
+        [modelMetaKey(providerKey, modelId)]: {
           displayName: form.displayName,
           enabled: form.enabled,
-          ...mergeMediaMeta(prevMeta, form),
-          createdAt: prevMeta?.createdAt ?? now,
+          capabilities: {
+            text: true,
+            vision: form.vision,
+            tools: form.tools,
+            reasoning: form.reasoning,
+            streaming: form.streaming
+          },
+          createdAt: now,
           updatedAt: now
         }
       }
     })
-  }
-}
-
-/**
- * Preserve every capability the form does not control (a model may keep a
- * declared `image`/`video` flag, and older metadata may hold keys this build
- * does not know). Replacing the object used to silently drop media flags.
- */
-export function mergeMediaMeta(
-  prevMeta: ModelMeta | undefined,
-  form: ModelForm
-): Pick<ModelMeta, 'capabilities' | 'media'> {
-  const prevCapabilities = prevMeta?.capabilities ?? {}
-  const media = form.media
-  const capabilities: ModelMeta['capabilities'] = {
-    ...prevCapabilities,
-    text: true,
-    vision: form.vision,
-    tools: form.tools,
-    reasoning: form.reasoning,
-    streaming: form.streaming
-  }
-  if (media?.image !== undefined) capabilities.image = media.image
-  if (media?.video !== undefined) capabilities.video = media.video ?? undefined
-
-  const prevMedia = prevMeta?.media
-  const nextMedia: ModelMeta['media'] = media
-    ? {
-        ...prevMedia,
-        ...(media.protocol !== undefined ? { protocol: media.protocol ?? undefined } : {}),
-        ...(media.timeoutMs !== undefined ? { timeoutMs: media.timeoutMs ?? undefined } : {}),
-        ...(media.maxPromptLength !== undefined
-          ? { maxPromptLength: media.maxPromptLength ?? undefined }
-          : {}),
-        ...(media.generationDefaults !== undefined
-          ? { generationDefaults: media.generationDefaults ?? undefined }
-          : {}),
-        ...(media.overrides !== undefined ? { overrides: media.overrides ?? undefined } : {}),
-        ...(media.customJson !== undefined
-          ? { customJson: media.customJson ?? undefined }
-          : {}),
-        ...(media.openaiReference !== undefined
-          ? { openaiReference: media.openaiReference ?? undefined }
-          : {}),
-        // models.json is the source of truth for video configuration; this
-        // mirror only keeps an older build's read path working.
-        ...(media.constraints !== undefined
-          ? { constraints: media.constraints ?? undefined }
-          : {})
-      }
-    : prevMedia
-
-  return {
-    capabilities,
-    ...(nextMedia ? { media: nextMedia } : {})
   }
 }

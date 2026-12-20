@@ -33,7 +33,6 @@ it.each(['[]', '["git","skills"]', 'not json'])(
     expect(wrapper.findAll('nav a').map((link) => link.attributes('href'))).toEqual([
       '/workspace',
       '/images',
-      '/media',
       '/models'
     ])
     expect(wrapper.findAll('nav a')[0]!.attributes('aria-label')).toBe('nav.home')

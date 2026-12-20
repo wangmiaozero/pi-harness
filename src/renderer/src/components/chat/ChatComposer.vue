@@ -45,7 +45,6 @@ import { useProvidersStore } from '@renderer/stores/providers'
 import { useSettingsStore } from '@renderer/stores/settings'
 import { useSkillsStore } from '@renderer/stores/skills'
 import type { SkillInfo } from '@shared/ipc/api-types'
-import type { FileTreeEntry } from '@shared/types/workspace'
 import { isToolPreset } from '@shared/workspace/tool-presets'
 import {
   isBase64ImageWithinLimits,
@@ -61,7 +60,6 @@ import {
   ChevronDown,
   ChevronUp,
   Clock3,
-  FileText,
   CircleOff,
   Hand,
   File as FileIcon,
@@ -69,7 +67,6 @@ import {
   ImagePlus,
   ListChecks,
   LoaderCircle,
-  MessageSquare,
   Minimize2,
   MoreHorizontal,
   Pencil,
@@ -77,7 +74,6 @@ import {
   Square,
   ShieldCheck,
   ShieldAlert,
-  Sparkles,
   SquareTerminal,
   Target,
   Trash2,
@@ -100,7 +96,6 @@ import {
   desktopChatCommands,
   findChatCommand,
   matchChatCommands,
-  mcpToolLabel,
   type ChatCommandOption
 } from './composer-commands'
 import { removeSkillMention } from './skill-invocation'
@@ -119,26 +114,6 @@ import {
   projectReferenceId,
   projectReferenceToken
 } from '@shared/workspace/project-reference'
-
-import {
-  enterReferenceDirectory,
-  findActiveChatReferenceMention,
-  findActiveReferenceMention,
-  joinReferencePath,
-  normalizeReferenceDirectory,
-  referenceChatOptions,
-  referenceMatchOptions,
-  referencePathOptions,
-  removeReferenceMention,
-  replaceReferenceMention,
-  splitReferenceQuery,
-  REFERENCE_SEARCH_MIN_LENGTH,
-  type ActiveReferenceMention,
-  type ReferenceChatOption,
-  type ReferenceOption,
-  type ReferencePathOption
-} from './composer-references'
-import type { ChatReference } from '@shared/workspace/chat-reference'
 
 interface ComposerImageModelTarget {
   providerKey: string
@@ -167,16 +142,9 @@ const PERMISSION_MODE_LABEL_KEYS: Record<string, string> = {
 
 /** Text pastes beyond this length are saved to the session temp directory. */
 const LARGE_PASTE_THRESHOLD = 8_000
-/** Prompt sent when the send button is pressed on an empty composer with history. */
-const CONTINUE_PROMPT = 'continue'
 
 const emit = defineEmits<{
-  send: [
-    imageModel: ComposerImageModelTarget | null,
-    mode?: AgentMode,
-    literal?: boolean,
-    promptOverride?: string
-  ]
+  send: [imageModel: ComposerImageModelTarget | null, mode?: AgentMode, literal?: boolean]
   queue: [mode: AgentMode]
   viewHistory: []
   abort: []
@@ -208,17 +176,6 @@ const pendingImageCount = computed(() => pendingImageReads.get(workspace.draftKe
 let closingAddMenuForImagePicker = false
 const modelSwitching = ref(false)
 const imageModelValue = ref<string | null>(null)
-const referenceMention = ref<ActiveReferenceMention | null>(null)
-const referenceIndex = ref(0)
-const chatReferenceMention = ref<ActiveReferenceMention | null>(null)
-const chatReferenceIndex = ref(0)
-const referenceEntries = ref<FileTreeEntry[]>([])
-const referenceEntriesPath = ref<string | null>(null)
-const referenceMatches = ref<ReferencePathOption[]>([])
-const referenceLoading = ref(false)
-let referenceEntryToken = 0
-let referenceSearchToken = 0
-let referenceSearchTimer: ReturnType<typeof setTimeout> | undefined
 const skillMention = ref<ActiveMention | null>(null)
 const mentionFilter = ref<MentionFilter>()
 type ReferenceDraft = typeof workspace.draftReferences
@@ -344,7 +301,6 @@ function editQueued(id: string) {
     ...(references?.items.map((entry) => ({ ...entry, start: entry.start + prefix.length })) ?? [])
   ])
   if (item.draft.skill && !workspace.draftSkill) workspace.draftSkill = item.draft.skill
-  if (item.draft.chatRef && !workspace.draftChatRef) workspace.draftChatRef = item.draft.chatRef
   workspace.addDraftImages(item.draft.images)
   agentMode.value = item.draft.mode
   historyCursor = null
@@ -424,8 +380,6 @@ function onEditorMouseDown(event: MouseEvent) {
 
 function onEditorBlur() {
   editorFocused.value = false
-  referenceMention.value = null
-  chatReferenceMention.value = null
   skillMention.value = null
   mentionFilter.value = undefined
   slashQuery.value = null
@@ -729,69 +683,6 @@ const referenceChips = computed(() => [
     (workspace.draftReferences?.items ?? []).map((item) => [projectReferenceId(item), item])
   ).values()
 ])
-// Codemode and deferred servers do not declare their tools to the model, so a
-// tool can be listed but not active; hidden tools stay out of the menu.
-const mcpTools = computed(() =>
-  agent.tools.filter((tool) => tool.source === 'mcp' && tool.available !== false)
-)
-const referenceQuery = computed(() => referenceMention.value?.query ?? '')
-/** Workspace root the picker browses; falls back to the session's working directory. */
-const referenceRoot = computed(
-  () => workspace.mainFolder?.resolvedPath ?? workspace.currentCwd ?? null
-)
-const referenceLevel = computed(() => {
-  const root = referenceRoot.value
-  const { dirPart, leaf } = splitReferenceQuery(referenceQuery.value)
-  const directory = normalizeReferenceDirectory(dirPart)
-  return {
-    leaf,
-    relativeDirectory: directory,
-    path: root ? joinReferencePath(root, directory) : null
-  }
-})
-const referenceLevelOptions = computed<ReferencePathOption[]>(() => {
-  const root = referenceRoot.value
-  const path = referenceLevel.value.path
-  if (!root || !path || path !== referenceEntriesPath.value) return []
-  return referencePathOptions(referenceEntries.value, {
-    base: root,
-    leaf: referenceLevel.value.leaf
-  })
-})
-const chatReferenceQuery = computed(() => chatReferenceMention.value?.query ?? '')
-const chatReferenceChoices = computed(() =>
-  referenceChatOptions(sessions.items, chatReferenceQuery.value, sessions.currentId)
-)
-const chatMenuOpen = computed(
-  () => active.value && Boolean(chatReferenceMention.value) && !selectedImageModel.value
-)
-const activeChatReference = computed<ReferenceChatOption | null>(
-  () => chatReferenceChoices.value[chatReferenceIndex.value] ?? null
-)
-const referenceGroups = computed(() => {
-  const groups: Array<{
-    title: string
-    options: Array<{ option: ReferenceOption; index: number }>
-  }> = []
-  let index = 0
-  const push = (title: string, options: ReferenceOption[]) => {
-    if (!options.length) return
-    groups.push({ title, options: options.map((option) => ({ option, index: index++ })) })
-  }
-  push(t('workspace.referenceFiles'), referenceLevelOptions.value)
-  push(t('workspace.referenceMatches'), referenceMatches.value)
-  return groups
-})
-const referenceOptions = computed<ReferenceOption[]>(() =>
-  referenceGroups.value.flatMap((group) => group.options.map((entry) => entry.option))
-)
-const referenceMenuOpen = computed(
-  () => active.value && Boolean(referenceMention.value) && !selectedImageModel.value
-)
-const activeReference = computed(
-  () =>
-    referenceGroups.value.flatMap((group) => group.options)[referenceIndex.value]?.option ?? null
-)
 const slashMenuOpen = computed(
   () =>
     active.value && !selectedImageModel.value && (slashQuery.value !== null || unknownSlash.value)
@@ -810,10 +701,8 @@ const slashCommands = computed<ChatCommandOption[]>(() => {
   }))
   for (const command of nativeCommands.value) {
     if (findChatCommand(commands, command.name)) continue
-    const skillName = command.source === 'skill' ? command.name.replace(/^skill:/, '') : null
     commands.push({
       ...command,
-      ...(skillName ? { label: skillName, aliases: [skillName] } : {}),
       disabled: command.source !== 'skill' && (busy.value || agentMode.value !== 'agent'),
       ...(command.source === 'prompt' || command.source === 'skill'
         ? { argumentHintKey: 'workspace.slashArgumentHint' }
@@ -823,24 +712,7 @@ const slashCommands = computed<ChatCommandOption[]>(() => {
   for (const skill of mentionSkills.value) {
     const name = `skill:${skill.name}`
     if (!findChatCommand(commands, name))
-      commands.push({
-        name,
-        label: skill.name,
-        aliases: [skill.name],
-        description: skill.description,
-        source: 'skill'
-      })
-  }
-  for (const tool of mcpTools.value) {
-    if (findChatCommand(commands, tool.name)) continue
-    commands.push({
-      name: tool.name,
-      label: mcpToolLabel(tool.name),
-      aliases: [mcpToolLabel(tool.name)],
-      description: tool.description,
-      source: 'mcp',
-      disabled: busy.value || agentMode.value !== 'agent' || !selectedSession
-    })
+      commands.push({ name, description: skill.description, source: 'skill' })
   }
   return commands
 })
@@ -891,17 +763,6 @@ const hasUnsupportedImages = computed(
 const hasTooManyImageSources = computed(
   () => selectedImageModel.value && workspace.draftImages.length > 1
 )
-const draftEmpty = computed(() => !workspace.draft.trim())
-// A conversation that already has turns accepts an empty composer as "continue".
-const continuesHistory = computed(
-  () =>
-    draftEmpty.value &&
-    !workspace.draftSkill &&
-    !workspace.draftChatRef &&
-    workspace.draftImages.length === 0 &&
-    !selectedImageModel.value &&
-    agent.messages.length > 0
-)
 const canSend = computed(
   () =>
     !inputLocked.value &&
@@ -910,13 +771,7 @@ const canSend = computed(
     workspace.canChat &&
     (selectedImageModel.value
       ? Boolean(workspace.draft.trim())
-      : Boolean(
-          workspace.draft.trim() ||
-          workspace.draftSkill ||
-          workspace.draftChatRef ||
-          workspace.draftImages.length ||
-          continuesHistory.value
-        )) &&
+      : Boolean(workspace.draft.trim() || workspace.draftSkill || workspace.draftImages.length)) &&
     !hasUnsupportedImages.value &&
     !hasTooManyImageSources.value
 )
@@ -941,10 +796,6 @@ function emitSend(literal = false) {
   unknownSlash.value = false
   const value = modelValue.value
   const slash = value.indexOf('/')
-  if (continuesHistory.value) {
-    emit('send', null, agentMode.value, literal, CONTINUE_PROMPT)
-    return
-  }
   emit(
     'send',
     selectedImageModel.value && slash > 0
@@ -970,7 +821,6 @@ function queueDraft() {
     Boolean(sessions.currentId) &&
     !selectedImageModel.value &&
     !slash &&
-    !continuesHistory.value &&
     (busy.value || queuedItems.value.length > 0)
   if (!queueable) {
     if (canSend.value || slash) emitSend()
@@ -1011,17 +861,6 @@ function selectSlashCommand(command: ChatCommandOption) {
     toast.warning(t('workspace.slashUnavailable'))
     return
   }
-  // An MCP tool is a Pi tool rather than a slash command: ask Pi to call it.
-  if (command.source === 'mcp') {
-    workspace.draft = `${t('workspace.mcpToolInstruction', { tool: command.name })} `
-    slashQuery.value = null
-    unknownSlash.value = false
-    referenceMention.value = null
-    chatReferenceMention.value = null
-    syncEditorText()
-    focus()
-    return
-  }
   workspace.draft = `/${command.name} `
   slashQuery.value = null
   unknownSlash.value = false
@@ -1050,21 +889,6 @@ async function submitSlashCommand() {
   if (command.disabled) {
     toast.warning(t('workspace.slashUnavailable'))
     return
-  }
-  if (command.source === 'mcp') {
-    if (!canSend.value) return
-    historyCursor = null
-    slashQuery.value = null
-    unknownSlash.value = false
-    const instruction = t('workspace.mcpToolInstruction', { tool: command.name })
-    workspace.draft = [instruction, parsed.args].filter(Boolean).join(' ')
-    syncEditorText()
-    emit('send', null, agentMode.value)
-    return
-  }
-  if (command.source === 'skill' && parsed.name !== command.name) {
-    workspace.draft = [`/${command.name}`, parsed.args].filter(Boolean).join(' ')
-    syncEditorText()
   }
   if (command.source === 'skill' || command.source === 'prompt') {
     if (!canSend.value) return
@@ -1150,79 +974,9 @@ function syncSkillMenu() {
   }
 }
 
-async function loadReferenceEntries(path: string | null) {
-  if (!path) {
-    referenceEntries.value = []
-    referenceEntriesPath.value = null
-    return
-  }
-  if (path === referenceEntriesPath.value) return
-  referenceEntriesPath.value = path
-  const cached = workspace.fileChildren[path]
-  referenceEntries.value = cached ?? []
-  if (cached) return
-  const token = ++referenceEntryToken
-  referenceLoading.value = true
-  try {
-    const entries = await workspace.loadDirectory(path)
-    if (token === referenceEntryToken) referenceEntries.value = entries
-  } catch {
-    if (token === referenceEntryToken) {
-      referenceEntries.value = []
-      referenceEntriesPath.value = null
-    }
-  } finally {
-    if (token === referenceEntryToken) referenceLoading.value = false
-  }
-}
-
-function loadReferenceMatches(query: string) {
-  const root = referenceRoot.value
-  const leaf = splitReferenceQuery(query).leaf.trim()
-  if (referenceSearchTimer) clearTimeout(referenceSearchTimer)
-  referenceSearchTimer = undefined
-  const token = ++referenceSearchToken
-  if (!root || leaf.length < REFERENCE_SEARCH_MIN_LENGTH) {
-    referenceMatches.value = []
-    return
-  }
-  // Search walks the workspace, so wait for typing to settle before asking Main.
-  referenceSearchTimer = setTimeout(() => {
-    referenceSearchTimer = undefined
-    void workspace
-      .searchFiles(leaf)
-      .then((hits) => {
-        if (token !== referenceSearchToken) return
-        referenceMatches.value = referenceMatchOptions(hits, {
-          base: root,
-          leaf,
-          shown: referenceEntries.value.map((entry) => entry.path)
-        })
-      })
-      .catch(() => {
-        if (token === referenceSearchToken) referenceMatches.value = []
-      })
-  }, 150)
-}
-
-function loadReferenceList(query: string) {
-  void loadReferenceEntries(referenceLevel.value.path)
-  loadReferenceMatches(query)
-}
-
-// MCP servers connect after the session starts, so a tool list read at load time can
-// miss their tools for the whole session. Reload it whenever the menu opens.
-function ensureMcpTools() {
-  const id = sessions.currentId
-  if (!id || agent.toolsLoading) return
-  void agent.refreshTools(id)
-}
-
 function updateSkillMention(value = workspace.draft, cursor = editorSelection()?.end ?? null) {
   if (selectedImageModel.value) {
     skillMention.value = null
-    referenceMention.value = null
-    chatReferenceMention.value = null
     slashQuery.value = null
     return
   }
@@ -1234,21 +988,8 @@ function updateSkillMention(value = workspace.draft, cursor = editorSelection()?
   slashQuery.value = query ?? null
   if (query !== undefined) {
     skillMention.value = null
-    referenceMention.value = null
-    chatReferenceMention.value = null
     syncSkillMenu()
-    if (opening) {
-      void loadSlashCommands()
-      ensureMcpTools()
-    }
-    return
-  }
-  chatReferenceMention.value = findActiveChatReferenceMention(value, cursor)
-  if (referenceMention.value) referenceMention.value = findActiveReferenceMention(value, cursor)
-  if (referenceMention.value || chatReferenceMention.value) {
-    skillMention.value = null
-    mentionFilter.value = undefined
-    syncSkillMenu()
+    if (opening) void loadSlashCommands()
     return
   }
   const mention = findActiveMention(value, cursor)
@@ -1258,13 +999,8 @@ function updateSkillMention(value = workspace.draft, cursor = editorSelection()?
   if (skillMention.value) syncSkillMenu()
 }
 
-/** Clipboard payloads can arrive with CRLF endings; the draft keeps plain "\n". */
-function normalizeEditorText(text: string): string {
-  return text.replace(/\r\n?/g, '\n')
-}
-
 function editorTextValue(): string {
-  return normalizeEditorText(editor.value?.textContent ?? '')
+  return editor.value?.textContent?.replace(/\r\n/g, '\n') ?? ''
 }
 
 let appliedDraft = ''
@@ -1276,7 +1012,7 @@ function syncEditorText() {
   // holds newer text that has not reached the store yet.
   if (document.activeElement === element && appliedDraft === draft && editorTextValue() !== draft)
     return
-  if (editorTextValue() !== draft) {
+  if (element.textContent !== draft) {
     element.textContent = draft
     referenceUndo.clear()
     sameTextReferenceEdits.clear()
@@ -1309,7 +1045,7 @@ function offsetWithinDraft(node: Node, offset: number): number {
   } catch {
     return workspace.draft.length
   }
-  return normalizeEditorText(range.toString()).length
+  return range.toString().length
 }
 
 function editorSelection(): { start: number; end: number } | null {
@@ -1349,9 +1085,8 @@ function setEditorSelection(start: number, end = start) {
   selection.addRange(range)
 }
 
-function replaceEditorSelection(rawText: string) {
+function replaceEditorSelection(text: string) {
   if (inputLocked.value) return
-  const text = normalizeEditorText(rawText)
   historyCursor = null
   unknownSlash.value = false
   const selection = editorSelection() ?? {
@@ -1368,32 +1103,6 @@ function replaceEditorSelection(rawText: string) {
   const cursor = selection.start + text.length
   setEditorSelection(cursor)
   updateSkillMention(workspace.draft, cursor)
-}
-
-/**
- * Soft line break for Shift+Enter. Chromium keeps raw "\n" text nodes in an
- * unusable editing state: the caret sits after the break, but the next typed
- * character lands before it (and long drafts forced a full content rewrite).
- * Its native line-break command keeps the caret and the edit target in sync.
- */
-function insertEditorLineBreak() {
-  if (inputLocked.value) return
-  historyCursor = null
-  unknownSlash.value = false
-  const element = editor.value
-  const inserted =
-    Boolean(element) &&
-    document.activeElement === element &&
-    typeof document.execCommand === 'function' &&
-    document.execCommand('insertLineBreak')
-  if (!inserted) {
-    replaceEditorSelection('\n')
-    return
-  }
-  // Record the DOM text before updating the store so the draft sync watcher
-  // never rewrites the editor while the user is typing.
-  appliedDraft = editorTextValue()
-  workspace.draft = appliedDraft
 }
 
 function onComposerInput(event?: Event) {
@@ -1418,8 +1127,6 @@ function onComposerInput(event?: Event) {
   } else if (undo) workspace.setReferenceDraft(text, undo.cwd, undo.items)
   else workspace.draft = text
   if (event instanceof InputEvent && event.isComposing) {
-    referenceMention.value = null
-    chatReferenceMention.value = null
     skillMention.value = null
     slashQuery.value = null
     return
@@ -1473,60 +1180,6 @@ function navigateInputHistory(direction: -1 | 1, offset: number): boolean {
   syncEditorText()
   setEditorSelection(workspace.draft.length)
   return true
-}
-
-function enterReferenceLevel(option: ReferencePathOption) {
-  const mention = referenceMention.value
-  if (!mention) return
-  const next = enterReferenceDirectory(workspace.draft, mention, option.reference)
-  workspace.draft = next.text
-  void nextTick(() => {
-    syncEditorText()
-    editor.value?.focus({ preventScroll: true })
-    setEditorSelection(next.cursor)
-    updateSkillMention(workspace.draft, next.cursor)
-  })
-}
-
-function selectReference(option: ReferenceOption) {
-  const mention = referenceMention.value
-  if (!mention) return
-  if (option.kind === 'directory') {
-    enterReferenceLevel(option)
-    return
-  }
-  const replacement = replaceReferenceMention(workspace.draft, mention, option.reference)
-  workspace.draft = replacement.text
-  referenceMention.value = null
-  void nextTick(() => {
-    syncEditorText()
-    editor.value?.focus({ preventScroll: true })
-    setEditorSelection(replacement.cursor)
-  })
-}
-
-function selectChatReference(option: ReferenceChatOption) {
-  const mention = chatReferenceMention.value
-  if (!mention) return
-  const reference: ChatReference = { id: option.id, title: option.label, path: option.path }
-  const replacement = removeReferenceMention(workspace.draft, mention)
-  workspace.draft = replacement.text
-  workspace.draftChatRef = reference
-  chatReferenceMention.value = null
-  void nextTick(() => {
-    syncEditorText()
-    editor.value?.focus({ preventScroll: true })
-    setEditorSelection(replacement.cursor)
-  })
-}
-
-function removeChatReference() {
-  if (inputLocked.value) return
-  workspace.draftChatRef = null
-  void nextTick(() => {
-    editor.value?.focus({ preventScroll: true })
-    setEditorSelection(0)
-  })
 }
 
 function selectSkill(skill: SkillInfo) {
@@ -1673,91 +1326,6 @@ function openSkillMention(filter: MentionFilter = 'skill') {
     element.focus({ preventScroll: true })
     setEditorSelection(cursor)
     mentionFilter.value = filter
-    updateSkillMention(workspace.draft, cursor)
-  })
-}
-
-function openReferenceMention() {
-  emit('unlockAudio')
-  const element = editor.value
-  if (!element) return
-  if (referenceMention.value) {
-    element.focus({ preventScroll: true })
-    syncSkillMenu()
-    return
-  }
-
-  const selection = editorSelection()
-  const start = selection?.start ?? workspace.draft.length
-  const end = selection?.end ?? start
-  const prefix = workspace.draft.slice(0, start)
-  const insertion = prefix && !/\s$/.test(prefix) ? ' @' : '@'
-  workspace.draft = `${prefix}${insertion}${workspace.draft.slice(end)}`
-  const cursor = start + insertion.length
-  void nextTick(() => {
-    syncEditorText()
-    element.focus({ preventScroll: true })
-    setEditorSelection(cursor)
-    referenceMention.value = findActiveReferenceMention(workspace.draft, cursor)
-    updateSkillMention(workspace.draft, cursor)
-  })
-}
-
-// A slash command owns the whole draft, so only an empty composer gets a literal
-// "/". With a draft in place the menu still opens and a chosen command replaces it.
-function openSlashCommandMention() {
-  emit('unlockAudio')
-  const element = editor.value
-  if (slashMenuOpen.value) {
-    element?.focus({ preventScroll: true })
-    syncSkillMenu()
-    return
-  }
-
-  unknownSlash.value = false
-  skillMention.value = null
-  referenceMention.value = null
-  chatReferenceMention.value = null
-  const empty = !workspace.draft.trim()
-  if (empty) workspace.draft = '/'
-  void nextTick(() => {
-    if (empty) {
-      syncEditorText()
-      element?.focus({ preventScroll: true })
-      setEditorSelection(1)
-    } else {
-      element?.focus({ preventScroll: true })
-    }
-    // Focus fires the editor's own mention sync, which clears a slash query that
-    // does not come from a literal "/" draft, so open the menu afterwards.
-    slashQuery.value = ''
-    syncSkillMenu()
-    void loadSlashCommands()
-    ensureMcpTools()
-  })
-}
-
-function openChatReferenceMention() {
-  emit('unlockAudio')
-  const element = editor.value
-  if (!element) return
-  if (chatReferenceMention.value) {
-    element.focus({ preventScroll: true })
-    syncSkillMenu()
-    return
-  }
-
-  const selection = editorSelection()
-  const start = selection?.start ?? workspace.draft.length
-  const end = selection?.end ?? start
-  const prefix = workspace.draft.slice(0, start)
-  const insertion = prefix && !/\s$/.test(prefix) ? ' #' : '#'
-  workspace.draft = `${prefix}${insertion}${workspace.draft.slice(end)}`
-  const cursor = start + insertion.length
-  void nextTick(() => {
-    syncEditorText()
-    element.focus({ preventScroll: true })
-    setEditorSelection(cursor)
     updateSkillMention(workspace.draft, cursor)
   })
 }
@@ -1970,60 +1538,10 @@ function onKeydown(e: KeyboardEvent) {
       return
     }
   }
-  if (referenceMenuOpen.value && !e.isComposing && e.keyCode !== 229) {
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      e.preventDefault()
-      const count = referenceOptions.value.length
-      if (count) {
-        referenceIndex.value =
-          e.key === 'ArrowDown'
-            ? (referenceIndex.value + 1) % count
-            : (referenceIndex.value - 1 + count) % count
-      }
-      return
-    }
-    if ((e.key === 'Enter' || e.key === 'Tab') && activeReference.value) {
-      e.preventDefault()
-      selectReference(activeReference.value)
-      return
-    }
-    if (e.key === 'Escape') {
-      e.preventDefault()
-      e.stopPropagation()
-      referenceMention.value = null
-      return
-    }
-  }
-  if (chatMenuOpen.value && !e.isComposing && e.keyCode !== 229) {
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      e.preventDefault()
-      const count = chatReferenceChoices.value.length
-      if (count) {
-        chatReferenceIndex.value =
-          e.key === 'ArrowDown'
-            ? (chatReferenceIndex.value + 1) % count
-            : (chatReferenceIndex.value - 1 + count) % count
-      }
-      return
-    }
-    if ((e.key === 'Enter' || e.key === 'Tab') && activeChatReference.value) {
-      e.preventDefault()
-      selectChatReference(activeChatReference.value)
-      return
-    }
-    if (e.key === 'Escape') {
-      e.preventDefault()
-      e.stopPropagation()
-      chatReferenceMention.value = null
-      return
-    }
-  }
   const selection = editorSelection()
   if (
     !slashMenuOpen.value &&
     !skillMenuOpen.value &&
-    !referenceMenuOpen.value &&
-    !chatMenuOpen.value &&
     !e.shiftKey &&
     !e.altKey &&
     !e.ctrlKey &&
@@ -2038,16 +1556,6 @@ function onKeydown(e: KeyboardEvent) {
   }
   if (
     e.key === 'Backspace' &&
-    workspace.draftChatRef &&
-    selection?.start === 0 &&
-    selection.end === 0
-  ) {
-    e.preventDefault()
-    removeChatReference()
-    return
-  }
-  if (
-    e.key === 'Backspace' &&
     workspace.draftSkill &&
     selection?.start === 0 &&
     selection.end === 0
@@ -2058,7 +1566,7 @@ function onKeydown(e: KeyboardEvent) {
   }
   if (e.key === 'Enter' && e.shiftKey && !e.isComposing && e.keyCode !== 229) {
     e.preventDefault()
-    insertEditorLineBreak()
+    replaceEditorSelection('\n')
     return
   }
   if (shouldQueueComposerKey(e)) {
@@ -2224,13 +1732,12 @@ function onPaste(event: ClipboardEvent) {
     .map((item) => item.getAsFile())
     .filter((file): file is File => file !== null)
   const text = event.clipboardData?.getData('text/plain') ?? ''
+  event.preventDefault()
   if (imageFiles.length) {
-    event.preventDefault()
     void processImageFiles(imageFiles)
     return
   }
   if (otherFiles.length) {
-    event.preventDefault()
     void savePastedToSession(otherFiles).then((paths) => {
       if (!paths?.length) return
       replaceEditorSelection(paths.join('\n'))
@@ -2239,7 +1746,6 @@ function onPaste(event: ClipboardEvent) {
     return
   }
   if (Array.from(text).length > LARGE_PASTE_THRESHOLD) {
-    event.preventDefault()
     const file = new File([text], `pasted-text-${Date.now()}.txt`, { type: 'text/plain' })
     void savePastedToSession([file]).then((paths) => {
       if (!paths?.length) return
@@ -2248,10 +1754,7 @@ function onPaste(event: ClipboardEvent) {
     })
     return
   }
-  // Plain text keeps the browser's own paste path: it normalizes line endings
-  // and leaves a caret that can be typed after a trailing line break. Writing
-  // textContent by hand instead put the next typed character in front of the
-  // pasted text.
+  replaceEditorSelection(text)
 }
 
 function draggedFiles(event: DragEvent): File[] {
@@ -2305,64 +1808,6 @@ watch(
   { immediate: true }
 )
 
-watch(
-  () => referenceMention.value?.query,
-  (query) => {
-    referenceIndex.value = 0
-    if (query !== undefined) loadReferenceList(query)
-  }
-)
-
-watch(referenceMenuOpen, (open) => {
-  if (open) void nextTick(syncSkillMenu)
-})
-
-watch(
-  () => chatReferenceMention.value?.query,
-  () => {
-    chatReferenceIndex.value = 0
-  }
-)
-
-watch(chatMenuOpen, (open) => {
-  if (open) void nextTick(syncSkillMenu)
-})
-
-watch(
-  () => chatReferenceChoices.value.length,
-  (count) => {
-    if (chatReferenceIndex.value >= count) chatReferenceIndex.value = 0
-  }
-)
-
-watch(chatReferenceIndex, (index) => {
-  void nextTick(() =>
-    document
-      .getElementById(`composer-chat-reference-${index}`)
-      ?.scrollIntoView?.({ block: 'nearest' })
-  )
-})
-
-watch(referenceRoot, () => {
-  referenceEntryToken++
-  referenceEntries.value = []
-  referenceEntriesPath.value = null
-  referenceMatches.value = []
-})
-
-watch(
-  () => referenceOptions.value.length,
-  (count) => {
-    if (referenceIndex.value >= count) referenceIndex.value = 0
-  }
-)
-
-watch(referenceIndex, (index) => {
-  void nextTick(() =>
-    document.getElementById(`composer-reference-${index}`)?.scrollIntoView?.({ block: 'nearest' })
-  )
-})
-
 watch(activeSkillIndex, (index) => {
   if (skillMenuOpen.value)
     void nextTick(() =>
@@ -2405,8 +1850,6 @@ watch(
     referenceUndo.clear()
     sameTextReferenceEdits.clear()
     skillMention.value = null
-    referenceMention.value = null
-    chatReferenceMention.value = null
     mentionFilter.value = undefined
     slashQuery.value = null
     unknownSlash.value = false
@@ -2421,20 +1864,15 @@ watch(
 watch(selectedImageModel, (selected) => {
   if (selected) {
     skillMention.value = null
-    referenceMention.value = null
-    chatReferenceMention.value = null
     slashQuery.value = null
     unknownSlash.value = false
     workspace.draftSkill = null
-    workspace.draftChatRef = null
   }
 })
 
 watch(active, (visible) => {
   if (visible) return
   skillMention.value = null
-  referenceMention.value = null
-  chatReferenceMention.value = null
   slashQuery.value = null
   unknownSlash.value = false
   historyCursor = null
@@ -2452,7 +1890,6 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
-  if (referenceSearchTimer) clearTimeout(referenceSearchTimer)
   window.removeEventListener('resize', syncSkillMenu)
   window.removeEventListener('scroll', syncSkillMenu, true)
 })
@@ -2709,27 +2146,6 @@ onBeforeUnmount(() => {
               <X aria-hidden="true" class="size-2.5" :stroke-width="2" />
             </button>
           </span>
-          <span
-            v-if="workspace.draftChatRef"
-            data-testid="composer-chat-reference"
-            contenteditable="false"
-            :title="workspace.draftChatRef.path"
-            class="mr-1 inline-flex h-6 max-w-[70%] translate-y-[1px] items-center gap-1 rounded-full border border-[var(--accent-border)] bg-[var(--accent-tint)] pl-2 pr-1 align-baseline font-[family-name:var(--font-mono)] text-[11px] font-medium leading-none text-[var(--accent)]"
-          >
-            <span class="truncate">#{{ workspace.draftChatRef.title }}</span>
-            <button
-              type="button"
-              tabindex="-1"
-              class="inline-flex size-4 shrink-0 items-center justify-center rounded-full hover:bg-[var(--bg-hover)]"
-              :title="`${$t('common.delete')} #${workspace.draftChatRef.title}`"
-              :aria-label="`${$t('common.delete')} #${workspace.draftChatRef.title}`"
-              :disabled="inputLocked"
-              @mousedown.prevent
-              @click.stop="removeChatReference"
-            >
-              <X aria-hidden="true" class="size-2.5" :stroke-width="2" />
-            </button>
-          </span>
           <div v-if="referenceChips.length" class="mb-1 flex min-w-0 flex-wrap gap-1">
             <span
               v-for="reference in referenceChips"
@@ -2762,24 +2178,20 @@ onBeforeUnmount(() => {
           <div
             ref="editor"
             data-testid="composer-editor"
-            :role="slashMenuOpen || skillMenuOpen || referenceMenuOpen || chatMenuOpen ? 'combobox' : 'textbox'"
+            :role="slashMenuOpen || skillMenuOpen ? 'combobox' : 'textbox'"
             :contenteditable="inputLocked ? 'false' : 'plaintext-only'"
             :aria-disabled="Boolean(inputLocked)"
             :aria-busy="Boolean(inputLocked)"
             :tabindex="inputLocked ? -1 : 0"
-            :aria-multiline="slashMenuOpen || skillMenuOpen || referenceMenuOpen || chatMenuOpen ? undefined : 'true'"
+            :aria-multiline="slashMenuOpen || skillMenuOpen ? undefined : 'true'"
             :aria-label="$t('workspace.composerPlaceholder')"
-            :aria-expanded="slashMenuOpen || skillMenuOpen || referenceMenuOpen || chatMenuOpen ? 'true' : undefined"
+            :aria-expanded="slashMenuOpen || skillMenuOpen ? 'true' : undefined"
             :aria-controls="
               slashMenuOpen
                 ? 'composer-slash-listbox'
                 : skillMenuOpen
                   ? 'composer-skill-listbox'
-                  : referenceMenuOpen
-                    ? 'composer-reference-listbox'
-                    : chatMenuOpen
-                      ? 'composer-chat-reference-listbox'
-                      : undefined
+                  : undefined
             "
             :aria-activedescendant="
               slashMenuOpen && unknownSlash
@@ -2788,15 +2200,11 @@ onBeforeUnmount(() => {
                   ? `composer-slash-${slashIndex}`
                   : skillMenuOpen && activeMention
                     ? `composer-skill-${activeSkillIndex}`
-                    : referenceMenuOpen && activeReference
-                      ? `composer-reference-${referenceIndex}`
-                      : chatMenuOpen && activeChatReference
-                        ? `composer-chat-reference-${chatReferenceIndex}`
-                        : undefined
+                    : undefined
             "
             aria-autocomplete="list"
             :data-placeholder="$t('workspace.composerPlaceholder')"
-            :data-empty="!workspace.draft && !workspace.draftSkill && !workspace.draftChatRef ? 'true' : 'false'"
+            :data-empty="!workspace.draft && !workspace.draftSkill ? 'true' : 'false'"
             class="composer-editor min-w-[1px] whitespace-pre-wrap break-words outline-none"
             @focus="onEditorFocus"
             @blur="onEditorBlur"
@@ -2860,9 +2268,7 @@ onBeforeUnmount(() => {
                 @click="selectSlashCommand(command)"
               >
                 <span class="min-w-0 flex-1 truncate">
-                  <span v-if="command.source === 'mcp'" class="font-medium">/{{ command.label }}</span>
-                  <span v-else class="font-medium">/{{ command.name }}</span>
-                  <span v-if="command.source === 'skill' && command.label" class="ml-2">/{{ command.label }}</span>
+                  <span class="font-medium">/{{ command.name }}</span>
                   <span v-if="command.description" class="ml-2 text-[var(--text-secondary)]">{{
                     command.description
                   }}</span>
@@ -2900,129 +2306,6 @@ onBeforeUnmount(() => {
             @highlight="activeSkillIndex = $event"
             @select="selectMention"
           />
-          <div
-            v-else-if="referenceMenuOpen"
-            id="composer-reference-listbox"
-            data-testid="composer-reference-menu"
-            role="listbox"
-            :aria-label="t('workspace.mentionContext')"
-            class="fixed z-[125] max-h-[320px] overflow-y-auto rounded-[var(--radius-sm)] border border-[var(--border-default)] bg-[var(--bg-surface-raised)]/95 p-1 shadow-[var(--shadow-popover)] backdrop-blur-xl"
-            :style="skillMenuStyle"
-            @mousedown.prevent
-          >
-            <template v-for="group in referenceGroups" :key="group.title">
-              <p
-                class="px-2.5 pb-0.5 pt-1.5 text-[10px] font-medium uppercase tracking-wide text-[var(--text-tertiary)]"
-              >
-                {{ group.title }}
-              </p>
-              <div
-                v-for="entry in group.options"
-                :id="`composer-reference-${entry.index}`"
-                :key="`${entry.option.kind}:${entry.option.id}`"
-                role="option"
-                tabindex="-1"
-                :aria-selected="entry.index === referenceIndex"
-                class="flex h-9 w-full cursor-pointer items-center gap-2 rounded-[var(--radius-xs)] px-2 text-left outline-none"
-                :class="
-                  entry.index === referenceIndex
-                    ? 'bg-[var(--accent-tint)] text-[var(--accent)]'
-                    : 'text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
-                "
-                :title="entry.option.detail"
-                @mouseenter="referenceIndex = entry.index"
-                @mousedown.prevent="selectReference(entry.option)"
-              >
-                <Folder
-                  v-if="entry.option.kind === 'directory'"
-                  aria-hidden="true"
-                  class="size-3.5 shrink-0"
-                />
-                <FileText v-else aria-hidden="true" class="size-3.5 shrink-0" />
-                <span class="max-w-[52%] shrink-0 truncate text-[11.5px] font-medium">
-                  {{ entry.option.label }}
-                </span>
-                <span class="min-w-0 flex-1 truncate text-[10.5px] text-[var(--text-secondary)]">
-                  {{ entry.option.detail }}
-                </span>
-                <button
-                  v-if="entry.option.kind === 'directory'"
-                  type="button"
-                  tabindex="-1"
-                  data-testid="composer-reference-open"
-                  class="inline-flex size-5 shrink-0 items-center justify-center rounded-[var(--radius-xs)] opacity-70 hover:bg-[var(--bg-hover)] hover:text-[var(--accent)] hover:opacity-100 focus-visible:text-[var(--accent)] focus-visible:opacity-100"
-                  :aria-label="$t('common.open')"
-                  :title="$t('common.open')"
-                  @mousedown.stop.prevent
-                  @click.stop="enterReferenceLevel(entry.option)"
-                >
-                  <ChevronRight aria-hidden="true" class="size-3.5" />
-                </button>
-              </div>
-            </template>
-            <p
-              v-if="referenceLoading && !referenceLevelOptions.length && !referenceMatches.length"
-              role="status"
-              class="px-2.5 py-2 text-[11.5px] text-[var(--text-tertiary)]"
-            >
-              {{ $t('common.loading') }}
-            </p>
-            <p
-              v-else-if="!referenceOptions.length"
-              role="status"
-              class="px-2.5 py-2 text-[11.5px] text-[var(--text-tertiary)]"
-            >
-              {{ $t('workspace.referenceNoMatches') }}
-            </p>
-          </div>
-          <div
-            v-else-if="chatMenuOpen"
-            id="composer-chat-reference-listbox"
-            data-testid="composer-chat-reference-menu"
-            role="listbox"
-            :aria-label="t('workspace.mentionChatContext')"
-            class="fixed z-[125] max-h-[320px] overflow-y-auto rounded-[var(--radius-sm)] border border-[var(--border-default)] bg-[var(--bg-surface-raised)]/95 p-1 shadow-[var(--shadow-popover)] backdrop-blur-xl"
-            :style="skillMenuStyle"
-            @mousedown.prevent
-          >
-            <p
-              class="px-2.5 pb-0.5 pt-1.5 text-[10px] font-medium uppercase tracking-wide text-[var(--text-tertiary)]"
-            >
-              {{ $t('workspace.referenceChats') }}
-            </p>
-            <div
-              v-for="(option, index) in chatReferenceChoices"
-              :id="`composer-chat-reference-${index}`"
-              :key="option.id"
-              role="option"
-              tabindex="-1"
-              :aria-selected="index === chatReferenceIndex"
-              class="flex h-9 w-full cursor-pointer items-center gap-2 rounded-[var(--radius-xs)] px-2 text-left outline-none"
-              :class="
-                index === chatReferenceIndex
-                  ? 'bg-[var(--accent-tint)] text-[var(--accent)]'
-                  : 'text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
-              "
-              :title="option.path"
-              @mouseenter="chatReferenceIndex = index"
-              @mousedown.prevent="selectChatReference(option)"
-            >
-              <MessageSquare aria-hidden="true" class="size-3.5 shrink-0" />
-              <span class="max-w-[52%] shrink-0 truncate text-[11.5px] font-medium">
-                {{ option.label }}
-              </span>
-              <span class="min-w-0 flex-1 truncate text-[10.5px] text-[var(--text-secondary)]">
-                {{ option.detail }}
-              </span>
-            </div>
-            <p
-              v-if="!chatReferenceChoices.length"
-              role="status"
-              class="px-2.5 py-2 text-[11.5px] text-[var(--text-tertiary)]"
-            >
-              {{ $t('workspace.referenceNoChats') }}
-            </p>
-          </div>
         </Teleport>
         <div class="command-console-controls flex min-w-0 flex-nowrap items-center gap-2">
           <div class="composer-tools flex min-w-0 items-center gap-0.5">
@@ -3087,33 +2370,6 @@ onBeforeUnmount(() => {
                   >
                     <AtSign aria-hidden="true" class="size-4 shrink-0" />
                     {{ $t('workspace.mentionSkill') }}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    data-testid="composer-reference-trigger"
-                    class="composer-add-item"
-                    :disabled="Boolean(selectedImageModel || inputLocked)"
-                    @select="openReferenceMention"
-                  >
-                    <AtSign aria-hidden="true" class="size-4 shrink-0" />
-                    {{ $t('workspace.mentionContext') }}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    data-testid="composer-chat-reference-trigger"
-                    class="composer-add-item"
-                    :disabled="Boolean(selectedImageModel || inputLocked)"
-                    @select="openChatReferenceMention"
-                  >
-                    <MessageSquare aria-hidden="true" class="size-4 shrink-0" />
-                    {{ $t('workspace.mentionChatContext') }}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    data-testid="composer-slash-trigger"
-                    class="composer-add-item"
-                    :disabled="Boolean(selectedImageModel || inputLocked)"
-                    @select="openSlashCommandMention"
-                  >
-                    <Sparkles aria-hidden="true" class="size-4 shrink-0" />
-                    {{ $t('workspace.invokeSkill') }}
                   </DropdownMenuItem>
                   <DropdownMenuItem
                     data-testid="composer-compact"

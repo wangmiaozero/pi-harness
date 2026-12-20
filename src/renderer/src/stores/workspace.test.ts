@@ -259,40 +259,19 @@ describe('conversation file panel', () => {
     expect(workspace.activeFileTab).toBeNull()
   })
 
-  it('lists and searches an open workspace without a selected session', async () => {
-    const workspace = useWorkspaceStore()
-    const list = vi.fn(async () => [
-      { name: 'index.ts', path: '/code/draft/index.ts', isDirectory: false }
-    ])
-    const search = vi.fn(async () => [
-      {
-        workspaceFolderName: 'draft',
-        relativePath: 'index.ts',
-        absolutePath: '/code/draft/index.ts'
-      }
-    ])
-    window.piSwitch = { files: { list }, workspace: { search } } as unknown as PiSwitchAPI
-    workspace.addProjectRoot('/code/draft')
-    await workspace.loadFiles()
-    expect(list).toHaveBeenCalledWith('/code/draft')
-    expect(await workspace.loadDirectory('/code/draft')).toHaveLength(1)
-    expect(await workspace.searchFiles('index')).toHaveLength(1)
-    workspace.openFileTab('/code/draft/index.ts', 'index.ts')
-    expect(workspace.sessionFileTabs).toEqual([])
-  })
-
-  it('lists nothing when no workspace is open and no session is selected', async () => {
+  it('never lists or searches draft/global folders without a selected session', async () => {
     const workspace = useWorkspaceStore()
     const list = vi.fn()
     const search = vi.fn()
     window.piSwitch = { files: { list }, workspace: { search } } as unknown as PiSwitchAPI
-    expect(workspace.canBrowseFiles).toBe(false)
+    workspace.addProjectRoot('/code/draft')
     await workspace.loadFiles()
     expect(await workspace.loadDirectory('/code/draft')).toEqual([])
     expect(await workspace.searchFiles('index')).toEqual([])
     workspace.openFileTab('/code/draft/index.ts', 'index.ts')
     expect(list).not.toHaveBeenCalled()
     expect(search).not.toHaveBeenCalled()
+    expect(workspace.sessionFileTabs).toEqual([])
     expect(workspace.tabs).toEqual([])
   })
 
@@ -903,30 +882,6 @@ describe('workspace projects', () => {
       expect(workspace.projectRoots).toEqual([])
       expect(workspace.tabs.map((tab) => tab.id)).not.toContain('chat:new')
       expect(workspace.gitStatuses).toEqual([])
-    } finally {
-      delete window.piSwitch
-    }
-  })
-
-  it('keeps the composer mounted when a new session replaces an empty draft', async () => {
-    const workspace = useWorkspaceStore()
-    const sessions = useSessionStore()
-    const api = workspaceApi({})
-    window.piSwitch = api
-    try {
-      await workspace.resetDraftWorkspace('/code/a')
-      workspace.ensureChatTab('new', 'New session')
-      const sync = vi.spyOn(api.workspace, 'sync')
-      sessions.items = [session('selected', '/code/a', '2026-08-30T00:00:00.000Z')]
-      sessions.selectSession('selected')
-      workspace.ensureChatTab('selected', 'New session')
-      await workspace.discardDraftSession()
-      expect(workspace.hasDraftSession).toBe(false)
-      expect(workspace.canChat).toBe(true)
-      expect(sync).not.toHaveBeenCalled()
-      await workspace.restoreSessionWorkspace('selected')
-      expect(workspace.activeSessionWorkspaceId).toBe('selected')
-      expect(workspace.currentCwd).toBe('/code/a')
     } finally {
       delete window.piSwitch
     }

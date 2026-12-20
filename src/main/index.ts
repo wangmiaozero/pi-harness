@@ -52,30 +52,19 @@ import { BackupService } from './backup/backup-service'
 import { PiConfigService } from './pi/config-service'
 import { createMetadataStore } from './services/metadata-store'
 import { ProviderService } from './services/provider-service'
-import { VideoService } from './services/video/video-service'
-import { PromptStudioService } from './services/prompt-studio/prompt-studio-service'
-import { VideoTaskStore } from './services/video/video-task-store'
-import { VideoTurnCache } from './services/video/video-turn-cache'
-import { ImageOutputService } from './services/media/image-output-service'
-import { MediaProjectService } from './services/media/media-project-service'
-import { registerMediaProtocolHandler, registerMediaProtocolScheme } from './media/protocol'
 import { ModelService } from './services/model-service'
 import { SkillsService } from './services/skills-service'
 import { DiagnosticsService } from './services/diagnostics-service'
 import { registerIpc, broadcastConfigChanged, broadcastNotification } from './ipc/register'
 import { createMainWindow } from './window/create-window'
 import { installAppMenu } from './window/app-menu'
-import { AppTrayController } from './window/app-tray'
-import { installCloseToTray } from './window/close-to-tray'
-import { createTaskCompletionNotifier } from './notifications/task-notifier'
-import { ensureWindowsToastIdentity } from './notifications/windows-toast'
 import { ScreenMotionOverlayController } from './window/screen-motion-overlay'
 import { PetService, userPetPacksRoot, type PetEventAgentSource } from './pet/service'
 import { MarketService } from './market/service'
 import { seasonalThemeSchedule, SeasonalThemeService } from './market/seasonal-theme'
 import type { AgentEvent } from '@shared/types/workspace'
 import type { AppSettings } from '@shared/ipc/api-types'
-import { APP_ID, APP_NAME } from '@shared/constants/index'
+import { APP_NAME } from '@shared/constants/index'
 import { isChineseLocale, resolveAppLocale } from '@shared/constants/language'
 import { DEFAULT_MASCOT_STYLE } from '@shared/constants/mascot'
 import { DEFAULT_NAV_ORDER } from '@shared/constants/navigation'
@@ -122,7 +111,7 @@ import { BuiltinSkillService } from './skills/builtin-skill-service'
 import { PackageHealthError, PathDeniedError } from './services/errors'
 import { EnvironmentManager } from './environment/environment-manager'
 import { applyChromiumGpuWorkarounds } from './window/chromium-flags'
-import { applyAppIcon, selectedAppIconPath, windowIconPath } from './window/app-icon'
+import { applyAppIcon, selectedAppIconPath } from './window/app-icon'
 import { normalizeAppIconPreference } from '@shared/constants/app-icon'
 import { runWindowsStartupPreflight } from './services/windows-startup-preflight'
 import { CustomSkinService } from './skins/custom-skin-service'
@@ -138,12 +127,6 @@ import {
 import { smartCompactionGate } from './agent/smart-compaction-gate'
 
 declare const __PI_HARNESS_DEV_PACKS__: boolean
-
-/**
- * How long the native shutdown hooks may run before Electron is forced to exit.
- * A plugin host or child process that never settles must not pin the app open.
- */
-const QUIT_CLEANUP_TIMEOUT_MS = 8000
 
 const DEFAULT_SETTINGS: AppSettings = {
   language: 'auto',
@@ -179,14 +162,10 @@ const DEFAULT_SETTINGS: AppSettings = {
   screenMotionEnabled: false,
   composerFireEnabled: false,
   desktopPet: defaultDesktopPetSettings(),
-  navOrder: [...DEFAULT_NAV_ORDER],
-  media: { videoFolder: '', imageFolder: '' }
+  navOrder: [...DEFAULT_NAV_ORDER]
 }
 
 app.setName(APP_NAME)
-// Windows attributes native notifications and the taskbar entry to this id;
-// it matches `appId` in electron-builder.yml.
-if (process.platform === 'win32') app.setAppUserModelId(APP_ID)
 applyChromiumGpuWorkarounds()
 
 process.on('uncaughtException', (error) => {
@@ -217,7 +196,6 @@ if (!gotLock) {
 
 async function bootstrap(): Promise<void> {
   PetService.registerScheme()
-  registerMediaProtocolScheme()
   initAppPaths(app)
 
   if (process.platform === 'win32') {
@@ -271,20 +249,6 @@ async function bootstrap(): Promise<void> {
   if (appIcon !== storedSettings.appIcon) await settingsStore.update({ appIcon })
   nativeTheme.themeSource = themeAppearance(theme)
   applyAppIcon(settingsStore.peek(), null)
-  // Windows resolves a toast and the taskbar button through its Application
-  // User Model ID: register the name and icon once per icon change so the
-  // notification and the taskbar entry are Pi-Harness' own rather than the
-  // runtime's. The registered image is the same multi-size `.ico` the window
-  // uses, because a single 1024px PNG is not what the shell asks for.
-  let registeredToastIcon: string | null = null
-  const ensureToastIdentity = (iconPath: string): void => {
-    if (process.platform !== 'win32' || registeredToastIcon === iconPath) return
-    registeredToastIcon = iconPath
-    void ensureWindowsToastIdentity({ aumid: APP_ID, displayName: APP_NAME, iconPath }).catch(
-      (error) => log.app.warn('windows toast identity unavailable:', error)
-    )
-  }
-  ensureToastIdentity(windowIconPath(settingsStore.peek()))
   // Install before the first window opens: replaces Electron's default menu,
   // whose CmdOrCtrl+W "Close Window" accelerator hijacked the workspace
   // close-tab shortcut and closed the whole window mid-conversation.
@@ -306,9 +270,6 @@ async function bootstrap(): Promise<void> {
   await metadata.read()
 
   let mainWindow: BrowserWindow | null = null
-  // Set while a real quit is running: closing must destroy the window then,
-  // not hide it in the tray.
-  let quitting = false
   const selectWindowStartup = createStartupSelector()
   const isolatedStartupTest =
     process.env.PI_HARNESS_STARTUP_TEST === '1' && Boolean(process.env.PI_HARNESS_USER_DATA?.trim())
@@ -322,7 +283,7 @@ async function bootstrap(): Promise<void> {
   const openMainWindow = (initialHash?: string, userActivation = false): void => {
     const settings = settingsStore.peek()
     mainWindow = createMainWindow(
-      windowIconPath(settings),
+      selectedAppIconPath(settings),
       initialHash,
       selectWindowStartup(forcedStartup)
     )
@@ -331,9 +292,6 @@ async function bootstrap(): Promise<void> {
       created.once('ready-to-show', () => activateMainWindow(created))
     }
     applyAppIcon(settings, mainWindow)
-    // Closing the window keeps the agent running in the main process; the tray
-    // entry is the way back in.
-    installCloseToTray(mainWindow, { isQuitting: () => quitting })
     mainWindow.on('closed', () => {
       screenMotion.stop()
       sky.close()
@@ -341,19 +299,6 @@ async function bootstrap(): Promise<void> {
     })
     screenMotion.start()
   }
-
-  const revealMainWindow = (): void => {
-    if (!mainWindow || mainWindow.isDestroyed()) openMainWindow(undefined, true)
-    else activateMainWindow(mainWindow)
-  }
-
-  const appTray = new AppTrayController({
-    language: settingsStore.peek().language,
-    iconPath: selectedAppIconPath(settingsStore.peek()),
-    appLocale: app.getLocale(),
-    actions: { open: revealMainWindow, quit: () => app.quit() }
-  })
-  appTray.start()
 
   const backup = new BackupService(settingsStore)
   const customSkins = new CustomSkinService(customSkinsDir())
@@ -456,7 +401,6 @@ async function bootstrap(): Promise<void> {
   const files = new FileService(access)
   const git = new GitService(access)
   const gitCommitMessages = new GitCommitMessageService(config)
-  const promptStudio = new PromptStudioService(config)
   const workspaceState = new WorkspaceService(
     access,
     workspaceStateStore,
@@ -468,42 +412,6 @@ async function bootstrap(): Promise<void> {
   workspaceState.onFilesChanged((roots) => {
     if (!mainWindow || mainWindow.isDestroyed() || mainWindow.webContents.isDestroyed()) return
     mainWindow.webContents.send(IPC_EVENT.workspaceChanged, { roots })
-  })
-  const videoTasks = new VideoTaskStore(path.join(userData(), 'video-tasks'))
-  await videoTasks.init().catch((error) => log.app.warn('video task store init failed:', error))
-  // Reference images of finished turns: files plus an index, both under user
-  // data, so the renderer never keeps image bytes in its own storage.
-  const videoTurnImages = new VideoTurnCache(path.join(userData(), 'video-turn-images'))
-  await videoTurnImages
-    .init()
-    .catch((error) => log.app.warn('video turn image cache init failed:', error))
-  // Generated media has its own project list: a folder imported for chat is
-  // not a media destination, and removing one here never touches Home.
-  const mediaProjects = new MediaProjectService(
-    new JsonStore<{ roots: string[] }>(path.join(userData(), 'media-projects.json'), {
-      roots: []
-    }),
-    access
-  )
-  await mediaProjects.load().catch((error) => log.app.warn('media projects load failed:', error))
-  // A plain media session writes into the app's own profile, never into the
-  // folder Home has open.
-  access.allowMediaRoot(userData())
-  const video = new VideoService({
-    providers,
-    store: videoTasks,
-    settings: settingsStore,
-    access,
-    projects: mediaProjects,
-    userData: userData()
-  })
-  registerMediaProtocolHandler(video, videoTurnImages)
-  providers.useVideoProbe(video)
-  const imageOutput = new ImageOutputService({
-    settings: settingsStore,
-    access,
-    projects: mediaProjects,
-    userData: userData()
   })
   const sessionExport = new SessionExportService(sessions)
   const sessionCleanup = new SessionCleanupService({
@@ -736,16 +644,6 @@ async function bootstrap(): Promise<void> {
   rpcAgent.attachWindow(() => mainWindow)
   harness.attachWindow(() => mainWindow)
 
-  // Every finished task notifies through the OS; clicking the notification
-  // brings Pi-Harness back.
-  const taskNotifier = createTaskCompletionNotifier({
-    language: () => settingsStore.peek().language,
-    appLocale: () => app.getLocale(),
-    icon: () => selectedAppIconPath(settingsStore.peek()),
-    reveal: revealMainWindow
-  })
-  const unsubscribeTaskNotifier = harness.onEvent(({ event }) => taskNotifier.handleEvent(event))
-
   // Desktop pet (BigFish) — attach the active agent runtime and start lazily.
   const petService = MASCOT_ENABLED
     ? new PetService(settingsStore, userPetPacksRoot(app.getPath('userData')), {
@@ -921,11 +819,6 @@ async function bootstrap(): Promise<void> {
     providerQuota,
     freeModels,
     models,
-    video,
-    videoTurnImages,
-    imageOutput,
-    mediaProjects,
-    promptStudio,
     backup,
     skills,
     capabilities,
@@ -949,12 +842,7 @@ async function bootstrap(): Promise<void> {
       beforeAgentStart
     },
     getMainWindow: () => mainWindow,
-    setAppIcon: (settings) => {
-      applyAppIcon(settings, mainWindow)
-      appTray.updateIcon(selectedAppIconPath(settings))
-      appTray.updateLanguage(settings.language)
-      ensureToastIdentity(windowIconPath(settings))
-    },
+    setAppIcon: (settings) => applyAppIcon(settings, mainWindow),
     setDesktopPetSettings: (settings, language) => {
       petService?.setLanguage(language)
       void petService?.applySettings(settings)
@@ -1036,23 +924,10 @@ async function bootstrap(): Promise<void> {
 
   let quitCleanup: Promise<void> | null = null
   let quitCleanupComplete = false
-  // A stuck native shutdown hook must never keep the app (and its renderer and
-  // utility processes) alive forever. The cleanup is awaited so stores close
-  // cleanly, but this watchdog releases the quit when it cannot finish.
-  let quitFallback: NodeJS.Timeout | null = null
   app.on('before-quit', (event) => {
     if (quitCleanupComplete) return
     event.preventDefault()
     if (quitCleanup) return
-    quitting = true
-    quitFallback = setTimeout(() => {
-      log.app.error('runtime shutdown timed out; exiting anyway')
-      quitCleanupComplete = true
-      app.exit(0)
-    }, QUIT_CLEANUP_TIMEOUT_MS)
-    quitFallback.unref()
-    unsubscribeTaskNotifier()
-    appTray.destroy()
     screenMotion.stop()
     stopAutomaticUpdates()
     seasonal.stop()
@@ -1088,22 +963,9 @@ async function bootstrap(): Promise<void> {
     void quitCleanup
       .catch((error) => log.app.error('runtime shutdown failed:', error))
       .finally(() => {
-        if (quitFallback) {
-          clearTimeout(quitFallback)
-          quitFallback = null
-        }
         quitCleanupComplete = true
         app.quit()
       })
-  })
-
-  // Last line of defence: once the window is gone every renderer and utility
-  // child must follow the main process. Chromium normally reaps them with the
-  // main process, but a renderer wedged in native code can outlive it and keep
-  // holding the userData lock on the next launch.
-  app.on('will-quit', () => {
-    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.destroy()
-    mainWindow = null
   })
 
   app.on('second-instance', () => {

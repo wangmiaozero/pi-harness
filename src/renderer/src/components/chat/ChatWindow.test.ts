@@ -179,8 +179,7 @@ it.each([
       expect(wrapper.findComponent(MessageHistory).props('running')).toBe(true)
       expect(wrapper.findComponent(MessageHistory).props('generatingImage')).toBe(kind === 'image')
       expect(send).toHaveBeenCalledTimes(1)
-      // The composer empties as soon as the message is handed off.
-      expect(workspace.draft).toBe('')
+      expect(workspace.draft).toBe('Original')
       if (failure) agent.error = 'Fixture send failed'
       finish('current')
       await flushPromises()
@@ -242,54 +241,6 @@ it('persists the first sent session before asynchronous workspace restoration fi
       })
       .find((value) => value?.activeTabId === 'chat:first-session')
     expect(snapshot?.tabs).toContainEqual(expect.objectContaining({ sessionId: 'first-session' }))
-  } finally {
-    wrapper.unmount()
-  }
-})
-
-it('keeps the first session out of a project the user switched to while it started', async () => {
-  const saved = new Map<string, string>()
-  vi.stubGlobal('localStorage', {
-    getItem: (key: string) => saved.get(key) ?? null,
-    setItem: (key: string, value: string) => saved.set(key, value)
-  })
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      observe() {}
-      disconnect() {}
-    }
-  )
-  Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: vi.fn() })
-  window.piSwitch = { on: vi.fn(() => () => undefined) } as unknown as PiSwitchAPI
-  setActivePinia(createPinia())
-  const agent = useAgentStore()
-  const sessions = useSessionStore()
-  const workspace = useWorkspaceStore()
-  workspace.projectRoots = ['/code/first']
-  workspace.pickedCwd = '/code/first'
-  workspace.draft = 'First message'
-  let finish!: (value: string) => void
-  vi.spyOn(agent, 'send').mockImplementation(
-    () =>
-      new Promise<string>((resolve) => {
-        finish = resolve
-      })
-  )
-  const wrapper = shallowMount(ChatWindow, { global: { plugins: [i18n] } })
-  try {
-    wrapper.getComponent<typeof ChatComposer>(ChatComposer).vm.$emit('send', null)
-    await flushPromises()
-    // The composer empties immediately, before the runtime answers.
-    expect(workspace.draft).toBe('')
-    workspace.projectRoots = ['/code/second']
-    workspace.pickedCwd = '/code/second'
-    sessions.addTransientSession('first-session', '/code/first', 'First message')
-    finish('first-session')
-    await flushPromises()
-    expect(sessions.currentId).toBeNull()
-    expect(workspace.tabs.some((tab) => tab.id === 'chat:first-session')).toBe(false)
-    expect(workspace.hasDraftSession).toBe(false)
   } finally {
     wrapper.unmount()
   }
@@ -380,44 +331,6 @@ it('hides unknown context usage and colors the icon only above 80%', async () =>
       )
       expect(usage.classes()).not.toContain('text-[var(--danger)]')
     }
-  } finally {
-    wrapper.unmount()
-  }
-})
-
-it('sends the continue prompt forwarded by an empty composer with history', async () => {
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      observe() {}
-      disconnect() {}
-    }
-  )
-  Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: vi.fn() })
-  window.piSwitch = { on: vi.fn(() => () => undefined) } as unknown as PiSwitchAPI
-  setActivePinia(createPinia())
-  const agent = useAgentStore()
-  const sessions = useSessionStore()
-  const workspace = useWorkspaceStore()
-  sessions.addTransientSession('session-1', '/project', 'Plan')
-  sessions.selectSession('session-1')
-  workspace.draft = ''
-  agent.messages = [{ role: 'user', content: 'Plan the refactor' }]
-  const send = vi.spyOn(agent, 'send').mockResolvedValue('session-1')
-  const wrapper = shallowMount(ChatWindow, { global: { plugins: [i18n] } })
-  try {
-    wrapper.getComponent<typeof ChatComposer>(ChatComposer).vm.$emit('send', null, 'agent', false, 'continue')
-    await flushPromises()
-    expect(send).toHaveBeenCalledWith(
-      'session-1',
-      null,
-      'continue',
-      agent.toolPreset,
-      [],
-      'continue',
-      'auto',
-      'steer'
-    )
   } finally {
     wrapper.unmount()
   }

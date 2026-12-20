@@ -1,4 +1,3 @@
-export type { ParsedSkillInvocation } from '@shared/skills/skill-invocation'
 import type { ActiveMention } from './composer-mention'
 export { findActiveMention as findActiveSkillMention } from './composer-mention'
 

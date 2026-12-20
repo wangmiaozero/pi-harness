@@ -4,7 +4,6 @@ import {
   commandCompletionSuffix,
   findChatCommand,
   matchChatCommands,
-  mcpToolLabel,
   type ChatCommandOption
 } from './composer-commands'
 
@@ -36,12 +35,6 @@ describe('composer slash commands', () => {
     ])
     expect(matchChatCommands(commands, '名称')).toEqual([commands[1]])
     expect(findChatCommand(commands, 'rename')).toBe(commands[1])
-  })
-
-  it('reads an MCP tool name as server:tool', () => {
-    expect(mcpToolLabel('mcp__github__search_issues')).toBe('github:search_issues')
-    expect(mcpToolLabel('mcp__chrome_devtools')).toBe('mcp__chrome_devtools')
-    expect(mcpToolLabel('bash')).toBe('bash')
   })
 
   it('omits private bridge commands and source metadata from the native catalog', () => {

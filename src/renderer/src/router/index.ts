@@ -26,27 +26,6 @@ const router = createRouter({
       meta: { title: 'Image editor', i18nKey: 'imageStudio.editor' }
     },
     {
-      path: '/media',
-      component: () => import('@renderer/views/MediaView.vue'),
-      meta: { title: 'Media', i18nKey: 'nav.media' },
-      children: [
-        { path: '', redirect: '/media/prompt' },
-        {
-          path: 'prompt',
-          name: 'media-prompt',
-          component: () => import('@renderer/views/PromptStudioView.vue'),
-          meta: { title: 'Prompt', i18nKey: 'promptStudio.title' }
-        },
-        {
-          path: 'video',
-          name: 'media-video',
-          component: () => import('@renderer/views/VideoStudioView.vue'),
-          meta: { title: 'Video', i18nKey: 'videoStudio.title' }
-        }
-      ]
-    },
-    { path: '/media/image', redirect: '/images' },
-    {
       path: '/git',
       name: 'git',
       component: () => import('@renderer/views/GitView.vue'),

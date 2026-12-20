@@ -2,9 +2,6 @@ import { mcpMessages } from '@shared/agent-settings/mcp-messages'
 import { skyMessages } from './skydive'
 import { imageOptions } from './image-options'
 import { imageStudioMessages } from './image-studio'
-import { videoStudioMessages } from './video-studio'
-import { promptStudioMessages } from './prompt-studio'
-import { mediaSidebarMessages } from './media-sidebar'
 import { providerDiagnostics } from './provider-diagnostics'
 import { providerAccountsEn, providerAccountsZh } from './provider-accounts'
 import { providerAdvancedEn, providerAdvancedZh } from './provider-advanced'
@@ -57,9 +54,6 @@ const enMessages = {
   christmasEffects: christmasEffectsMessages['en-US'],
   imageStudio: imageStudioMessages['en-US'],
   imageOptions: imageOptions['en-US'],
-  videoStudio: videoStudioMessages['en-US'],
-  promptStudio: promptStudioMessages['en-US'],
-  mediaSidebar: mediaSidebarMessages['en-US'],
   providerDiagnostics: providerDiagnostics['en-US'],
   providerAccounts: providerAccountsEn,
   providerAdvanced: providerAdvancedEn,
@@ -82,9 +76,6 @@ const zhMessages = {
   christmasEffects: christmasEffectsMessages['zh-CN'],
   imageStudio: imageStudioMessages['zh-CN'],
   imageOptions: imageOptions['zh-CN'],
-  videoStudio: videoStudioMessages['zh-CN'],
-  promptStudio: promptStudioMessages['zh-CN'],
-  mediaSidebar: mediaSidebarMessages['zh-CN'],
   providerDiagnostics: providerDiagnostics['zh-CN'],
   providerAccounts: providerAccountsZh,
   providerAdvanced: providerAdvancedZh,
@@ -107,9 +98,6 @@ const zhTwMessages = {
   christmasEffects: christmasEffectsMessages['zh-TW'],
   imageStudio: imageStudioMessages['zh-TW'],
   imageOptions: imageOptions['zh-TW'],
-  videoStudio: videoStudioMessages['zh-TW'],
-  promptStudio: promptStudioMessages['zh-TW'],
-  mediaSidebar: mediaSidebarMessages['zh-TW'],
   providerDiagnostics: providerDiagnostics['zh-TW'],
   providerAdvanced: providerAdvancedEn,
   providerAccounts: providerAccountsEn,
@@ -132,9 +120,6 @@ const jaMessages = {
   christmasEffects: christmasEffectsMessages['ja-JP'],
   imageStudio: imageStudioMessages['ja-JP'],
   imageOptions: imageOptions['ja-JP'],
-  videoStudio: videoStudioMessages['ja-JP'],
-  promptStudio: promptStudioMessages['ja-JP'],
-  mediaSidebar: mediaSidebarMessages['ja-JP'],
   providerDiagnostics: providerDiagnostics['ja-JP'],
   providerAdvanced: providerAdvancedEn,
   providerAccounts: providerAccountsEn,
@@ -157,9 +142,6 @@ const koMessages = {
   christmasEffects: christmasEffectsMessages['ko-KR'],
   imageStudio: imageStudioMessages['ko-KR'],
   imageOptions: imageOptions['ko-KR'],
-  videoStudio: videoStudioMessages['ko-KR'],
-  promptStudio: promptStudioMessages['ko-KR'],
-  mediaSidebar: mediaSidebarMessages['ko-KR'],
   providerDiagnostics: providerDiagnostics['ko-KR'],
   providerAdvanced: providerAdvancedEn,
   providerAccounts: providerAccountsEn,
@@ -182,9 +164,6 @@ const ruMessages = {
   christmasEffects: christmasEffectsMessages['ru-RU'],
   imageStudio: imageStudioMessages['ru-RU'],
   imageOptions: imageOptions['ru-RU'],
-  videoStudio: videoStudioMessages['ru-RU'],
-  promptStudio: promptStudioMessages['ru-RU'],
-  mediaSidebar: mediaSidebarMessages['ru-RU'],
   providerDiagnostics: providerDiagnostics['ru-RU'],
   providerAdvanced: providerAdvancedEn,
   providerAccounts: providerAccountsEn,
@@ -207,9 +186,6 @@ const frMessages = {
   christmasEffects: christmasEffectsMessages['fr-FR'],
   imageStudio: imageStudioMessages['fr-FR'],
   imageOptions: imageOptions['fr-FR'],
-  videoStudio: videoStudioMessages['fr-FR'],
-  promptStudio: promptStudioMessages['fr-FR'],
-  mediaSidebar: mediaSidebarMessages['fr-FR'],
   providerDiagnostics: providerDiagnostics['fr-FR'],
   providerAdvanced: providerAdvancedEn,
   providerAccounts: providerAccountsEn,
@@ -232,9 +208,6 @@ const deMessages = {
   christmasEffects: christmasEffectsMessages['de-DE'],
   imageStudio: imageStudioMessages['de-DE'],
   imageOptions: imageOptions['de-DE'],
-  videoStudio: videoStudioMessages['de-DE'],
-  promptStudio: promptStudioMessages['de-DE'],
-  mediaSidebar: mediaSidebarMessages['de-DE'],
   providerDiagnostics: providerDiagnostics['de-DE'],
   providerAdvanced: providerAdvancedEn,
   providerAccounts: providerAccountsEn,

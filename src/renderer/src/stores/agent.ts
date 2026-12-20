@@ -152,102 +152,8 @@ export const useAgentStore = defineStore('agent', () => {
           composerHistoryText(userText(persisted)) === expected &&
           userImageCount(optimistic) === userImageCount(persisted)
   }
-  /**
-   * Prompts this process submitted that no session snapshot has confirmed yet,
-   * kept per conversation. A reload or a conversation switch that reads a file
-   * written before the prompt must not drop the user's own text: the reply is
-   * still streaming, so a missing prompt looks like the input vanished.
-   */
-  const unconfirmedUserMessages = new Map<string, AgentMessage[]>()
-  const MAX_UNCONFIRMED_PER_SESSION = 20
-  /**
-   * A transient session has no session file yet, so the renderer's own state is
-   * its only copy. Opening another conversation and coming back must not drop
-   * the prompt that was just submitted: there is no snapshot to read it back.
-   */
-  const transientSnapshots = new Map<
-    string,
-    { messages: AgentMessage[]; streaming: StreamingState }
-  >()
-  const MAX_TRANSIENT_SNAPSHOTS = 8
   let unsubEvent: (() => void) | null = null
   let unsubRunning: (() => void) | null = null
-
-  function trackUnconfirmedUser(sessionId: string, message: AgentMessage): void {
-    const tracked = unconfirmedUserMessages.get(sessionId) ?? []
-    if (tracked.includes(message)) return
-    unconfirmedUserMessages.set(
-      sessionId,
-      [...tracked, message].slice(-MAX_UNCONFIRMED_PER_SESSION)
-    )
-  }
-
-  function replaceUnconfirmedUser(
-    sessionId: string,
-    previous: AgentMessage,
-    next: AgentMessage
-  ): void {
-    const tracked = unconfirmedUserMessages.get(sessionId)
-    if (!tracked) {
-      trackUnconfirmedUser(sessionId, next)
-      return
-    }
-    if (tracked.includes(next)) return
-    unconfirmedUserMessages.set(
-      sessionId,
-      tracked.map((message) => (message === previous ? next : message))
-    )
-  }
-
-  function dropUnconfirmedUser(message: AgentMessage): void {
-    for (const [sessionId, tracked] of unconfirmedUserMessages) {
-      if (!tracked.includes(message)) continue
-      unconfirmedUserMessages.set(
-        sessionId,
-        tracked.filter((entry) => entry !== message)
-      )
-    }
-  }
-
-  function rememberTransientSnapshot(sessionId: string): void {
-    // Re-inserting keeps the most recently visited conversations last.
-    transientSnapshots.delete(sessionId)
-    transientSnapshots.set(sessionId, { messages: messages.value, streaming: streaming.value })
-    while (transientSnapshots.size > MAX_TRANSIENT_SNAPSHOTS) {
-      const oldest = transientSnapshots.keys().next().value
-      if (oldest === undefined) break
-      transientSnapshots.delete(oldest)
-    }
-  }
-
-  function restoreTransientSnapshot(sessionId: string): void {
-    const snapshot = transientSnapshots.get(sessionId)
-    if (!snapshot) return
-    messages.value = snapshot.messages
-    streaming.value = snapshot.streaming
-    // The switch cleared the pending bookkeeping; keep these prompts until Pi
-    // persists the turn, so a later reload cannot drop them either.
-    for (const message of snapshot.messages) {
-      if (message.role === 'user') trackUnconfirmedUser(sessionId, message)
-    }
-  }
-
-  function restoreTrackedUsers(sessionId: string): void {
-    const tracked = unconfirmedUserMessages.get(sessionId) ?? []
-    if (!tracked.length) return
-    const merged = [...messages.value]
-    for (const message of tracked) {
-      const known = merged.some(
-        (existing) => existing === message || sameUserPrompt(existing, message)
-      )
-      if (!known) merged.push(message)
-    }
-    if (merged.length !== messages.value.length) messages.value = merged
-  }
-
-  function forgetTransientSnapshot(sessionId: string): void {
-    transientSnapshots.delete(sessionId)
-  }
 
   function setupListeners() {
     unsubEvent?.()
@@ -356,15 +262,11 @@ export const useAgentStore = defineStore('agent', () => {
               optimisticUserMessages.has(message) && matchesPendingPrompt(message, completed)
           )
           if (pendingIndex >= 0) {
-            const previous = messages.value[pendingIndex]
-            optimisticUserMessages.delete(previous)
-            // Pi acknowledged the prompt; keep it until a snapshot includes it.
-            if (loadedSessionId) replaceUnconfirmedUser(loadedSessionId, previous, completed)
+            optimisticUserMessages.delete(messages.value[pendingIndex])
             messages.value = messages.value.map((message, index) =>
               index === pendingIndex ? completed : message
             )
           } else {
-            if (loadedSessionId) trackUnconfirmedUser(loadedSessionId, completed)
             const existingIndex = messages.value.findIndex(
               (message) =>
                 !optimisticUserMessages.has(message) &&
@@ -420,10 +322,6 @@ export const useAgentStore = defineStore('agent', () => {
 
   async function loadSession(sessionId: string | null) {
     const sameSession = sessionId === loadedSessionId
-    if (!sameSession && loadedSessionId && transientSessionIds.has(loadedSessionId)) {
-      // A conversation without a session file cannot be reloaded from disk.
-      rememberTransientSnapshot(loadedSessionId)
-    }
     const previousPersisted = new Set(
       sameSession
         ? messages.value
@@ -472,13 +370,6 @@ export const useAgentStore = defineStore('agent', () => {
       toolPreset.value = configuredToolPreset()
     }
     if (transientSessionIds.has(sessionId)) {
-      // No session file yet: reuse what this process already had for it.
-      if (!sameSession) {
-        restoreTransientSnapshot(sessionId)
-        // The cached view can be missing (no snapshot was taken, or the switch
-        // happened before it existed): the submitted prompts are the fallback.
-        restoreTrackedUsers(sessionId)
-      }
       await reconcile(sessionId, !savedSelection, generation, !sameSession)
       if (isCurrentLoad(sessionId, generation) && !composerSelections.has(sessionId)) {
         rememberComposerSelection(sessionId)
@@ -500,7 +391,6 @@ export const useAgentStore = defineStore('agent', () => {
         )
       : []
     const pending = messages.value.filter((message) => optimisticUserMessages.has(message))
-    const unconfirmed = unconfirmedUserMessages.get(sessionId) ?? []
     optimisticUserMessages.clear()
     // A history refresh can race a queued prompt or its native message_end.
     // Consume matching pending submissions once, retaining those not persisted yet.
@@ -510,22 +400,7 @@ export const useAgentStore = defineStore('agent', () => {
       if (index >= 0) pending.splice(index, 1)
     }
     for (const message of pending) optimisticUserMessages.add(message)
-    const rebuilt = [...detail.context.messages, ...arrived, ...pending]
-    // An older snapshot must not drop the prompt whose reply is still streaming.
-    const stillUnconfirmed: AgentMessage[] = []
-    for (const message of unconfirmed) {
-      // Only the exact saved entry confirms a prompt: identical text from an
-      // earlier turn must not silently retire the one still being written.
-      if (detail.context.messages.some((persisted) => sameMessage(persisted, message))) continue
-      stillUnconfirmed.push(message)
-      const known = rebuilt.some(
-        (existing) => sameMessage(existing, message) || sameUserPrompt(existing, message)
-      )
-      if (!known) rebuilt.push(message)
-    }
-    if (stillUnconfirmed.length) unconfirmedUserMessages.set(sessionId, stillUnconfirmed)
-    else unconfirmedUserMessages.delete(sessionId)
-    messages.value = rebuilt
+    messages.value = [...detail.context.messages, ...arrived, ...pending]
     entryIds.value = detail.context.entryIds
     entryParents.value = detail.context.entryParents ?? {}
     if (!savedSelection) {
@@ -695,18 +570,11 @@ export const useAgentStore = defineStore('agent', () => {
       }
       optimisticUserMessages.add(optimistic)
       messages.value = [...messages.value, optimistic]
-      // Tracked before anything awaits: a snapshot read in between must keep it.
-      if (sessionId) trackUnconfirmedUser(sessionId, optimistic)
     }
     let createdSessionId: string | null = null
     try {
       if (!sessionId) {
         if (!cwd) throw new Error('No project cwd')
-        // Capture the workspace before the first send awaits: the user may
-        // switch projects while Pi is starting, and this session must stay in
-        // the project it was started from.
-        const workspaceStore = useWorkspaceStore()
-        const bindingSnapshot = workspaceStore.captureSessionBinding()
         const accountSelection = useChatGptAccounts()
         const freeModel = useModelsStore().draftFreeModel
         if (
@@ -740,10 +608,6 @@ export const useAgentStore = defineStore('agent', () => {
         }
         sendingSessionId.value = started.sessionId
         transientSessionIds.add(started.sessionId)
-        // The prompt has no session to belong to until Pi starts this one. Keep
-        // it for the conversation now: Pi writes the turn when it finishes, so a
-        // file read before that must not drop the user's own first message.
-        trackUnconfirmedUser(started.sessionId, optimistic)
         composerSelections.set(started.sessionId, {
           thinkingLevel: thinkingLevel.value,
           toolPreset: preset
@@ -754,7 +618,7 @@ export const useAgentStore = defineStore('agent', () => {
           started.cwd,
           displayMessage.trim() || '[image]'
         )
-        void workspaceStore.bindCurrentSession(started.sessionId, bindingSnapshot)
+        void useWorkspaceStore().bindCurrentSession(started.sessionId)
         await promptQueuedOrRetry(started.sessionId, message, images, busyBehavior, references)
         return started.sessionId
       }
@@ -809,7 +673,6 @@ export const useAgentStore = defineStore('agent', () => {
       messages.value = messages.value.filter((message) => message !== optimistic)
       if (createdSessionId) {
         transientSessionIds.delete(createdSessionId)
-        forgetTransientSnapshot(createdSessionId)
         composerSelections.delete(createdSessionId)
         useSessionStore().removeTransientSession(createdSessionId)
       }
@@ -849,15 +712,9 @@ export const useAgentStore = defineStore('agent', () => {
       timestamp: Date.now()
     }
     // A session opened while the composer was unlocking must not take this message.
-    if (loadedSessionId === null || loadedSessionId === sessionId) {
+    if (loadedSessionId === null || loadedSessionId === sessionId)
       messages.value = [...messages.value, optimistic]
-    }
-    if (sessionId) trackUnconfirmedUser(sessionId, optimistic)
     let createdSessionId: string | null = null
-    // Bind the new session to the project the composer was in, even if the
-    // user switches projects while the image model is still generating.
-    const workspaceStore = useWorkspaceStore()
-    const bindingSnapshot = sessionId ? null : workspaceStore.captureSessionBinding()
     try {
       const source = sourceImages[0]
       const sourceImage: ImageModelRequest['sourceImage'] = source
@@ -901,13 +758,12 @@ export const useAgentStore = defineStore('agent', () => {
         if (loadedSessionId === null) loadedSessionId = activeSessionId
         createdSessionId = activeSessionId
         transientSessionIds.add(activeSessionId)
-        trackUnconfirmedUser(activeSessionId, optimistic)
         composerSelections.set(activeSessionId, {
           thinkingLevel: thinkingLevel.value,
           toolPreset: preset
         })
         useSessionStore().addTransientSession(activeSessionId, started.cwd, text)
-        void workspaceStore.bindCurrentSession(activeSessionId, bindingSnapshot)
+        void useWorkspaceStore().bindCurrentSession(activeSessionId)
       }
 
       const persisted = (await callApi(() =>
@@ -941,10 +797,8 @@ export const useAgentStore = defineStore('agent', () => {
     } catch (cause) {
       error.value = imageErrorMessage(cause, target.modelId)
       messages.value = messages.value.filter((message) => message !== optimistic)
-      dropUnconfirmedUser(optimistic)
       if (createdSessionId) {
         transientSessionIds.delete(createdSessionId)
-        forgetTransientSnapshot(createdSessionId)
         composerSelections.delete(createdSessionId)
         useSessionStore().removeTransientSession(createdSessionId)
       }
@@ -1027,7 +881,6 @@ export const useAgentStore = defineStore('agent', () => {
     await sessions.refresh(true)
     if (!sessions.items.some((session) => session.id === sessionId && !session.transient)) return
     transientSessionIds.delete(sessionId)
-    forgetTransientSnapshot(sessionId)
     if (loadedSessionId === sessionId) await load(sessionId)
     if (terminalError && loadedSessionId === sessionId) error.value = terminalError
   }

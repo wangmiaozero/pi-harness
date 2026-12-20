@@ -9,10 +9,20 @@ import { z } from 'zod'
 import { IMAGE_MODEL_SIZES, IMAGE_QUALITIES } from '../models/image-model'
 import { providerAdvancedSchema } from '../providers/advanced-settings'
 import { piApiTypeSchema, piInputTypeSchema, piThinkingLevelSchema } from './pi'
-import { providerKeySchema } from './common'
-import { mediaTimeoutSchema, modelMediaFormSchema, videoProtocolIdSchema } from './video'
 
-export { providerKeySchema }
+/**
+ * Provider key = models.json object key.
+ * Must stay a single path segment (no / \\), but otherwise match real-world
+ * ids: mixed case, digits, `_-.+` (e.g. `nvapi-4SasPSHM0Ilo`, `OpenAI`, `stepfun`).
+ * Do NOT force lowercase — vendors use casing in ids and api-key-shaped tokens.
+ */
+const providerKeyRegex = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$/
+
+export const providerKeySchema = z
+  .string()
+  .min(1)
+  .max(128)
+  .regex(providerKeyRegex, 'letters, digits, . _ + - ; must start with a letter or digit')
 
 export const protocolIdSchema = piApiTypeSchema
 
@@ -96,56 +106,13 @@ export const modelFormSchema = z.object({
   contextWindow: z.number().int().positive().nullable(),
   maxOutputTokens: z.number().int().positive().nullable(),
   input: z.array(piInputTypeSchema).optional(),
-  thinkingLevels: z.partialRecord(piThinkingLevelSchema, z.union([z.string(), z.null()])).optional(),
-  /** Media capabilities and routing; serialised as the model's models.json `video` block. */
-  media: modelMediaFormSchema.optional()
+  thinkingLevels: z.partialRecord(piThinkingLevelSchema, z.union([z.string(), z.null()])).optional()
 })
 
 export const setActiveModelSchema = z.object({
   providerKey: z.string().min(1),
   modelId: z.string().min(1)
 })
-
-/**
- * Batch capability patch. Every field is optional: only the capabilities the
- * user set are written, so one request can flip `vision` on a selection while
- * leaving each model's media routing untouched.
- */
-export const modelCapabilitiesPatchSchema = z
-  .object({
-    vision: z.boolean().optional(),
-    tools: z.boolean().optional(),
-    reasoning: z.boolean().optional(),
-    streaming: z.boolean().optional(),
-    image: z.boolean().optional(),
-    /** `null` removes the video capability; `i2v` defaults to the current value. */
-    video: z
-      .object({ t2v: z.boolean(), i2v: z.boolean().optional() })
-      .strict()
-      .nullable()
-      .optional(),
-    /** Video routing, applied to every selected model; `null` clears it. */
-    videoProtocol: videoProtocolIdSchema.nullable().optional(),
-    /** Paid image/video request timeout; `null` restores the default. */
-    timeoutMs: mediaTimeoutSchema.nullable().optional()
-  })
-  .strict()
-
-export const setCapabilitiesSchema = z
-  .strictObject({
-    ids: z
-      .array(
-        z
-          .string()
-          .min(3)
-          .max(512)
-          .regex(/^[^:]+::.+$/)
-      )
-      .min(1)
-      .max(5000),
-    patch: modelCapabilitiesPatchSchema
-  })
-  .strict()
 
 export const imageModelRequestSchema = z
   .object({
@@ -317,5 +284,4 @@ export type SkillImportInput = z.infer<typeof skillImportSchema>
 export type ProviderForm = z.infer<typeof providerFormSchema>
 export type ProviderModelDiscoveryInput = z.infer<typeof providerModelDiscoverySchema>
 export type ModelForm = z.infer<typeof modelFormSchema>
-export type ModelCapabilitiesPatch = z.infer<typeof modelCapabilitiesPatchSchema>
 export type ProviderKey = z.infer<typeof providerKeySchema>

@@ -30,31 +30,11 @@ describe('navigation order', () => {
   })
 
   it('places history below Git for older saved orders and preserves an explicit custom order', () => {
-    expect(normalizeNavOrder(['workspace', 'git', 'models', 'skills', 'settings'])).toEqual([
-      'workspace',
-      'git',
-      'ai-sessions',
-      'models',
-      'skills',
-      'settings',
-      'images',
-      'media'
-    ])
+    expect(normalizeNavOrder(['workspace', 'git', 'models', 'skills', 'settings'])).toEqual(
+      DEFAULT_NAV_ORDER
+    )
     const custom = ['ai-sessions', 'models', 'workspace', 'settings', 'git', 'skills']
-    expect(normalizeNavOrder(custom)).toEqual([...custom, 'images', 'media'])
-  })
-
-  it.each(['images', 'media'])('keeps both entries together for orders containing only %s', (id) => {
-    expect(normalizeNavOrder(['workspace', id, 'models'])).toEqual([
-      'workspace',
-      'images',
-      'media',
-      'models',
-      'git',
-      'ai-sessions',
-      'skills',
-      'settings'
-    ])
+    expect(normalizeNavOrder(custom)).toEqual(custom)
   })
 
   it('moves an item within bounds and no-ops otherwise', () => {

@@ -35,13 +35,7 @@ export interface ModelMeta {
     tools?: boolean
     reasoning?: boolean
     streaming?: boolean
-    audio?: boolean
-    image?: boolean
-    /** Mirror of the model's models.json `video` block, read only when that block is absent. */
-    video?: { t2v?: boolean; i2v?: boolean }
   }
-  /** Mirror of the model's models.json `video` block; written for older builds. */
-  media?: import('@shared/video/types').VideoModelMedia
   createdAt?: number
   updatedAt?: number
 }

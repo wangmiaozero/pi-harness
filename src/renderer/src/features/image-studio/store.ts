@@ -174,17 +174,6 @@ export const useImageStudio = defineStore('image-studio', () => {
         parent
       })
       await save(work)
-      // A video project selected in Media must never redirect an Images export.
-      await callApi(() =>
-        getApi().models.saveImage({
-          scope: 'session',
-          name: work.modelId,
-          mimeType: result.mimeType,
-          base64: result.base64
-        })
-      ).catch((failure) => {
-        if (activeRequestId === requestId) error.value = imageErrorMessage(failure, input.modelId)
-      })
       return activeRequestId === requestId ? work : null
     } catch (failure) {
       if (activeRequestId === requestId && !isImageCancelled(failure)) {
