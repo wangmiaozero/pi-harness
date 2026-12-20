@@ -19,7 +19,7 @@
 
 <br>
 
-<img src="https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/assets/docs/assets/pi-harness-hero.png" width="900" alt="Pi-Harness на MacBook: разговор и боковая панель проекта в одном окне">
+<img src="https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/assets/docs/assets/pi-harness-hero.png?v=7c2423a86e" width="900" alt="Рабочая область Pi-Harness с боковой панелью проектов и обсуждением сочетаний клавиш">
 
 </div>
 

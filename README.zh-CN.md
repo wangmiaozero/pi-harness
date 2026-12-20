@@ -19,7 +19,7 @@
 
 <br>
 
-<img src="https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/assets/docs/assets/pi-harness-hero.png" width="900" alt="MacBook 上的 Pi-Harness：对话和项目侧栏在同一个窗口">
+<img src="https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/assets/docs/assets/pi-harness-hero.png?v=7c2423a86e" width="900" alt="Pi-Harness 工作区中的项目侧栏和键盘快捷键示例对话">
 
 </div>
 

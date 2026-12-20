@@ -19,7 +19,7 @@ and your Pi sessions, configuration, Skills and extensions keep working inside a
 
 <br>
 
-<img src="https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/assets/docs/assets/pi-harness-hero.png" width="900" alt="Pi-Harness on a MacBook: a conversation and the project sidebar in one window">
+<img src="https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/assets/docs/assets/pi-harness-hero.png?v=7c2423a86e" width="900" alt="Pi-Harness workspace showing the project sidebar and a conversation about keyboard shortcuts">
 
 </div>
 

@@ -19,7 +19,7 @@ Pi 세션, 설정, Skills, 확장 기능은 앱 안과 밖에서 그대로 동�
 
 <br>
 
-<img src="https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/assets/docs/assets/pi-harness-hero.png" width="900" alt="MacBook의 Pi-Harness: 대화와 프로젝트 사이드바를 한 창에서">
+<img src="https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/assets/docs/assets/pi-harness-hero.png?v=7c2423a86e" width="900" alt="Pi-Harness 작업 공간의 프로젝트 사이드바와 키보드 단축키에 관한 대화">
 
 </div>
 

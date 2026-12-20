@@ -19,7 +19,7 @@ Pi のセッション、設定、Skills、拡張機能は、アプリの中で�
 
 <br>
 
-<img src="https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/assets/docs/assets/pi-harness-hero.png" width="900" alt="MacBook 上の Pi-Harness：会話とプロジェクトのサイドバーをひとつのウィンドウに">
+<img src="https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/assets/docs/assets/pi-harness-hero.png?v=7c2423a86e" width="900" alt="Pi-Harness のワークスペースに表示されたプロジェクトのサイドバーとキーボードショートカットに関する会話">
 
 </div>
 

@@ -19,7 +19,7 @@ und deine Pi-Sitzungen, Konfiguration, Skills und Erweiterungen funktionieren in
 
 <br>
 
-<img src="https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/assets/docs/assets/pi-harness-hero.png" width="900" alt="Pi-Harness auf einem MacBook: ein Chat und die Projektseitenleiste in einem Fenster">
+<img src="https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/assets/docs/assets/pi-harness-hero.png?v=7c2423a86e" width="900" alt="Pi-Harness-Arbeitsbereich mit Projektseitenleiste und einem Chat über Tastenkürzel">
 
 </div>
 

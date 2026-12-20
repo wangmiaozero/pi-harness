@@ -19,7 +19,7 @@ y tus sesiones, configuración, Skills y extensiones de Pi siguen funcionando de
 
 <br>
 
-<img src="https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/assets/docs/assets/pi-harness-hero.png" width="900" alt="Pi-Harness en un MacBook: una conversación y la barra lateral del proyecto en una sola ventana">
+<img src="https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/assets/docs/assets/pi-harness-hero.png?v=7c2423a86e" width="900" alt="Espacio de trabajo de Pi-Harness con la barra lateral de proyectos y una conversación sobre atajos de teclado">
 
 </div>
 
