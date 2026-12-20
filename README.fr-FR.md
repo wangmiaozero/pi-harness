@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/pi-harness-logo.gif" width="520" alt="Pi-Harness">
+<img src="https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/assets/docs/assets/pi-harness-logo.gif" width="520" alt="Pi-Harness">
 
 ### L’Operational Superset de Pi Coding Agent
 
@@ -19,7 +19,7 @@ et vos sessions, configurations, Skills et extensions Pi continuent de fonctionn
 
 <br>
 
-<img src="docs/assets/workspace-macbook.jpg" width="900" alt="Pi-Harness sur un MacBook : une conversation et la barre latérale du projet dans une seule fenêtre">
+<img src="https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/assets/docs/assets/pi-harness-hero.png" width="900" alt="Pi-Harness sur un MacBook : une conversation et la barre latérale du projet dans une seule fenêtre">
 
 </div>
 
@@ -30,7 +30,7 @@ et vos sessions, configurations, Skills et extensions Pi continuent de fonctionn
 <table>
   <tr>
     <td width="580" align="center" valign="middle">
-        <a href="https://infistar.cc/register?aff=S26RFM4B&ref_source=link" style="color:transparent;background-color:transparent;text-decoration:none;border:none;"><img src="docs/assets/infistar-banner.png" width="560" alt="Pi-Harness × Infistar.cc 无限星河" style="color:transparent;background-color:transparent;text-decoration:none;border:none;" /></a>
+        <a href="https://infistar.cc/register?aff=S26RFM4B&ref_source=link" style="color:transparent;background-color:transparent;text-decoration:none;border:none;"><img src="https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/assets/docs/assets/infistar-banner.png" width="560" alt="Pi-Harness × Infistar.cc 无限星河" style="color:transparent;background-color:transparent;text-decoration:none;border:none;" /></a>
     </td>
     <td valign="middle">
       Pi-Harness × Infistar.cc 无限星河｜Claude、GPT、Gemini、Grok、DeepSeek 等，一个 Key，只花官方价的零头，省 99%；低至官方 0.1 折，100% 官方纯血，每个模型都能验真；上千线路安全冗余自动切换，200+ 模型、16 个品牌，一个 Key 搞定。<br>
@@ -39,7 +39,7 @@ et vos sessions, configurations, Skills et extensions Pi continuent de fonctionn
   </tr>
   <tr>
     <td width="580" align="center" valign="middle">
-        <a href="https://tokenarmy.shop/r/TA-7FBJU-NUSUC" style="color:transparent;background-color:transparent;text-decoration:none;border:none;"><img src="docs/assets/tokenarmy-banner.png" width="560" alt="Pi-Harness × TokenArmy" style="color:transparent;background-color:transparent;text-decoration:none;border:none;" /></a>
+        <a href="https://tokenarmy.shop/r/TA-7FBJU-NUSUC" style="color:transparent;background-color:transparent;text-decoration:none;border:none;"><img src="https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/assets/docs/assets/tokenarmy-banner.png" width="560" alt="Pi-Harness × TokenArmy" style="color:transparent;background-color:transparent;text-decoration:none;border:none;" /></a>
     </td>
     <td valign="middle">
       <strong>Pi-Harness × TokenArmy</strong><br>
@@ -51,7 +51,7 @@ et vos sessions, configurations, Skills et extensions Pi continuent de fonctionn
   </tr>
   <tr>
     <td width="580" align="center" valign="middle">
-        <a href="https://cloud.tencent.com/act/cps/redirect?redirect=6871&amp;cps_key=ece2099a1da90c2f7a4a4c437ad623f8&amp;from=console" style="color:transparent;background-color:transparent;text-decoration:none;border:none;"><img src="docs/assets/workbuddy-banner.jpg" width="560" alt="腾讯云 WorkBuddy" style="color:transparent;background-color:transparent;text-decoration:none;border:none;" /></a>
+        <a href="https://cloud.tencent.com/act/cps/redirect?redirect=6871&amp;cps_key=ece2099a1da90c2f7a4a4c437ad623f8&amp;from=console" style="color:transparent;background-color:transparent;text-decoration:none;border:none;"><img src="https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/assets/docs/assets/workbuddy-banner.jpg" width="560" alt="腾讯云 WorkBuddy" style="color:transparent;background-color:transparent;text-decoration:none;border:none;" /></a>
     </td>
     <td valign="middle">
       【腾讯云】WorkBuddy 全场景 AI 办公工作台，团队旗舰版低至198元/月<br>
@@ -78,14 +78,12 @@ Fonctionne sur macOS, Windows et Linux. Les installateurs communautaires incluen
 
 ## Vidéo
 
-**Mode de travail.** DeepSeek ouvre l’espace de code. 13 secondes.
+<video controls preload="metadata" width="900" poster="https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/public/videos/pi-harness-demo.webp">
+  <source src="https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/assets/docs/promo/pi-harness-demo.mp4" type="video/mp4">
+  Your browser does not support embedded video.
+</video>
 
-https://github.com/user-attachments/assets/942b73c9-ece9-485e-ad82-0e51225a73c1
-
-**Bon retour.** Le compagnon apparaît et l’aperçu de l’espace s’ouvre. 11 secondes.
-
-https://github.com/user-attachments/assets/98708766-f490-4506-a33f-f1376d41770f
-
+[▶ Voir la démonstration Pi-Harness](https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/assets/docs/promo/pi-harness-demo.mp4)
 <a id="download"></a>
 <a id="get-started"></a>
 
@@ -205,12 +203,7 @@ Commencez une conversation indépendante ou ouvrez un projet pour reprendre une 
 
 Parcourez et recherchez les fichiers, prévisualisez médias et documents, et modifiez le texte lisible avec coloration syntaxique, numéros de ligne, recherche, annuler/rétablir, enregistrement explicite et protection contre les conflits de modifications externes. Git propose différences, historique, graphiques d’activité, commits, messages de commit IA facultatifs et worktrees.
 
-<table>
-<tr>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E4%BB%A3%E7%A0%81%E7%BC%96%E8%BE%91.png" alt="Édition légère de fichiers"><br><sub>Édition légère de fichiers</sub></td>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/Git.png" alt="Différences, historique et commits Git"><br><sub>Git</sub></td>
-</tr>
-</table>
+
 
 <a id="harness"></a>
 
@@ -225,12 +218,7 @@ Chaque exécution Pi laisse une trace que vous pouvez examiner, comparer et util
 | **Contrôler** | Politiques des outils et budgets par exécution. Créez des points de contrôle, puis reprenez, créez une branche ou relancez le travail |
 | **Vérifier** | Evaluation, Diagnostics et références de régression vérifient les résultats et aident à analyser les échecs à partir des données d’exécution enregistrées |
 
-<table>
-<tr>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E5%B7%A5%E5%85%B7Harness-2.png" alt="Harness : état de la session et instructions en file d’attente"><br><sub>État de la session et instructions en file d’attente</sub></td>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E5%B7%A5%E5%85%B7Harness-1.png" alt="Console Harness"><br><sub>Console Harness</sub></td>
-</tr>
-</table>
+
 
 <a id="multi-agent"></a>
 
@@ -238,12 +226,7 @@ Chaque exécution Pi laisse une trace que vous pouvez examiner, comparer et util
 
 Ouvrez **Espace de travail → Outils → Agents** pour coordonner les agents Pi avec des équipes et modèles réutilisables. Affectez des tâches avec dépendances et priorités, planifiez-les manuellement, en séquence ou en parallèle, transmettez résultats et artefacts à la tâche suivante et ajoutez des étapes de revue. Les worktrees séparent les modifications de chaque agent. Budgets, alertes de conflit et commandes de pause, reprise, arrêt, nouvelle tentative, saut et réaffectation vous aident à gérer le travail.
 
-<table>
-<tr>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E5%A4%9A%E6%99%BA%E8%83%BD%E4%BD%93-%E5%9B%A2%E9%98%9F.png" alt="Une équipe configurée avant exécution"><br><sub>Exemple d’équipe avant exécution : trois agents inactifs, toutes les tâches en attente</sub></td>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E5%A4%9A%E6%99%BA%E8%83%BD%E4%BD%93-%E4%BB%BB%E5%8A%A1%E4%BE%9D%E8%B5%96.png" alt="Tâches en attente avec dépendances et revue obligatoire"><br><sub>Dépendances entre tâches et revue obligatoire</sub></td>
-</tr>
-</table>
+
 
 <a id="conversation-history"></a>
 
@@ -253,12 +236,7 @@ Consultez ensemble les historiques de Claude Code, Codex (bureau et archives com
 
 Ouvrez la conversation originale en lecture seule, prévisualisez la transmission et modifiez la prochaine instruction avant de continuer dans un nouveau chat Pi du même projet. Consultation, aperçus locaux et nouvelles tentatives de scan ne consomment aucun token de modèle ; les synthèses IA facultatives utilisent votre modèle configuré uniquement à votre demande.
 
-<table>
-<tr>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E4%BC%9A%E8%AF%9D%E5%8E%86%E5%8F%B2.png" alt="Historique des conversations"><br><sub>Historique des conversations</sub></td>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E4%BC%9A%E8%AF%9D%E6%B8%85%E7%90%86.png" alt="Nettoyage des sessions"><br><sub>Nettoyage des sessions</sub></td>
-</tr>
-</table>
+
 
 <a id="project-architecture"></a>
 
@@ -272,7 +250,6 @@ Ouvrez Architecture dans l’espace de travail pour explorer modules, dépendanc
 | **Couverture** | Les imports JavaScript, TypeScript et Vue sont analysés localement ; les autres langages compatibles disposent d’un index par fichier. Chaque analyse indique sa couverture et ses limites |
 | **Portée** | Les cartes décrivent les dépendances statiques prises en charge ; ce n’est pas un graphe complet des appels de fonctions |
 
-<img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E9%A1%B9%E7%9B%AE%E6%9E%B6%E6%9E%84-1.png" width="900" alt="Carte de l’architecture du projet">
 
 <a id="providers-and-models"></a>
 <a id="skills-extensions-packages-and-mcp"></a>
@@ -289,16 +266,7 @@ Ouvrez Architecture dans l’espace de travail pour explorer modules, dépendanc
 | **Skills** | Parcourez et modifiez les Skills intégrés et locaux. Saisissez `@` dans le champ de message pour rechercher et invoquer un Skill installé |
 | **Paquets et extensions** | Gérez les paquets et extensions Pi depuis le centre de capacités. Les compléments facultatifs tels que [Superpowers](https://github.com/obra/superpowers) ne s’installent, ne se mettent à jour ou ne se désinstallent qu’à votre demande |
 
-<table>
-<tr>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/Provider%E4%B8%8E%E6%A8%A1%E5%9E%8B-1.png" alt="Fournisseurs et modèles"><br><sub>Fournisseurs et modèles</sub></td>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E8%83%BD%E5%8A%9B%E4%B8%AD%E5%BF%83-1.png" alt="Centre de capacités"><br><sub>Centre de capacités</sub></td>
-</tr>
-<tr>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/ChatGPT%E6%8E%88%E6%9D%83.png" alt="Se connecter avec ChatGPT"><br><sub>Se connecter avec ChatGPT</sub></td>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E5%85%8D%E8%B4%B9%E6%A8%A1%E5%9E%8B.png" alt="Modèles gratuits"><br><sub>Modèles gratuits</sub></td>
-</tr>
-</table>
+
 
 <a id="mcp-marketplace"></a>
 
@@ -308,7 +276,33 @@ Ouvrez **Paramètres → MCP** pour ajouter des serveurs lancés par une command
 
 Le catalogue propose **15 modèles de serveurs intégrés**, dont Memory, Context7, Playwright, Filesystem et GitHub, ainsi que la recherche et la pagination du registre officiel MCP. Vérifiez la configuration et sa destination avant l’enregistrement. Les modèles sont là pour être installés ; ils ne sont pas tous activés par défaut. Les entrées importées et celles du registre sont enregistrées désactivées, pour que vous puissiez d’abord terminer leur configuration.
 
-<img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/MCP%E5%B8%82%E5%9C%BA.png" width="900" alt="Catalogue MCP et modèles de serveurs intégrés">
+L’interface intégrée de Pi-Harness permet de configurer ses propres serveurs MCP. Il est inutile d’inscrire les adresses des services tiers dans le catalogue officiel.
+
+Les responsables de Pi-Harness sélectionnent les modèles du catalogue MCP intégré. Les PR qui ajoutent des adresses uniquement pour promouvoir ou distribuer un service tiers sont généralement refusées.
+
+Pour les services tiers, utilisez le formulaire MCP personnalisé ou la place de marché MCP existante.
+
+Choisissez **+ MCP personnalisé → JSON** et prévisualisez ces exemples Stdio local et HTTP distant. Remplacez le paquet et l’adresse par des valeurs de confiance. Activez les serveurs après l’importation.
+
+```json
+{
+  "mcpServers": {
+    "my-local-mcp": {
+      "command": "npx",
+      "args": ["-y", "example-mcp-server"],
+      "env": { "API_KEY": "${MY_API_KEY}" },
+      "enabled": false
+    },
+    "my-remote-mcp": {
+      "type": "http",
+      "url": "https://example.com/mcp",
+      "headers": { "Authorization": "Bearer ${MCP_API_KEY}" },
+      "enabled": false
+    }
+  }
+}
+```
+
 
 <a id="agent-settings"></a>
 
@@ -318,13 +312,6 @@ Le catalogue propose **15 modèles de serveurs intégrés**, dont Memory, Contex
 
 | Page | Ce que vous réglez | |
 | :-- | :-- | :-- |
-| **AI** | Niveau de raisonnement par défaut, compactage automatique, nouvelles tentatives et préférences de l’espace de travail | [Capture](docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/AI.png) |
-| **Voix en temps réel** | Le service vocal et le compte pour les appels dans l’espace de travail | [Capture](docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E5%AE%9E%E6%97%B6%E8%AF%AD%E9%9F%B3.png) |
-| **Raccourcis** | Vos propres raccourcis pour la palette de commandes, les paramètres, les nouvelles sessions et la fermeture des onglets, ou les valeurs par défaut | [Capture](docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E5%BF%AB%E6%8D%B7%E9%94%AE.png) |
-| **Instructions** | Instructions globales ou propres à un projet | [Capture](docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E6%8C%87%E4%BB%A4.png) |
-| **MCP** | Les serveurs MCP de chaque portée | [Capture](docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/MCP%E6%9C%8D%E5%8A%A1%E5%99%A8.png) |
-| **Sous-agents** | Sous-agents réutilisables avec un rôle, des instructions, un modèle, un niveau de raisonnement et des outils. Choisissez un espace partagé ou un worktree isolé, puis lancez une tâche ou réutilisez le modèle dans une équipe | [Capture](docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E5%AD%90%E6%99%BA%E8%83%BD%E4%BD%93.png) |
-| **Hôtes distants** | Hôtes exécutant pi-host, appairés avec une adresse et un jeton d’appairage | [Capture](docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E8%BF%9C%E7%A8%8B%E4%B8%BB%E6%9C%BA.png) |
 
 <a id="realtime-voice"></a>
 
@@ -339,7 +326,6 @@ Parlez à votre espace de travail avec **OpenAI Realtime, Gemini Live ou Codex L
 
 Le partage du contexte récent est désactivé par défaut. Une fois activé, il inclut seulement les six derniers messages en texte brut, sans pièces jointes ni résultats d’outils. Les demandes de travail issues d’un appel ne sont envoyées à la conversation de travail qu’après votre vérification.
 
-<img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E5%B7%A5%E4%BD%9C%E5%8C%BA%E8%AF%AD%E9%9F%B3.png" width="900" alt="Voix dans l’espace de travail : configuration et préparation avant un appel">
 
 <a id="remote-hosts"></a>
 
@@ -355,13 +341,7 @@ Activez un animal de bureau installé dans **Paramètres → Mascotte de bureau*
 
 Au repos, choisissez parmi 193 actions dans un menu contextuel avec recherche. Pendant les tâches, les interactions manuelles sont suspendues et le déplacement conserve l’animation de travail. Importez des packs locaux et réglez la taille, l’opacité et les bulles avec des curseurs.
 
-<table>
-<tr>
-<td width="33%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E6%A1%8C%E5%AE%A0%E8%AE%BE%E7%BD%AE.png" alt="Réglages de l’animal de bureau et curseurs"><br><sub>Réglages et curseurs</sub></td>
-<td width="33%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E6%A1%8C%E5%AE%A0%E8%8F%9C%E5%8D%95.png" alt="Menu contextuel"><br><sub>Menu contextuel</sub></td>
-<td width="33%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E6%A1%8C%E5%AE%A0%E5%8A%A8%E4%BD%9C.png" alt="Liste d’actions avec recherche"><br><sub>Actions avec recherche</sub></td>
-</tr>
-</table>
+
 
 <a id="themes-and-custom-skins"></a>
 <a id="screenshots"></a>
@@ -380,23 +360,7 @@ Les thèmes de personnages et les animaux de bureau sont des packs facultatifs. 
 
 Le modèle multilingue propose des indications pour les couleurs, aperçus, fonds d’écran et illustrations de personnages facultatives. Conservez l’habillage dans son propre dépôt pour le mettre à jour et le partager indépendamment.
 
-<table>
-<tr>
-<td width="50%"><img src="docs/%E4%B8%BB%E9%A2%98%E5%B1%95%E7%A4%BA/%E5%A4%A7%E6%98%8E/%E9%9B%AA%E5%A2%83%E6%9C%9D%E8%87%A3.png" alt="Ming · Dignitaire enneigé"><br><sub>Ming · Dignitaire enneigé</sub></td>
-<td width="50%"><img src="docs/%E4%B8%BB%E9%A2%98%E5%B1%95%E7%A4%BA/%E5%A4%A7%E6%98%8E/%E9%9B%AA%E5%A4%9C%E7%AC%9B%E5%A7%AC.png" alt="Ming · Musicienne sous la neige"><br><sub>Ming · Musicienne sous la neige</sub></td>
-</tr>
-<tr>
-<td width="50%"><img src="docs/%E4%B8%BB%E9%A2%98%E5%B1%95%E7%A4%BA/%E5%A4%A7%E6%98%8E/%E6%9C%88%E5%9F%8E%E4%B9%A6%E5%A7%AC.png" alt="Ming · Lettrée au clair de lune"><br><sub>Ming · Lettrée au clair de lune</sub></td>
-<td width="50%"><img src="docs/%E4%B8%BB%E9%A2%98%E5%B1%95%E7%A4%BA/%E6%98%9F%E8%88%B0/%E9%9C%9C%E6%98%9F%E9%A2%86%E8%88%AA.png" alt="Starship Cockpit"><br><sub>Starship Cockpit</sub></td>
-</tr>
-<tr>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E5%A4%A7%E6%98%8E/%E9%80%9A%E7%94%A8%E8%AE%BE%E7%BD%AE.png" alt="Réglages généraux Ming"><br><sub>Ming · Réglages généraux</sub></td>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E5%A4%A7%E6%98%8E/%E4%B8%BB%E9%A2%98%E7%9A%AE%E8%82%A4%E5%BA%93.png" alt="Galerie de thèmes et d’habillages"><br><sub>Ming · Galerie de thèmes et d’habillages</sub></td>
-</tr>
-<tr>
-<td colspan="2"><img src="docs/%E4%B8%BB%E9%A2%98%E5%B1%95%E7%A4%BA/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/macos27.png" alt="macOS 27 · Liquid Ether"><br><sub>macOS 27 · Liquid Ether</sub></td>
-</tr>
-</table>
+
 
 <a id="harness-plugins"></a>
 
@@ -435,7 +399,7 @@ Dans un build depuis les sources, ouvrez **Espace de travail → Outils → Harn
 | **[Harness Plugins](docs/plugins/getting-started.md)** | Développer et installer des plugins ; voir aussi [architecture](docs/plugins/architecture.md), [SDK API](docs/plugins/api-reference.md) et [limites de sécurité](docs/plugins/security.md) |
 | **[Community Release](docs/release/community-release.md)** | Comment les builds communautaires sont signés, vérifiés et [mis à jour](docs/release/update-strategy.md) |
 | **[Dépannage](docs/release/troubleshooting.md)** | Problèmes de somme de contrôle, d’avertissement de sécurité, de lancement et de mise à jour |
-| **[Index des captures](docs/README.md)** | Toutes les interfaces et tous les thèmes, par catégorie |
+| **[Index des captures](https://wangmiaozero.github.io/pi-harness-website/#gallery)** | Toutes les interfaces et tous les thèmes, par catégorie |
 | **[Historique des versions](CHANGELOG.md)** | Les changements de chaque version |
 
 ## Développement

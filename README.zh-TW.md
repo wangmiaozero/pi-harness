@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/pi-harness-logo.gif" width="520" alt="Pi-Harness">
+<img src="https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/assets/docs/assets/pi-harness-logo.gif" width="520" alt="Pi-Harness">
 
 ### Pi Coding Agent 的 Operational Superset
 
@@ -19,7 +19,7 @@
 
 <br>
 
-<img src="docs/assets/workspace-macbook.jpg" width="900" alt="MacBook 上的 Pi-Harness：對話和專案側欄在同一個視窗">
+<img src="https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/assets/docs/assets/pi-harness-hero.png" width="900" alt="MacBook 上的 Pi-Harness：對話和專案側欄在同一個視窗">
 
 </div>
 
@@ -30,7 +30,7 @@
 <table>
   <tr>
     <td width="580" align="center" valign="middle">
-        <a href="https://infistar.cc/register?aff=S26RFM4B&ref_source=link" style="color:transparent;background-color:transparent;text-decoration:none;border:none;"><img src="docs/assets/infistar-banner.png" width="560" alt="Pi-Harness × Infistar.cc 无限星河" style="color:transparent;background-color:transparent;text-decoration:none;border:none;" /></a>
+        <a href="https://infistar.cc/register?aff=S26RFM4B&ref_source=link" style="color:transparent;background-color:transparent;text-decoration:none;border:none;"><img src="https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/assets/docs/assets/infistar-banner.png" width="560" alt="Pi-Harness × Infistar.cc 无限星河" style="color:transparent;background-color:transparent;text-decoration:none;border:none;" /></a>
     </td>
     <td valign="middle">
       Pi-Harness × Infistar.cc 无限星河｜Claude、GPT、Gemini、Grok、DeepSeek 等，一个 Key，只花官方价的零头，省 99%；低至官方 0.1 折，100% 官方纯血，每个模型都能验真；上千线路安全冗余自动切换，200+ 模型、16 个品牌，一个 Key 搞定。<br>
@@ -39,7 +39,7 @@
   </tr>
   <tr>
     <td width="580" align="center" valign="middle">
-        <a href="https://tokenarmy.shop/r/TA-7FBJU-NUSUC" style="color:transparent;background-color:transparent;text-decoration:none;border:none;"><img src="docs/assets/tokenarmy-banner.png" width="560" alt="Pi-Harness × TokenArmy" style="color:transparent;background-color:transparent;text-decoration:none;border:none;" /></a>
+        <a href="https://tokenarmy.shop/r/TA-7FBJU-NUSUC" style="color:transparent;background-color:transparent;text-decoration:none;border:none;"><img src="https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/assets/docs/assets/tokenarmy-banner.png" width="560" alt="Pi-Harness × TokenArmy" style="color:transparent;background-color:transparent;text-decoration:none;border:none;" /></a>
     </td>
     <td valign="middle">
       <strong>Pi-Harness × TokenArmy</strong><br>
@@ -51,7 +51,7 @@
   </tr>
   <tr>
     <td width="580" align="center" valign="middle">
-        <a href="https://cloud.tencent.com/act/cps/redirect?redirect=6871&amp;cps_key=ece2099a1da90c2f7a4a4c437ad623f8&amp;from=console" style="color:transparent;background-color:transparent;text-decoration:none;border:none;"><img src="docs/assets/workbuddy-banner.jpg" width="560" alt="腾讯云 WorkBuddy" style="color:transparent;background-color:transparent;text-decoration:none;border:none;" /></a>
+        <a href="https://cloud.tencent.com/act/cps/redirect?redirect=6871&amp;cps_key=ece2099a1da90c2f7a4a4c437ad623f8&amp;from=console" style="color:transparent;background-color:transparent;text-decoration:none;border:none;"><img src="https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/assets/docs/assets/workbuddy-banner.jpg" width="560" alt="腾讯云 WorkBuddy" style="color:transparent;background-color:transparent;text-decoration:none;border:none;" /></a>
     </td>
     <td valign="middle">
       【腾讯云】WorkBuddy 全场景 AI 办公工作台，团队旗舰版低至198元/月<br>
@@ -78,14 +78,12 @@
 
 ## 實拍
 
-**工作模式。** DeepSeek 進入程式工作區。13 秒。
+<video controls preload="metadata" width="900" poster="https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/public/videos/pi-harness-demo.webp">
+  <source src="https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/assets/docs/promo/pi-harness-demo.mp4" type="video/mp4">
+  Your browser does not support embedded video.
+</video>
 
-https://github.com/user-attachments/assets/942b73c9-ece9-485e-ad82-0e51225a73c1
-
-**歡迎回來。** 角色亮起，工作區總覽打開。11 秒。
-
-https://github.com/user-attachments/assets/98708766-f490-4506-a33f-f1376d41770f
-
+[▶ 觀看 Pi-Harness 示範影片](https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/assets/docs/promo/pi-harness-demo.mp4)
 <a id="download"></a>
 <a id="get-started"></a>
 
@@ -205,12 +203,7 @@ flowchart TD
 
 瀏覽與搜尋檔案、預覽媒體和文件，並以語法高亮、行號、尋找、復原/重做、明確儲存和外部變更衝突保護編輯可讀文字。Git 提供差異、提交歷史、活動圖、提交操作、可選的 AI 提交訊息與 worktree。
 
-<table>
-<tr>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E4%BB%A3%E7%A0%81%E7%BC%96%E8%BE%91.png" alt="輕量檔案編輯"><br><sub>輕量檔案編輯</sub></td>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/Git.png" alt="Git 差異、提交歷史與提交"><br><sub>Git</sub></td>
-</tr>
-</table>
+
 
 <a id="harness"></a>
 
@@ -225,12 +218,7 @@ flowchart TD
 | **控制** | 工具策略與單次執行預算。建立檢查點，再繼續、分支或重試工作 |
 | **檢查** | Evaluation、Diagnostics 與回歸基準依據記錄的執行證據檢查結果、調查失敗原因 |
 
-<table>
-<tr>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E5%B7%A5%E5%85%B7Harness-2.png" alt="Harness：工作階段狀態與排隊中的指令"><br><sub>工作階段狀態與排隊中的指令</sub></td>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E5%B7%A5%E5%85%B7Harness-1.png" alt="Harness 控制台"><br><sub>Harness 控制台</sub></td>
-</tr>
-</table>
+
 
 <a id="multi-agent"></a>
 
@@ -238,12 +226,7 @@ flowchart TD
 
 開啟「**工作區 → 工具 → 智慧體**」，以可重複使用的團隊與範本協調 Pi 智慧體。為任務指定相依關係與優先順序，以手動、循序或平行方式排程，將結果與產物傳給下一個任務，並加入審核關卡。Worktrees 隔離每個智慧體的修改。預算、衝突提示，以及暫停、繼續、中止、重試、跳過和重新指派等控制項可協助你管理工作。
 
-<table>
-<tr>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E5%A4%9A%E6%99%BA%E8%83%BD%E4%BD%93-%E5%9B%A2%E9%98%9F.png" alt="執行前已設定好的團隊"><br><sub>執行前的示範團隊：三個智慧體處於閒置狀態，所有任務待處理</sub></td>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E5%A4%9A%E6%99%BA%E8%83%BD%E4%BD%93-%E4%BB%BB%E5%8A%A1%E4%BE%9D%E8%B5%96.png" alt="具有相依關係與審核要求的待處理任務"><br><sub>任務相依關係與審核要求</sub></td>
-</tr>
-</table>
+
 
 <a id="conversation-history"></a>
 
@@ -253,12 +236,7 @@ flowchart TD
 
 以唯讀方式開啟原始對話、預覽交接內容，並在同一專案下的新 Pi 對話中繼續之前編輯下一步指令。瀏覽、本機預覽與掃描重試不消耗模型 Token；可選的 AI 整理只在你主動要求時使用已設定的模型。
 
-<table>
-<tr>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E4%BC%9A%E8%AF%9D%E5%8E%86%E5%8F%B2.png" alt="對話歷史"><br><sub>對話歷史</sub></td>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E4%BC%9A%E8%AF%9D%E6%B8%85%E7%90%86.png" alt="對話清理"><br><sub>對話清理</sub></td>
-</tr>
-</table>
+
 
 <a id="project-architecture"></a>
 
@@ -272,7 +250,6 @@ flowchart TD
 | **涵蓋範圍** | 在本機分析 JavaScript、TypeScript 和 Vue 的匯入關係；其他支援語言提供檔案層級索引。每次分析都會標示涵蓋範圍與限制 |
 | **適用範圍** | 架構圖描述支援的靜態相依關係，並非完整的函式呼叫圖 |
 
-<img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E9%A1%B9%E7%9B%AE%E6%9E%B6%E6%9E%84-1.png" width="900" alt="專案架構圖">
 
 <a id="providers-and-models"></a>
 <a id="skills-extensions-packages-and-mcp"></a>
@@ -289,16 +266,7 @@ flowchart TD
 | **Skills** | 瀏覽並編輯內建與本機 Skills。在輸入框鍵入 `@` 即可搜尋並呼叫已安裝的 Skill |
 | **套件與擴充套件** | 在能力中心管理 Pi 套件與擴充套件。[Superpowers](https://github.com/obra/superpowers) 等可選增強功能只在你選擇時安裝、更新或解除安裝 |
 
-<table>
-<tr>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/Provider%E4%B8%8E%E6%A8%A1%E5%9E%8B-1.png" alt="Provider 與模型"><br><sub>Provider 與模型</sub></td>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E8%83%BD%E5%8A%9B%E4%B8%AD%E5%BF%83-1.png" alt="能力中心"><br><sub>能力中心</sub></td>
-</tr>
-<tr>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/ChatGPT%E6%8E%88%E6%9D%83.png" alt="ChatGPT 授權"><br><sub>ChatGPT 授權</sub></td>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E5%85%8D%E8%B4%B9%E6%A8%A1%E5%9E%8B.png" alt="免費模型"><br><sub>免費模型</sub></td>
-</tr>
-</table>
+
 
 <a id="mcp-marketplace"></a>
 
@@ -308,7 +276,33 @@ flowchart TD
 
 市場提供 **15 個內建伺服器範本**，包括 Memory、Context7、Playwright、Filesystem 與 GitHub，並支援官方 MCP 註冊表的搜尋與分頁。儲存前可預覽設定與目標位置。範本供你安裝使用，並非全部預設啟用。匯入的項目與註冊表項目儲存後為停用狀態，方便你先完成設定。
 
-<img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/MCP%E5%B8%82%E5%9C%BA.png" width="900" alt="MCP 市場與內建伺服器範本">
+Pi-Harness 內建自訂 MCP 設定介面。第三方服務無須將網址寫入官方目錄即可使用。
+
+內建 MCP 目錄由 Pi-Harness 維護者精選。通常不接受僅為推廣或散布第三方服務而新增端點的 PR。
+
+建議透過自訂 MCP 介面或現有 MCP 市集設定第三方服務。
+
+選擇 **+ 自訂 MCP → JSON**，貼上並預覽下方本機 Stdio 和遠端 HTTP 範例。請換成可信任的套件和網址，匯入後需手動啟用。
+
+```json
+{
+  "mcpServers": {
+    "my-local-mcp": {
+      "command": "npx",
+      "args": ["-y", "example-mcp-server"],
+      "env": { "API_KEY": "${MY_API_KEY}" },
+      "enabled": false
+    },
+    "my-remote-mcp": {
+      "type": "http",
+      "url": "https://example.com/mcp",
+      "headers": { "Authorization": "Bearer ${MCP_API_KEY}" },
+      "enabled": false
+    }
+  }
+}
+```
+
 
 <a id="agent-settings"></a>
 
@@ -318,13 +312,6 @@ flowchart TD
 
 | 頁面 | 可設定的內容 | |
 | :-- | :-- | :-- |
-| **AI** | 預設思考層級、自動壓縮、重試行為與工作區偏好 | [截圖](docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/AI.png) |
-| **即時語音** | 工作區通話使用的語音服務與帳號 | [截圖](docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E5%AE%9E%E6%97%B6%E8%AF%AD%E9%9F%B3.png) |
-| **快捷鍵** | 命令面板、設定、新工作階段與關閉分頁的自訂快捷鍵，或預設值 | [截圖](docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E5%BF%AB%E6%8D%B7%E9%94%AE.png) |
-| **指令** | 全域或專案指令 | [截圖](docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E6%8C%87%E4%BB%A4.png) |
-| **MCP** | 各範圍的 MCP 伺服器 | [截圖](docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/MCP%E6%9C%8D%E5%8A%A1%E5%99%A8.png) |
-| **子智慧體** | 可重複使用的子智慧體，包含角色、指令、模型、思考層級與工具。選擇共用工作區或獨立 worktree，再啟動任務或在團隊中重複使用範本 | [截圖](docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E5%AD%90%E6%99%BA%E8%83%BD%E4%BD%93.png) |
-| **遠端主機** | 執行 pi-host 的主機，以位址與配對權杖配對 | [截圖](docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E8%BF%9C%E7%A8%8B%E4%B8%BB%E6%9C%BA.png) |
 
 <a id="realtime-voice"></a>
 
@@ -339,7 +326,6 @@ flowchart TD
 
 近期內容分享預設關閉。啟用後只包含最近六則純文字訊息，不含附件與工具結果。通話中提出的工作請求須經你確認後才會傳送到工作對話。
 
-<img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E5%B7%A5%E4%BD%9C%E5%8C%BA%E8%AF%AD%E9%9F%B3.png" width="900" alt="工作區語音：通話前的設定與準備">
 
 <a id="remote-hosts"></a>
 
@@ -355,13 +341,7 @@ flowchart TD
 
 閒置時，可在支援搜尋的右鍵選單中選擇 193 個動作。任務執行期間會暫停手動互動，拖曳也不會中斷任務動畫。可匯入本機寵物包，並以滑桿調整大小、透明度與氣泡。
 
-<table>
-<tr>
-<td width="33%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E6%A1%8C%E5%AE%A0%E8%AE%BE%E7%BD%AE.png" alt="桌寵設定與滑桿"><br><sub>設定與滑桿</sub></td>
-<td width="33%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E6%A1%8C%E5%AE%A0%E8%8F%9C%E5%8D%95.png" alt="右鍵選單"><br><sub>右鍵選單</sub></td>
-<td width="33%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E6%A1%8C%E5%AE%A0%E5%8A%A8%E4%BD%9C.png" alt="可搜尋的動作清單"><br><sub>可搜尋的動作</sub></td>
-</tr>
-</table>
+
 
 <a id="themes-and-custom-skins"></a>
 <a id="screenshots"></a>
@@ -380,23 +360,7 @@ flowchart TD
 
 多語言範本提供配色、預覽圖、桌布與可選角色圖的製作說明。將皮膚保存在獨立儲存庫中，即可單獨更新與分享。
 
-<table>
-<tr>
-<td width="50%"><img src="docs/%E4%B8%BB%E9%A2%98%E5%B1%95%E7%A4%BA/%E5%A4%A7%E6%98%8E/%E9%9B%AA%E5%A2%83%E6%9C%9D%E8%87%A3.png" alt="大明·雪境朝臣"><br><sub>大明·雪境朝臣</sub></td>
-<td width="50%"><img src="docs/%E4%B8%BB%E9%A2%98%E5%B1%95%E7%A4%BA/%E5%A4%A7%E6%98%8E/%E9%9B%AA%E5%A4%9C%E7%AC%9B%E5%A7%AC.png" alt="大明·雪夜笛姬"><br><sub>大明·雪夜笛姬</sub></td>
-</tr>
-<tr>
-<td width="50%"><img src="docs/%E4%B8%BB%E9%A2%98%E5%B1%95%E7%A4%BA/%E5%A4%A7%E6%98%8E/%E6%9C%88%E5%9F%8E%E4%B9%A6%E5%A7%AC.png" alt="大明·月城書姬"><br><sub>大明·月城書姬</sub></td>
-<td width="50%"><img src="docs/%E4%B8%BB%E9%A2%98%E5%B1%95%E7%A4%BA/%E6%98%9F%E8%88%B0/%E9%9C%9C%E6%98%9F%E9%A2%86%E8%88%AA.png" alt="星艦駕駛艙"><br><sub>星艦駕駛艙</sub></td>
-</tr>
-<tr>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E5%A4%A7%E6%98%8E/%E9%80%9A%E7%94%A8%E8%AE%BE%E7%BD%AE.png" alt="大明一般設定"><br><sub>大明·一般設定</sub></td>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E5%A4%A7%E6%98%8E/%E4%B8%BB%E9%A2%98%E7%9A%AE%E8%82%A4%E5%BA%93.png" alt="主題皮膚庫"><br><sub>大明·主題皮膚庫</sub></td>
-</tr>
-<tr>
-<td colspan="2"><img src="docs/%E4%B8%BB%E9%A2%98%E5%B1%95%E7%A4%BA/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/macos27.png" alt="macOS 27 · Liquid Ether"><br><sub>macOS 27 · Liquid Ether</sub></td>
-</tr>
-</table>
+
 
 <a id="harness-plugins"></a>
 
@@ -435,7 +399,7 @@ flowchart TD
 | **[Harness Plugins](docs/plugins/getting-started.md)** | 開發與安裝外掛；另請見[架構](docs/plugins/architecture.md)、[SDK API](docs/plugins/api-reference.md) 與[安全邊界](docs/plugins/security.md) |
 | **[社群版發行](docs/release/community-release.md)** | 社群版如何簽署、驗證與[更新](docs/release/update-strategy.md) |
 | **[疑難排解](docs/release/troubleshooting.md)** | 校驗值、安全警告、啟動與更新問題 |
-| **[截圖索引](docs/README.md)** | 依分類列出所有介面與主題 |
+| **[截圖索引](https://wangmiaozero.github.io/pi-harness-website/#gallery)** | 依分類列出所有介面與主題 |
 | **[更新記錄](CHANGELOG.md)** | 各版本的變更 |
 
 ## 開發

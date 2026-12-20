@@ -66,6 +66,57 @@ The templates are available to install; they do not represent 15 running connect
 
 内置模板供按需安装，不代表已经连接了 15 个服务。所需工具和服务凭证取决于所选服务器。
 
+### Custom MCP / 自定义 MCP
+
+1. In **Settings → MCP → + Custom MCP**, select Global or Project. Use the visual editor for one server, or paste JSON and choose **Validate and preview**. You can switch views and edit individual servers. Stdio and Streamable HTTP are supported. Legacy SSE is unsupported.
+2. Review the selected rows. An existing ID starts unchecked. Skip it, rename and select it, or confirm replacement of the entire entry, including any hidden credentials. If the file changes, reload and review the import again.
+3. New servers default to disabled. Saving or importing does not launch or contact a server. Select **Test connection** on a saved row to review the target. Confirming starts a local process in a temporary folder or contacts the selected URL with its configured headers. The test initializes the connection and lists tools without calling them. You can cancel it. It stops after at most 15 seconds of connection time.
+4. Enable only servers you trust. Local programs can access files and the network even during a test. Remote servers can receive tool arguments and configured credentials. Prefer HTTPS. Plain HTTP on a private network can expose credentials in transit. Use a new Pi session to pick up changes.
+
+1. 在**设置 → MCP → + 自定义 MCP** 中选择全局或项目。单个服务可用可视化配置，也可粘贴 JSON 后选择**校验并预览**，切换视图逐项编辑。支持 Stdio 和 Streamable HTTP，不支持旧版 SSE。
+2. 检查勾选项。已有同名服务默认不勾选，可以跳过、重命名后勾选，或明确确认替换整条配置，包括隐藏的凭据。文件在外部变更后，请重新加载再核对。
+3. 新建默认禁用。保存和导入都不会启动进程或连接服务。选择已保存条目的**测试连接**并检查目标。确认后，本地命令在临时目录中运行，远程请求会携带配置的请求头。测试只初始化连接并获取工具列表，不调用业务工具。可取消，连接时间上限为 15 秒。
+4. 仅启用可信服务。即使只是测试，本地进程也可能访问文件和网络。远程服务可能收到工具参数及配置的凭据。优先用 HTTPS，局域网内的明文 HTTP 也可能泄露凭据。新建 Pi 会话以应用变更。
+
+### JSON examples / JSON 示例
+
+Replace the example package and URL with trusted values. Set the referenced environment variables before starting the app. Pass one argument per line in the visual editor. Use absolute paths for local test scripts.
+
+请替换为可信的软件包和地址，启动应用前设置引用的环境变量。可视化配置中每行填写一个参数。本地测试脚本请使用绝对路径。
+
+```json
+{
+  "mcpServers": {
+    "my-local-mcp": {
+      "command": "npx",
+      "args": ["-y", "example-mcp-server"],
+      "env": { "API_KEY": "${MY_API_KEY}" },
+      "enabled": false
+    },
+    "my-remote-mcp": {
+      "type": "http",
+      "url": "https://example.com/mcp",
+      "headers": { "Authorization": "Bearer ${MCP_API_KEY}" },
+      "enabled": false
+    }
+  }
+}
+```
+
+JSON import also reads `servers`, `mcp_servers` and `mcp` maps. The scanner reads supported client files, including TOML. For OAuth, configure `oauth` and sign in with Pi. Global servers alone can use `auth.provider` with HTTPS or loopback. The connection test does not use stored OAuth or provider tokens. Test protected settings or a custom working directory in Pi. Exports omit authentication and hidden values. Check arguments before sharing.
+
+JSON 导入也支持 `servers`、`mcp_servers` 和 `mcp` 映射。扫描可读取受支持客户端的配置文件，包括 TOML。OAuth 可配置 `oauth` 后通过 Pi 登录。`auth.provider` 仅限全局配置，地址须为 HTTPS 或回环地址。连接测试不会使用已保存的 OAuth 或 Provider 令牌。隐藏配置或指定工作目录的服务请在 Pi 中测试。导出会省略认证配置和隐藏值，分享前请检查参数。
+
+Global settings live in `~/.pi/agent/mcp.json` by default. In trusted projects, `.pi/mcp.json` takes precedence for matching IDs. An entry with only `enabled`, `exposure` or `toolExposure` overrides those fields. Filter by source to distinguish built-in templates, marketplace installations, custom entries and imports. Missing or mismatched records appear as unknown.
+
+全局配置默认位于 `~/.pi/agent/mcp.json`。受信任项目中的 `.pi/mcp.json` 同名条目优先。若项目条目仅包含 `enabled`、`exposure` 或 `toolExposure`，则只覆盖对应字段。可以按来源筛选官方预置、市场安装、自定义和外部导入。记录缺失或不匹配时显示未知来源。
+
+### Catalog policy / 目录收录原则
+
+Use custom MCP settings or the marketplace to connect third-party services. The project maintainers curate the built-in templates and generally decline PRs that only distribute or promote third-party endpoints. They consider broad usefulness, demonstrated demand, safety and long-term maintenance.
+
+第三方服务可通过自定义配置或市场接入，无需硬编码到官方目录。内置模板由项目维护者精选，通常不接受仅为推广或分发第三方地址的 PR。维护者根据通用价值、实际需求、安全性和长期维护成本决定是否收录。
+
 ## Reusable subagents / 可复用子智能体
 
 In **Settings → Subagents**, create or edit a template with a name, role, instructions, model, thinking level, and tools. Choose a shared workspace or an isolated worktree and optionally mark it as a reviewer. To start a task, choose the project and enter the task. Templates can also be reused in teams under **Workspace → Tools → Agents**.
@@ -94,7 +145,7 @@ Start **pi-host** on the target host first. In **Settings → Remote hosts**, en
 <table>
   <tr>
     <td width="580" align="center" valign="middle">
-      <a href="https://infistar.cc/register?aff=S26RFM4B&ref_source=link" style="color:transparent;background-color:transparent;text-decoration:none;border:none;"><img src="assets/infistar-banner.png" width="560" alt="Pi-Harness × Infistar.cc 无限星河" style="color:transparent;background-color:transparent;text-decoration:none;border:none;" /></a>
+      <a href="https://infistar.cc/register?aff=S26RFM4B&ref_source=link" style="color:transparent;background-color:transparent;text-decoration:none;border:none;"><img src="https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/assets/docs/assets/infistar-banner.png" width="560" alt="Pi-Harness × Infistar.cc 无限星河" style="color:transparent;background-color:transparent;text-decoration:none;border:none;" /></a>
     </td>
     <td valign="middle">
       Pi-Harness × Infistar.cc 无限星河｜Claude、GPT、Gemini、Grok、DeepSeek 等，一个 Key，只花官方价的零头，省 99%；低至官方 0.1 折，100% 官方纯血，每个模型都能验真；上千线路安全冗余自动切换，200+ 模型、16 个品牌，一个 Key 搞定。<br>
@@ -103,7 +154,7 @@ Start **pi-host** on the target host first. In **Settings → Remote hosts**, en
   </tr>
   <tr>
     <td width="580" align="center" valign="middle">
-      <a href="https://cloud.tencent.com/act/cps/redirect?redirect=6871&amp;cps_key=ece2099a1da90c2f7a4a4c437ad623f8&amp;from=console" style="color:transparent;background-color:transparent;text-decoration:none;border:none;"><img src="assets/workbuddy-banner.jpg" width="560" alt="腾讯云 WorkBuddy" style="color:transparent;background-color:transparent;text-decoration:none;border:none;" /></a>
+      <a href="https://cloud.tencent.com/act/cps/redirect?redirect=6871&amp;cps_key=ece2099a1da90c2f7a4a4c437ad623f8&amp;from=console" style="color:transparent;background-color:transparent;text-decoration:none;border:none;"><img src="https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/assets/docs/assets/workbuddy-banner.jpg" width="560" alt="腾讯云 WorkBuddy" style="color:transparent;background-color:transparent;text-decoration:none;border:none;" /></a>
     </td>
     <td valign="middle">
       【腾讯云】WorkBuddy 全场景 AI 办公工作台，团队旗舰版低至198元/月<br>

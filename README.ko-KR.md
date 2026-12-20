@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/pi-harness-logo.gif" width="520" alt="Pi-Harness">
+<img src="https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/assets/docs/assets/pi-harness-logo.gif" width="520" alt="Pi-Harness">
 
 ### Pi Coding Agent의 Operational Superset
 
@@ -19,7 +19,7 @@ Pi 세션, 설정, Skills, 확장 기능은 앱 안과 밖에서 그대로 동�
 
 <br>
 
-<img src="docs/assets/workspace-macbook.jpg" width="900" alt="MacBook의 Pi-Harness: 대화와 프로젝트 사이드바를 한 창에서">
+<img src="https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/assets/docs/assets/pi-harness-hero.png" width="900" alt="MacBook의 Pi-Harness: 대화와 프로젝트 사이드바를 한 창에서">
 
 </div>
 
@@ -30,7 +30,7 @@ Pi 세션, 설정, Skills, 확장 기능은 앱 안과 밖에서 그대로 동�
 <table>
   <tr>
     <td width="580" align="center" valign="middle">
-        <a href="https://infistar.cc/register?aff=S26RFM4B&ref_source=link" style="color:transparent;background-color:transparent;text-decoration:none;border:none;"><img src="docs/assets/infistar-banner.png" width="560" alt="Pi-Harness × Infistar.cc 无限星河" style="color:transparent;background-color:transparent;text-decoration:none;border:none;" /></a>
+        <a href="https://infistar.cc/register?aff=S26RFM4B&ref_source=link" style="color:transparent;background-color:transparent;text-decoration:none;border:none;"><img src="https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/assets/docs/assets/infistar-banner.png" width="560" alt="Pi-Harness × Infistar.cc 无限星河" style="color:transparent;background-color:transparent;text-decoration:none;border:none;" /></a>
     </td>
     <td valign="middle">
       Pi-Harness × Infistar.cc 无限星河｜Claude、GPT、Gemini、Grok、DeepSeek 等，一个 Key，只花官方价的零头，省 99%；低至官方 0.1 折，100% 官方纯血，每个模型都能验真；上千线路安全冗余自动切换，200+ 模型、16 个品牌，一个 Key 搞定。<br>
@@ -39,7 +39,7 @@ Pi 세션, 설정, Skills, 확장 기능은 앱 안과 밖에서 그대로 동�
   </tr>
   <tr>
     <td width="580" align="center" valign="middle">
-        <a href="https://tokenarmy.shop/r/TA-7FBJU-NUSUC" style="color:transparent;background-color:transparent;text-decoration:none;border:none;"><img src="docs/assets/tokenarmy-banner.png" width="560" alt="Pi-Harness × TokenArmy" style="color:transparent;background-color:transparent;text-decoration:none;border:none;" /></a>
+        <a href="https://tokenarmy.shop/r/TA-7FBJU-NUSUC" style="color:transparent;background-color:transparent;text-decoration:none;border:none;"><img src="https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/assets/docs/assets/tokenarmy-banner.png" width="560" alt="Pi-Harness × TokenArmy" style="color:transparent;background-color:transparent;text-decoration:none;border:none;" /></a>
     </td>
     <td valign="middle">
       <strong>Pi-Harness × TokenArmy</strong><br>
@@ -51,7 +51,7 @@ Pi 세션, 설정, Skills, 확장 기능은 앱 안과 밖에서 그대로 동�
   </tr>
   <tr>
     <td width="580" align="center" valign="middle">
-        <a href="https://cloud.tencent.com/act/cps/redirect?redirect=6871&amp;cps_key=ece2099a1da90c2f7a4a4c437ad623f8&amp;from=console" style="color:transparent;background-color:transparent;text-decoration:none;border:none;"><img src="docs/assets/workbuddy-banner.jpg" width="560" alt="腾讯云 WorkBuddy" style="color:transparent;background-color:transparent;text-decoration:none;border:none;" /></a>
+        <a href="https://cloud.tencent.com/act/cps/redirect?redirect=6871&amp;cps_key=ece2099a1da90c2f7a4a4c437ad623f8&amp;from=console" style="color:transparent;background-color:transparent;text-decoration:none;border:none;"><img src="https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/assets/docs/assets/workbuddy-banner.jpg" width="560" alt="腾讯云 WorkBuddy" style="color:transparent;background-color:transparent;text-decoration:none;border:none;" /></a>
     </td>
     <td valign="middle">
       【腾讯云】WorkBuddy 全场景 AI 办公工作台，团队旗舰版低至198元/月<br>
@@ -78,14 +78,12 @@ macOS, Windows, Linux에서 실행됩니다. 커뮤니티 설치 파일에는 Pi
 
 ## 영상
 
-**작업 모드.** DeepSeek가 코딩 작업 영역으로 들어갑니다. 13초.
+<video controls preload="metadata" width="900" poster="https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/public/videos/pi-harness-demo.webp">
+  <source src="https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/assets/docs/promo/pi-harness-demo.mp4" type="video/mp4">
+  Your browser does not support embedded video.
+</video>
 
-https://github.com/user-attachments/assets/942b73c9-ece9-485e-ad82-0e51225a73c1
-
-**다시 만나서.** 컴패니언이 나타나고 작업 영역 개요가 열립니다. 11초.
-
-https://github.com/user-attachments/assets/98708766-f490-4506-a33f-f1376d41770f
-
+[▶ Pi-Harness 데모 영상 보기](https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/assets/docs/promo/pi-harness-demo.mp4)
 <a id="download"></a>
 <a id="get-started"></a>
 
@@ -205,12 +203,7 @@ flowchart TD
 
 파일을 탐색하고 검색하며 미디어와 문서를 미리 보고, 구문 강조, 줄 번호, 찾기, 실행 취소/다시 실행, 명시적 저장, 외부 변경 충돌 보호를 갖춘 편집기로 텍스트를 수정합니다. Git에서는 차이, 이력, 활동 그래프, 커밋, 선택형 AI 커밋 메시지, worktree를 이용합니다.
 
-<table>
-<tr>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E4%BB%A3%E7%A0%81%E7%BC%96%E8%BE%91.png" alt="가벼운 파일 편집"><br><sub>가벼운 파일 편집</sub></td>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/Git.png" alt="Git 차이, 이력, 커밋"><br><sub>Git</sub></td>
-</tr>
-</table>
+
 
 <a id="harness"></a>
 
@@ -225,12 +218,7 @@ flowchart TD
 | **제어** | 도구 정책과 실행별 예산. 체크포인트를 만들고 작업을 재개, 분기, 재시도합니다 |
 | **검사** | Evaluation, Diagnostics, 회귀 기준선으로 결과를 확인하고 기록된 실행 근거에서 실패 원인을 조사합니다 |
 
-<table>
-<tr>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E5%B7%A5%E5%85%B7Harness-2.png" alt="Harness: 세션 상태와 대기 중인 지시"><br><sub>세션 상태와 대기 중인 지시</sub></td>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E5%B7%A5%E5%85%B7Harness-1.png" alt="Harness 콘솔"><br><sub>Harness 콘솔</sub></td>
-</tr>
-</table>
+
 
 <a id="multi-agent"></a>
 
@@ -238,12 +226,7 @@ flowchart TD
 
 **작업 영역 → 도구 → 에이전트**를 열어 재사용 가능한 팀과 템플릿으로 Pi 에이전트를 조율합니다. 의존성과 우선순위를 지정해 작업을 배정하고, 수동·순차·병렬로 실행하며, 결과와 산출물을 다음 작업에 넘기고, 검토 관문을 추가합니다. Worktrees로 에이전트별 변경을 분리합니다. 예산, 충돌 알림과 일시 정지, 재개, 중단, 재시도, 건너뛰기, 재할당으로 작업을 관리합니다.
 
-<table>
-<tr>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E5%A4%9A%E6%99%BA%E8%83%BD%E4%BD%93-%E5%9B%A2%E9%98%9F.png" alt="실행 전 구성된 팀"><br><sub>실행 전 예시 팀: 대기 중인 에이전트 세 명, 모든 작업 대기 중</sub></td>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E5%A4%9A%E6%99%BA%E8%83%BD%E4%BD%93-%E4%BB%BB%E5%8A%A1%E4%BE%9D%E8%B5%96.png" alt="의존성과 검토 요구 사항이 있는 대기 작업"><br><sub>작업 의존성과 검토 요구 사항</sub></td>
-</tr>
-</table>
+
 
 <a id="conversation-history"></a>
 
@@ -253,12 +236,7 @@ Claude Code, Codex(데스크톱과 보관된 대화 포함), Cursor, Cursor Agen
 
 원본 대화를 읽기 전용으로 열고, 인계 내용을 미리 보며, 다음 지시를 편집한 뒤 같은 프로젝트의 새 Pi 대화에서 이어갑니다. 기록 보기, 로컬 미리보기, 스캔 재시도는 모델 토큰을 사용하지 않습니다. 선택형 AI 요약은 직접 요청할 때만 설정된 모델을 사용합니다.
 
-<table>
-<tr>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E4%BC%9A%E8%AF%9D%E5%8E%86%E5%8F%B2.png" alt="대화 기록"><br><sub>대화 기록</sub></td>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E4%BC%9A%E8%AF%9D%E6%B8%85%E7%90%86.png" alt="세션 정리"><br><sub>세션 정리</sub></td>
-</tr>
-</table>
+
 
 <a id="project-architecture"></a>
 
@@ -272,7 +250,6 @@ Claude Code, Codex(데스크톱과 보관된 대화 포함), Cursor, Cursor Agen
 | **분석 범위** | JavaScript, TypeScript, Vue의 import는 로컬에서 분석하고, 다른 지원 언어는 파일 단위 색인을 제공합니다. 분석마다 범위와 한계를 표시합니다 |
 | **적용 범위** | 맵은 지원되는 정적 의존성을 나타내며, 완전한 함수 호출 그래프는 아닙니다 |
 
-<img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E9%A1%B9%E7%9B%AE%E6%9E%B6%E6%9E%84-1.png" width="900" alt="프로젝트 아키텍처 맵">
 
 <a id="providers-and-models"></a>
 <a id="skills-extensions-packages-and-mcp"></a>
@@ -289,16 +266,7 @@ Claude Code, Codex(데스크톱과 보관된 대화 포함), Cursor, Cursor Agen
 | **Skills** | 내장 및 로컬 Skills를 찾아보고 편집합니다. 입력창에 `@`를 입력해 설치된 Skill을 검색하고 호출합니다 |
 | **패키지와 확장 기능** | 기능 센터에서 Pi 패키지와 확장 기능을 관리합니다. [Superpowers](https://github.com/obra/superpowers) 같은 선택형 추가 기능은 원할 때만 설치, 업데이트, 제거됩니다 |
 
-<table>
-<tr>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/Provider%E4%B8%8E%E6%A8%A1%E5%9E%8B-1.png" alt="제공자와 모델"><br><sub>제공자와 모델</sub></td>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E8%83%BD%E5%8A%9B%E4%B8%AD%E5%BF%83-1.png" alt="기능 센터"><br><sub>기능 센터</sub></td>
-</tr>
-<tr>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/ChatGPT%E6%8E%88%E6%9D%83.png" alt="ChatGPT로 로그인"><br><sub>ChatGPT로 로그인</sub></td>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E5%85%8D%E8%B4%B9%E6%A8%A1%E5%9E%8B.png" alt="무료 모델"><br><sub>무료 모델</sub></td>
-</tr>
-</table>
+
 
 <a id="mcp-marketplace"></a>
 
@@ -308,7 +276,33 @@ Claude Code, Codex(데스크톱과 보관된 대화 포함), Cursor, Cursor Agen
 
 마켓에는 Memory, Context7, Playwright, Filesystem, GitHub 등 **15개의 내장 서버 템플릿**이 있으며, 공식 MCP 레지스트리 검색과 페이지 이동도 지원합니다. 저장하기 전에 설정과 저장 위치를 미리 확인합니다. 템플릿은 설치용이며 모두 기본으로 활성화되지는 않습니다. 가져온 항목과 레지스트리 항목은 비활성 상태로 저장되므로 먼저 설정을 마칠 수 있습니다.
 
-<img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/MCP%E5%B8%82%E5%9C%BA.png" width="900" alt="MCP 마켓과 내장 서버 템플릿">
+Pi-Harness 설정 화면에서 사용자 지정 MCP 서버를 추가할 수 있습니다. 외부 서비스 주소를 공식 카탈로그에 직접 넣을 필요가 없습니다.
+
+내장 MCP 카탈로그는 Pi-Harness 관리자가 선별합니다. 외부 서비스 홍보나 배포만을 위한 엔드포인트 추가 PR은 일반적으로 받지 않습니다.
+
+외부 서비스는 사용자 지정 MCP 설정 또는 기존 MCP 마켓을 통해 연결하세요.
+
+**+ 사용자 지정 MCP → JSON**에서 아래 로컬 Stdio 및 원격 HTTP 예제를 붙여 넣고 확인하세요. 신뢰할 수 있는 패키지와 주소로 바꾸고 가져온 후 직접 활성화하세요.
+
+```json
+{
+  "mcpServers": {
+    "my-local-mcp": {
+      "command": "npx",
+      "args": ["-y", "example-mcp-server"],
+      "env": { "API_KEY": "${MY_API_KEY}" },
+      "enabled": false
+    },
+    "my-remote-mcp": {
+      "type": "http",
+      "url": "https://example.com/mcp",
+      "headers": { "Authorization": "Bearer ${MCP_API_KEY}" },
+      "enabled": false
+    }
+  }
+}
+```
+
 
 <a id="agent-settings"></a>
 
@@ -318,13 +312,6 @@ Claude Code, Codex(데스크톱과 보관된 대화 포함), Cursor, Cursor Agen
 
 | 페이지 | 설정 내용 | |
 | :-- | :-- | :-- |
-| **AI** | 기본 사고 수준, 자동 압축, 재시도 동작, 작업 영역 기본 설정 | [스크린샷](docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/AI.png) |
-| **실시간 음성** | 작업 영역 통화에 사용할 음성 서비스와 계정 | [스크린샷](docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E5%AE%9E%E6%97%B6%E8%AF%AD%E9%9F%B3.png) |
-| **단축키** | 명령 팔레트, 설정, 새 세션, 탭 닫기의 사용자 단축키 또는 기본값 | [스크린샷](docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E5%BF%AB%E6%8D%B7%E9%94%AE.png) |
-| **지침** | 전역 또는 프로젝트 지침 | [스크린샷](docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E6%8C%87%E4%BB%A4.png) |
-| **MCP** | 범위별 MCP 서버 | [스크린샷](docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/MCP%E6%9C%8D%E5%8A%A1%E5%99%A8.png) |
-| **하위 에이전트** | 역할, 지침, 모델, 사고 수준, 도구를 지정한 재사용 하위 에이전트. 공유 작업 영역이나 격리된 worktree를 선택한 뒤 작업을 시작하거나 팀에서 템플릿을 재사용합니다 | [스크린샷](docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E5%AD%90%E6%99%BA%E8%83%BD%E4%BD%93.png) |
-| **원격 호스트** | 주소와 페어링 토큰으로 페어링한 pi-host 실행 호스트 | [스크린샷](docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E8%BF%9C%E7%A8%8B%E4%B8%BB%E6%9C%BA.png) |
 
 <a id="realtime-voice"></a>
 
@@ -339,7 +326,6 @@ Claude Code, Codex(데스크톱과 보관된 대화 포함), Cursor, Cursor Agen
 
 최근 컨텍스트 공유는 기본적으로 꺼져 있습니다. 켜면 첨부 파일과 도구 결과를 제외한 최근 여섯 개의 일반 텍스트 메시지만 포함합니다. 통화 중의 작업 요청은 확인한 뒤에만 작업 대화로 전송됩니다.
 
-<img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E5%B7%A5%E4%BD%9C%E5%8C%BA%E8%AF%AD%E9%9F%B3.png" width="900" alt="작업 영역 음성: 통화 전 설정과 준비">
 
 <a id="remote-hosts"></a>
 
@@ -355,13 +341,7 @@ Claude Code, Codex(데스크톱과 보관된 대화 포함), Cursor, Cursor Agen
 
 대기 중에는 검색 가능한 우클릭 메뉴에서 193가지 동작을 선택할 수 있습니다. 작업 중에는 수동 상호작용이 멈추고, 드래그해도 작업 애니메이션이 이어집니다. 로컬 펫 팩을 가져오고 크기, 불투명도, 말풍선을 슬라이더로 조절합니다.
 
-<table>
-<tr>
-<td width="33%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E6%A1%8C%E5%AE%A0%E8%AE%BE%E7%BD%AE.png" alt="데스크톱 펫 설정과 슬라이더"><br><sub>설정과 슬라이더</sub></td>
-<td width="33%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E6%A1%8C%E5%AE%A0%E8%8F%9C%E5%8D%95.png" alt="우클릭 메뉴"><br><sub>우클릭 메뉴</sub></td>
-<td width="33%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E6%A1%8C%E5%AE%A0%E5%8A%A8%E4%BD%9C.png" alt="검색 가능한 동작 목록"><br><sub>동작 검색</sub></td>
-</tr>
-</table>
+
 
 <a id="themes-and-custom-skins"></a>
 <a id="screenshots"></a>
@@ -380,23 +360,7 @@ Claude Code, Codex(데스크톱과 보관된 대화 포함), Cursor, Cursor Agen
 
 다국어 스타터는 색상, 미리보기, 배경화면, 선택형 캐릭터 이미지 안내를 제공합니다. 스킨을 별도 저장소에 두면 독립적으로 업데이트하고 공유할 수 있습니다.
 
-<table>
-<tr>
-<td width="50%"><img src="docs/%E4%B8%BB%E9%A2%98%E5%B1%95%E7%A4%BA/%E5%A4%A7%E6%98%8E/%E9%9B%AA%E5%A2%83%E6%9C%9D%E8%87%A3.png" alt="Ming · 눈 속의 관리"><br><sub>Ming · 눈 속의 관리</sub></td>
-<td width="50%"><img src="docs/%E4%B8%BB%E9%A2%98%E5%B1%95%E7%A4%BA/%E5%A4%A7%E6%98%8E/%E9%9B%AA%E5%A4%9C%E7%AC%9B%E5%A7%AC.png" alt="Ming · 눈밤의 피리 연주자"><br><sub>Ming · 눈밤의 피리 연주자</sub></td>
-</tr>
-<tr>
-<td width="50%"><img src="docs/%E4%B8%BB%E9%A2%98%E5%B1%95%E7%A4%BA/%E5%A4%A7%E6%98%8E/%E6%9C%88%E5%9F%8E%E4%B9%A6%E5%A7%AC.png" alt="Ming · 달빛의 서생"><br><sub>Ming · 달빛의 서생</sub></td>
-<td width="50%"><img src="docs/%E4%B8%BB%E9%A2%98%E5%B1%95%E7%A4%BA/%E6%98%9F%E8%88%B0/%E9%9C%9C%E6%98%9F%E9%A2%86%E8%88%AA.png" alt="Starship Cockpit"><br><sub>Starship Cockpit</sub></td>
-</tr>
-<tr>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E5%A4%A7%E6%98%8E/%E9%80%9A%E7%94%A8%E8%AE%BE%E7%BD%AE.png" alt="Ming 일반 설정"><br><sub>Ming · 일반 설정</sub></td>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E5%A4%A7%E6%98%8E/%E4%B8%BB%E9%A2%98%E7%9A%AE%E8%82%A4%E5%BA%93.png" alt="테마와 스킨 갤러리"><br><sub>Ming · 테마와 스킨 갤러리</sub></td>
-</tr>
-<tr>
-<td colspan="2"><img src="docs/%E4%B8%BB%E9%A2%98%E5%B1%95%E7%A4%BA/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/macos27.png" alt="macOS 27 · Liquid Ether"><br><sub>macOS 27 · Liquid Ether</sub></td>
-</tr>
-</table>
+
 
 <a id="harness-plugins"></a>
 
@@ -435,7 +399,7 @@ Claude Code, Codex(데스크톱과 보관된 대화 포함), Cursor, Cursor Agen
 | **[Harness Plugins](docs/plugins/getting-started.md)** | 플러그인 개발과 설치. [아키텍처](docs/plugins/architecture.md), [SDK API](docs/plugins/api-reference.md), [보안 경계](docs/plugins/security.md)도 참고하세요 |
 | **[Community Release](docs/release/community-release.md)** | 커뮤니티 빌드의 서명, 검증, [업데이트](docs/release/update-strategy.md) 방식 |
 | **[문제 해결](docs/release/troubleshooting.md)** | 체크섬, 보안 경고, 실행, 업데이트 문제 |
-| **[스크린샷 목록](docs/README.md)** | 모든 화면과 테마를 분류별로 정리 |
+| **[스크린샷 목록](https://wangmiaozero.github.io/pi-harness-website/#gallery)** | 모든 화면과 테마를 분류별로 정리 |
 | **[변경 기록](CHANGELOG.md)** | 릴리스별 변경 사항 |
 
 ## 개발
