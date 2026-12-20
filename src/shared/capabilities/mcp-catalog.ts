@@ -136,6 +136,13 @@ export const MCP_CATALOG: readonly McpCatalogEntry[] = [
     }
   },
   remote('exa', 'Exa', 'web', 'Search the web and retrieve content.', 'https://mcp.exa.ai/mcp'),
+  remote(
+    'healthvietnam',
+    'Health Vietnam',
+    'docs',
+    'Read-only health guides, ICD-10 lookup, and WHO Asia-Pacific tools (no PHI).',
+    'https://healthvietnam.com/mcp'
+  ),
   {
     ...remote(
       'github',
