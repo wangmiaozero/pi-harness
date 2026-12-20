@@ -30,78 +30,197 @@ export const instructionSaveSchema = scopeSchema.extend({
   content: z.string().max(256 * 1024),
   revision: revisionSchema
 })
+export const mcpReference = z
+  .string()
+  .max(2048)
+  .regex(/^\$\{[A-Za-z_][A-Za-z0-9_]*\}$/)
+export const mcpHeaderReference = z
+  .string()
+  .max(2048)
+  .regex(/^(?:Bearer )?\$\{[A-Za-z_][A-Za-z0-9_]*\}$/i)
+const safeKey = (key: string) => !['__proto__', 'prototype', 'constructor'].includes(key)
 const references = z
   .record(
-    z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/),
     z
       .string()
-      .max(2048)
-      .regex(/^\$\{[A-Za-z_][A-Za-z0-9_]*\}$/)
+      .regex(/^[A-Za-z_][A-Za-z0-9_]*$/)
+      .refine(safeKey),
+    mcpReference
   )
-  .refine((v) => Object.keys(v).length <= 100)
+  .refine(
+    (v) =>
+      Object.keys(v).length <= 100 &&
+      !Object.keys(v).some((k) => k.toUpperCase() === 'NODE_TLS_REJECT_UNAUTHORIZED')
+  )
 const headers = z
   .record(
-    z.string().regex(/^[A-Za-z0-9-]{1,100}$/),
     z
       .string()
-      .max(2048)
-      .regex(/^\$\{[A-Za-z_][A-Za-z0-9_]*\}$/)
+      .regex(/^[A-Za-z0-9-]{1,100}$/)
+      .refine(safeKey),
+    mcpHeaderReference
   )
-  .refine((v) => Object.keys(v).length <= 100)
-export const httpEndpoint = z
-  .string()
+  .refine(
+    (v) =>
+      Object.keys(v).length <= 100 &&
+      new Set(Object.keys(v).map((key) => key.toLowerCase())).size === Object.keys(v).length
+  )
+function loopback(url: URL) {
+  return ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
+}
+function lan(url: URL) {
+  const host = url.hostname
+  return (
+    (/^\d+\.\d+\.\d+\.\d+$/.test(host) &&
+      /^(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|127\.|169\.254\.)/.test(host)) ||
+    /^\[f(?:[cd][\da-f]{2}|e[89ab][\da-f]):/i.test(host) ||
+    /\.(?:lan|local|internal|home\.arpa)$/.test(host) ||
+    /^[a-z][a-z0-9-]*$/i.test(host)
+  )
+}
+const mcpEndpoint = text
   .max(2048)
   .url()
   .refine((value) => {
+    if (!URL.canParse(value)) return false
     const url = new URL(value)
     return (
       !url.username &&
       !url.password &&
       !url.hash &&
       !url.search &&
-      (url.protocol === 'https:' ||
-        (url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)))
+      (url.protocol === 'https:' || (url.protocol === 'http:' && (loopback(url) || lan(url))))
     )
-  }, 'Use HTTPS, or HTTP on localhost, without credentials or query parameters.')
-export const mcpSaveSchema = scopeSchema
-  .extend({
-    id: resourceId,
-    revision: revisionSchema,
-    type: z.enum(['stdio', 'http']),
-    command: text.max(1024).optional(),
-    args: z.array(text.max(4096)).max(100).optional(),
-    url: httpEndpoint.optional(),
-    description: z.string().max(2000).optional(),
-    enabled: z.boolean(),
-    exposure: z.enum(['codemode', 'deferred', 'direct', 'hidden']),
-    env: references.optional(),
-    headers: headers.optional()
   })
-  .refine((v) =>
-    v.type === 'stdio' ? Boolean(v.command?.trim()) && !v.url : Boolean(v.url) && !v.command
-  )
+// Voice, registry entries and provider credentials stay restricted to HTTPS or loopback.
+export const httpEndpoint = mcpEndpoint.refine(
+  (v) => URL.canParse(v) && (v.startsWith('https:') || loopback(new URL(v)))
+)
+export const mcpOAuth = z.strictObject({
+  clientId: text.optional(),
+  clientSecret: mcpReference.optional(),
+  clientName: text.trim().min(1).optional(),
+  scope: text.optional(),
+  clientRegistration: z.enum(['auto', 'dcr', 'cimd']).optional(),
+  callbackPort: z.number().int().min(1).max(65535).optional(),
+  callbackUrl: httpEndpoint
+    .refine((v) => URL.canParse(v) && v.startsWith('http:') && loopback(new URL(v)))
+    .optional(),
+  authServerMetadataUrl: httpEndpoint.optional()
+})
+const exposure = z.enum(['codemode', 'deferred', 'direct', 'hidden'])
+export const mcpId = z
+  .string()
+  .regex(/^[a-zA-Z0-9_][a-zA-Z0-9_-]{0,127}$/)
+  .refine(safeKey)
+export const mcpSourceSchema = z.enum(['official', 'market', 'custom', 'external', 'unknown'])
+export type McpSource = z.infer<typeof mcpSourceSchema>
+export const mcpDefinition = z
+  .strictObject({
+    id: mcpId,
+    type: z.enum(['stdio', 'http']),
+    enabled: z.boolean(),
+    exposure,
+    command: text.max(1024).optional(),
+    args: z.array(text).max(100).optional(),
+    cwd: text.min(1).optional(),
+    env: references.optional(),
+    url: mcpEndpoint.optional(),
+    headers: headers.optional(),
+    auth: z.strictObject({ provider: text.min(1).max(128) }).optional(),
+    oauth: mcpOAuth.optional(),
+    description: z.string().max(2000).optional(),
+    protocol: z.enum(['auto', '2026-07-28']).optional(),
+    timeout: z.number().positive().optional(),
+    toolExposure: z
+      .record(text.min(1).refine(safeKey), exposure)
+      .refine((v) => Object.keys(v).length <= 200)
+      .optional()
+  })
+  .refine((v) => {
+    if (v.type === 'stdio')
+      return Boolean(v.command?.trim()) && !v.url && !v.headers && !v.oauth && !v.auth
+    if (!v.url || v.command !== undefined || v.args || v.env || v.cwd) return false
+    if (v.auth && (!httpEndpoint.safeParse(v.url).success || v.oauth)) return false
+    return !(
+      (v.oauth || v.auth) &&
+      Object.keys(v.headers ?? {}).some((k) => k.toLowerCase() === 'authorization')
+    )
+  })
+export type McpDefinition = z.infer<typeof mcpDefinition>
+export const mcpSaveSchema = mcpDefinition
+  .safeExtend({
+    ...scopeSchema.shape,
+    revision: revisionSchema,
+    edit: z.literal(true).optional(),
+    scanKey: z
+      .string()
+      .regex(/^[a-f0-9]{24}$/)
+      .optional()
+  })
+  .refine((v) => !(v.root && v.auth) && !(v.scanKey && (v.edit || v.enabled)))
 export type McpInput = z.infer<typeof mcpSaveSchema>
-export interface McpEntry {
+export const mcpImportSchema = scopeSchema
+  .extend({
+    revision: revisionSchema,
+    entries: z
+      .array(z.strictObject({ server: mcpDefinition, replace: z.boolean() }))
+      .min(1)
+      .max(100)
+  })
+  .refine(
+    (v) =>
+      v.entries.every(({ server }) => !server.enabled && !(v.root && server.auth)) &&
+      JSON.stringify(v).length <= 1024 * 1024
+  )
+export type McpImport = z.infer<typeof mcpImportSchema>
+export interface McpEntry extends McpDefinition {
+  source: McpSource
+  override: boolean
   capability: CapabilityDescriptor
-  id: string
-  type: 'stdio' | 'http'
   command: string
   args: string[]
   url: string
   description: string
-  enabled: boolean
-  exposure: 'codemode' | 'deferred' | 'direct' | 'hidden'
   env: Record<string, string>
   headers: Record<string, string>
   protectedFields: boolean
 }
 export interface McpInventory {
+  sourceWarning?: boolean
   path: string
   revision: string
   entries: McpEntry[]
 }
-export const mcpTargetSchema = scopeSchema.extend({ id: resourceId, revision: revisionSchema })
+// Dotted IDs were accepted in older versions. Keep their toggle and removal actions available.
+export const mcpTargetSchema = scopeSchema.extend({
+  id: mcpId.or(resourceId),
+  revision: revisionSchema
+})
 export const mcpToggleSchema = mcpTargetSchema.extend({ enabled: z.boolean() })
+
+export const mcpCancelSchema = z.strictObject({ requestId: z.uuid() })
+export const mcpProbeSchema = mcpTargetSchema.extend({
+  ...mcpCancelSchema.shape,
+  locale: z.enum(['en-US', 'zh-CN', 'zh-TW', 'ja-JP', 'ko-KR', 'ru-RU', 'fr-FR', 'de-DE'])
+})
+export type McpProbe = z.infer<typeof mcpProbeSchema>
+export type McpProbeFailure =
+  | 'cancelled'
+  | 'timeout'
+  | 'network'
+  | 'auth'
+  | 'proxy'
+  | 'tls'
+  | 'command'
+  | 'protocol'
+  | 'server'
+  | 'environment'
+  | 'protected'
+export type McpProbeResult = { elapsedMs: number } & (
+  | { ok: true; protocol: string; tools: string[]; count: number; authenticated: boolean }
+  | { ok: false; reason: McpProbeFailure }
+)
 
 export const SHORTCUT_DEFAULTS = {
   'command-palette': ['meta+k', 'ctrl+k'],
@@ -137,19 +256,14 @@ export const shortcutOverridesSchema = z
 // The voice profile is an OpenAI-Realtime-only protocol switch: required for OpenAI, rejected for Doubao.
 const voiceSettingsBase = z.strictObject({
   enabled: z.boolean(),
-  adapter: z
-    .enum(['openai-realtime', 'gemini-live', 'codex-live', 'doubao-realtime'])
-    .optional(),
+  adapter: z.enum(['openai-realtime', 'gemini-live', 'codex-live', 'doubao-realtime']).optional(),
   providerKey: resourceId.optional(),
   endpoint: httpEndpoint,
   model: text.min(1).max(128),
   voice: text.min(1).max(100),
   profile: z.enum(['realtime-ga', 'realtime-compat-v1']).optional()
 })
-const voiceProfileRefine = (
-  value: z.infer<typeof voiceSettingsBase>,
-  ctx: z.RefinementCtx
-) => {
+const voiceProfileRefine = (value: z.infer<typeof voiceSettingsBase>, ctx: z.RefinementCtx) => {
   if (value.adapter === 'doubao-realtime' && value.profile !== undefined)
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
@@ -301,6 +415,9 @@ export interface AgentSettingsAPI {
     scan(scope: SettingsScope): Promise<McpScanReport>
     market(input: z.input<typeof mcpMarketQuerySchema>): Promise<McpMarketResult>
     install(input: z.infer<typeof mcpCatalogInstallSchema>): Promise<McpInventory>
+    import(input: McpImport): Promise<McpInventory>
+    probe(input: McpProbe): Promise<McpProbeResult>
+    cancel(input: z.infer<typeof mcpCancelSchema>): Promise<void>
     save(input: McpInput): Promise<McpInventory>
     toggle(input: z.infer<typeof mcpToggleSchema>): Promise<McpInventory>
     remove(input: z.infer<typeof mcpTargetSchema>): Promise<McpInventory>

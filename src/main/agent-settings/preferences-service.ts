@@ -5,60 +5,39 @@ import type {
   AiPreferences,
   InstructionDocument,
   McpInput,
+  McpImport,
+  McpSource,
   McpInventory,
   SettingsScope
 } from '@shared/agent-settings/schema'
-import { aiPreferencesSchema } from '@shared/agent-settings/schema'
+import { aiPreferencesSchema, mcpSourceSchema } from '@shared/agent-settings/schema'
 import type { PiConfigService } from '../pi/config-service'
 import type { FileAccessService } from '../files/file-access-service'
-import { atomicWriteText } from '../services/storage'
+import { atomicWriteText, type JsonStore } from '../services/storage'
 import { ConfigConflictError, ConfigError, PathDeniedError } from '../services/errors'
-import { redactSecretText } from '../services/logger'
+import { namespace, parseMcpObject } from '@shared/agent-settings/mcp-json'
+import {
+  object,
+  referenceFields,
+  safeArgs,
+  safeText,
+  safeUrl,
+  extraFields,
+  editedServer,
+  validateServer
+} from './mcp-config'
+import { withFileLease } from '../services/file-lease'
+
+export type McpOrigins = Record<string, { fingerprint: string; source: McpSource }>
 
 const digest = (text: string) => createHash('sha256').update(text).digest('hex')
-const object = (value: unknown): Record<string, unknown> =>
-  value && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {}
-const referenceFields = (value: unknown) =>
-  Object.fromEntries(
-    Object.entries(object(value)).filter(
-      ([, v]) => typeof v === 'string' && /^\$\{[A-Za-z_][A-Za-z0-9_]*\}$/.test(v)
-    )
-  ) as Record<string, string>
-
-function safeUrl(value: unknown): string {
-  try {
-    const url = new URL(String(value))
-    url.username = ''
-    url.password = ''
-    url.search = ''
-    url.hash = ''
-    return url.toString()
-  } catch {
-    return ''
-  }
-}
-
-function safeArgs(value: unknown): string[] {
-  if (!Array.isArray(value)) return []
-  let secretNext = false
-  return value.map((v) => {
-    const s = String(v)
-    const secret = secretNext
-    secretNext = /^--?(?:api[-_]?key|token|password|secret|authorization)$/i.test(s)
-    return secret
-      ? '••••••••'
-      : redactSecretText(s).replace(/((?:api[-_]?key|token|password|secret)=).+/i, '$1••••••••')
-  })
-}
-
 /** Pi owns the file formats. This service only edits their supported fields. */
 export class AgentPreferencesService {
   private queues = new Map<string, Promise<unknown>>()
   constructor(
     private config: PiConfigService,
-    private access: FileAccessService
+    private access: FileAccessService,
+    private origins?: JsonStore<McpOrigins>
   ) {}
 
   async ai(): Promise<AiPreferences> {
@@ -146,20 +125,23 @@ export class AgentPreferencesService {
     const work = previous
       .catch(() => undefined)
       .then(async () => {
-        const original = await this.read(file)
-        if (digest(original) !== revision)
-          throw new ConfigConflictError('This file changed. Reload before saving.')
-        const next = update(original)
-        // Keep a private recovery copy next to the native resource.
-        if (original) {
-          await atomicWriteText(`${file}.harness-backup`, original)
-          await fs.chmod(`${file}.harness-backup`, 0o600)
+        const commit = async () => {
+          const original = await this.read(file)
+          if (digest(original) !== revision)
+            throw new ConfigConflictError('This file changed. Reload before saving.')
+          const next = update(original)
+          // Keep a private recovery copy next to the native resource.
+          if (original) {
+            await atomicWriteText(`${file}.harness-backup`, original)
+            await fs.chmod(`${file}.harness-backup`, 0o600)
+          }
+          if (digest(await this.read(file)) !== revision)
+            throw new ConfigConflictError('This file changed. Reload before saving.')
+          await atomicWriteText(file, next)
+          await fs.chmod(file, 0o600)
+          return result()
         }
-        if (digest(await this.read(file)) !== revision)
-          throw new ConfigConflictError('This file changed. Reload before saving.')
-        await atomicWriteText(file, next)
-        await fs.chmod(file, 0o600)
-        return result()
+        return path.basename(file) === 'mcp.json' ? withFileLease(file, commit) : commit()
       })
     this.queues.set(file, work)
     try {
@@ -186,15 +168,14 @@ export class AgentPreferencesService {
   }
   private parseMcp(text: string): Record<string, unknown> {
     try {
-      const value: unknown = text ? JSON.parse(text) : {}
-      if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error()
-      const servers = (value as Record<string, unknown>).mcpServers
+      const value = text ? parseMcpObject(text.replace(/^\uFEFF/, '')) : {}
+      const servers = value.mcpServers
       if (
         servers !== undefined &&
         (!servers || typeof servers !== 'object' || Array.isArray(servers))
       )
         throw new Error()
-      return value as Record<string, unknown>
+      return value
     } catch {
       throw new ConfigError('mcp.json is invalid. Correct it before editing servers.')
     }
@@ -203,6 +184,7 @@ export class AgentPreferencesService {
     const file = await this.file(scope, 'mcp')
     const text = await this.read(file)
     const json = this.parseMcp(text)
+    const origins = await this.origins?.read()
     return {
       path: file,
       revision: digest(text),
@@ -210,9 +192,18 @@ export class AgentPreferencesService {
         const s = object(raw),
           args = safeArgs(s.args),
           env = referenceFields(s.env),
-          headers = referenceFields(s.headers)
+          headers = referenceFields(s.headers, true)
         const url = safeUrl(s.url)
+        const origin = origins?.[digest(file + '\0' + id)]
+        const source =
+          origin?.fingerprint === digest(JSON.stringify(raw))
+            ? mcpSourceSchema.safeParse(origin.source).data
+            : undefined
+        const extras = extraFields(s)
         return {
+          ...extras,
+          source: source ?? 'unknown',
+          override: Boolean(scope.root && !s.command && !s.url && !s.type),
           capability: {
             id: `mcp-${scope.root ? digest(scope.root).slice(0, 12) : 'global'}-${id}`,
             type: 'mcp',
@@ -235,10 +226,10 @@ export class AgentPreferencesService {
           },
           id,
           type: s.url ? 'http' : 'stdio',
-          command: typeof s.command === 'string' ? redactSecretText(s.command) : '',
+          command: safeText(s.command),
           args,
           url,
-          description: typeof s.description === 'string' ? s.description : '',
+          description: safeText(s.description),
           enabled: s.enabled !== false,
           exposure: ['direct', 'deferred', 'hidden'].includes(String(s.exposure))
             ? (s.exposure as 'direct' | 'deferred' | 'hidden')
@@ -249,85 +240,128 @@ export class AgentPreferencesService {
             JSON.stringify(args) !== JSON.stringify(s.args ?? []) ||
             Object.keys(env).length !== Object.keys(object(s.env)).length ||
             Object.keys(headers).length !== Object.keys(object(s.headers)).length ||
-            Boolean(s.oauth || s.auth || (s.url && safeUrl(s.url) !== s.url))
+            Boolean(
+              (s.type !== undefined &&
+                !(s.url ? ['http', 'streamable-http'] : ['stdio']).includes(String(s.type))) ||
+              (s.cwd && !extras.cwd) ||
+              (s.oauth && !extras.oauth) ||
+              (s.auth && !extras.auth) ||
+              (s.command && safeText(s.command) !== s.command) ||
+              (s.url && safeUrl(s.url) !== s.url && safeUrl(s.url) !== s.url + '/')
+            )
         }
       })
     }
+  }
+  private async writeMcp(
+    input: SettingsScope & { revision: string },
+    update: (servers: Record<string, unknown>) => Map<string, McpSource | undefined>
+  ) {
+    const file = await this.file(input, 'mcp', true)
+    const changes = new Map<string, { previous: string; fingerprint: string; source?: McpSource }>()
+    return this.mutate(
+      file,
+      input.revision,
+      (text) => {
+        const json = this.parseMcp(text)
+        const original = object(json.mcpServers)
+        const servers = { ...original }
+        const sources = update(servers)
+        for (const [id, source] of sources) {
+          changes.set(digest(file + '\0' + id), {
+            previous: digest(JSON.stringify(original[id] ?? null)),
+            fingerprint: digest(JSON.stringify(servers[id] ?? null)),
+            source
+          })
+        }
+        const next = JSON.stringify({ ...json, mcpServers: servers }, null, 2) + '\n'
+        if (Buffer.byteLength(next) > 1024 * 1024)
+          throw new ConfigError('MCP configuration exceeds 1 MiB.')
+        return next
+      },
+      async () => {
+        // Pi is authoritative. A missing or stale attribution never changes its configuration.
+        let sourceWarning = false
+        try {
+          await this.origins?.mutate({
+            apply: (current) => {
+              const next = { ...current }
+              for (const [key, { previous, fingerprint, source }] of changes) {
+                const origin =
+                  source ??
+                  (current[key]?.fingerprint === previous ? current[key]?.source : undefined)
+                if (origin && origin !== 'unknown') next[key] = { fingerprint, source: origin }
+                else delete next[key]
+              }
+              return next
+            }
+          })
+        } catch {
+          sourceWarning = true
+        }
+        const result = await this.mcp(input)
+        if (sourceWarning) result.sourceWarning = true
+        return result
+      }
+    )
   }
   async changeMcp(
     input: SettingsScope & { id: string; revision: string },
     change: (s: Record<string, unknown> | undefined) => Record<string, unknown> | undefined
   ): Promise<McpInventory> {
-    const file = await this.file(input, 'mcp', true)
-    return this.mutate(
-      file,
-      input.revision,
-      (text) => {
-        const json = this.parseMcp(text),
-          servers = { ...object(json.mcpServers) }
-        const next = change(input.id in servers ? object(servers[input.id]) : undefined)
-        if (next)
-          Object.defineProperty(servers, input.id, {
-            value: next,
-            enumerable: true,
-            configurable: true,
-            writable: true
-          })
-        else delete servers[input.id]
-        return JSON.stringify({ ...json, mcpServers: servers }, null, 2) + '\n'
-      },
-      () => this.mcp(input)
-    )
+    return this.writeMcp(input, (servers) => {
+      const next = change(Object.hasOwn(servers, input.id) ? object(servers[input.id]) : undefined)
+      if (next) servers[input.id] = next
+      else delete servers[input.id]
+      return new Map([[input.id, next ? undefined : 'unknown']])
+    })
   }
-  async saveMcp(input: McpInput): Promise<McpInventory> {
-    return this.changeMcp(input, (old) => {
-      const next = {
-        ...old,
-        type: input.type,
-        enabled: input.enabled,
-        exposure: input.exposure,
-        description: input.description ?? ''
+
+  private async checkNamespaces(input: SettingsScope, ids: string[]) {
+    const global = input.root ? (await this.mcp({})).entries : []
+    for (const id of ids) {
+      if (global.some((other) => other.id !== id && namespace(other.id) === namespace(id)))
+        throw new ConfigError('Server name conflicts with a global MCP namespace.')
+    }
+  }
+  async saveMcp(input: McpInput, origin: McpSource = 'custom'): Promise<McpInventory> {
+    const { root, revision, scanKey, edit, ...server } = input
+    if (root && server.auth) throw new ConfigError('Provider authentication requires global scope.')
+    await this.checkNamespaces(input, [server.id])
+    return this.writeMcp({ root, revision }, (servers) => {
+      const exists = Object.hasOwn(servers, server.id)
+      if (
+        exists !== Boolean(edit) ||
+        Object.keys(servers).some((k) => k !== server.id && namespace(k) === namespace(server.id))
+      )
+        throw new ConfigError('Server name conflict. Reload or choose a different name.')
+      servers[server.id] = exists
+        ? editedServer(server, object(servers[server.id]))
+        : validateServer(server)
+      return new Map([[server.id, exists ? undefined : scanKey ? 'external' : origin]])
+    })
+  }
+
+  async importMcp(input: McpImport): Promise<McpInventory> {
+    await this.checkNamespaces(
+      input,
+      input.entries.map((e) => e.server.id)
+    )
+    return this.writeMcp(input, (servers) => {
+      const sources = new Map<string, McpSource>()
+      const names = new Map(Object.keys(servers).map((id) => [namespace(id), id]))
+      for (const { server, replace } of input.entries) {
+        const { id } = server
+        const existing = names.get(namespace(id))
+        if (sources.has(id) || (replace ? existing !== id : existing !== undefined))
+          throw new ConfigError('Server name conflict. Review the import.')
+        if (server.enabled || (server.auth && input.root))
+          throw new ConfigError('Invalid import settings.')
+        servers[id] = validateServer(server)
+        names.set(namespace(id), id)
+        sources.set(id, 'external')
       }
-      const result: Record<string, unknown> = next
-      if (input.type === 'stdio') {
-        result.command =
-          old && redactSecretText(String(old.command)) === input.command
-            ? old.command
-            : input.command
-        const masked = safeArgs(old?.args)
-        const previous = Array.isArray(old?.args) ? old.args : []
-        result.args = (input.args ?? []).map((arg, index) => {
-          if (arg === masked[index]) return previous[index] ?? arg
-          if (arg.includes('••'))
-            throw new ConfigError(
-              'Replace hidden credential arguments with environment references before changing their positions.'
-            )
-          return arg
-        })
-        result.env = {
-          ...Object.fromEntries(
-            Object.entries(object(old?.env)).filter(([key]) => !(key in referenceFields(old?.env)))
-          ),
-          ...input.env
-        }
-        delete result.url
-        delete result.headers
-      } else {
-        result.url = old && safeUrl(old.url) === input.url ? old.url : input.url
-        result.headers = {
-          ...Object.fromEntries(
-            Object.entries(object(old?.headers)).filter(
-              ([key]) => !(key in referenceFields(old?.headers))
-            )
-          ),
-          ...input.headers
-        }
-        delete result.command
-        delete result.args
-        delete result.env
-        delete result.cwd
-      }
-      return result
+      return sources
     })
   }
 }

@@ -1,11 +1,31 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Plus, Server, Pencil, Trash2, Download, Store, FolderOpen } from '@lucide/vue'
+import {
+  Plus,
+  Server,
+  Pencil,
+  Trash2,
+  Copy,
+  FileJson,
+  Plug,
+  Download,
+  Store,
+  FolderOpen
+} from '@lucide/vue'
 import { getApi } from '@renderer/composables/useApi'
+import { confirmMcp } from './confirmMcp'
 import { askConfirm } from '@renderer/composables/useConfirmDialog'
-import type { McpEntry, McpInput, McpInventory } from '@shared/agent-settings/schema'
-import { mcpSaveSchema } from '@shared/agent-settings/schema'
+import type {
+  McpEntry,
+  McpProbeResult,
+  McpInventory,
+  McpSource
+} from '@shared/agent-settings/schema'
+import { mcpSourceSchema } from '@shared/agent-settings/schema'
+import { exportMcp } from '@shared/agent-settings/mcp-json'
+import type { AppLocale } from '@shared/constants/language'
+import McpEditor from './McpEditor.vue'
 import Button from '@renderer/components/ui/Button.vue'
 import Switch from '@renderer/components/ui/Switch.vue'
 import Dialog from '@renderer/components/ui/Dialog.vue'
@@ -16,7 +36,7 @@ import { projectDisplayName } from '@shared/workspace/session-tree'
 import { useSessionStore } from '@renderer/stores/sessions'
 import SettingsFeedback from './SettingsFeedback.vue'
 import { useSettingsAction } from './useSettingsAction'
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const { busy, error, message, run } = useSettingsAction()
 const marketOpen = ref(false),
   scanOpen = ref(false)
@@ -29,22 +49,7 @@ const globalInventory = ref<McpInventory | null>(null),
   projectInventory = ref<McpInventory | null>(null)
 const root = ref<string>(),
   query = ref(''),
-  open = ref(false),
-  editing = ref(false),
-  formError = ref('')
-const blank = () => ({
-  id: '',
-  type: 'stdio' as 'stdio' | 'http',
-  command: '',
-  args: '',
-  url: '',
-  description: '',
-  enabled: true,
-  exposure: 'codemode' as McpEntry['exposure'],
-  env: '{}',
-  headers: '{}'
-})
-const form = ref(blank())
+  source = ref<McpSource | 'all'>('all')
 const inventory = computed({
   get: () => (root.value ? projectInventory.value : globalInventory.value),
   set: (value) => {
@@ -68,8 +73,10 @@ const groups = computed(() =>
     .map((group) => ({
       ...group,
       entries:
-        group.inventory?.entries.filter((entry) =>
-          `${entry.id} ${entry.description}`.toLowerCase().includes(query.value.toLowerCase())
+        group.inventory?.entries.filter(
+          (entry) =>
+            (source.value === 'all' || source.value === (entry.source ?? 'unknown')) &&
+            `${entry.id} ${entry.description}`.toLowerCase().includes(query.value.toLowerCase())
         ) ?? []
     }))
 )
@@ -79,7 +86,9 @@ const projects = computed(() => [
     ...sessions.projects.map((project) => project.projectRoot)
   ])
 ])
-const scopeLocked = computed(() => busy.value || open.value || marketOpen.value || scanOpen.value)
+const scopeLocked = computed(
+  () => busy.value || !!editor.value || marketOpen.value || scanOpen.value
+)
 const canAdd = computed(
   () =>
     Boolean(globalInventory.value) &&
@@ -116,78 +125,81 @@ async function chooseProject() {
   })
   if (selected) projectRoot.value = selected
 }
+const editor = ref<{ entry?: McpEntry; copy?: McpEntry; candidate?: McpScanCandidate }>()
 function importCandidate(candidate: McpScanCandidate) {
   scanOpen.value = false
-  const template = candidate.template
-  editing.value = false
-  form.value = {
-    ...blank(),
-    ...template,
-    command: template.command ?? '',
-    url: template.url ?? '',
-    description: template.description ?? '',
-    args: template.args?.join('\n') ?? '',
-    env: JSON.stringify(template.env ?? {}, null, 2),
-    headers: JSON.stringify(template.headers ?? {}, null, 2),
-    enabled: false
-  }
-  formError.value = candidate.blocked ? t('mcpMarket.credentialsHint') : ''
-  open.value = true
+  editor.value = { candidate }
 }
-function edit(entry?: McpEntry, entryRoot?: string) {
+function edit(entry?: McpEntry, entryRoot?: string, copy = false) {
   root.value = entry ? entryRoot : defaultRoot()
-  formError.value = ''
-  editing.value = Boolean(entry)
-  form.value = entry
-    ? {
-        ...entry,
-        args: entry.args.join('\n'),
-        env: JSON.stringify(entry.env, null, 2),
-        headers: JSON.stringify(entry.headers, null, 2)
-      }
-    : blank()
-  open.value = true
+  editor.value = copy ? { copy: entry } : { entry }
 }
-async function save() {
-  formError.value = ''
-  let input: McpInput
-  try {
-    const f = form.value
-    if (
-      !editing.value &&
-      (JSON.stringify(f).includes('[redacted]') || JSON.stringify(f).includes('••••'))
-    ) {
-      formError.value = t('mcpMarket.credentialsHint')
-      return
-    }
-    input = mcpSaveSchema.parse({
-      ...(root.value ? { root: root.value } : {}),
-      id: f.id,
-      revision: inventory.value!.revision,
-      type: f.type,
-      description: f.description,
-      enabled: f.enabled,
-      exposure: f.exposure,
-      ...(f.type === 'stdio'
-        ? { command: f.command, args: f.args ? f.args.split('\n') : [], env: JSON.parse(f.env) }
-        : { url: f.url, headers: JSON.parse(f.headers) })
-    })
-    if (!editing.value && inventory.value?.entries.some((e) => e.id === input.id)) {
-      formError.value = t('agentSettings.duplicateName')
-      return
-    }
-  } catch {
-    formError.value = t('agentSettings.referencesHint', { example: '${MY_TOKEN}' })
-    return
+function saved(result: McpInventory, selectedRoot?: string) {
+  root.value = selectedRoot
+  inventory.value = result
+  if (!editor.value?.entry) {
+    source.value = 'all'
+    query.value = ''
   }
-  if (
-    await run(async () => {
-      inventory.value = await getApi().agentSettings.mcp.save(input)
-    }, true)
-  )
-    open.value = false
+  if (scopeFilter.value !== 'all') scopeFilter.value = selectedRoot ? 'project' : 'global'
+  editor.value = undefined
+  error.value = ''
+  message.value = t('agentSettings.saved')
 }
+const exporting = ref<McpEntry>()
+function download() {
+  if (!exporting.value) return
+  const url = URL.createObjectURL(
+    new Blob([exportMcp(exporting.value)], { type: 'application/json' })
+  )
+  const link = document.createElement('a')
+  link.href = url
+  link.download = 'mcp.json'
+  link.click()
+  URL.revokeObjectURL(url)
+}
+const testing = ref<string>(),
+  isRemote = ref(false),
+  report = ref<McpProbeResult>(),
+  tested = ref('')
+async function probe(entry: McpEntry, entryRoot?: string) {
+  if (testing.value) return
+  root.value = entryRoot
+  report.value = undefined
+  isRemote.value = entry.type === 'http'
+  tested.value = entry.id
+  const requestId = crypto.randomUUID()
+  testing.value = requestId
+  await run(async () => {
+    report.value = await getApi().agentSettings.mcp.probe({
+      requestId,
+      id: entry.id,
+      revision: inventory.value!.revision,
+      locale: locale.value as AppLocale,
+      ...(entryRoot ? { root: entryRoot } : {})
+    })
+  })
+  testing.value = undefined
+  if (!report.value) tested.value = ''
+}
+function cancel() {
+  if (testing.value) void getApi().agentSettings.mcp.cancel({ requestId: testing.value })
+  else tested.value = ''
+}
+onBeforeUnmount(cancel)
+onDeactivated(cancel)
 async function toggle(entry: McpEntry, enabled: boolean, entryRoot?: string) {
+  if (
+    enabled &&
+    !(await confirmMcp(
+      entry.override
+        ? (globalInventory.value?.entries.find((e) => e.id === entry.id) ?? entry)
+        : entry,
+      t('mcp.enable'),
+      t('mcp.risk')
+    ))
+  )
+    return
   root.value = entryRoot
   await run(async () => {
     inventory.value = await getApi().agentSettings.mcp.toggle({
@@ -273,16 +285,33 @@ onMounted(load)
       ><Button :disabled="busy || !canAdd" @click="openMarket"
         ><Store class="size-3.5" />{{ t('mcpMarket.market') }}</Button
       >
+      <select
+        v-model="source"
+        class="feature-input !w-auto"
+        :aria-label="t('mcp.source')"
+        data-testid="mcp-source"
+      >
+        <option value="all">{{ t('agentSettings.all') }}</option>
+        <option v-for="item in mcpSourceSchema.options" :key="item" :value="item">
+          {{ t(`mcp.${item}`) }}
+        </option>
+      </select>
       <input
         v-model="query"
         class="feature-input max-w-xs"
         :placeholder="t('agentSettings.searchItems')"
         :aria-label="t('agentSettings.searchItems')"
       /><Button variant="primary" :disabled="busy || !canAdd" @click="edit()"
-        ><Plus class="size-3.5" />{{ t('agentSettings.newServer') }}</Button
+        ><Plus class="size-3.5" />{{ t('mcp.add') }}</Button
       ><Button :disabled="busy" @click="load">{{ t('agentSettings.reload') }}</Button>
     </div>
     <SettingsFeedback :busy="busy" :error="error" :message="message" />
+    <p
+      v-if="globalInventory?.sourceWarning || projectInventory?.sourceWarning"
+      class="feature-hint"
+    >
+      {{ t('mcp.sourceWarning') }}
+    </p>
     <section
       v-for="group in groups"
       :key="group.scope"
@@ -291,8 +320,10 @@ onMounted(load)
     >
       <div class="flex items-center justify-between gap-3">
         <p class="feature-hint min-w-0 break-all">
-          <strong class="mr-2">{{ t(`agentSettings.${group.scope}`) }}</strong
-          ><span class="font-mono">{{ group.inventory?.path }}</span>
+          <strong class="mr-2">{{ t(`agentSettings.${group.scope}`) }}</strong><span
+            class="font-mono"
+            >{{ group.inventory?.path }}</span
+          >
         </p>
         <span
           class="rounded-full bg-[var(--bg-hover)] px-2 py-0.5 text-xs text-[var(--text-tertiary)]"
@@ -312,10 +343,38 @@ onMounted(load)
             {{ entry.description || (entry.type === 'http' ? entry.url : entry.command) }}
           </p>
           <p class="feature-hint">
-            {{ t(`agentSettings.${entry.type}`) }} · {{ t(`agentSettings.${entry.exposure}`) }}
+            {{ entry.override ? t('mcp.override') : t(`agentSettings.${entry.type}`) }} ·
+            {{ t(`agentSettings.${entry.exposure}`) }} · {{ t(`mcp.${entry.source ?? 'unknown'}`) }}
           </p>
         </div>
         <div class="feature-actions">
+          <Button
+            v-if="!entry.override"
+            size="sm"
+            :disabled="busy"
+            :title="t('mcp.test')"
+            :aria-label="t('mcp.test') + ' ' + entry.id"
+            @click="probe(entry, group.root)"
+            ><Plug class="size-3.5"
+          /></Button>
+          <Button
+            v-if="!entry.override"
+            size="sm"
+            :disabled="busy"
+            :title="t('mcp.copy')"
+            :aria-label="t('mcp.copy') + ' ' + entry.id"
+            @click="edit(entry, group.root, true)"
+            ><Copy class="size-3.5"
+          /></Button>
+          <Button
+            v-if="!entry.override"
+            size="sm"
+            :disabled="busy"
+            :title="t('mcp.export')"
+            :aria-label="t('mcp.export') + ' ' + entry.id"
+            @click="exporting = entry"
+            ><FileJson class="size-3.5"
+          /></Button>
           <Switch
             :model-value="entry.enabled"
             :label="`${t('agentSettings.enabled')} ${entry.id}`"
@@ -323,7 +382,7 @@ onMounted(load)
             @update:model-value="toggle(entry, $event, group.root)"
           /><Button
             size="sm"
-            :disabled="busy"
+            :disabled="busy || entry.override"
             :aria-label="`${t('agentSettings.edit')} ${entry.id}`"
             @click="edit(entry, group.root)"
             ><Pencil class="size-3.5" /></Button
@@ -338,7 +397,11 @@ onMounted(load)
       </div>
       <div v-if="group.inventory && !group.entries.length" class="feature-empty">
         <Server class="mx-auto mb-3 size-8 opacity-50" />
-        <p>{{ t(query ? 'mcpMarket.noServerResults' : 'mcpMarket.emptyServers') }}</p>
+        <p>
+          {{
+            t(query || source !== 'all' ? 'mcpMarket.noServerResults' : 'mcpMarket.emptyServers')
+          }}
+        </p>
       </div>
     </section>
     <p v-if="scopeFilter === 'project' && !projectRoot" class="feature-empty">
@@ -353,103 +416,61 @@ onMounted(load)
       @close="scanOpen = false"
       @import="importCandidate"
     />
+    <McpEditor
+      v-if="editor && globalInventory"
+      v-bind="editor"
+      :initial-root="root"
+      :project-root="projectRoot"
+      :global-inventory="globalInventory"
+      :project-inventory="projectInventory"
+      @close="editor = undefined"
+      @saved="saved"
+    />
     <Dialog
-      v-model:open="open"
-      :title="t(editing ? 'agentSettings.editServer' : 'agentSettings.newServer')"
-      large
+      v-if="exporting"
+      :open="true"
+      :title="t('mcp.export')"
+      @update:open="exporting = undefined"
     >
-      <div class="agent-settings">
-        <form class="feature-stack" @submit.prevent="save">
-          <fieldset :disabled="busy" class="feature-stack">
-            <label class="feature-field"
-              >{{ t('agentSettings.scope')
-              }}<select v-model="root" class="feature-input" :disabled="editing">
-                <option :value="undefined">{{ t('agentSettings.global') }}</option>
-                <option v-if="projectRoot" :value="projectRoot" :disabled="!projectInventory">
-                  {{ t('agentSettings.project') }} · {{ projectRoot }}
-                </option>
-              </select></label
-            >
-            <div class="feature-grid">
-              <label class="feature-field"
-                >{{ t('agentSettings.name')
-                }}<input
-                  v-model="form.id"
-                  class="feature-input"
-                  :disabled="editing"
-                  required
-                  pattern="[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}" /></label
-              ><label class="feature-field"
-                >{{ t('agentSettings.transport')
-                }}<select v-model="form.type" class="feature-input">
-                  <option value="stdio">{{ t('agentSettings.stdio') }}</option>
-                  <option value="http">HTTP</option>
-                </select></label
+      <div class="agent-settings feature-stack">
+        <p class="feature-hint">{{ t('mcp.redacted') }}</p>
+        <textarea
+          class="feature-textarea !min-h-60 font-mono"
+          aria-label="JSON"
+          readonly
+          :value="exportMcp(exporting)"
+        />
+        <Button @click="download"><Download class="size-4" />{{ t('mcp.export') }}</Button>
+      </div>
+    </Dialog>
+    <Dialog
+      v-if="tested"
+      :open="true"
+      :title="t('mcp.test') + ' · ' + tested"
+      @update:open="cancel"
+    >
+      <div class="agent-settings feature-stack">
+        <p v-if="testing" role="status">{{ t('mcp.test') }}…</p>
+        <template v-else-if="report">
+          <p class="feature-hint">{{ report.elapsedMs }} ms</p>
+          <template v-if="report.ok">
+            <p>
+              MCP {{ report.protocol }}
+              <span v-if="isRemote">
+                · {{ t(report.authenticated ? 'mcp.accepted' : 'mcp.connected') }}</span
               >
-            </div>
-            <label class="feature-field"
-              >{{ t('agentSettings.description')
-              }}<input v-model="form.description" class="feature-input" maxlength="2000"
-            /></label>
-            <template v-if="form.type === 'stdio'"
-              ><label class="feature-field"
-                >{{ t('agentSettings.command')
-                }}<input
-                  v-model="form.command"
-                  class="feature-input"
-                  required
-                  placeholder="npx" /></label
-              ><label class="feature-field"
-                >{{ t('agentSettings.arguments')
-                }}<textarea
-                  v-model="form.args"
-                  class="feature-textarea"
-                  placeholder="-y&#10;@modelcontextprotocol/server-filesystem&#10;/your/project"
-                /></label
-              ><label class="feature-field"
-                >{{ t('agentSettings.env')
-                }}<textarea v-model="form.env" class="feature-textarea" /></label
-            ></template>
-            <template v-else
-              ><label class="feature-field"
-                >{{ t('agentSettings.url')
-                }}<input
-                  v-model="form.url"
-                  class="feature-input"
-                  required
-                  type="url"
-                  placeholder="https://example.com/mcp" /></label
-              ><label class="feature-field"
-                >{{ t('agentSettings.headers')
-                }}<textarea v-model="form.headers" class="feature-textarea" /></label
-            ></template>
-            <label class="feature-field"
-              >{{ t('agentSettings.exposure')
-              }}<select v-model="form.exposure" class="feature-input">
-                <option
-                  v-for="exposure in ['codemode', 'deferred', 'direct', 'hidden']"
-                  :key="exposure"
-                  :value="exposure"
-                >
-                  {{ t(`agentSettings.${exposure}`) }}
-                </option>
-              </select></label
-            >
-            <p class="feature-hint">
-              {{ t('agentSettings.referencesHint', { example: '${MY_TOKEN}' }) }}
             </p>
-            <p v-if="editing" class="feature-hint">{{ t('agentSettings.protectedHint') }}</p>
-          </fieldset>
-          <p v-if="formError || error" role="alert" class="feature-error">
-            {{ formError || error }}
-          </p>
-          <div class="feature-actions justify-end">
-            <Button :disabled="busy" @click="open = false">{{ t('agentSettings.cancel') }}</Button
-            ><Button variant="primary" type="submit" :disabled="busy">{{
-              t('agentSettings.save')
-            }}</Button>
-          </div>
-        </form>
+            <h3>{{ t('mcp.tools') }} · {{ report.count }}</h3>
+            <ul class="max-h-72 overflow-auto break-all font-mono text-xs">
+              <li v-for="(name, index) in report.tools" :key="index">{{ name }}</li>
+            </ul>
+            <p v-if="report.count > report.tools.length" class="feature-hint">
+              {{ report.tools.length }} / {{ report.count }}
+            </p>
+          </template>
+          <p v-else role="alert" class="feature-error">{{ t(`mcp.${report.reason}`) }}</p>
+        </template>
+        <Button @click="cancel">{{ t(testing ? 'agentSettings.cancel' : 'common.close') }}</Button>
       </div>
     </Dialog>
   </div>

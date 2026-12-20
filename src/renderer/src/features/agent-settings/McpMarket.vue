@@ -192,8 +192,8 @@ async function install() {
               class="rounded-full bg-[var(--bg-hover)] px-2 py-0.5 text-[10px] text-[var(--text-secondary)]"
               >{{
                 entry.capability.id.startsWith('registry-')
-                  ? 'Official registry'
-                  : t(`mcpMarket.categoriesList.${entry.category}`)
+                  ? t('mcp.market')
+                  : t('mcp.official') + ' · ' + t(`mcpMarket.categoriesList.${entry.category}`)
               }}</span
             >
           </div>
@@ -236,6 +236,7 @@ async function install() {
           {{ t('agentSettings.scope') }} ·
           {{ root ? t('agentSettings.project') + ' · ' + root : t('agentSettings.global') }}
         </p>
+        <p v-if="selected.template.enabled" class="feature-hint">{{ t('mcp.risk') }}</p>
         <p v-if="selected.notes" class="feature-hint">{{ selected.notes }}</p>
         <div v-if="selected.requiresRoot" class="feature-actions">
           <Button :disabled="busy" @click="pickFolder"
@@ -248,8 +249,9 @@ async function install() {
           >{{ configPreview }}</pre>
         <SettingsFeedback :error="error" />
         <div class="feature-actions justify-end">
-          <Button :disabled="busy" @click="open = false">{{ t('agentSettings.cancel') }}</Button
-          ><Button
+          <Button :disabled="busy" @click="open = false">{{
+            t('agentSettings.cancel')
+          }}</Button><Button
             variant="primary"
             :disabled="busy || (selected.requiresRoot && !folder)"
             @click="install"
