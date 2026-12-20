@@ -1,0 +1,144 @@
+/* Marks drawn over other apps. The white edge keeps them clear on any page. */
+.mark {
+  animation: arrive 500ms var(--ease-out);
+  box-sizing: border-box;
+  position: absolute;
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mark {
+    animation: none;
+  }
+}
+.number,
+.mark span {
+  background: var(--color-accent);
+  box-shadow:
+    0 0 0 2px var(--color-primary),
+    0 5px 14px -3px var(--color-shadow);
+  color: var(--color-text);
+  font-family: system-ui, sans-serif;
+  font-size: var(--size-label);
+}
+.mark span {
+  border-radius: var(--radius-tile);
+  box-sizing: border-box;
+  font-weight: 600;
+  left: 0;
+  line-height: 1.35;
+  max-height: calc(100vh - 16px);
+  max-width: 280px;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  padding: 7px 13px;
+  position: absolute;
+  top: 0;
+  width: max-content;
+}
+/* A pointer has no size of its own. Its tip ends at the exact coordinate. */
+.label {
+  height: 0;
+  transform-origin: 0 0;
+  width: 0;
+}
+.label svg {
+  bottom: 0;
+  filter: drop-shadow(0 2px 3px var(--color-shadow));
+  height: 31px;
+  left: -20px;
+  overflow: visible;
+  position: absolute;
+  transform: rotate(180deg);
+  width: 40px;
+}
+.label.below svg {
+  bottom: auto;
+  top: 0;
+  transform: none;
+}
+.label path {
+  fill: var(--color-accent);
+  stroke: var(--color-primary);
+  stroke-linejoin: round;
+  stroke-width: 8;
+}
+.box {
+  border: 3px solid var(--color-accent);
+  border-radius: var(--radius-control);
+  box-shadow:
+    0 0 0 2px var(--color-primary),
+    0 0 24px var(--color-glow);
+}
+/* A level line is thinner than its stroke. */
+.line svg {
+  display: block;
+  filter: drop-shadow(0 0 1px var(--color-primary))
+    drop-shadow(0 0 1px var(--color-primary));
+  overflow: visible;
+}
+.line line {
+  stroke: var(--color-accent);
+  stroke-linecap: round;
+  stroke-width: 4;
+}
+.number {
+  border-radius: var(--radius-control);
+  display: grid;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  height: 27px;
+  min-width: 27px;
+  place-items: center;
+  /* Centered with margins, so arriving can still scale it. */
+  margin: -13.5px 0 0 -13.5px;
+}
+/* Opensky's own pointer. It points up and to the left, like the one people
+   know. The margins put its tip on the exact coordinate. */
+.pointer {
+  animation: arrive var(--motion-quick) var(--ease-out);
+  filter: drop-shadow(0 0 7px var(--color-glow))
+    drop-shadow(0 0 18px var(--color-glow));
+  height: 34px;
+  left: 0;
+  margin: -2px 0 0 -16px;
+  position: absolute;
+  top: 0;
+  transition: transform var(--motion-quick) var(--ease-out);
+  width: 34px;
+}
+.pointer.slow {
+  transition-duration: var(--motion-arrive);
+}
+.pointer svg {
+  overflow: visible;
+  transform: rotate(-38deg);
+  transform-origin: 50% 20%;
+  width: 34px;
+}
+.pointer.tap svg {
+  animation: tap var(--motion-quick);
+}
+.pointer path {
+  fill: var(--color-accent);
+  fill-opacity: 0.82;
+  stroke: var(--color-primary);
+  stroke-linejoin: round;
+  stroke-width: 7;
+}
+@keyframes tap {
+  50% {
+    transform: rotate(-38deg) scale(0.78);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pointer,
+  .pointer.tap svg {
+    animation: none;
+    transition: none;
+  }
+}

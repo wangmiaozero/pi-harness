@@ -96,6 +96,11 @@ describe('validatePackResources', () => {
     await expect(validatePackResources(pack)).rejects.toThrow(/not a valid WebP/)
   })
 
+  it('requires the preview field on import', async () => {
+    const fixture = await createPackDir(tmpRoot, { id: 'undeclared', preview: false })
+    await expect(validatePackResources(await loadPetPack(fixture.root))).rejects.toThrow(/screenshot/)
+  })
+
   it('rejects a missing or invalid preview image', async () => {
     const fixture = await createPackDir(tmpRoot, { id: 'nopreview', preview: true })
     await fs.rm(path.join(fixture.root, 'preview.png'))

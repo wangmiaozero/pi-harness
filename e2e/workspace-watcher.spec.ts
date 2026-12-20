@@ -3,13 +3,14 @@ import path from 'node:path'
 import { test, expect } from './fixtures'
 import { seedWorkspaceSession } from './workspace-fixtures'
 
+test.skip(!['darwin', 'win32'].includes(process.platform), 'native directory watcher regression')
+
 test('large workspaces preserve watcher capacity and file notifications', async ({
   page,
   electronApp,
   piAgentDir,
   workspaceRoot
 }) => {
-  test.skip(!['darwin', 'win32'].includes(process.platform), 'native directory watcher regression')
   const assets = path.join(workspaceRoot, 'resources', 'petpacks')
   fs.mkdirSync(assets, { recursive: true })
   const count = process.platform === 'darwin' ? 4100 : 2048

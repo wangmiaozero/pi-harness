@@ -8,6 +8,7 @@ const props = defineProps<{
   kind: 'theme' | 'pet' | 'action'
   kindLabel: string
   preview: string | null
+  fallbackPreview?: string | null
   description?: string
   meta: string[]
   inUse?: boolean
@@ -15,13 +16,17 @@ const props = defineProps<{
   progress?: string | null
 }>()
 
-const broken = ref(false)
+const source = ref(props.preview)
 watch(
-  () => props.preview,
+  () => [props.preview, props.fallbackPreview],
   () => {
-    broken.value = false
+    source.value = props.preview
   }
 )
+
+function onPreviewError(): void {
+  source.value = source.value === props.fallbackPreview ? null : props.fallbackPreview ?? null
+}
 
 const icon = computed(() => (props.kind === 'theme' ? Palette : props.kind === 'pet' ? PawPrint : Layers))
 </script>
@@ -37,12 +42,14 @@ const icon = computed(() => (props.kind === 'theme' ? Palette : props.kind === '
   >
     <div class="market-card-preview relative" :data-kind="kind">
       <img
-        v-if="preview && !broken"
-        :src="preview"
+        v-if="source"
+        :key="source"
+        :src="source"
         alt=""
         loading="lazy"
-        class="size-full object-cover object-top"
-        @error="broken = true"
+        decoding="async"
+        class="size-full object-contain"
+        @error="onPreviewError"
       />
       <div
         v-else
@@ -85,7 +92,8 @@ const icon = computed(() => (props.kind === 'theme' ? Palette : props.kind === '
 
 <style scoped>
 .market-card-preview {
-  height: 148px;
+  width: 100%;
+  aspect-ratio: 16 / 10;
   overflow: hidden;
   background:
     radial-gradient(120% 90% at 20% 10%, color-mix(in srgb, var(--accent) 28%, transparent), transparent 60%),

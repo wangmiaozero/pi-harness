@@ -2,6 +2,45 @@
 
 Release notes describe user-visible additions and fixes.
 
+## 2.5.0 — 2026-12-20
+
+Pi-Harness for macOS now requires Apple silicon. If your current version cannot verify the update, download the installer from [GitHub Releases](https://github.com/wangmiaozero/pi-harness/releases), verify it and install it manually.
+
+### Added
+
+#### SkyDive
+
+- Ask questions by text or voice in a floating window. Share a window, display or selected area to get help with what you see.
+- Choose whether SkyDive can only observe, needs approval for each action or can move the pointer and scroll automatically. Clicks and typing still require approval.
+
+#### Workspace themes
+
+- See full workspace screenshots of themes, desktop pets and action packs in the market before you install them.
+- Customize scenery, motion and poetry in supported themes. Try the dark panels of Azeroth Expedition or use a classic desktop with shortcuts and a Start menu in XP Classic.
+- Mix offline sounds such as rain, birdsong and flowing water in Misty Jiangnan and Rainy Retreat. Set a sleep timer or add a local MP3 for the current session.
+- Choose from twelve origami birds in Paper Birds. Write your own couplets and adjust snow, lanterns and fireworks in Snowy Spring Festival.
+- Choose a New Year theme at launch in February 2027. The app offers to switch to the Christmas theme from December 18 to 31 each year.
+
+### Fixed
+
+- Image requests now use the proxy configured for the provider. Chat and Image Studio show image errors in your selected language.
+- The message box shows the selected model and reasoning level only once.
+
+## 2.4.41 — 2026-12-19
+
+Pi-Harness for macOS requires Apple silicon. If your current version cannot verify the update, download the installer from [GitHub Releases](https://github.com/wangmiaozero/pi-harness/releases), verify it and install it manually.
+
+### Added
+
+- Ask SkyDive questions from a floating desktop window, use voice input and read replies without switching back to the workspace. Share a window for visual context and choose when SkyDive asks for approval before opening apps or searching.
+- Customize the twelve origami birds in Paper Birds. Add your own couplets to Snowy Spring Festival and adjust the snow, lanterns and fireworks independently.
+- Choose a New Year theme at launch in February 2027. The Christmas theme is available each year from December 18 through 31.
+
+### Fixed
+
+- Image requests use the proxy configured for the provider. Chat and Image Studio show image errors in your selected language.
+- The message box displays the model and reasoning level only once.
+
 ## 2.4.40 — 2026-12-19
 
 Starting with v2.4.40, Pi-Harness for macOS requires Apple silicon. Intel Macs are no longer supported.

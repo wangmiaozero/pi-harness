@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SkySettings from '@renderer/skydive/SkySettings.vue'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Mic, MicOff, PhoneOff, AudioLines } from '@lucide/vue'
@@ -265,5 +266,6 @@ onMounted(load)
         </div>
       </div>
     </div>
+    <SkySettings />
   </div>
 </template>

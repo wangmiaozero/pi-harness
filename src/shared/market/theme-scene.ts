@@ -1,3 +1,4 @@
+import { muralPreferences, muralSchema } from './mural'
 import { z } from 'zod'
 import {
   effectsSchema,
@@ -28,6 +29,7 @@ const subject = z
     name: label,
     image,
     thumbnail: image,
+    clear: image.optional(),
     scale: z.number().min(0.5).max(1),
     anchorX: z.number().min(0).max(1),
     anchorY: z.number().min(0).max(1),
@@ -91,11 +93,150 @@ export function festivalVerse(config: Festival, prefs: FestivalPreferences) {
   return { upper, lower, banner }
 }
 
+const coordinate = z.number().min(0).max(100)
+const point = z.tuple([coordinate, coordinate])
+const weather = z
+  .object({
+    river: z
+      .object({
+        presets: z
+          .record(
+            id,
+            z
+              .object({
+                layout: z.enum(['town', 'open', 'close', 'still']),
+                verse: z.number().int().min(0).max(47),
+                mix: z.number().int().min(0).max(7).optional()
+              })
+              .strict()
+          )
+          .optional(),
+        seal: z.string().max(6),
+        eaves: z.array(z.tuple([point, point])).max(16),
+        labels: z.record(id, label),
+        verses: z
+          .array(
+            z
+              .object({
+                text: z.string().max(128),
+                author: z.string().max(32),
+                work: z.string().max(32)
+              })
+              .strict()
+          )
+          .min(1)
+          .max(48)
+      })
+      .strict()
+      .optional(),
+    regions: z
+      .array(
+        z
+          .object({
+            id,
+            name: label,
+            center: point,
+            radius: point,
+            steam: z.boolean().optional(),
+            light: z.number().int().min(0).max(7).optional(),
+            outline: z.array(point).min(3).max(64).optional()
+          })
+          .strict()
+      )
+      .max(8)
+      .optional(),
+    panes: z.array(z.array(point).min(3).max(64)).min(1).max(12),
+    lights: z.array(point).max(8),
+    steam: point.optional(),
+    foliage: z.array(point).max(8),
+    title: label,
+    subtitle: label
+  })
+  .strict()
+const track = z
+  .object({
+    id,
+    name: label,
+    file: z
+      .string()
+      .max(128)
+      .regex(/^assets\/audio\/[a-z0-9-]+\.mp3$/),
+    license: z.string().trim().min(1).max(128),
+    gain: coordinate,
+    interval: z.number().int().min(30).max(71).optional(),
+    weather: z.enum(['light', 'medium', 'heavy', 'storm']).optional()
+  })
+  .strict()
+const audio = z
+  .object({
+    label,
+    mixes: z
+      .array(z.object({ name: label, levels: z.record(id, coordinate) }).strict())
+      .max(8)
+      .optional(),
+    tracks: z
+      .array(track)
+      .min(1)
+      .max(16)
+      .refine(
+        (list) =>
+          new Set(list.map((t) => t.id)).size === list.length &&
+          new Set(list.map((t) => t.file)).size === list.length
+      )
+  })
+  .strict()
+  .refine(
+    ({ mixes, tracks }) =>
+      !mixes ||
+      mixes.every(
+        ({ levels }) =>
+          Object.values(levels).some((v) => v > 0) &&
+          Object.keys(levels).every((key) => tracks.some((t) => t.id === key))
+      )
+  )
+export type AmbientAudio = z.infer<typeof audio>
+export type WindowWeather = z.infer<typeof weather>
+
 export const themeSceneSchema = z
   .object({
     label,
     defaultId: id,
+    audio: audio.optional(),
+    weather: weather.optional(),
+    journal: z
+      .object({
+        layout: z.literal('scroll').optional(),
+        lantern: z.string().max(3).optional(),
+        stamp: z.string().max(6).optional(),
+        title: z.string().max(12),
+        motto: z.string().max(32),
+        seal: z.string().max(6),
+        verses: z
+          .array(
+            z
+              .object({
+                text: z.string().min(1).max(90),
+                author: z.string().max(24),
+                work: z.string().max(32)
+              })
+              .strict()
+          )
+          .min(1)
+          .max(64)
+      })
+      .strict()
+      .optional(),
+    mural: muralSchema.optional(),
     festival: festival.optional(),
+    panorama: z
+      .object({
+        title: z.string().max(32),
+        subtitle: z.string().max(64),
+        layout: z.literal('poster').optional(),
+        sign: z.string().max(32).optional()
+      })
+      .strict()
+      .optional(),
     layers: z
       .object({
         texture: image.optional(),
@@ -109,6 +250,27 @@ export const themeSceneSchema = z
     items: z.array(subject).min(1).max(32)
   })
   .strict()
+  .refine(
+    ({ items, mural, journal, festival, weather, panorama }) =>
+      !mural ||
+      (!journal &&
+        !festival &&
+        !weather &&
+        !panorama &&
+        items.length === Object.keys(mural.presets).length &&
+        items.every((item) => Object.hasOwn(mural.presets, item.id))),
+    'Expected one mural preset per scene'
+  )
+  .refine(({ weather, items, audio }) => {
+    const river = weather?.river
+    if (!river?.presets) return true
+    return Object.entries(river.presets).every(
+      ([key, preset]) =>
+        items.some((item) => item.id === key) &&
+        preset.verse < river.verses.length &&
+        (preset.mix === undefined || Boolean(audio?.mixes?.[preset.mix]))
+    )
+  }, 'River presets must reference existing scenes, verses and mixes')
   .refine(({ defaultId, items }) => {
     const ids = new Set(items.map((item) => item.id))
     return ids.size === items.length && ids.has(defaultId)
@@ -126,6 +288,7 @@ export const scenePreferencesSchema = z
         size: z.number().int().min(60).max(120),
         intensity: z.number().int().min(0).max(100),
         texture: z.boolean(),
+        mural: muralPreferences.optional(),
         festival: festivalPreferencesSchema.partial().optional()
       })
       .strict()

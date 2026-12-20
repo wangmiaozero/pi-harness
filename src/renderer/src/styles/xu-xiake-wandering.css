@@ -1,0 +1,248 @@
+/* The shell and teleported panels share the same paper, ink and status colours. */
+:root[data-visual-skin='xu-xiake-wandering'][data-appearance='light'] {
+  --bg-window: #f4e6cf;
+  --bg-titlebar: #303735;
+  --bg-sidebar: #f4e6cf;
+  --bg-workspace: #faf0df;
+  --bg-surface: #f8ecd8;
+  --bg-surface-raised: #fff7e6;
+  --bg-hover: #f8e0ce;
+  --bg-selected: #f9d491;
+  --border-subtle: #f0dcca;
+  --border-default: #e9ceb2;
+  --border-strong: #b58864;
+  --control-bg: #fffaf2;
+  --control-bg-hover: #fdf0e1;
+  --control-bg-disabled: #eee2d3;
+  --control-border: #caa98b;
+  --control-border-hover: #a77956;
+  --control-placeholder: #80614f;
+  --text-primary: #292d2a;
+  --text-secondary: #45453d;
+  --text-tertiary: #785d4e;
+  --text-disabled: #9c8170;
+  --accent: #73421d;
+  --accent-solid: #74401b;
+  --accent-hover: #85542a;
+  --accent-active: #513822;
+  --accent-border: #e09570;
+  --accent-tint: #f3d2a2;
+  --accent-tint-soft: #f8e6ca;
+  --accent-tint-strong: #efc689;
+  --composer-surround: transparent;
+  --composer-bg: #fffaf2;
+  --composer-border: #a87832;
+  --composer-shadow: 0 2px 4px rgb(153 62 17 / 6%), 0 8px 24px rgb(140 65 22 / 6%);
+  --shadow-sm: 0 1px 3px rgb(110 52 21 / 7%);
+  --shadow-popover: 0 2px 6px rgb(85 39 17 / 6%), 0 10px 30px rgb(85 39 17 / 12%);
+  --shadow-dialog: 0 16px 48px rgb(76 35 17 / 17%);
+  --dialog-scrim: rgb(55 28 17 / 30%);
+  --success: #276245;
+  --warning: #805006;
+  --error: #aa203d;
+  --info: #2e5979;
+  --tone-vision-text: #246263;
+  --tone-reasoning-text: #694381;
+  --editor-active-line: #f5e3d0;
+  --code-bg: #ffe6bc;
+  --syntax-property: #2c5572;
+  --syntax-string: #286344;
+  --syntax-number: #89471a;
+  --syntax-constant: #714579;
+  --syntax-keyword: #923423;
+  --syntax-comment: #735f52;
+  --syntax-heading: #6a3965;
+  --syntax-emphasis: #994127;
+  --syntax-link: #135e70;
+  --diff-added-bg: #e2efdf;
+  --diff-added-text: #205237;
+  --diff-added-gutter: #bfdcc0;
+  --diff-removed-bg: #fce1da;
+  --diff-removed-text: #942638;
+  --diff-removed-gutter: #f1c1b7;
+  --diff-gutter-bg: #f3e7d9;
+  --diff-gutter-text: #735d4e;
+  --scrollbar-thumb: rgb(98 51 19 / 19%);
+  --scrollbar-thumb-hover: rgb(98 51 19 / 32%);
+  --scrollbar-thumb-active: rgb(98 51 19 / 45%);
+  & .app-titlebar {
+    --text-primary: #fff7e7;
+    --text-secondary: #faf0df;
+    --text-tertiary: #eed4ad;
+    --bg-hover: #655846;
+    color: #fff7e7;
+    background:
+      var(--market-skin-ridge) center/100% 100%,
+      linear-gradient(#202828db, #302d29e6),
+      var(--market-skin-summer) center 34% / cover;
+    border-bottom: 2px solid #ac8256;
+  }
+  & :is(.app-navigation-rail, .workspace-control-panel) {
+    background:
+      linear-gradient(#ffe8c59c, #ffe8c573),
+      var(--market-skin-paper) center/390px;
+    border-right: 1px solid #b58c57;
+    box-shadow: inset -3px 0 #fff4df;
+  }
+  & .workspace-control-panel {
+    position: relative;
+    isolation: isolate;
+  }
+  & .workspace-control-panel::before {
+    content: '';
+    position: absolute;
+    inset: auto 0 0;
+    height: 31%;
+    pointer-events: none;
+    z-index: -1;
+    background: var(--market-skin-village) bottom left/cover no-repeat;
+    mask-image: linear-gradient(transparent, #000 55%);
+    display: var(--j-show-village, block);
+  }
+  & .workspace-control-panel:has(:nth-child(n + 8) > [data-testid^='session-row-'])::before {
+    opacity: 0.2;
+  }
+  & .workspace-control-panel [data-testid^='session-row-']:hover {
+    background: #edd4ae;
+  }
+  & .workspace-control-panel [data-testid^='session-row-'][class*='text-[var(--text-primary)]'],
+  & .workspace-section-tab[aria-pressed='true'] {
+    background: #efc184;
+    color: #281d11;
+  }
+  & .mission-tabs > div,
+  & .workspace-tabbar {
+    background: #faebd4df;
+  }
+  & .theme-scene {
+    background: #ffebd3;
+  }
+  & .theme-scene::before {
+    z-index: 1;
+    opacity: 0.16;
+  }
+  & .journal:not(.serif) {
+    font-family: 'Xingkai SC', STXingkai, 'Kaiti SC', STKaiti, KaiTi, serif;
+    color: var(--j-ink);
+  }
+  & .journal .pine {
+    top: -12%;
+    width: 33%;
+    right: -0.5%;
+  }
+  & .journal .poem {
+    text-shadow:
+      0 0 3px #fff4e4,
+      0 0 7px #fff4e4,
+      0 0 10px #fff4e4;
+  }
+  & .journal .sunrise {
+    top: 69%;
+    left: 55%;
+  }
+  & .journal .boat {
+    bottom: 17.5%;
+  }
+  & .journal .inscription {
+    font-size: calc(6cqw * var(--j-size));
+  }
+  & .journal .valley {
+    background-color: #f4e6cf;
+  }
+  & .workspace-control-panel::after {
+    content: var(--j-signature);
+    display: var(--j-show-seal, block);
+    position: absolute;
+    right: 6%;
+    bottom: 24%;
+    writing-mode: vertical-rl;
+    font:
+      bold 18px 'Xingkai SC',
+      'Kaiti SC',
+      KaiTi,
+      serif;
+    border-radius: 18% 9% 17% 10%;
+    color: #fff3da;
+    padding: 7px 4px;
+    background: #972719;
+    opacity: 0.9;
+    pointer-events: none;
+    z-index: -1;
+  }
+  & .workspace-control-panel:has(:nth-child(n + 8) > [data-testid^='session-row-'])::after {
+    opacity: 0.1;
+  }
+  & .chat-scroll-content:not(:has(.message-hud)) {
+    padding-top: clamp(80px, 13vw, 230px);
+  }
+  & .chat-window:has(.assistant-turn ~ .assistant-turn) .journal .inscription {
+    opacity: 0;
+  }
+  @media (max-width: 1260px), (max-height: 820px) {
+    & .chat-window:has(.message-hud) .journal :is(.inscription, .poem) {
+      display: none;
+    }
+    & .chat-scroll-content:has(.message-hud) .assistant-turn {
+      --j-reading: 0.97;
+    }
+  }
+  & .chat-scroll-content:has(.message-hud) {
+    padding-top: clamp(54px, 5.6vw, 108px);
+  }
+  & .assistant-turn {
+    border-radius: 10px;
+    background: rgb(255 241 221 / var(--j-reading));
+    box-shadow: 0 0 16px 12px rgb(255 241 221 / var(--j-reading));
+  }
+  & .chat-scroll-content:has(.assistant-turn ~ .assistant-turn) .assistant-turn {
+    --j-reading: 0.97;
+  }
+  & .user-message-body,
+  & .tool-call-hud,
+  & .markdown-content pre {
+    background: #ffe6c2f5;
+    box-shadow:
+      inset 0 0 0 1px #c69560,
+      0 2px 4px #55341910;
+    color: #27211c;
+  }
+  & .command-console-input {
+    background:
+      linear-gradient(#ffefdaab, #ffebcdd9),
+      var(--market-skin-paper) center/380px;
+    border-color: #b58c57;
+    box-shadow:
+      inset 0 0 0 2px #fff7e7,
+      inset 0 0 0 3px #d7ab72,
+      0 4px 12px #50392036;
+  }
+  & .command-console-input:focus-within {
+    box-shadow:
+      inset 0 0 0 2px #fff7e7,
+      0 0 9px #bb8134;
+  }
+  & .command-execute-button {
+    background: #754124;
+    color: #fff9ef;
+    border-radius: 50%;
+  }
+  & .chat-scroll-content > .text-center,
+  & .command-console-hint {
+    text-shadow:
+      0 0 3px white,
+      0 0 7px white;
+    color: #35291d;
+    background: radial-gradient(ellipse, #fff2dfcc, transparent 65%);
+  }
+  & .journal-options input:is([type='checkbox'], [type='range'], [type='color']) {
+    appearance: auto;
+    cursor: pointer;
+  }
+  & .journal-options input[type='checkbox'] {
+    width: 14px;
+    height: 14px;
+  }
+  & .scene-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

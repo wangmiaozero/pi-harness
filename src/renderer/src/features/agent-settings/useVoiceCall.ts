@@ -21,7 +21,7 @@ export function voiceErrorMessage(event: VoiceEvent & { kind: 'error' }): string
   return key ? i18n.global.t(key) : event.message
 }
 
-function createVoiceCall() {
+export function createVoiceCall(devices?: () => { input: string; output: string }) {
   const phase = ref<'ended' | 'connecting' | 'listening'>('ended'),
     muted = ref(false),
     error = ref('')
@@ -182,6 +182,7 @@ function createVoiceCall() {
       try {
         media = await navigator.mediaDevices.getUserMedia({
           audio: {
+            ...(devices?.().input ? { deviceId: { exact: devices().input } } : {}),
             channelCount: 1,
             echoCancellation: true,
             noiseSuppression: true,
@@ -201,6 +202,8 @@ function createVoiceCall() {
         const pc = new RTCPeerConnection()
         peer = pc
         const audio = new Audio()
+        if (devices?.().output) await audio.setSinkId(devices().output)
+        if (ticket !== generation) return
         audio.autoplay = true
         output = audio
         pc.ontrack = (event) => {
@@ -267,7 +270,10 @@ function createVoiceCall() {
         if (ticket === generation) phase.value = 'listening'
         return
       }
-      const ctx = new AudioContext({ sampleRate: 24000 })
+      const ctx = new AudioContext({
+        sampleRate: 24000,
+        ...(devices?.().output ? { sinkId: devices().output } : {})
+      })
       context = ctx
       await ctx.resume()
       await ctx.audioWorklet.addModule(captureUrl)

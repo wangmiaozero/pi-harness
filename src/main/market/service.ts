@@ -47,7 +47,7 @@ export class MarketService {
   }
 
   start(): void {
-    installMarketProtocol(path.join(this.root, 'themes'), this.options.petRoot)
+    installMarketProtocol(path.join(this.root, 'themes'), this.options.petRoot, (id) => this.client.preview(id))
   }
 
   async search(query: string, kind: 'all' | 'theme' | 'pet', refresh = false): Promise<MarketSearchResult> {

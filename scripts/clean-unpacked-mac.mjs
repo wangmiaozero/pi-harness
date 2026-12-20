@@ -8,7 +8,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const UNPACKED = ['mac', 'mac-arm64', 'mac-universal', 'mac-x64']
+const UNPACKED = ['mac-arm64']
 
 export async function cleanUnpackedMac(directory) {
   for (const name of UNPACKED) {

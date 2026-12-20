@@ -6,13 +6,14 @@ import { test, expect } from './fixtures'
 import { IPC_EVENT } from '../src/shared/ipc/channels'
 
 // Opt-in: profiles affect timing and this is a measurement, not an ordinary smoke test.
+test.skip(process.env.PI_HARNESS_NAV_BENCHMARK !== '1', 'Run pnpm benchmark:navigation')
+
 test('profiles repeated desktop navigation with and without streaming', async ({
   page,
   electronApp,
   piAgentDir,
   workspaceRoot
 }, testInfo) => {
-  test.skip(process.env.PI_HARNESS_NAV_BENCHMARK !== '1', 'Run pnpm benchmark:navigation')
   test.setTimeout(240000)
   const streamIntervalMs = Number(process.env.PI_HARNESS_NAV_STREAM_MS ?? 80)
   if (!Number.isSafeInteger(streamIntervalMs) || streamIntervalMs < 8 || streamIntervalMs > 1000)

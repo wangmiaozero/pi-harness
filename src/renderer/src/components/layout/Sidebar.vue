@@ -26,6 +26,7 @@ import {
   OVERFLOW_NAV_ITEM_IDS,
   type NavItemId
 } from '@shared/constants/navigation'
+import SkyButton from '@renderer/skydive/SkyButton.vue'
 import NavigationTooltip from './NavigationTooltip.vue'
 import { marketFileUrl } from '@shared/market/urls'
 import { themePackForStyle } from '@shared/market/style-packs'
@@ -189,7 +190,10 @@ function isActive(path: string): boolean {
         </DropdownMenuPortal>
       </DropdownMenuRoot>
     </nav>
-    <div class="relative z-10 flex w-full shrink-0 justify-center px-2 py-3">
+    <div
+      class="relative z-10 flex w-full shrink-0 flex-col items-center justify-center gap-1 px-2 py-3"
+    >
+      <SkyButton />
       <NavigationTooltip :label="catalog.settings.label">
         <RouterLink
           to="/settings"

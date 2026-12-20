@@ -15,6 +15,16 @@ describe('MascotBackground', () => {
   it.each([
     'deepseekPoster',
     'deepseekDream',
+    'forgedDark',
+    'mingYongleSunset',
+    'xpClassic',
+    'mistyJiangnan',
+    'rainyRetreat',
+    'summerKonbini',
+    'viceCitySunset',
+    'wuxiaWanderingSwordsman',
+    'xuXiakeWandering',
+    'communistUtopia',
     'paperBirds',
     'springOfTheGoat',
     'snowySpringFestival'

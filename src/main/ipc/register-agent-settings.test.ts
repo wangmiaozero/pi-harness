@@ -5,6 +5,9 @@ const mocks = vi.hoisted(() => ({
   ai: vi.fn(),
   instructions: vi.fn(),
   mcp: vi.fn(),
+  importMcp: vi.fn(),
+  probe: vi.fn(),
+  cancel: vi.fn(),
   pair: vi.fn(),
   audio: vi.fn(),
   mute: vi.fn(),
@@ -17,6 +20,13 @@ vi.mock('../agent-settings/preferences-service', () => ({
     ai = mocks.ai
     instructions = mocks.instructions
     mcp = mocks.mcp
+    importMcp = mocks.importMcp
+  }
+}))
+vi.mock('../agent-settings/mcp-probe', () => ({
+  McpProbeService: class {
+    probe = mocks.probe
+    cancel = mocks.cancel
   }
 }))
 vi.mock('../agent-settings/remote-service', () => ({
@@ -107,6 +117,40 @@ describe('agent settings IPC', () => {
       })
     ).rejects.toThrow('Invalid')
     for (const fn of Object.values(mocks)) expect(fn).not.toHaveBeenCalled()
+  })
+  it('checks imports and limits diagnostics to a saved target and request id', async () => {
+    const invoke = setup()
+    const requestId = '00000000-0000-4000-8000-000000000000',
+      revision = 'a'.repeat(64)
+    const target = { requestId, id: 'fixture', revision, locale: 'en-US' }
+    const server = {
+      id: target.id,
+      command: 'fixture',
+      type: 'stdio',
+      enabled: false,
+      exposure: 'codemode'
+    }
+    const body = { revision, entries: [{ server, replace: false }] }
+    await expect(invoke(IPC_INVOKE.mcpProbe, { ...target, command: 'extra' })).rejects.toThrow(
+      'Invalid'
+    )
+    await expect(invoke(IPC_INVOKE.mcpCancel, { requestId: 'bad' })).rejects.toThrow('Invalid')
+    await expect(invoke(IPC_INVOKE.mcpImport, { ...body, source: 'official' })).rejects.toThrow(
+      'Invalid'
+    )
+    await expect(
+      invoke(IPC_INVOKE.mcpImport, {
+        revision,
+        entries: [{ server: { ...server, enabled: true }, replace: false }]
+      })
+    ).rejects.toThrow('Invalid')
+    for (const fn of Object.values(mocks)) expect(fn).not.toHaveBeenCalled()
+    await invoke(IPC_INVOKE.mcpImport, body)
+    await invoke(IPC_INVOKE.mcpProbe, target)
+    await invoke(IPC_INVOKE.mcpCancel, { requestId })
+    expect(mocks.importMcp).toHaveBeenCalledWith(body)
+    expect(mocks.probe).toHaveBeenCalledWith(target)
+    expect(mocks.cancel).toHaveBeenCalledWith(requestId)
   })
   it('passes only validated data to the Main services', async () => {
     const invoke = setup()

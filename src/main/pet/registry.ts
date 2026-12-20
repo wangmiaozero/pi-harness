@@ -89,7 +89,7 @@ function frameFileName(clipDir: string, index: number): string {
 }
 
 /**
- * Imports require a default animation, a valid preview when declared, and
+ * Imports require a default animation, a valid preview, and
  * every numbered WebP file for frame-based pets.
  */
 export async function validatePackResources(pack: LoadedPetPack): Promise<void> {
@@ -97,16 +97,15 @@ export async function validatePackResources(pack: LoadedPetPack): Promise<void> 
   if (!manifest.clips['idle'] && !manifest.defaultAnimation) {
     throw new PetPackError('Pet pack has no idle or default animation')
   }
-  if (manifest.preview) {
-    try {
-      const preview = await fs.readFile(path.join(root, manifest.preview))
-      if (!isImageBuffer(preview)) {
-        throw new PetPackError('Pet pack preview is not a valid PNG/JPEG/WebP image')
-      }
-    } catch (error) {
-      if (error instanceof PetPackError) throw error
-      throw new PetPackError(`Pet pack preview file "${manifest.preview}" is missing`)
+  if (!manifest.preview) throw new PetPackError('Pet pack requires a workspace screenshot in preview')
+  try {
+    const preview = await fs.readFile(path.join(root, manifest.preview))
+    if (!isImageBuffer(preview)) {
+      throw new PetPackError('Pet pack preview is not a valid PNG/JPEG/WebP image')
     }
+  } catch (error) {
+    if (error instanceof PetPackError) throw error
+    throw new PetPackError(`Pet pack preview file "${manifest.preview}" is missing`)
   }
   // Canvas clips describe actions drawn at runtime and have no frame files.
   if (manifest.renderer === 'canvas') return

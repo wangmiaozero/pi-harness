@@ -103,7 +103,8 @@ describe('MCP discovery', () => {
       expect.objectContaining({
         command: 'npx',
         args: ['-y', '@modelcontextprotocol/server-memory']
-      })
+      }),
+      'official'
     )
     await expect(
       service.install({
@@ -119,7 +120,8 @@ describe('MCP discovery', () => {
       folder: home
     })
     expect(prefs.saveMcp).toHaveBeenLastCalledWith(
-      expect.objectContaining({ args: ['-y', '@modelcontextprotocol/server-filesystem', home] })
+      expect.objectContaining({ args: ['-y', '@modelcontextprotocol/server-filesystem', home] }),
+      'official'
     )
   })
   it('previews official npm packages as immutable configurations and excludes unsafe package specifications', async () => {
@@ -189,7 +191,8 @@ describe('MCP discovery', () => {
     expect(prefs.saveMcp).not.toHaveBeenCalled()
     await service.install({ catalogId: result.entries[0].capability.id, revision: 'a'.repeat(64) })
     expect(prefs.saveMcp).toHaveBeenCalledWith(
-      expect.objectContaining({ args: ['-y', '@fixture/server@1.2.3'], enabled: false })
+      expect.objectContaining({ args: ['-y', '@fixture/server@1.2.3'], enabled: false }),
+      'market'
     )
   })
   it('binds official registry ids to the reviewed endpoint and never fetches a supplied URL', async () => {
@@ -218,7 +221,8 @@ describe('MCP discovery', () => {
     const id = result.entries[0].capability.id
     await service.install({ catalogId: id, revision: 'a'.repeat(64) })
     expect(prefs.saveMcp).toHaveBeenCalledWith(
-      expect.objectContaining({ url: 'https://fixture.test/mcp', enabled: false })
+      expect.objectContaining({ url: 'https://fixture.test/mcp', enabled: false }),
+      'market'
     )
     expect(String(fetcher.mock.calls[0][0])).toContain('https://registry.modelcontextprotocol.io/')
     expect(fetcher).toHaveBeenCalledOnce()

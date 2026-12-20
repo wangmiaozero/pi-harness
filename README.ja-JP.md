@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/pi-harness-logo.gif" width="520" alt="Pi-Harness">
+<img src="https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/assets/docs/assets/pi-harness-logo.gif" width="520" alt="Pi-Harness">
 
 ### Pi Coding Agent の Operational Superset
 
@@ -19,7 +19,7 @@ Pi のセッション、設定、Skills、拡張機能は、アプリの中で�
 
 <br>
 
-<img src="docs/assets/workspace-macbook.jpg" width="900" alt="MacBook 上の Pi-Harness：会話とプロジェクトのサイドバーをひとつのウィンドウに">
+<img src="https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/assets/docs/assets/pi-harness-hero.png?v=7c2423a86e" width="900" alt="Pi-Harness のワークスペースに表示されたプロジェクトのサイドバーとキーボードショートカットに関する会話">
 
 </div>
 
@@ -30,7 +30,7 @@ Pi のセッション、設定、Skills、拡張機能は、アプリの中で�
 <table>
   <tr>
     <td width="580" align="center" valign="middle">
-        <a href="https://infistar.cc/register?aff=S26RFM4B&ref_source=link" style="color:transparent;background-color:transparent;text-decoration:none;border:none;"><img src="docs/assets/infistar-banner.png" width="560" alt="Pi-Harness × Infistar.cc 无限星河" style="color:transparent;background-color:transparent;text-decoration:none;border:none;" /></a>
+        <a href="https://infistar.cc/register?aff=S26RFM4B&ref_source=link" style="color:transparent;background-color:transparent;text-decoration:none;border:none;"><img src="https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/assets/docs/assets/infistar-banner.png" width="560" alt="Pi-Harness × Infistar.cc 无限星河" style="color:transparent;background-color:transparent;text-decoration:none;border:none;" /></a>
     </td>
     <td valign="middle">
       Pi-Harness × Infistar.cc 无限星河｜Claude、GPT、Gemini、Grok、DeepSeek 等，一个 Key，只花官方价的零头，省 99%；低至官方 0.1 折，100% 官方纯血，每个模型都能验真；上千线路安全冗余自动切换，200+ 模型、16 个品牌，一个 Key 搞定。<br>
@@ -39,7 +39,7 @@ Pi のセッション、設定、Skills、拡張機能は、アプリの中で�
   </tr>
   <tr>
     <td width="580" align="center" valign="middle">
-        <a href="https://tokenarmy.shop/r/TA-7FBJU-NUSUC" style="color:transparent;background-color:transparent;text-decoration:none;border:none;"><img src="docs/assets/tokenarmy-banner.png" width="560" alt="Pi-Harness × TokenArmy" style="color:transparent;background-color:transparent;text-decoration:none;border:none;" /></a>
+        <a href="https://tokenarmy.shop/r/TA-7FBJU-NUSUC" style="color:transparent;background-color:transparent;text-decoration:none;border:none;"><img src="https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/assets/docs/assets/tokenarmy-banner.png" width="560" alt="Pi-Harness × TokenArmy" style="color:transparent;background-color:transparent;text-decoration:none;border:none;" /></a>
     </td>
     <td valign="middle">
       <strong>Pi-Harness × TokenArmy</strong><br>
@@ -51,7 +51,7 @@ Pi のセッション、設定、Skills、拡張機能は、アプリの中で�
   </tr>
   <tr>
     <td width="580" align="center" valign="middle">
-        <a href="https://cloud.tencent.com/act/cps/redirect?redirect=6871&amp;cps_key=ece2099a1da90c2f7a4a4c437ad623f8&amp;from=console" style="color:transparent;background-color:transparent;text-decoration:none;border:none;"><img src="docs/assets/workbuddy-banner.jpg" width="560" alt="腾讯云 WorkBuddy" style="color:transparent;background-color:transparent;text-decoration:none;border:none;" /></a>
+        <a href="https://cloud.tencent.com/act/cps/redirect?redirect=6871&amp;cps_key=ece2099a1da90c2f7a4a4c437ad623f8&amp;from=console" style="color:transparent;background-color:transparent;text-decoration:none;border:none;"><img src="https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/assets/docs/assets/workbuddy-banner.jpg" width="560" alt="腾讯云 WorkBuddy" style="color:transparent;background-color:transparent;text-decoration:none;border:none;" /></a>
     </td>
     <td valign="middle">
       【腾讯云】WorkBuddy 全场景 AI 办公工作台，团队旗舰版低至198元/月<br>
@@ -64,6 +64,7 @@ Pi のセッション、設定、Skills、拡張機能は、アプリの中で�
 
 [Pi Coding Agent](https://github.com/earendil-works/pi) はターミナルで十分に使えます。しかし実際のプロジェクトでは、すぐにそれ以上のことが必要になります。各実行が実際に何をしたのかを確認したい、実行がうまくいかなかったときに正常な状態へ戻したい、大きな作業を複数のエージェントに分けたい。Pi-Harness は同じ Pi の上で、これらをひとつのデスクトップアプリにまとめます。
 
+- サイドバー下部から [SkyDive](./docs/skydive.md) を開き、音声やテキストでの質問、画面共有、デスクトップ操作の依頼ができます。共有は毎回閲覧専用で始まります。
 - **すべての実行を確認**：Runs、Trace、Replay、Evaluation でツールの動作を表示し、結果を比較し、記録された証拠から失敗を調査できます。
 - **作業を復旧可能に**：Policy、Budget、Checkpoints、Recovery でツールの権限と費用の上限を設定し、復旧ポイントを残して、再開、分岐、再試行ができます。
 - **チームを連携**：Agent Teams、Task DAG、Worktrees で依存関係のあるタスクを割り当て、Pi エージェント間で結果を引き渡し、各エージェントの変更を分離します。
@@ -77,14 +78,12 @@ macOS、Windows、Linux で動作します。コミュニティ版のインス�
 
 ## 動画
 
-**作業モード。** DeepSeek からコーディングワークスペースへ。13 秒。
+<video controls preload="metadata" width="900" poster="https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/public/videos/pi-harness-demo.webp">
+  <source src="https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/assets/docs/promo/pi-harness-demo.mp4" type="video/mp4">
+  Your browser does not support embedded video.
+</video>
 
-https://github.com/user-attachments/assets/942b73c9-ece9-485e-ad82-0e51225a73c1
-
-**おかえり。** コンパニオンが現れ、ワークスペースの概要が開きます。11 秒。
-
-https://github.com/user-attachments/assets/98708766-f490-4506-a33f-f1376d41770f
-
+[▶ Pi-Harness のデモ動画を見る](https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/assets/docs/promo/pi-harness-demo.mp4)
 <a id="download"></a>
 <a id="get-started"></a>
 
@@ -204,12 +203,7 @@ flowchart TD
 
 ファイルの閲覧・検索、メディアとドキュメントのプレビューに加え、構文ハイライト、行番号、検索、元に戻す/やり直し、明示的な保存、外部変更との競合保護を備えたテキスト編集ができます。Git では差分、履歴、活動グラフ、コミット、任意の AI コミットメッセージ、worktree を利用できます。
 
-<table>
-<tr>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E4%BB%A3%E7%A0%81%E7%BC%96%E8%BE%91.png" alt="軽量ファイル編集"><br><sub>軽量ファイル編集</sub></td>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/Git.png" alt="Git の差分、履歴、コミット"><br><sub>Git</sub></td>
-</tr>
-</table>
+
 
 <a id="harness"></a>
 
@@ -224,12 +218,7 @@ Pi の実行はすべて、確認、比較、復旧に使える記録として�
 | **制御** | ツールのポリシーと実行ごとの予算。チェックポイントを作成し、作業を再開、分岐、再試行します |
 | **確認** | Evaluation、Diagnostics、回帰ベースラインで、記録された実行の証拠から結果を確認し、失敗を調査します |
 
-<table>
-<tr>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E5%B7%A5%E5%85%B7Harness-2.png" alt="Harness：セッションの状態と待機中の指示"><br><sub>セッションの状態と待機中の指示</sub></td>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E5%B7%A5%E5%85%B7Harness-1.png" alt="Harness コンソール"><br><sub>Harness コンソール</sub></td>
-</tr>
-</table>
+
 
 <a id="multi-agent"></a>
 
@@ -237,12 +226,7 @@ Pi の実行はすべて、確認、比較、復旧に使える記録として�
 
 「**ワークスペース → ツール → エージェント**」を開き、再利用可能なチームとテンプレートで Pi エージェントを連携させます。タスクに依存関係と優先順位を設定し、手動・順次・並列で実行し、結果と成果物を次のタスクへ引き渡し、レビューゲートを追加できます。Worktrees で各エージェントの変更を分離します。予算、競合の通知、一時停止、再開、中止、再試行、スキップ、再割り当ての操作で作業を管理できます。
 
-<table>
-<tr>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E5%A4%9A%E6%99%BA%E8%83%BD%E4%BD%93-%E5%9B%A2%E9%98%9F.png" alt="実行前の構成済みチーム"><br><sub>実行前のチーム例：3 つのエージェントは待機中で、タスクはすべて未実行</sub></td>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E5%A4%9A%E6%99%BA%E8%83%BD%E4%BD%93-%E4%BB%BB%E5%8A%A1%E4%BE%9D%E8%B5%96.png" alt="依存関係とレビュー要件のある未実行タスク"><br><sub>タスクの依存関係とレビュー要件</sub></td>
-</tr>
-</table>
+
 
 <a id="conversation-history"></a>
 
@@ -252,12 +236,7 @@ Claude Code、Codex（デスクトップとアーカイブを含む）、Cursor�
 
 元の会話を読み取り専用で開き、引き継ぎをプレビューし、次の指示を編集してから、同じプロジェクトの新しい Pi チャットで続行できます。閲覧、ローカルプレビュー、スキャンの再試行ではモデルのトークンを消費しません。任意の AI 要約は、依頼したときだけ設定済みのモデルを使います。
 
-<table>
-<tr>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E4%BC%9A%E8%AF%9D%E5%8E%86%E5%8F%B2.png" alt="会話履歴"><br><sub>会話履歴</sub></td>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E4%BC%9A%E8%AF%9D%E6%B8%85%E7%90%86.png" alt="セッションの整理"><br><sub>セッションの整理</sub></td>
-</tr>
-</table>
+
 
 <a id="project-architecture"></a>
 
@@ -271,7 +250,6 @@ Claude Code、Codex（デスクトップとアーカイブを含む）、Cursor�
 | **対象範囲** | JavaScript、TypeScript、Vue のインポートをローカルで解析し、その他の対応言語にはファイル単位の索引を提供します。分析ごとに対象範囲と制限を表示します |
 | **範囲の注意** | 構成図は対応する静的な依存関係を表すもので、完全な関数呼び出しグラフではありません |
 
-<img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E9%A1%B9%E7%9B%AE%E6%9E%B6%E6%9E%84-1.png" width="900" alt="プロジェクト構成図">
 
 <a id="providers-and-models"></a>
 <a id="skills-extensions-packages-and-mcp"></a>
@@ -288,16 +266,7 @@ Claude Code、Codex（デスクトップとアーカイブを含む）、Cursor�
 | **Skills** | 組み込みとローカルの Skills を閲覧・編集できます。入力欄で `@` を入力すると、インストール済みの Skill を検索して呼び出せます |
 | **パッケージと拡張機能** | 機能センターで Pi のパッケージと拡張機能を管理します。[Superpowers](https://github.com/obra/superpowers) などの任意のアドオンは、選択したときだけインストール、更新、削除されます |
 
-<table>
-<tr>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/Provider%E4%B8%8E%E6%A8%A1%E5%9E%8B-1.png" alt="Provider とモデル"><br><sub>Provider とモデル</sub></td>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E8%83%BD%E5%8A%9B%E4%B8%AD%E5%BF%83-1.png" alt="機能センター"><br><sub>機能センター</sub></td>
-</tr>
-<tr>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/ChatGPT%E6%8E%88%E6%9D%83.png" alt="ChatGPT でサインイン"><br><sub>ChatGPT でサインイン</sub></td>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E5%85%8D%E8%B4%B9%E6%A8%A1%E5%9E%8B.png" alt="無料モデル"><br><sub>無料モデル</sub></td>
-</tr>
-</table>
+
 
 <a id="mcp-marketplace"></a>
 
@@ -307,7 +276,33 @@ Claude Code、Codex（デスクトップとアーカイブを含む）、Cursor�
 
 マーケットには Memory、Context7、Playwright、Filesystem、GitHub など **15 個の組み込みサーバーテンプレート**があり、公式 MCP レジストリの検索とページ送りにも対応します。保存前に設定と保存先を確認できます。テンプレートは導入のためのもので、すべてが既定で有効になっているわけではありません。インポートした項目とレジストリの項目は無効な状態で保存されるため、先に設定を済ませられます。
 
-<img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/MCP%E5%B8%82%E5%9C%BA.png" width="900" alt="MCP マーケットと組み込みサーバーテンプレート">
+Pi-Harness の設定画面から独自の MCP サーバーを追加できます。外部サービスの URL を公式カタログに組み込む必要はありません。
+
+組み込み MCP カタログは Pi-Harness のメンテナーが選定します。外部サービスの宣伝や配布だけを目的としたエンドポイント追加の PR は、原則として受け付けていません。
+
+外部サービスにはカスタム MCP 設定か既存の MCP マーケットをご利用ください。
+
+**+ カスタム MCP → JSON** で以下のローカル Stdio とリモート HTTP の例を貼り付けて確認します。信頼できるパッケージと URL に置き換え、インポート後に有効にしてください。
+
+```json
+{
+  "mcpServers": {
+    "my-local-mcp": {
+      "command": "npx",
+      "args": ["-y", "example-mcp-server"],
+      "env": { "API_KEY": "${MY_API_KEY}" },
+      "enabled": false
+    },
+    "my-remote-mcp": {
+      "type": "http",
+      "url": "https://example.com/mcp",
+      "headers": { "Authorization": "Bearer ${MCP_API_KEY}" },
+      "enabled": false
+    }
+  }
+}
+```
+
 
 <a id="agent-settings"></a>
 
@@ -317,13 +312,6 @@ Claude Code、Codex（デスクトップとアーカイブを含む）、Cursor�
 
 | ページ | 設定する内容 | |
 | :-- | :-- | :-- |
-| **AI** | 既定の思考レベル、自動圧縮、再試行の動作、ワークスペースの設定 | [スクリーンショット](docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/AI.png) |
-| **リアルタイム音声** | ワークスペースでの通話に使う音声サービスとアカウント | [スクリーンショット](docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E5%AE%9E%E6%97%B6%E8%AF%AD%E9%9F%B3.png) |
-| **ショートカット** | コマンドパレット、設定、新規セッション、タブを閉じる操作の独自ショートカット、または既定値 | [スクリーンショット](docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E5%BF%AB%E6%8D%B7%E9%94%AE.png) |
-| **指示** | 全体またはプロジェクトの指示 | [スクリーンショット](docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E6%8C%87%E4%BB%A4.png) |
-| **MCP** | 各範囲の MCP サーバー | [スクリーンショット](docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/MCP%E6%9C%8D%E5%8A%A1%E5%99%A8.png) |
-| **サブエージェント** | 役割、指示、モデル、思考レベル、ツールを持つ再利用可能なサブエージェント。共有ワークスペースか独立した worktree を選び、タスクを開始したり、テンプレートをチームで再利用したりできます | [スクリーンショット](docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E5%AD%90%E6%99%BA%E8%83%BD%E4%BD%93.png) |
-| **リモートホスト** | pi-host を実行しているホスト。アドレスとペアリングトークンでペアリングします | [スクリーンショット](docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E8%BF%9C%E7%A8%8B%E4%B8%BB%E6%9C%BA.png) |
 
 <a id="realtime-voice"></a>
 
@@ -338,7 +326,6 @@ Claude Code、Codex（デスクトップとアーカイブを含む）、Cursor�
 
 最近のコンテキストの共有は既定でオフです。オンにすると、直近六件のプレーンテキストのメッセージだけを含め、添付ファイルとツール結果は含めません。通話中の作業依頼は、確認してから作業用の会話へ送信されます。
 
-<img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E5%B7%A5%E4%BD%9C%E5%8C%BA%E8%AF%AD%E9%9F%B3.png" width="900" alt="ワークスペース音声：通話前の設定と準備">
 
 <a id="remote-hosts"></a>
 
@@ -354,13 +341,7 @@ Claude Code、Codex（デスクトップとアーカイブを含む）、Cursor�
 
 待機中は、検索できる右クリックメニューから 193 種類のアクションを選べます。タスク実行中は手動操作を停止し、ドラッグしてもタスクのアニメーションは続きます。ローカルのペットパックを読み込み、サイズ、透明度、吹き出しをスライダーで調整できます。
 
-<table>
-<tr>
-<td width="33%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E6%A1%8C%E5%AE%A0%E8%AE%BE%E7%BD%AE.png" alt="デスクトップペットの設定とスライダー"><br><sub>設定とスライダー</sub></td>
-<td width="33%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E6%A1%8C%E5%AE%A0%E8%8F%9C%E5%8D%95.png" alt="右クリックメニュー"><br><sub>右クリックメニュー</sub></td>
-<td width="33%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E6%A1%8C%E5%AE%A0%E5%8A%A8%E4%BD%9C.png" alt="検索できるアクション一覧"><br><sub>アクションの検索</sub></td>
-</tr>
-</table>
+
 
 <a id="themes-and-custom-skins"></a>
 <a id="screenshots"></a>
@@ -379,23 +360,7 @@ Claude Code、Codex（デスクトップとアーカイブを含む）、Cursor�
 
 多言語のスターターには、配色、プレビュー、壁紙、任意のキャラクター画像についての説明があります。スキンを独自のリポジトリで管理すれば、単独で更新・共有できます。
 
-<table>
-<tr>
-<td width="50%"><img src="docs/%E4%B8%BB%E9%A2%98%E5%B1%95%E7%A4%BA/%E5%A4%A7%E6%98%8E/%E9%9B%AA%E5%A2%83%E6%9C%9D%E8%87%A3.png" alt="Ming · 雪景の官人"><br><sub>Ming · 雪景の官人</sub></td>
-<td width="50%"><img src="docs/%E4%B8%BB%E9%A2%98%E5%B1%95%E7%A4%BA/%E5%A4%A7%E6%98%8E/%E9%9B%AA%E5%A4%9C%E7%AC%9B%E5%A7%AC.png" alt="Ming · 雪夜の笛奏者"><br><sub>Ming · 雪夜の笛奏者</sub></td>
-</tr>
-<tr>
-<td width="50%"><img src="docs/%E4%B8%BB%E9%A2%98%E5%B1%95%E7%A4%BA/%E5%A4%A7%E6%98%8E/%E6%9C%88%E5%9F%8E%E4%B9%A6%E5%A7%AC.png" alt="Ming · 月城の書姫"><br><sub>Ming · 月城の書姫</sub></td>
-<td width="50%"><img src="docs/%E4%B8%BB%E9%A2%98%E5%B1%95%E7%A4%BA/%E6%98%9F%E8%88%B0/%E9%9C%9C%E6%98%9F%E9%A2%86%E8%88%AA.png" alt="Starship Cockpit"><br><sub>Starship Cockpit</sub></td>
-</tr>
-<tr>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E5%A4%A7%E6%98%8E/%E9%80%9A%E7%94%A8%E8%AE%BE%E7%BD%AE.png" alt="Ming の一般設定"><br><sub>Ming · 一般設定</sub></td>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E5%A4%A7%E6%98%8E/%E4%B8%BB%E9%A2%98%E7%9A%AE%E8%82%A4%E5%BA%93.png" alt="テーマとスキンのギャラリー"><br><sub>Ming · テーマとスキンのギャラリー</sub></td>
-</tr>
-<tr>
-<td colspan="2"><img src="docs/%E4%B8%BB%E9%A2%98%E5%B1%95%E7%A4%BA/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/macos27.png" alt="macOS 27 · Liquid Ether"><br><sub>macOS 27 · Liquid Ether</sub></td>
-</tr>
-</table>
+
 
 <a id="harness-plugins"></a>
 
@@ -434,7 +399,7 @@ Claude Code、Codex（デスクトップとアーカイブを含む）、Cursor�
 | **[Harness Plugins](docs/plugins/getting-started.md)** | プラグインの開発とインストール。[アーキテクチャ](docs/plugins/architecture.md)、[SDK API](docs/plugins/api-reference.md)、[セキュリティ境界](docs/plugins/security.md)も参照 |
 | **[コミュニティリリース](docs/release/community-release.md)** | コミュニティ版の署名、検証、[更新](docs/release/update-strategy.md)の仕組み |
 | **[トラブルシューティング](docs/release/troubleshooting.md)** | チェックサム、セキュリティ警告、起動、更新の問題 |
-| **[スクリーンショット一覧](docs/README.md)** | すべての画面とテーマをカテゴリ別に掲載 |
+| **[スクリーンショット一覧](https://wangmiaozero.github.io/pi-harness-website/#gallery)** | すべての画面とテーマをカテゴリ別に掲載 |
 | **[変更履歴](CHANGELOG.md)** | 各リリースの変更内容 |
 
 ## 開発

@@ -2,6 +2,15 @@
 
 Pi-Harness original code is licensed under the terms in [LICENSE](./LICENSE) and [NOTICE](./NOTICE). Third-party projects and dependencies remain subject to their own licenses.
 
+## SkyDive
+
+- [Opensky](https://github.com/saadkamal/opensky/tree/4c1b65e199a25457c8016cfb10d27100ceb5aba6), commit `4c1b65e199a25457c8016cfb10d27100ceb5aba6`. Copyright (c) 2026 Saad Kamal and Opensky contributors. MIT. Adapted local command recognition, multilingual phrases, shortcuts, app and folder launchers, window positioning, visibility, input drivers and guards, accessibility, overlay code and styles. See [the retained license](./resources/skydive/LICENSE).
+- [Koffi](https://koffi.dev/) and platform bindings 3.5.0. Copyright (C) 2026 Niels Martignène. MIT. See [the retained license](./resources/skydive/KOFFI-LICENSE.txt).
+- [tesseract-wasm](https://github.com/robertknight/tesseract-wasm) 0.11.0, Copyright (c) 2022 Robert Knight and tesseract-wasm contributors, [BSD-2-Clause](./resources/skydive/TESSERACT-WASM-LICENSE.md). The bundled OCR engine uses [Tesseract](https://github.com/tesseract-ocr/tesseract). [Comlink](https://github.com/GoogleChromeLabs/comlink) 4.4.2, Copyright 2019 Google LLC, and Tesseract are distributed under [Apache-2.0](./resources/skydive/Apache-2.0.txt).
+- [@tesseract.js-data/eng](https://github.com/naptha/tessdata) 1.0.0 by Balearica and contributors, [MIT](./resources/skydive/ENG-MIT.txt), supplies the English best_int data for local label detection.
+
+The licenses are also included under `app.asar.unpacked/resources/skydive/` in packaged applications.
+
 ## Archify
 
 - Project: [tt-a1i/archify](https://github.com/tt-a1i/archify)
@@ -245,3 +254,17 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## warcraftcn
+
+The forged dark theme adapts focus styling and scalable frame rules from [warcraftcn-ui](https://github.com/TheOrcDev/warcraftcn-ui/tree/67dfa8e30442ae042b3d63030c17cb00590542ff/components/ui/warcraftcn). Its third-party game artwork and fonts are excluded.
+
+MIT License
+
+Copyright (c) 2025 warcraftcn
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

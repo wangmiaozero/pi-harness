@@ -5,6 +5,9 @@ import path from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { Arch, Platform } from 'electron-builder'
 import { buildMac, buildMacWithCleanup } from '../../../scripts/electron-builder-mac.mjs'
+import { binaryIdentity } from '../runtime/binary-identity.mjs'
+import { verifyMacBundle } from '../../../scripts/release/after-sign.mjs'
+import afterPack from '../../../scripts/runtime/after-pack.mjs'
 import { cleanUnpackedMac } from '../../../scripts/clean-unpacked-mac.mjs'
 
 const builder = vi.hoisted(() => ({ build: vi.fn() }))
@@ -14,7 +17,7 @@ vi.mock('electron-builder', async (importOriginal) => ({
 }))
 
 const temporary: string[] = []
-const unpacked = ['mac', 'mac-arm64', 'mac-universal', 'mac-x64']
+const unpacked = ['mac-arm64']
 
 afterEach(async () => {
   vi.restoreAllMocks()
@@ -43,6 +46,30 @@ async function fixture() {
   }
   return { projectDir, directory, preserved }
 }
+
+it('rejects Intel Mac packaging, verification and executables', async () => {
+  await expect(buildMac({ arches: ['x64'] })).rejects.toThrow('Apple silicon')
+  await expect(
+    afterPack({
+      electronPlatformName: 'darwin',
+      arch: 1,
+      appOutDir: 'unused',
+      packager: { projectDir: 'unused', appInfo: { productFilename: 'Pi-Harness' } }
+    })
+  ).rejects.toThrow('Apple silicon')
+  await expect(verifyMacBundle('unused', 'x64')).rejects.toThrow('Apple silicon')
+  expect(builder.build).not.toHaveBeenCalled()
+  const { projectDir } = await fixture()
+  const file = path.join(projectDir, 'mach-o')
+  const header = Buffer.alloc(32)
+  header.writeUInt32LE(0xfeedfacf)
+  header.writeUInt32LE(0x1000007, 4)
+  await fs.writeFile(file, header)
+  expect(await binaryIdentity(file)).toEqual({ platform: 'darwin', arch: 'unsupported' })
+  header.writeUInt32LE(0x100000c, 4)
+  await fs.writeFile(file, header)
+  expect(await binaryIdentity(file)).toEqual({ platform: 'darwin', arch: 'arm64' })
+})
 
 it('removes all staging apps only after macOS artifacts finish', async () => {
     const { projectDir, directory, preserved } = await fixture()

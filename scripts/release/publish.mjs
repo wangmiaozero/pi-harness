@@ -1,10 +1,37 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { createHash } from 'node:crypto'
-import { validateVersion, digest } from './policy.mjs'
+import { validateVersion, digest, platforms, channel } from './policy.mjs'
 import { verifyCandidate } from './verify-candidate.mjs'
 import { verifiedManifest } from '../../src/main/updater/security/manifest.mjs'
 import { createReleaseClient } from './github-release-client.mjs'
+
+export function validateReleaseEvidence(readiness, version, revision) {
+  if (
+    readiness?.readiness !== 'READY' ||
+    readiness.version !== version ||
+    readiness.channel !== channel ||
+    !revision ||
+    !Array.isArray(readiness.reports)
+  )
+    throw new Error('Release is not ready')
+
+  const missing = new Set(platforms)
+  for (const report of readiness.reports) {
+    if (!missing.delete(report?.platform))
+      throw new Error(`Unexpected or duplicate release platform: ${report?.platform}`)
+    if (
+      report.version !== version ||
+      report.channel !== channel ||
+      report.revision !== revision ||
+      report.native !== true ||
+      report.readiness !== 'READY'
+    )
+      throw new Error(`Release evidence does not match this tag: ${report.platform}`)
+  }
+  if (missing.size) throw new Error(`Missing release platforms: ${[...missing].join(', ')}`)
+}
 
 export async function publishRelease(client, plan) {
   validateVersion(plan.version, plan.tag)
@@ -93,22 +120,14 @@ export async function publishRelease(client, plan) {
   return release.html_url
 }
 
-if (process.argv[1] === new URL(import.meta.url).pathname) {
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   if (process.env.GITHUB_EVENT_NAME !== 'push' || process.env.GITHUB_REF_TYPE !== 'tag')
     throw new Error('Only a tag push may publish a release')
   const tag = process.env.RELEASE_TAG
   const { version } = JSON.parse(await fs.readFile('package.json', 'utf8'))
   validateVersion(version, tag)
   const readiness = JSON.parse(await fs.readFile('release-readiness.json', 'utf8'))
-  if (readiness.readiness !== 'READY' || readiness.version !== version)
-    throw new Error('Release is not ready')
-  if (
-    readiness.reports?.length !== 4 ||
-    readiness.reports.some(
-      (report) => report.revision !== process.env.GITHUB_SHA || report.readiness !== 'READY'
-    )
-  )
-    throw new Error('Release source evidence does not match this tag')
+  validateReleaseEvidence(readiness, version, process.env.GITHUB_SHA)
   await verifyCandidate(path.resolve('release-artifacts'), version, process.env.GITHUB_SHA, {
     requireSignature: true
   })

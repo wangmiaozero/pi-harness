@@ -21,6 +21,16 @@ export const MASCOT_STYLES = [
   'ropeKimi',
   'ropeQwen',
   'christmasSnowman',
+  'forgedDark',
+  'mingYongleSunset',
+  'xpClassic',
+  'mistyJiangnan',
+  'rainyRetreat',
+  'summerKonbini',
+  'viceCitySunset',
+  'wuxiaWanderingSwordsman',
+  'xuXiakeWandering',
+  'communistUtopia',
   'paperBirds',
   'springOfTheGoat',
   'snowySpringFestival'
@@ -28,7 +38,20 @@ export const MASCOT_STYLES = [
 
 export type MascotStyle = (typeof MASCOT_STYLES)[number]
 /** Scene styles registered without a pet or startup animation. */
-export type SceneOnlyStyle = 'paperBirds' | 'springOfTheGoat' | 'snowySpringFestival'
+export type SceneOnlyStyle =
+  | 'forgedDark'
+  | 'mingYongleSunset'
+  | 'xpClassic'
+  | 'mistyJiangnan'
+  | 'rainyRetreat'
+  | 'summerKonbini'
+  | 'viceCitySunset'
+  | 'wuxiaWanderingSwordsman'
+  | 'xuXiakeWandering'
+  | 'communistUtopia'
+  | 'paperBirds'
+  | 'springOfTheGoat'
+  | 'snowySpringFestival'
 
 export const DEFAULT_MASCOT_STYLE: MascotStyle = 'none'
 export const STARSHIP_COCKPIT_MASCOT_STYLE: MascotStyle = 'starshipCockpit'

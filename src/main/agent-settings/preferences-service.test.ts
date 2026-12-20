@@ -153,6 +153,7 @@ describe('native agent settings', () => {
     })
     const saved = await service.saveMcp({
       id: 'docs',
+      edit: true,
       revision: listed.revision,
       type: 'http',
       url: 'https://example.test/mcp',
@@ -210,5 +211,134 @@ describe('native agent settings', () => {
     await fs.writeFile(empty.path, '{broken')
     await expect(service.mcp({})).rejects.toThrow('invalid')
     expect(await fs.readFile(empty.path, 'utf8')).toBe('{broken')
+  })
+})
+
+describe('MCP import and attribution', () => {
+  const server = {
+    id: 'memory',
+    command: 'fixture-not-executed',
+    type: 'stdio' as const,
+    exposure: 'codemode' as const,
+    enabled: false
+  }
+  function restart() {
+    return new AgentPreferencesService(
+      config,
+      access,
+      new JsonStore(path.join(temp, 'origins.json'), {})
+    )
+  }
+  it('keeps legacy names unknown, attributes explicit installs and detects external changes after restart', async () => {
+    service = restart()
+    const { path: file } = await service.mcp({})
+    const raw = JSON.stringify({
+      mcpServers: {
+        memory: { command: 'npx', args: ['-y', '@modelcontextprotocol/server-memory'] }
+      }
+    })
+    await fs.writeFile(file, raw)
+    const before = await service.mcp({})
+    expect(before.entries[0].source).toBe('unknown')
+    expect(await fs.readFile(file, 'utf8')).toBe(raw)
+    const saved = await service.saveMcp({ ...server, id: 'local', revision: before.revision })
+    const toggled = await service.changeMcp({ id: 'local', revision: saved.revision }, (old) => ({
+      ...old,
+      enabled: true
+    }))
+    expect(toggled.entries[1].source).toBe('custom')
+    const installed = await service.saveMcp(
+      { ...server, id: 'official', revision: toggled.revision },
+      'official'
+    )
+    await service.saveMcp({ ...server, id: 'reg', revision: installed.revision }, 'market')
+    const reopened = await restart().mcp({})
+    expect(reopened.entries.map((e) => e.source)).toEqual([
+      'unknown',
+      'custom',
+      'official',
+      'market'
+    ])
+    expect(await fs.readFile(file, 'utf8')).not.toContain('source')
+    const data = JSON.parse(await fs.readFile(file, 'utf8'))
+    data.mcpServers.official.command = 'replaced'
+    await fs.writeFile(file, JSON.stringify(data))
+    expect((await restart().mcp({})).entries[2].source).toBe('unknown')
+    expect(await fs.readFile(path.join(temp, 'origins.json'), 'utf8')).not.toContain(server.command)
+  })
+  it('applies a single revision to all entries and never partially replaces or silently edits', async () => {
+    service = restart()
+    const original = await service.saveMcp({
+      ...server,
+      revision: (await service.mcp({})).revision
+    })
+    const previous = await fs.readFile(original.path, 'utf8')
+    const add = { server: { ...server, id: 'new-server' }, replace: false }
+    const existing = { server: { ...server, command: 'replacement' }, replace: false }
+    const revision = original.revision
+    for (const conflict of [
+      existing,
+      add,
+      { server: { ...server, id: 'new_server' }, replace: false }
+    ]) {
+      await expect(service.importMcp({ revision, entries: [add, conflict] })).rejects.toThrow(
+        'conflict'
+      )
+      expect(await fs.readFile(original.path, 'utf8')).toBe(previous)
+    }
+    await expect(service.saveMcp({ ...server, revision })).rejects.toThrow('conflict')
+    const result = await service.importMcp({
+      revision,
+      entries: [add, { ...existing, replace: true }]
+    })
+    expect(result.entries.map((e) => e.source)).toEqual(['external', 'external'])
+    expect(result.entries[0].command).toBe('replacement')
+    await expect(service.importMcp({ revision, entries: [add] })).rejects.toThrow('changed')
+    expect(await fs.readFile(original.path + '.harness-backup', 'utf8')).toBe(previous)
+  })
+  it('keeps existing argument secrets opaque when editing a description', async () => {
+    const { path: file } = await service.mcp({})
+    const args = ['--api-key', 'private-fixture', '--read-only']
+    await fs.writeFile(
+      file,
+      JSON.stringify({ mcpServers: { memory: { command: server.command, args } } })
+    )
+    const listed = await service.mcp({})
+    expect(JSON.stringify(listed)).not.toContain('private-fixture')
+    const input = {
+      ...server,
+      edit: true as const,
+      revision: listed.revision,
+      args: listed.entries[0].args,
+      description: 'Updated'
+    }
+    await expect(service.saveMcp({ ...input, command: 'other' })).rejects.toThrow('protected')
+    await service.saveMcp(input)
+    expect(JSON.parse(await fs.readFile(file, 'utf8')).mcpServers.memory).toMatchObject({
+      description: 'Updated',
+      args
+    })
+  })
+  it('rejects transfer of hidden credentials when the destination changes', async () => {
+    const { path: file } = await service.mcp({})
+    const data = JSON.stringify({
+      mcpServers: {
+        docs: { url: 'https://server.test/mcp', headers: { Authorization: 'Bearer private' } }
+      }
+    })
+    await fs.writeFile(file, data)
+    const { revision } = await service.mcp({})
+    await expect(
+      service.saveMcp({
+        edit: true,
+        revision,
+        id: 'docs',
+        type: 'http',
+        url: 'https://other.test/mcp',
+        enabled: false,
+        exposure: 'hidden'
+      })
+    ).rejects.toThrow('protected')
+    expect(await fs.readFile(file, 'utf8')).toBe(data)
   })
 })

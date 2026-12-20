@@ -60,7 +60,7 @@ import {
   getSessionContextMenuLabels
 } from '@shared/workspace/context-menu-labels'
 import { getActiveVisualSkin } from '@renderer/utils/visual-skin'
-import { isMingDynastySkin } from '@renderer/utils/skin-catalog'
+import { usesThemedContextMenu } from '@renderer/utils/skin-catalog'
 import { rendererPlatformHint } from '@renderer/utils/provider-credentials'
 import {
   canPickFoldersAndFilesTogether,
@@ -201,9 +201,9 @@ const sectionItems = computed(() => [
 ])
 const activeProviderKey = computed(() => agent.state?.model?.provider ?? models.active.providerKey)
 const activeModelId = computed(() => agent.state?.model?.id ?? models.active.modelId)
-const mingDynastyActive = computed(() => {
+const themedMenuActive = computed(() => {
   const skin = getActiveVisualSkin(settings.settings)?.id
-  return isMingDynastySkin(skin)
+  return usesThemedContextMenu(skin)
 })
 const menuPlatform = computed(
   () =>
@@ -439,7 +439,7 @@ async function onProjectContextMenu(group: SessionProjectGroup, event: MouseEven
   event.preventDefault()
   event.stopPropagation()
   if (workspace.isDefaultWorkspace(group.projectRoot)) return
-  if (mingDynastyActive.value) {
+  if (themedMenuActive.value) {
     sidebarMenu.value = {
       kind: 'project',
       group,
@@ -797,7 +797,7 @@ async function onDrop(event: DragEvent) {
 async function onContextMenu(session: SessionInfo, event: MouseEvent) {
   event.preventDefault()
   event.stopPropagation()
-  if (mingDynastyActive.value) {
+  if (themedMenuActive.value) {
     sidebarMenu.value = {
       kind: 'session',
       session,
@@ -910,7 +910,7 @@ async function onFolderContextMenu(
   event.preventDefault()
   event.stopPropagation()
   if (sessionFolders(session).length <= 1) return
-  if (mingDynastyActive.value) {
+  if (themedMenuActive.value) {
     sidebarMenu.value = {
       kind: 'folder',
       session,
@@ -1102,7 +1102,7 @@ defineExpose({
       </button>
     </div>
 
-    <div data-snow-content class="min-h-0 flex-1 overflow-y-auto">
+    <div data-snow-content class="min-h-0 flex-1 overflow-y-auto after:block after:h-12">
       <template v-if="section === 'workspace'">
         <div class="px-2 py-3" data-testid="workspace-session-tree">
           <div v-if="sessionSearchOpen" class="mb-2 px-1">

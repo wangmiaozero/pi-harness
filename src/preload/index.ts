@@ -45,6 +45,11 @@ function onEvent(channel: string, listener: IpcEventListener): () => void {
 }
 
 const api: PiSwitchAPI = {
+  skydive: {
+    request: (input) => invoke(IPC_INVOKE.skyHost, input),
+    subscribe: (fn) =>
+      onEvent(IPC_EVENT.skyStatus, (s) => fn(s as import('../shared/skydive').Status))
+  },
   celebrationGift: {
     get: (occasion) => invoke(IPC_INVOKE.celebrationGiftGet, occasion),
     generate: (input) => invoke(IPC_INVOKE.celebrationGiftGenerate, input),
@@ -67,6 +72,9 @@ const api: PiSwitchAPI = {
       scan: (input) => invoke(IPC_INVOKE.mcpScan, input),
       market: (input) => invoke(IPC_INVOKE.mcpMarket, input),
       install: (input) => invoke(IPC_INVOKE.mcpCatalogInstall, input),
+      import: (input) => invoke(IPC_INVOKE.mcpImport, input),
+      probe: (input) => invoke(IPC_INVOKE.mcpProbe, input),
+      cancel: (input) => invoke(IPC_INVOKE.mcpCancel, input),
       save: (input) => invoke(IPC_INVOKE.agentSettingsMcpSave, input),
       toggle: (input) => invoke(IPC_INVOKE.agentSettingsMcpToggle, input),
       remove: (input) => invoke(IPC_INVOKE.agentSettingsMcpRemove, input)

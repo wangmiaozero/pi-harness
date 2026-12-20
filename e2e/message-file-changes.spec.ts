@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { test as base, expect, type Page } from './fixtures'
+import type { Page } from '@playwright/test'
+import { test as base, expect } from './fixtures'
 import { MASCOT_STYLES } from '../src/shared/constants/mascot'
 import { APP_THEMES } from '../src/shared/constants/theme'
 import { installThemeFixtures } from './installed-packs'
@@ -197,15 +198,20 @@ test('scene transcripts, titlebar actions and minimum sidebar width stay usable 
 }, testInfo) => {
   test.setTimeout(180_000)
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.evaluate(() => window.piSwitch.settings.unlockMascot('1024'))
+  await page.evaluate(() => window.piSwitch!.settings.unlockMascot('1024'))
   await openFixture(page, workspaceRoot)
   await expect(page.getByTestId('message-file-changes').first()).toBeVisible()
+  // The fixture already completed cold startup. Restore each saved style as a subsequent window.
+  const workspaceUrl = new URL(page.url())
+  workspaceUrl.searchParams.set('startup', '0')
   for (const mascotStyle of MASCOT_STYLES) {
-    await page.evaluate(
-      (mascotStyle) => window.piSwitch.settings.set({ mascotStyle, theme: 'dark' }),
+    const saved = await page.evaluate(
+      (mascotStyle) => window.piSwitch!.settings.set({ mascotStyle, theme: 'dark' }),
       mascotStyle
     )
-    await page.reload()
+    expect(saved.mascotStyle).toBe(mascotStyle)
+    if (page.url() === workspaceUrl.href) await page.reload()
+    else await page.goto(workspaceUrl.href)
     await settleStartup(page)
     await expect(page.getByTestId('message-file-changes').first()).toBeVisible()
     await page.getByTestId('chat-scroller').dispatchEvent('wheel', { deltaY: -1000 })
@@ -373,7 +379,7 @@ test('Zhang decorations stay outside the transcript and composer', async ({
 async function openFixture(page: Page, workspaceRoot: string) {
   await page.evaluate(
     async ({ root, selectedSessionId }) => {
-      await window.piSwitch.workspace.allowRoot(root)
+      await window.piSwitch!.workspace.allowRoot(root)
       localStorage.setItem(
         'pi-harness.workspace.v1',
         JSON.stringify({

@@ -139,9 +139,11 @@ export function declaredThemeAssets(manifest: ThemePackManifest): Set<string> {
   const files = new Set([manifest.preview])
   for (const variant of manifest.variants) {
     if (variant.scene) {
+      for (const track of variant.scene.audio?.tracks ?? []) files.add(track.file)
       for (const layer of Object.values(variant.scene.layers)) if (layer) files.add(layer)
       for (const item of variant.scene.items) {
         files.add(item.image)
+        if(item.clear)files.add(item.clear)
         files.add(item.thumbnail)
       }
     }

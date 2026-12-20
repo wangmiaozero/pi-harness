@@ -52,12 +52,11 @@ export const customSkinManifestSchema = z
     appearance: z.enum(['dark', 'light']),
     assets: z
       .object({
-        preview: relativeAssetPathSchema.optional(),
+        preview: relativeAssetPathSchema,
         wallpaper: relativeAssetPathSchema.optional(),
         portrait: relativeAssetPathSchema.optional()
       })
-      .strict()
-      .optional(),
+      .strict(),
     tokens: z.object(tokenShape).strict()
   })
   .strict()

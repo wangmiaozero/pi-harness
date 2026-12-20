@@ -7,6 +7,7 @@
   "author": "Tibot Studio",
   "version": "4.0.0",
   "license": "User-provided local artwork",
+  "preview": "preview.webp",
   "licenseFiles": [
     "NOTICE.txt"
   ],

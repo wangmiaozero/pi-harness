@@ -1,0 +1,363 @@
+:root[data-visual-skin='communist-utopia'][data-appearance='light'] {
+  --bg-window: #f6ecd9;
+  --bg-titlebar: #812019;
+  --bg-sidebar: #f4e6cb;
+  --bg-workspace: #f8eedc;
+  --bg-surface: #fff5e4;
+  --bg-surface-raised: #fffaf0;
+  --bg-hover: #f1dfbd;
+  --bg-selected: #ffdb94;
+  --text-primary: #30251e;
+  --text-secondary: #594337;
+  --text-tertiary: #705341;
+  --control-bg: #fffaef;
+  --control-bg-hover: #f8e6c7;
+  --control-border: #cfaf7b;
+  --control-border-hover: #ad7738;
+  --control-placeholder: #795d43;
+  --accent: #a5221b;
+  --accent-solid: #b8241c;
+  --accent-hover: #981d16;
+  --accent-active: #73110e;
+  --accent-border: #cd7b51;
+  --accent-tint: #ffe1bd;
+  --accent-tint-soft: #ffebcf;
+  --accent-tint-strong: #ffd17b;
+  --border-subtle: #e9d6b6;
+  --border-default: #d7b88d;
+  --border-strong: #aa7d51;
+  --code-bg: #efe2c8;
+  --editor-active-line: #fae4b6;
+  --composer-surround: transparent;
+  --composer-bg: #fff2dc;
+  --composer-border: #f4ca8a;
+  --shadow-popover: 0 6px 23px #50170933;
+  --shadow-dialog: 0 16px 52px #4a190542;
+  scrollbar-color: #b98c57 transparent;
+  accent-color: var(--accent);
+  & ::selection {
+    color: #481508;
+    background: #ffd477;
+  }
+  & :is(.app-titlebar, .app-navigation-rail, .workspace-control-panel, .workspace-tabbar) {
+    --text-primary: #fff9ea;
+    --text-secondary: #fff3d8;
+    --text-tertiary: #ffdfad;
+    --accent: #ffdb93;
+    --bg-hover: #ffe4b727;
+    --bg-selected: #a83a2b;
+    --bg-sidebar: transparent;
+    --border-subtle: #ffd27854;
+    --border-default: #ffc87380;
+    color: #fff8e3;
+    background:
+      linear-gradient(120deg, #65100ef7, #961f15e0),
+      var(--m-grain-image) center/340px;
+    box-shadow: inset 0 -1px var(--m-rule);
+    text-shadow: 0 1px 3px #50120d;
+    scrollbar-color: #f8c68180 transparent;
+  }
+  & .app-titlebar {
+    background:
+      linear-gradient(90deg, #5d0909ab, transparent 38%, #284f7755 53%, #345d865c),
+      var(--m-header-flag) left 30% / 54% 330% no-repeat,
+      linear-gradient(115deg, #7a0d09 20%, #841911 27%, #91b8df 47%, #83aecf);
+    box-shadow: none;
+  }
+  & .app-navigation-rail {
+    background:
+      linear-gradient(#6b0e0bf2, #931e15e8 65%, #510907be),
+      var(--market-skin-sunset) left bottom/auto 46% no-repeat,
+      #7d1910;
+    box-shadow: inset -1px 0 #ffd27970;
+    color: #ffdf98;
+  }
+  & .workspace-control-panel {
+    background:
+      linear-gradient(#63100def, #8a1d15 58%, #9c170d36 74%, transparent 90%),
+      var(--market-skin-sunset) right bottom/auto 42% no-repeat,
+      #7e1913;
+    isolation: isolate;
+    overflow: hidden;
+    box-shadow: inset -1px 0 var(--m-rule);
+  }
+  & .workspace-control-panel::before,
+  & .workspace-control-panel::after {
+    content: '';
+    position: absolute;
+    pointer-events: none;
+    z-index: -1;
+    bottom: 0;
+    width: 100%;
+    aspect-ratio: 1;
+    left: 0;
+    opacity: var(--m-strength);
+  }
+  & .workspace-control-panel::before {
+    display: var(--m-left);
+    background: var(--market-skin-horizon) bottom/100% auto no-repeat;
+    width: calc(98% * var(--m-leftSize));
+    left: calc(100% * var(--m-leftX));
+    bottom: calc(-4% - 100% * var(--m-leftY));
+  }
+  & .workspace-control-panel::after {
+    background:
+      var(--sidebar-flower) 2% 156%/31% auto no-repeat,
+      var(--sidebar-flower) 48% 149%/28% auto no-repeat,
+      var(--sidebar-wheat) 99% 121%/28% auto no-repeat,
+      var(--sidebar-plum) -13% 45%/36% auto no-repeat;
+  }
+  & .workspace-control-panel:has([data-testid^='session-row-']:nth-child(n + 7))::before {
+    opacity: calc(0.24 * var(--m-strength));
+  }
+  & .workspace-control-panel [data-testid^='session-row-'][class*='text-[var(--text-primary)]'],
+  & .workspace-section-tab[aria-pressed='true'],
+  & .app-navigation-rail a[aria-current='page'] {
+    --text-primary: #68180f;
+    --text-secondary: #751c0e;
+    --text-tertiary: #8e3112;
+    --accent: #851b12;
+    background: linear-gradient(112deg, #ffdb92, #ffc464);
+    color: #63170b;
+    text-shadow: none;
+    box-shadow: inset 0 0 0 1px #ffedba;
+  }
+  & .workspace-control-panel svg[class*='folder'] {
+    color: #ffd375;
+  }
+  &
+    .workspace-control-panel
+    [data-testid^='session-row-']:not([class*='text-[var(--text-primary)]']) {
+    text-shadow:
+      0 1px 3px #420502,
+      0 0 5px #500403;
+  }
+  & .workspace-sidebar-divider {
+    background: #83201b;
+  }
+  /* Extend the scenery through an unused tab strip without moving the chat or controls. */
+  &
+    .workspace-tabbar:empty
+    + .workspace-content:has(.mural):not(:has([data-testid='workspace-files-panel'])) {
+    &,
+    & .workspace-primary,
+    & .workspace-primary > div:has(> .chat-window) {
+      overflow: clip;
+      overflow-clip-margin: var(--height-page-header);
+    }
+    & .chat-window > .theme-scene {
+      top: calc(-1 * var(--height-page-header));
+    }
+  }
+  & .chat-window {
+    --sheet: 255 244 224;
+    --bubble: 255 228 181;
+    --text-primary: #2e1e16;
+    --text-secondary: #4f3123;
+    --text-tertiary: #62432d;
+  }
+  & [data-mural-night='true'] .chat-window {
+    --sheet: 32 37 55;
+    --bubble: 86 43 43;
+    --text-primary: #fff1d9;
+    --text-secondary: #f8dfbc;
+    --text-tertiary: #eacda3;
+    --bg-surface: #252337;
+    --bg-surface-raised: #352839;
+    --bg-hover: #654c4a;
+    --bg-selected: #694d47;
+    --control-bg: #302232;
+    --control-placeholder: #e4cbaf;
+    --control-bg-hover: #483242;
+    --border-default: #9b7957;
+    --border-subtle: #685247;
+    --code-bg: #493244;
+    --accent: #ffd886;
+    --composer-bg: #302332;
+  }
+  &
+    :is(
+      .assistant-turn,
+      .user-message-body,
+      .tool-call-hud,
+      .message-role-badge,
+      .command-console-input,
+      .chat-scroll-content > .text-center
+    ) {
+    background-color: rgb(var(--sheet) / var(--m-panel));
+    background-image: -webkit-cross-fade(
+      var(--m-grain-image),
+      linear-gradient(transparent, transparent),
+      calc(1 - var(--m-grain) * 0.56)
+    );
+    background-size: 400px;
+    background-blend-mode: multiply;
+    color: var(--text-primary);
+    border-radius: 16px;
+    box-shadow:
+      inset 0 0 0 1px var(--m-rule),
+      inset 0 0 0 2px #fffae966,
+      0 5px 19px #46100828;
+  }
+  & .assistant-turn {
+    padding: 12px 16px;
+  }
+  & .assistant-turn-content {
+    padding: 3px 6px 1px;
+  }
+  & .user-message-body {
+    --sheet: var(--bubble);
+  }
+  & .message-role-badge {
+    font-size: 13px;
+    letter-spacing: normal;
+    padding: 4px 10px;
+  }
+  & .assistant-turn .message-role-badge {
+    background: none;
+    box-shadow: none;
+    font-size: 15px;
+    padding: 0;
+    gap: 9px;
+  }
+  & .assistant-turn .message-role-badge::before {
+    content: '';
+    display: var(--m-star);
+    width: 33px;
+    aspect-ratio: 1;
+    background: var(--market-skin-badge) center/contain no-repeat;
+  }
+  & .chat-scroll-content > .text-center {
+    margin: 18vh auto 0;
+    max-width: 390px;
+    padding: 22px;
+  }
+  &
+    .chat-window:not(:has(.assistant-turn ~ .assistant-turn))
+    .chat-scroll-content:has(.assistant-turn) {
+    padding-top: clamp(26px, 5.6vh, 70px);
+  }
+  & .chat-window:has(.assistant-turn ~ .assistant-turn) .mural .title {
+    display: none;
+  }
+  & .markdown-content li::marker {
+    color: var(--accent);
+  }
+  & .chat-code-block,
+  & .markdown-content pre {
+    --code-bg: #542326;
+    --text-primary: #fff1da;
+    --text-secondary: #f9dfc6;
+    --text-tertiary: #f9dfc6;
+    --bg-hover: #793434;
+  }
+  & .markdown-content pre {
+    color: #fff3da;
+    background: linear-gradient(125deg, #491c22, #662829);
+    border-radius: 12px;
+    border: 1px solid var(--m-rule);
+  }
+  & .markdown-content pre code {
+    color: #fff3da;
+    background: transparent;
+  }
+  & .chat-code-block .tok-keyword {
+    color: #ff9689;
+  }
+  & .chat-code-block .tok-string {
+    color: #ffe482;
+  }
+  & .chat-code-block .tok-variableName {
+    color: #c9f0b2;
+  }
+  & .chat-code-block .tok-typeName {
+    color: #a5ddff;
+  }
+  & .chat-code-block .tok-comment {
+    color: #dfc6bb;
+  }
+  & .chat-code-block .tok-number {
+    color: #ffb588;
+  }
+  & .command-console-input {
+    border: 1px solid var(--m-rule);
+    border-radius: 22px;
+    box-shadow:
+      inset 0 0 0 1px #fff4dc99,
+      0 4px 16px #50140c45;
+  }
+  & .command-console-input:focus-within {
+    box-shadow:
+      0 0 0 2px #ffa658,
+      0 5px 19px #50140c45;
+  }
+  & .command-execute-button {
+    background: linear-gradient(#cc2f1f, #9a1710);
+    color: white;
+    border-radius: 50%;
+  }
+  & .command-console-hint {
+    width: fit-content;
+    background: rgb(var(--sheet) / 0.94);
+    border-radius: 8px;
+    color: var(--text-primary);
+  }
+  & .chat-window {
+    container: mural-chat / inline-size;
+  }
+  @container mural-chat (width >= 970px) {
+    & .chat-scroller,
+    & .command-console {
+      padding-right: clamp(16px, 100cqw - var(--chat-content-max-width) - 16px, 27cqw);
+    }
+    & [data-chat-band-box] {
+      margin-right: clamp(16px, 100cqw - var(--chat-content-max-width) - 16px, 27cqw);
+    }
+  }
+  @container mural-chat (width < 970px) {
+    & .chat-scroller,
+    & .command-console {
+      padding-right: 16px;
+    }
+    & [data-chat-band-box] {
+      margin-right: 16px;
+    }
+    & .chat-scroll-content:has(.assistant-turn) {
+      padding-top: 10px !important;
+    }
+    & .chat-window:has(.assistant-turn) .mural .title {
+      top: 0.5%;
+      left: 10%;
+      font-size: min(3.9cqw, 26px);
+    }
+    & .chat-window:has(.assistant-turn) .mural :is(.monument, .cast, .subtitle) {
+      display: none;
+    }
+    &
+      .workspace-tabbar:not(:empty)
+      + .workspace-content
+      .chat-window:has(.assistant-turn)
+      .mural
+      .title {
+      display: none;
+    }
+  }
+  & .scene-grid img {
+    height: clamp(56px, 6cqw, 104px);
+  }
+  & .scene-preview {
+    min-height: 0;
+    aspect-ratio: 1.55;
+  }
+  & .scene-body {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  }
+  @container (width < 720px) {
+    & .scene-body {
+      grid-template-columns: 1fr;
+    }
+  }
+  & .scene-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}

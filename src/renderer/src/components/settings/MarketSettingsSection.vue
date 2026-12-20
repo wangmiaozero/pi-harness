@@ -15,6 +15,7 @@ import { applyVisualSkin, selectedThemePackMissing } from '@renderer/utils/visua
 import { DEFAULT_MASCOT_STYLE, normalizeMascotStyle } from '@shared/constants/mascot'
 import { MASCOT_ENABLED } from '@shared/feature-flags'
 import { marketFileUrl } from '@shared/market/urls'
+import { parseMarketPackageName } from '@shared/market/package-name'
 import type {
   InstalledMarketPackage,
   MarketInstalled,
@@ -114,7 +115,7 @@ function inUse(item: InstalledMarketPackage): boolean {
 
 function catalogPreview(item: MarketPackageSummary): string | null {
   const local = installedPackage(item.name)
-  return local ? preview(local) : null
+  return local?.version === item.version ? preview(local) ?? item.previewUrl : item.previewUrl
 }
 
 function catalogMeta(item: MarketPackageSummary): string[] {
@@ -236,10 +237,13 @@ function percent(name: string): string {
 }
 
 function preview(item: InstalledMarketPackage): string | null {
-  const file = item.manifest?.preview
-  if (!file) return null
   try {
-    return marketFileUrl(item.kind, item.packId, file)
+    if (item.kind === 'pet' && !item.petId) {
+      const addon = parseMarketPackageName(item.name)
+      return addon ? marketFileUrl('addon', addon.slug, 'preview.webp') : null
+    }
+    const file = item.kind === 'pet' ? 'preview.webp' : item.manifest?.preview
+    return file ? marketFileUrl(item.kind, item.packId, file) : null
   } catch {
     return null
   }
@@ -332,6 +336,7 @@ onUnmounted(() => stopProgress?.())
           :kind="cardKind(item.name, item.kind)"
           :kind-label="kindLabel(item.name, item.kind)"
           :preview="catalogPreview(item)"
+          :fallback-preview="item.previewUrl"
           :description="description(item.description)"
           :meta="catalogMeta(item)"
           :in-use="installedPackage(item.name) ? inUse(installedPackage(item.name)!) : false"

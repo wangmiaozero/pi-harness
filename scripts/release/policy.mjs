@@ -26,6 +26,8 @@ export async function digest(file, algorithm = 'sha256', encoding = 'hex') {
   return hash.digest(encoding)
 }
 export function metadataName(platform, variant) {
+  if (!platforms.includes(platform) && !experimentalPlatforms.includes(platform))
+    throw new Error('Unsupported release platform')
   if (variant !== 'standard') throw new Error('Unknown release variant')
   const prefix = 'latest'
   return (

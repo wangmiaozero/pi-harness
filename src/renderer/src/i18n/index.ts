@@ -1,3 +1,5 @@
+import { mcpMessages } from '@shared/agent-settings/mcp-messages'
+import { skyMessages } from './skydive'
 import { imageOptions } from './image-options'
 import { imageStudioMessages } from './image-studio'
 import { videoStudioMessages } from './video-studio'
@@ -48,6 +50,8 @@ import {
 const enMessages = {
   ...enUS,
   celebrationGift: celebrationGiftMessages['en-US'],
+  sky: skyMessages['en-US'],
+  mcp: mcpMessages['en-US'],
   seasonalTheme: seasonalThemeMessages['en-US'],
   festival: festivalMessages['en-US'],
   christmasEffects: christmasEffectsMessages['en-US'],
@@ -71,6 +75,8 @@ const enMessages = {
 const zhMessages = {
   ...zhCN,
   celebrationGift: celebrationGiftMessages['zh-CN'],
+  sky: skyMessages['zh-CN'],
+  mcp: mcpMessages['zh-CN'],
   seasonalTheme: seasonalThemeMessages['zh-CN'],
   festival: festivalMessages['zh-CN'],
   christmasEffects: christmasEffectsMessages['zh-CN'],
@@ -94,6 +100,8 @@ const zhMessages = {
 const zhTwMessages = {
   ...zhTW,
   celebrationGift: celebrationGiftMessages['zh-TW'],
+  sky: skyMessages['zh-TW'],
+  mcp: mcpMessages['zh-TW'],
   seasonalTheme: seasonalThemeMessages['zh-TW'],
   festival: festivalMessages['zh-TW'],
   christmasEffects: christmasEffectsMessages['zh-TW'],
@@ -117,6 +125,8 @@ const zhTwMessages = {
 const jaMessages = {
   ...jaJP,
   celebrationGift: celebrationGiftMessages['ja-JP'],
+  sky: skyMessages['ja-JP'],
+  mcp: mcpMessages['ja-JP'],
   seasonalTheme: seasonalThemeMessages['ja-JP'],
   festival: festivalMessages['ja-JP'],
   christmasEffects: christmasEffectsMessages['ja-JP'],
@@ -140,6 +150,8 @@ const jaMessages = {
 const koMessages = {
   ...koKR,
   celebrationGift: celebrationGiftMessages['ko-KR'],
+  sky: skyMessages['ko-KR'],
+  mcp: mcpMessages['ko-KR'],
   seasonalTheme: seasonalThemeMessages['ko-KR'],
   festival: festivalMessages['ko-KR'],
   christmasEffects: christmasEffectsMessages['ko-KR'],
@@ -163,6 +175,8 @@ const koMessages = {
 const ruMessages = {
   ...ruRU,
   celebrationGift: celebrationGiftMessages['ru-RU'],
+  sky: skyMessages['ru-RU'],
+  mcp: mcpMessages['ru-RU'],
   seasonalTheme: seasonalThemeMessages['ru-RU'],
   festival: festivalMessages['ru-RU'],
   christmasEffects: christmasEffectsMessages['ru-RU'],
@@ -186,6 +200,8 @@ const ruMessages = {
 const frMessages = {
   ...frFR,
   celebrationGift: celebrationGiftMessages['fr-FR'],
+  sky: skyMessages['fr-FR'],
+  mcp: mcpMessages['fr-FR'],
   seasonalTheme: seasonalThemeMessages['fr-FR'],
   festival: festivalMessages['fr-FR'],
   christmasEffects: christmasEffectsMessages['fr-FR'],
@@ -209,6 +225,8 @@ const frMessages = {
 const deMessages = {
   ...deDE,
   celebrationGift: celebrationGiftMessages['de-DE'],
+  sky: skyMessages['de-DE'],
+  mcp: mcpMessages['de-DE'],
   seasonalTheme: seasonalThemeMessages['de-DE'],
   festival: festivalMessages['de-DE'],
   christmasEffects: christmasEffectsMessages['de-DE'],

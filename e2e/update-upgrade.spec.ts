@@ -10,6 +10,9 @@ import { test, expect, startFixtureSession } from './fixtures'
 import { verifyPetResources } from './pet-resources'
 import { routeReleaseNetwork } from './release-network'
 
+const nextExecutable = process.env.PI_HARNESS_UPDATE_TEST_NEW_EXECUTABLE
+test.skip(!nextExecutable, 'Native old/new packages are supplied by release:test-upgrade')
+
 test('verifies, cancels, resumes and manually upgrades a real installed package without losing data', async ({
   page,
   electronApp,
@@ -19,8 +22,6 @@ test('verifies, cancels, resumes and manually upgrades a real installed package 
 }) => {
   // Includes a throttled download, a Squirrel probe, restart and startup health checks.
   test.setTimeout(420_000)
-  const nextExecutable = process.env.PI_HARNESS_UPDATE_TEST_NEW_EXECUTABLE
-  test.skip(!nextExecutable, 'Native old/new packages are supplied by release:test-upgrade')
   const fixtureUrl = process.env.PI_HARNESS_UPDATE_FIXTURE_URL!
   const fromVersion = process.env.PI_HARNESS_UPDATE_TEST_FROM!
   const toVersion = process.env.PI_HARNESS_UPDATE_TEST_TO!

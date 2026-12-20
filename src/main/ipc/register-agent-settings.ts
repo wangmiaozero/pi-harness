@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import path from 'node:path'
-import { app, type BrowserWindow } from 'electron'
+import { app, dialog, type BrowserWindow } from 'electron'
 import { z } from 'zod'
 import { IPC_INVOKE, IPC_EVENT } from '@shared/ipc/channels'
 import {
@@ -8,6 +8,9 @@ import {
   scopeSchema,
   instructionSaveSchema,
   mcpSaveSchema,
+  mcpImportSchema,
+  mcpProbeSchema,
+  mcpCancelSchema,
   mcpMarketQuerySchema,
   mcpCatalogInstallSchema,
   mcpTargetSchema,
@@ -30,7 +33,9 @@ import type { FileAccessService } from '../files/file-access-service'
 import { ValidationError } from '../services/errors'
 import { JsonStore } from '../services/storage'
 import { McpDiscoveryService } from '../agent-settings/mcp-discovery'
-import { AgentPreferencesService } from '../agent-settings/preferences-service'
+import { McpProbeService } from '../agent-settings/mcp-probe'
+import { mcpMessages } from '@shared/agent-settings/mcp-messages'
+import { AgentPreferencesService, type McpOrigins } from '../agent-settings/preferences-service'
 import { LiveVoiceService, DEFAULT_VOICE } from '../agent-settings/voice-service'
 import { RemoteHostService } from '../agent-settings/remote-service'
 import type { VoiceHost } from '../agent-settings/voice-service'
@@ -42,13 +47,44 @@ export function registerAgentSettingsIpc(
   config: PiConfigService,
   access: FileAccessService,
   getWindow: () => BrowserWindow | null,
-  voiceHost?: VoiceHost
-): void {
-  const preferences = new AgentPreferencesService(config, access)
+  voiceHost?: VoiceHost,
+  onVoice?: (event: import('@shared/agent-settings/schema').VoiceEvent) => boolean
+): LiveVoiceService {
+  const preferences = new AgentPreferencesService(
+    config,
+    access,
+    new JsonStore<McpOrigins>(path.join(app.getPath('userData'), 'mcp-origins.json'), {})
+  )
+  const probes = new McpProbeService(preferences, async (input, server) => {
+    const win = getWindow()
+    if (!win || win.isDestroyed()) return false
+    const labels = mcpMessages[input.locale]
+    const local = server.type === 'stdio'
+    const detail = JSON.stringify(
+      local
+        ? { command: server.command, args: server.args ?? [], env: server.env }
+        : { url: server.url, headers: server.headers },
+      null,
+      2
+    )
+    if (detail.length > 4096)
+      throw new ValidationError('MCP configuration is too long to confirm safely.')
+    const choice = await dialog.showMessageBox(win, {
+      type: 'warning',
+      title: labels.test,
+      message: local ? labels.runLocal : labels.runRemote,
+      detail,
+      buttons: [labels.cancel, labels.test],
+      defaultId: 0,
+      cancelId: 0
+    })
+    return choice.response === 1 && !win.isDestroyed()
+  })
   const discovery = new McpDiscoveryService(preferences, access)
   const voice = new LiveVoiceService(
     new JsonStore(path.join(app.getPath('userData'), 'voice.json'), DEFAULT_VOICE),
     (event) => {
+      if (onVoice?.(event)) return
       const win = getWindow()
       if (win && !win.isDestroyed() && !win.webContents.isDestroyed())
         win.webContents.send(IPC_EVENT.voiceEvent, event)
@@ -62,6 +98,7 @@ export function registerAgentSettingsIpc(
     })
   )
   app.once('will-quit', () => {
+    probes.dispose()
     voice.dispose()
     remote.dispose()
   })
@@ -99,7 +136,14 @@ export function registerAgentSettingsIpc(
     discovery.market(query, cursor)
   )
   handle(IPC_INVOKE.mcpCatalogInstall, mcpCatalogInstallSchema, (input) => discovery.install(input))
-  handle(IPC_INVOKE.agentSettingsMcpSave, mcpSaveSchema, (input) => preferences.saveMcp(input))
+  handle(IPC_INVOKE.mcpImport, mcpImportSchema, (input) => preferences.importMcp(input))
+  handle(IPC_INVOKE.mcpProbe, mcpProbeSchema, (input) => probes.probe(input))
+  handle(IPC_INVOKE.mcpCancel, mcpCancelSchema, (input) => probes.cancel(input.requestId))
+  handle(IPC_INVOKE.agentSettingsMcpSave, mcpSaveSchema, (input) => {
+    if (input.scanKey && !discovery.isScanned(input.scanKey))
+      throw new ValidationError('Scan again before importing.')
+    return preferences.saveMcp(input)
+  })
   handle(IPC_INVOKE.agentSettingsMcpToggle, mcpToggleSchema, (input) =>
     preferences.changeMcp(input, (old) => {
       if (!old) throw new ValidationError('Server no longer exists. Reload the list.')
@@ -149,4 +193,5 @@ export function registerAgentSettingsIpc(
     host.extend({ projectId: z.string().min(1).max(256) }),
     ({ id, projectId }) => remote.create(id, projectId)
   )
+  return voice
 }

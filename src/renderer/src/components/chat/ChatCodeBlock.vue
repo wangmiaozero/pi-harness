@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, inject, onBeforeUnmount, ref, useId, watch, type Ref } from 'vue'
+import { computed, inject, onBeforeUnmount, ref, shallowRef, useId, watch, type Ref } from 'vue'
 import { Check, ChevronDown, Copy } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'
 import IconButton from '@renderer/components/ui/IconButton.vue'
 import { callApi, getApi } from '@renderer/composables/useApi'
+import type { CodeSpan } from './code-colors'
 import { prepareMermaidXYChart } from './mermaid-xy-chart'
 
 defineOptions({ inheritAttrs: false })
@@ -41,6 +42,32 @@ const preview = computed(() => {
   return source.slice(0, cutoff)
 })
 const foldable = computed(() => preview.value !== null && !diagramReady.value)
+const colors = inject<Readonly<Ref<boolean>>>('chat-code-colors')
+const spans = shallowRef<CodeSpan[]>()
+if (colors) {
+  watch(
+    () => {
+      if (!colors.value || streaming?.value || !props.language || props.language === 'mermaid') return
+      const text = foldable.value && !expanded.value ? preview.value : codeSource.value
+      return text ? { text, language: props.language } : undefined
+    },
+    async (block, _, cleanup) => {
+      spans.value = undefined
+      if (!block) return
+      let stale = false
+      cleanup(() => { stale = true })
+      try {
+        const { codeColors } = await import('./code-colors')
+        const parts = await codeColors(block.text, block.language)
+        if (!stale) spans.value = parts
+      } catch {
+        // An unavailable grammar leaves the original code slot intact.
+      }
+    },
+    { immediate: true }
+  )
+}
+
 const mermaidSource = computed(() => {
   if (streaming?.value || props.language?.toLowerCase() !== 'mermaid') return ''
   const source = codeSource.value
@@ -161,7 +188,7 @@ onBeforeUnmount(() => clearTimeout(resetTimer))
       ref="code"
       :language="language"
       v-bind="$attrs"
-    ><code v-if="foldable && !expanded" :class="language ? `language-${language}` : undefined">{{ preview }}</code><slot v-else /></pre>
+    ><code v-if="spans" :class="`language-${language}`"><span v-for="(part, index) in spans" :key="index" :class="part.classes">{{ part.text }}</span></code><code v-else-if="foldable && !expanded" :class="language ? `language-${language}` : undefined">{{ preview }}</code><slot v-else /></pre>
     <img
       v-if="diagramSrc"
       :src="diagramSrc"

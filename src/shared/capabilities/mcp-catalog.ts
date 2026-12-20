@@ -1,6 +1,6 @@
 import type { CapabilityDefinition } from './types'
-import type { McpInput } from '../agent-settings/schema'
-export type McpTemplate = Omit<McpInput, 'root' | 'revision'>
+import type { McpDefinition } from '../agent-settings/schema'
+export type McpTemplate = McpDefinition
 export interface McpCatalogEntry {
   capability: CapabilityDefinition
   category: 'devtools' | 'web' | 'docs' | 'data' | 'productivity'

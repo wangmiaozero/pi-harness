@@ -71,64 +71,10 @@ jobs:
         run: |
           pnpm runtime:check --offline --native
           pnpm security:node --online
-      - name: Install the Linux window manager
-        run: |
-          # The runner mirror list keeps sending apt to azure.archive.ubuntu.com
-          # after that name stops resolving. Each entry below is a separate
-          # archive, not another try of the same mirror.
-          . /etc/os-release
-          install_window_manager() {
-            sudo rm -rf /var/lib/apt/lists/*
-            sudo apt-get update && sudo apt-get install -y --no-install-recommends openbox wmctrl
-          }
-          use_archive() {
-            local archive="$1"
-            local security="$2"
-            echo "Using apt archive ${archive}"
-            sudo tee /etc/apt/sources.list.d/ubuntu.sources >/dev/null <<EOF
-          Types: deb
-          URIs: ${archive}
-          Suites: ${VERSION_CODENAME} ${VERSION_CODENAME}-updates ${VERSION_CODENAME}-backports
-          Components: main universe restricted multiverse
-          Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
-
-          Types: deb
-          URIs: ${security}
-          Suites: ${VERSION_CODENAME}-security
-          Components: main universe restricted multiverse
-          Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
-          EOF
-          }
-          echo "Using the runner apt mirror"
-          if install_window_manager; then
-            exit 0
-          fi
-          use_archive "http://archive.ubuntu.com/ubuntu" "http://security.ubuntu.com/ubuntu"
-          if install_window_manager; then
-            exit 0
-          fi
-          use_archive "http://mirrors.kernel.org/ubuntu" "http://mirrors.kernel.org/ubuntu"
-          if install_window_manager; then
-            exit 0
-          fi
-          use_archive "http://mirror.csclub.uwaterloo.ca/ubuntu" "http://mirror.csclub.uwaterloo.ca/ubuntu"
-          install_window_manager
       - name: Electron regression (SDK compatibility)
-        run: |
-          xvfb-run -a bash -e -c '
-            openbox --sm-disable > /tmp/pi-harness-window-manager.log 2>&1 &
-            for attempt in {1..50}; do
-              if wmctrl -m > /dev/null 2>&1; then
-                native_views="renders an interactive architecture map|explores all map pages"
-                pnpm test:e2e:only --grep "$native_views" --output=test-results/native-views --reporter=line
-                pnpm test:e2e:only --grep-invert "$native_views" --output=test-results/desktop --reporter=line
-                exit 0
-              fi
-              sleep 0.1
-            done
-            cat /tmp/pi-harness-window-manager.log
-            exit 1
-          '
+        uses: ./.github/actions/electron-regression
+        with:
+          suite: full
       - uses: ./.github/actions/upload-artifact-retry
         if: always()
         with:

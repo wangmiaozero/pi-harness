@@ -4,6 +4,18 @@ import { useI18n } from 'vue-i18n'
 import { Check, RotateCcw } from '@lucide/vue'
 import type { ScenePreferences, ThemeScene as Scene } from '@shared/market/theme-scene'
 import { marketFileUrl } from '@shared/market/urls'
+import MuralOptions from './MuralOptions.vue'
+import RiverOptions from './RiverOptions.vue'
+import AmbientOptions from './AmbientOptions.vue'
+import { ambienceKey, selectAmbientPreset, resetAmbience } from '@renderer/utils/ambience'
+import DesktopOptions from './DesktopOptions.vue'
+import { desktopPack, desktopSettings } from '@renderer/utils/desktop'
+import LandscapeOptions from './LandscapeOptions.vue'
+import { landscapeFor, landscapeOptions, saveLandscape } from '@renderer/utils/landscape'
+import JournalOptions from './JournalOptions.vue'
+import { saveJournal } from '@renderer/utils/journal'
+import PanoramaOptions from './PanoramaOptions.vue'
+import { resetPanorama } from '@renderer/utils/panorama'
 import FestivalSettings from './FestivalSettings.vue'
 import ThemeScene from '@renderer/components/layout/ThemeScene.vue'
 import Switch from '@renderer/components/ui/Switch.vue'
@@ -11,6 +23,7 @@ import { getActiveVisualSkin, scenePreferences } from '@renderer/utils/visual-sk
 import { SETTINGS_DRAFT_KEY } from './draft-key'
 
 const props = defineProps<{ scene: Scene; packId: string }>()
+const ambience = inject(ambienceKey, null)
 const draft = inject(SETTINGS_DRAFT_KEY)!
 const { locale, t } = useI18n()
 const prefs = computed(() => scenePreferences(props.scene, draft.value.themeScenes?.[props.packId]))
@@ -25,7 +38,31 @@ function localize(labels: Record<string, string>) {
   return labels[locale.value] ?? labels['en-US']
 }
 
+function reset() {
+  if (props.scene.mural) update(scenePreferences(props.scene))
+  else if (props.scene.weather || props.scene.audio) {
+    if (ambience?.value?.packId === props.packId) ambience.value.reset()
+    else resetAmbience(props.packId, props.scene)
+    update(scenePreferences(props.scene))
+  }
+  else if (desktopPack(props.packId)) {
+    desktopSettings(props.packId).save()
+    update({ selected: props.scene.defaultId, visible: true, intensity: 90, size: 100 })
+  } else if (props.scene.journal) {
+    saveJournal(props.packId)
+    update(scenePreferences(props.scene))
+  } else if (props.scene.panorama) {
+    for (const item of props.scene.items) resetPanorama(props.packId, item.id)
+    update(scenePreferences(props.scene))
+  } else if (landscapeFor(props.packId)) {
+    for (const item of props.scene.items)
+      saveLandscape(props.packId, item.id, landscapeOptions(props.packId, item.id, true)!)
+    update(scenePreferences(props.scene))
+  } else update({ selected: props.scene.defaultId, visible: true })
+}
 function update(patch: Partial<ScenePreferences[string]>) {
+  if (patch.selected && props.scene.weather?.river)
+    selectAmbientPreset(props.packId, props.scene, patch.selected)
   draft.value.themeScenes = {
     ...draft.value.themeScenes,
     [props.packId]: { ...prefs.value, ...patch }
@@ -53,12 +90,7 @@ function update(patch: Partial<ScenePreferences[string]>) {
   >
     <div class="scene-heading">
       <h3>{{ label }}</h3>
-      <button
-        v-if="hasChoices"
-        type="button"
-        data-testid="scene-reset"
-        @click="update({ selected: scene.defaultId, visible: true })"
-      >
+      <button v-if="hasChoices" type="button" data-testid="scene-reset" @click="reset">
         <RotateCcw aria-hidden="true" :size="13" />
         {{ t('settings.sceneReset') }}
       </button>
@@ -145,6 +177,34 @@ function update(patch: Partial<ScenePreferences[string]>) {
         />
       </label>
     </div>
+    <MuralOptions
+      v-if="scene.mural"
+      :config="scene.mural"
+      :preset="prefs.selected"
+      :edits="prefs.mural?.[prefs.selected]"
+      @change="update({ mural: { ...prefs.mural, [prefs.selected]: $event } })"
+    />
+    <RiverOptions
+      v-if="scene.weather?.river"
+      :key="packId"
+      :pack="packId"
+      :config="scene.weather.river"
+    />
+    <AmbientOptions v-if="scene.weather||scene.audio" :key="packId" :scene="scene" :pack="packId" />
+    <DesktopOptions v-if="desktopPack(packId)" :pack-id="packId" />
+    <JournalOptions
+      v-if="scene.journal"
+      :pack-id="packId"
+      :config="scene.journal"
+      :season="prefs.selected"
+    />
+    <PanoramaOptions
+      v-if="scene.panorama"
+      :config="scene.panorama"
+      :pack-id="packId"
+      :preset="prefs.selected"
+    />
+    <LandscapeOptions v-if="landscapeFor(packId)" :pack-id="packId" :preset="prefs.selected" />
   </section>
 </template>
 

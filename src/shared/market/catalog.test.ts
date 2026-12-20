@@ -15,10 +15,14 @@ const pack = {
   sha256: 'ab'.repeat(32),
   compressedSize: 10,
   unpackedSize: 20,
-  previewUrl: null
+  previewUrl: 'https://github.com/wangmiaozero/pi-Harness-packages/releases/download/pet-bigfish-3-v1.0.2/preview.webp'
 }
 
 describe('market catalog schema', () => {
+  it.each([null, '', pack.downloadUrl])('requires a separate screenshot URL (%s)', (previewUrl) => {
+    expect(() => parseMarketCatalog({ schemaVersion: 1, packages: [{ ...pack, previewUrl }] })).toThrow(/preview/)
+  })
+
   it('rejects a duplicated package and a missing base pet', () => {
     expect(() =>
       parseMarketCatalog({

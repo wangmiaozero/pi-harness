@@ -3,7 +3,7 @@ import path from 'node:path'
 import http from 'node:http'
 
 // Keep the local response open until the test has observed the streaming UI.
-export async function openStreamingProvider(piAgentDir: string) {
+export async function openStreamingProvider(piAgentDir: string, replies: string[] = []) {
   const requests: Array<{ messages: Array<{ role: string; content: unknown }> }> = []
   let finishResponse: (() => void) | undefined
   const provider = http.createServer(async (request, response) => {
@@ -26,7 +26,7 @@ export async function openStreamingProvider(piAgentDir: string) {
       writeChunk({}, 'stop')
       response.end('data: [DONE]\n\n')
     }
-    writeChunk({ role: 'assistant', content: 'Local reply' }, null)
+    writeChunk({ role: 'assistant', content: replies[requests.length - 1] ?? 'Local reply' }, null)
   })
   await new Promise<void>((resolve) => provider.listen(0, '127.0.0.1', resolve))
   const address = provider.address()

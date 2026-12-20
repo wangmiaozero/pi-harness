@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { themePackForStyle } from '@shared/market/style-packs'
 import { applyTheme } from './theme'
 import {
   applyVisualSkin,
@@ -135,6 +136,39 @@ describe('visual skin transitions', () => {
     expect(document.documentElement.dataset.customSkin).toBeUndefined()
     expect(document.documentElement.style.getPropertyValue('--accent')).toBe('')
   })
+})
+
+it('scopes material slots to the registered pack and clears them on switch or removal', () => {
+  const property = '--market-skin-frame'
+  const packId = themePackForStyle('forgedDark')!
+  const variant = {
+    id: 'forgedDark',
+    skinId: 'forged-dark',
+    name: 'Metal',
+    appearance: 'dark' as const,
+    portrait: false,
+    accent: '#76caff',
+    frameWidth: 500,
+    frameHeight: 500,
+    cssImages: { [property]: 'assets/frame.webp' }
+  }
+  const pack = { packId, styles: [variant.id], variants: [variant], cssImages: variant.cssImages }
+  const selected = { ...activeSettings, mascotStyle: 'forgedDark' as const }
+  const value = () => document.documentElement.style.getPropertyValue(property)
+  setInstalledThemeAssets([
+    pack,
+    { ...pack, packId: 'foreign' },
+    { packId: 'ming-moon', styles: ['mingMoon'] }
+  ])
+  expect(value()).toBe('')
+  applyVisualSkin(selected)
+  expect(value()).toContain('pi-market://theme/' + packId + '/assets/frame.webp')
+  applyVisualSkin({ ...activeSettings, mascotStyle: 'mingMoon' })
+  expect(value()).toBe('')
+  applyVisualSkin(selected)
+  setInstalledThemeAssets([])
+  expect(value()).toBe('')
+  expect(getActiveVisualSkin(selected)).toBeUndefined()
 })
 
 describe('christmas night visual skin', () => {

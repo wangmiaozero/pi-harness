@@ -1,0 +1,629 @@
+{
+  "af": {
+    "down": ["Rollees af", "Blaai af"],
+    "up": ["Rollees op", "Blaai op"],
+    "calculator": "Maak die sakrekenaar oop",
+    "browser": "Maak die blaaier oop",
+    "listening": "Luister",
+    "working": "Besig",
+    "done": "Klaar"
+  },
+  "am": {
+    "down": "ወደ ታች ሸብልል",
+    "up": "ወደ ላይ ሸብልል",
+    "calculator": "ካልኩሌተር ክፈት",
+    "browser": "አሳሹን ክፈት",
+    "listening": "እየሰማሁ ነው",
+    "working": "በሂደት ላይ",
+    "done": "ተጠናቋል"
+  },
+  "ar": {
+    "down": ["مرر للأسفل", "مرر لأسفل", "مرر إلى الأسفل", "انزل للأسفل"],
+    "up": ["مرر للأعلى", "مرر لأعلى", "مرر إلى الأعلى", "اصعد للأعلى"],
+    "calculator": [
+      "افتح الآلة الحاسبة",
+      "افتح الحاسبة",
+      "افتح الالة الحاسبة",
+      "إفتح الآلة الحاسبة",
+      "إفتح الحاسبة"
+    ],
+    "browser": "افتح المتصفح",
+    "listening": "أستمع",
+    "working": "جارٍ التنفيذ",
+    "done": "تم"
+  },
+  "az": {
+    "down": "Aşağı sürüşdür",
+    "up": "Yuxarı sürüşdür",
+    "calculator": "Kalkulyatoru aç",
+    "browser": "Brauzeri aç",
+    "listening": "Dinləyirəm",
+    "working": "İcra olunur",
+    "done": "Hazırdır"
+  },
+  "bg": {
+    "down": "Превърти надолу",
+    "up": "Превърти нагоре",
+    "calculator": "Отвори калкулатора",
+    "browser": "Отвори браузъра",
+    "listening": "Слушам",
+    "working": "Работя",
+    "done": "Готово"
+  },
+  "bn": {
+    "down": ["নিচে স্ক্রল করো", "নিচে স্ক্রল করুন"],
+    "up": ["উপরে স্ক্রল করো", "উপরে স্ক্রল করুন"],
+    "calculator": ["ক্যালকুলেটর খোলো", "ক্যালকুলেটর খুলুন"],
+    "browser": ["ব্রাউজার খোলো", "ব্রাউজার খুলুন"],
+    "listening": "শুনছি",
+    "working": "কাজ চলছে",
+    "done": "হয়েছে"
+  },
+  "ca": {
+    "down": "Desplaça’t cap avall",
+    "up": "Desplaça’t cap amunt",
+    "calculator": "Obre la calculadora",
+    "browser": "Obre el navegador",
+    "listening": "Escoltant",
+    "working": "En curs",
+    "done": "Fet"
+  },
+  "cs": {
+    "down": ["Přejdi dolů", "Posuň stránku dolů"],
+    "up": ["Přejdi nahoru", "Posuň stránku nahoru"],
+    "calculator": "Otevři kalkulačku",
+    "browser": "Otevři prohlížeč",
+    "listening": "Poslouchám",
+    "working": "Pracuji",
+    "done": "Hotovo"
+  },
+  "da": {
+    "down": "Rul ned",
+    "up": "Rul op",
+    "calculator": "Åbn lommeregneren",
+    "browser": "Åbn browseren",
+    "listening": "Lytter",
+    "working": "Arbejder",
+    "done": "Færdig"
+  },
+  "de": {
+    "down": ["Scrolle nach unten", "Scroll nach unten", "Nach unten scrollen"],
+    "up": ["Scrolle nach oben", "Scroll nach oben", "Nach oben scrollen"],
+    "calculator": ["Öffne den Taschenrechner", "Rechner öffnen"],
+    "browser": ["Öffne den Browser", "Browser öffnen"],
+    "listening": "Hört zu",
+    "working": "In Arbeit",
+    "done": "Erledigt"
+  },
+  "el": {
+    "down": ["Κάνε κύλιση προς τα κάτω", "Κύλιση προς τα κάτω"],
+    "up": ["Κάνε κύλιση προς τα πάνω", "Κύλιση προς τα πάνω"],
+    "calculator": "Άνοιξε την αριθμομηχανή",
+    "browser": "Άνοιξε το πρόγραμμα περιήγησης",
+    "listening": "Ακούω",
+    "working": "Επεξεργασία",
+    "done": "Έτοιμο"
+  },
+  "en": {
+    "down": "Scroll down",
+    "up": "Scroll up",
+    "calculator": "Open calculator",
+    "browser": "Open browser",
+    "listening": "Listening",
+    "working": "Working",
+    "done": "Done"
+  },
+  "es": {
+    "down": [
+      "Desplázate hacia abajo",
+      "Desplázate abajo",
+      "Desplaza hacia abajo",
+      "Baja la página"
+    ],
+    "up": [
+      "Desplázate hacia arriba",
+      "Desplázate arriba",
+      "Desplaza hacia arriba",
+      "Sube la página"
+    ],
+    "calculator": "Abre la calculadora",
+    "browser": "Abre el navegador",
+    "listening": "Escuchando",
+    "working": "En curso",
+    "done": "Listo"
+  },
+  "et": {
+    "down": "Keri alla",
+    "up": "Keri üles",
+    "calculator": "Ava kalkulaator",
+    "browser": "Ava brauser",
+    "listening": "Kuulan",
+    "working": "Töötan",
+    "done": "Valmis"
+  },
+  "fa": {
+    "down": ["به پایین برو", "به پایین پیمایش کن", "به پایین اسکرول کن"],
+    "up": ["به بالا برو", "به بالا پیمایش کن", "به بالا اسکرول کن"],
+    "calculator": ["ماشین حساب را باز کن", "ماشین‌حساب را باز کن"],
+    "browser": "مرورگر را باز کن",
+    "listening": "در حال شنیدن",
+    "working": "در حال اجرا",
+    "done": "انجام شد"
+  },
+  "fi": {
+    "down": "Vieritä alas",
+    "up": "Vieritä ylös",
+    "calculator": "Avaa laskin",
+    "browser": "Avaa selain",
+    "listening": "Kuunnellaan",
+    "working": "Käsitellään",
+    "done": "Valmis"
+  },
+  "fil": {
+    "down": "Mag-scroll pababa",
+    "up": "Mag-scroll pataas",
+    "calculator": "Buksan ang calculator",
+    "browser": "Buksan ang browser",
+    "listening": "Nakikinig",
+    "working": "Ginagawa",
+    "done": "Tapos na"
+  },
+  "fr": {
+    "down": [
+      "Défile vers le bas",
+      "Fais défiler vers le bas",
+      "Faites défiler vers le bas"
+    ],
+    "up": [
+      "Défile vers le haut",
+      "Fais défiler vers le haut",
+      "Faites défiler vers le haut"
+    ],
+    "calculator": "Ouvre la calculatrice",
+    "browser": "Ouvre le navigateur",
+    "listening": "À l’écoute",
+    "working": "En cours",
+    "done": "Terminé"
+  },
+  "gu": {
+    "down": "નીચે સ્ક્રોલ કરો",
+    "up": "ઉપર સ્ક્રોલ કરો",
+    "calculator": "કેલ્ક્યુલેટર ખોલો",
+    "browser": "બ્રાઉઝર ખોલો",
+    "listening": "સાંભળું છું",
+    "working": "કામ ચાલુ છે",
+    "done": "થઈ ગયું"
+  },
+  "ha": {
+    "down": ["Gungura ƙasa", "Gungura kasa"],
+    "up": "Gungura sama",
+    "calculator": ["Buɗe kalkuleta", "Bude kalkuleta"],
+    "browser": "Buɗe burauza",
+    "listening": "Ina sauraro",
+    "working": "Ana aiki",
+    "done": "An gama"
+  },
+  "he": {
+    "down": "גלול למטה",
+    "up": "גלול למעלה",
+    "calculator": "פתח את המחשבון",
+    "browser": "פתח את הדפדפן",
+    "listening": "מקשיב",
+    "working": "בביצוע",
+    "done": "בוצע"
+  },
+  "hi": {
+    "down": ["नीचे स्क्रॉल करो", "नीचे स्क्रॉल करें", "नीचे स्क्रोल करो"],
+    "up": ["ऊपर स्क्रॉल करो", "ऊपर स्क्रॉल करें", "ऊपर स्क्रोल करो"],
+    "calculator": ["कैलकुलेटर खोलो", "कैलकुलेटर खोलें", "कैलकुलेटर खोल दो"],
+    "browser": ["ब्राउज़र खोलो", "ब्राउजर खोलो", "ब्राउज़र खोलें"],
+    "listening": "सुन रहा हूँ",
+    "working": "काम जारी है",
+    "done": "हो गया"
+  },
+  "hr": {
+    "down": "Pomakni se dolje",
+    "up": "Pomakni se gore",
+    "calculator": "Otvori kalkulator",
+    "browser": "Otvori preglednik",
+    "listening": "Slušam",
+    "working": "Radim",
+    "done": "Gotovo"
+  },
+  "hu": {
+    "down": ["Görgess lefelé", "Görgess le"],
+    "up": ["Görgess felfelé", "Görgess fel"],
+    "calculator": "Nyisd meg a számológépet",
+    "browser": "Nyisd meg a böngészőt",
+    "listening": "Figyelek",
+    "working": "Dolgozom",
+    "done": "Kész"
+  },
+  "id": {
+    "down": ["Gulir ke bawah", "Gulir turun"],
+    "up": ["Gulir ke atas", "Gulir naik"],
+    "calculator": "Buka kalkulator",
+    "browser": ["Buka peramban", "Buka browser"],
+    "listening": "Mendengarkan",
+    "working": "Memproses",
+    "done": "Selesai"
+  },
+  "ig": {
+    "down": "Pịgharịa gaa na ala",
+    "up": "Pịgharịa gaa n’elu",
+    "calculator": "Mepee kalkuleto",
+    "browser": "Mepee ihe nchọgharị",
+    "listening": "Ana m ege ntị",
+    "working": "Ana arụ ọrụ",
+    "done": "Emechara"
+  },
+  "it": {
+    "down": ["Scorri in basso", "Scorri verso il basso", "Scorri giù"],
+    "up": ["Scorri in alto", "Scorri verso l’alto", "Scorri su"],
+    "calculator": "Apri la calcolatrice",
+    "browser": "Apri il browser",
+    "listening": "In ascolto",
+    "working": "In corso",
+    "done": "Fatto"
+  },
+  "ja": {
+    "down": ["下にスクロール", "下にスクロールして", "下へスクロールして"],
+    "up": ["上にスクロール", "上にスクロールして", "上へスクロールして"],
+    "calculator": ["電卓を開いて", "電卓を開く", "電卓を開いてください"],
+    "browser": ["ブラウザを開いて", "ブラウザーを開いて"],
+    "listening": "聞き取り中",
+    "working": "処理中",
+    "done": "完了"
+  },
+  "kk": {
+    "down": "Төмен айналдыр",
+    "up": "Жоғары айналдыр",
+    "calculator": "Калькуляторды аш",
+    "browser": "Браузерді аш",
+    "listening": "Тыңдап тұрмын",
+    "working": "Орындалуда",
+    "done": "Дайын"
+  },
+  "kn": {
+    "down": "ಕೆಳಗೆ ಸ್ಕ್ರಾಲ್ ಮಾಡಿ",
+    "up": "ಮೇಲೆ ಸ್ಕ್ರಾಲ್ ಮಾಡಿ",
+    "calculator": "ಕ್ಯಾಲ್ಕುಲೇಟರ್ ತೆರೆಯಿರಿ",
+    "browser": "ಬ್ರೌಸರ್ ತೆರೆಯಿರಿ",
+    "listening": "ಕೇಳುತ್ತಿದ್ದೇನೆ",
+    "working": "ಕೆಲಸ ನಡೆಯುತ್ತಿದೆ",
+    "done": "ಮುಗಿದಿದೆ"
+  },
+  "ko": {
+    "down": ["아래로 스크롤", "아래로 스크롤해 줘", "아래로 스크롤해줘"],
+    "up": ["위로 스크롤", "위로 스크롤해 줘", "위로 스크롤해줘"],
+    "calculator": ["계산기 열어 줘", "계산기 열어줘", "계산기를 열어줘"],
+    "browser": ["브라우저 열어 줘", "브라우저 열어줘"],
+    "listening": "듣는 중",
+    "working": "작업 중",
+    "done": "완료"
+  },
+  "lt": {
+    "down": "Slink žemyn",
+    "up": "Slink aukštyn",
+    "calculator": "Atidaryk skaičiuotuvą",
+    "browser": "Atidaryk naršyklę",
+    "listening": "Klausau",
+    "working": "Vykdoma",
+    "done": "Atlikta"
+  },
+  "lv": {
+    "down": "Ritini uz leju",
+    "up": "Ritini uz augšu",
+    "calculator": "Atver kalkulatoru",
+    "browser": "Atver pārlūku",
+    "listening": "Klausos",
+    "working": "Strādāju",
+    "done": "Gatavs"
+  },
+  "mg": {
+    "down": "Ahodino midina",
+    "up": "Ahodino miakatra",
+    "calculator": "Sokafy ny milina fanaovana kajy",
+    "browser": "Sokafy ny navigateur",
+    "listening": "Mihaino",
+    "working": "Miasa",
+    "done": "Vita"
+  },
+  "ml": {
+    "down": "താഴേക്ക് സ്ക്രോൾ ചെയ്യൂ",
+    "up": "മുകളിലേക്ക് സ്ക്രോൾ ചെയ്യൂ",
+    "calculator": "കാൽക്കുലേറ്റർ തുറക്കൂ",
+    "browser": "ബ്രൗസർ തുറക്കൂ",
+    "listening": "കേൾക്കുന്നു",
+    "working": "പ്രവർത്തിക്കുന്നു",
+    "done": "പൂർത്തിയായി"
+  },
+  "mr": {
+    "down": "खाली स्क्रोल करा",
+    "up": "वर स्क्रोल करा",
+    "calculator": "कॅल्क्युलेटर उघडा",
+    "browser": "ब्राउझर उघडा",
+    "listening": "ऐकत आहे",
+    "working": "काम चालू आहे",
+    "done": "पूर्ण झाले"
+  },
+  "ms": {
+    "down": "Tatal ke bawah",
+    "up": "Tatal ke atas",
+    "calculator": "Buka kalkulator",
+    "browser": "Buka pelayar",
+    "listening": "Mendengar",
+    "working": "Memproses",
+    "done": "Selesai"
+  },
+  "nb": {
+    "down": ["Rull ned", "Bla ned"],
+    "up": ["Rull opp", "Bla opp"],
+    "calculator": "Åpne kalkulatoren",
+    "browser": "Åpne nettleseren",
+    "listening": "Lytter",
+    "working": "Jobber",
+    "done": "Ferdig"
+  },
+  "ne": {
+    "down": "तल स्क्रोल गर्नुहोस्",
+    "up": "माथि स्क्रोल गर्नुहोस्",
+    "calculator": "क्याल्कुलेटर खोल्नुहोस्",
+    "browser": "ब्राउजर खोल्नुहोस्",
+    "listening": "सुन्दै छु",
+    "working": "काम हुँदै छ",
+    "done": "पूरा भयो"
+  },
+  "nl": {
+    "down": ["Scroll omlaag", "Scroll naar beneden"],
+    "up": ["Scroll omhoog", "Scroll naar boven"],
+    "calculator": "Open de rekenmachine",
+    "browser": "Open de browser",
+    "listening": "Luistert",
+    "working": "Bezig",
+    "done": "Klaar"
+  },
+  "pa": {
+    "down": "ਹੇਠਾਂ ਸਕ੍ਰੋਲ ਕਰੋ",
+    "up": "ਉੱਪਰ ਸਕ੍ਰੋਲ ਕਰੋ",
+    "calculator": "ਕੈਲਕੁਲੇਟਰ ਖੋਲ੍ਹੋ",
+    "browser": "ਬ੍ਰਾਊਜ਼ਰ ਖੋਲ੍ਹੋ",
+    "listening": "ਸੁਣ ਰਿਹਾ ਹਾਂ",
+    "working": "ਕੰਮ ਜਾਰੀ ਹੈ",
+    "done": "ਹੋ ਗਿਆ"
+  },
+  "pl": {
+    "down": ["Przewiń w dół", "Przewiń stronę w dół"],
+    "up": ["Przewiń w górę", "Przewiń stronę w górę"],
+    "calculator": "Otwórz kalkulator",
+    "browser": "Otwórz przeglądarkę",
+    "listening": "Słucham",
+    "working": "Pracuję",
+    "done": "Gotowe"
+  },
+  "pt": {
+    "down": ["Role para baixo", "Rola para baixo", "Desloca para baixo"],
+    "up": ["Role para cima", "Rola para cima", "Desloca para cima"],
+    "calculator": ["Abra a calculadora", "Abre a calculadora"],
+    "browser": ["Abra o navegador", "Abre o navegador"],
+    "listening": "A ouvir",
+    "working": "A processar",
+    "done": "Concluído"
+  },
+  "pt-BR": {
+    "down": ["Role para baixo", "Rola para baixo"],
+    "up": ["Role para cima", "Rola para cima"],
+    "calculator": ["Abra a calculadora", "Abre a calculadora"],
+    "browser": ["Abra o navegador", "Abre o navegador"],
+    "listening": "Ouvindo",
+    "working": "Processando",
+    "done": "Pronto"
+  },
+  "ro": {
+    "down": "Derulează în jos",
+    "up": "Derulează în sus",
+    "calculator": "Deschide calculatorul",
+    "browser": "Deschide browserul",
+    "listening": "Ascult",
+    "working": "Lucrez",
+    "done": "Gata"
+  },
+  "ru": {
+    "down": ["Прокрути вниз", "Прокрути страницу вниз", "Листай вниз"],
+    "up": ["Прокрути вверх", "Прокрути страницу вверх", "Листай вверх"],
+    "calculator": "Открой калькулятор",
+    "browser": "Открой браузер",
+    "listening": "Слушаю",
+    "working": "Выполняю",
+    "done": "Готово"
+  },
+  "sk": {
+    "down": "Posuň stránku nadol",
+    "up": "Posuň stránku nahor",
+    "calculator": "Otvor kalkulačku",
+    "browser": "Otvor prehliadač",
+    "listening": "Počúvam",
+    "working": "Pracujem",
+    "done": "Hotovo"
+  },
+  "sl": {
+    "down": "Pomakni se navzdol",
+    "up": "Pomakni se navzgor",
+    "calculator": "Odpri kalkulator",
+    "browser": "Odpri brskalnik",
+    "listening": "Poslušam",
+    "working": "Delam",
+    "done": "Končano"
+  },
+  "so": {
+    "down": "Hoos u rog",
+    "up": "Kor u rog",
+    "calculator": "Fur xisaabiyaha",
+    "browser": "Fur biraawsarka",
+    "listening": "Waan dhegeysanayaa",
+    "working": "Waa socotaa",
+    "done": "Waa la dhammeeyay"
+  },
+  "sr": {
+    "down": "Помери се надоле",
+    "up": "Помери се нагоре",
+    "calculator": "Отвори калкулатор",
+    "browser": "Отвори прегледач",
+    "listening": "Слушам",
+    "working": "Радим",
+    "done": "Готово"
+  },
+  "sr-Latn": {
+    "down": "Pomeri se nadole",
+    "up": "Pomeri se nagore",
+    "calculator": "Otvori kalkulator",
+    "browser": "Otvori pregledač",
+    "listening": "Slušam",
+    "working": "Radim",
+    "done": "Gotovo"
+  },
+  "sv": {
+    "down": ["Rulla nedåt", "Skrolla ner"],
+    "up": ["Rulla uppåt", "Skrolla upp"],
+    "calculator": "Öppna miniräknaren",
+    "browser": "Öppna webbläsaren",
+    "listening": "Lyssnar",
+    "working": "Arbetar",
+    "done": "Klart"
+  },
+  "sw": {
+    "down": ["Sogeza chini", "Sogeza ukurasa chini"],
+    "up": ["Sogeza juu", "Sogeza ukurasa juu"],
+    "calculator": "Fungua kikokotoo",
+    "browser": "Fungua kivinjari",
+    "listening": "Ninasikiliza",
+    "working": "Ninafanya kazi",
+    "done": "Imekamilika"
+  },
+  "ta": {
+    "down": ["கீழே உருட்டு", "கீழே ஸ்க்ரோல் செய்"],
+    "up": ["மேலே உருட்டு", "மேலே ஸ்க்ரோல் செய்"],
+    "calculator": "கணிப்பானைத் திற",
+    "browser": "உலாவியைத் திற",
+    "listening": "கேட்கிறேன்",
+    "working": "செயல்படுகிறது",
+    "done": "முடிந்தது"
+  },
+  "te": {
+    "down": "కిందికి స్క్రోల్ చేయి",
+    "up": "పైకి స్క్రోల్ చేయి",
+    "calculator": "కాలిక్యులేటర్ తెరువు",
+    "browser": "బ్రౌజర్ తెరువు",
+    "listening": "వింటున్నాను",
+    "working": "పని జరుగుతోంది",
+    "done": "పూర్తయింది"
+  },
+  "th": {
+    "down": ["เลื่อนลง", "เลื่อนหน้าลง"],
+    "up": ["เลื่อนขึ้น", "เลื่อนหน้าขึ้น"],
+    "calculator": "เปิดเครื่องคิดเลข",
+    "browser": "เปิดเบราว์เซอร์",
+    "listening": "กำลังฟัง",
+    "working": "กำลังทำงาน",
+    "done": "เสร็จแล้ว"
+  },
+  "tr": {
+    "down": ["Aşağı kaydır", "Aşağıya kaydır"],
+    "up": ["Yukarı kaydır", "Yukarıya kaydır"],
+    "calculator": "Hesap makinesini aç",
+    "browser": "Tarayıcıyı aç",
+    "listening": "Dinliyor",
+    "working": "Çalışıyor",
+    "done": "Tamamlandı"
+  },
+  "uk": {
+    "down": ["Прокрути вниз", "Прокрути сторінку вниз"],
+    "up": ["Прокрути вгору", "Прокрути сторінку вгору"],
+    "calculator": "Відкрий калькулятор",
+    "browser": "Відкрий браузер",
+    "listening": "Слухаю",
+    "working": "Виконую",
+    "done": "Готово"
+  },
+  "ur": {
+    "down": ["نیچے اسکرول کرو", "نیچے سکرول کریں"],
+    "up": ["اوپر اسکرول کرو", "اوپر سکرول کریں"],
+    "calculator": "کیلکولیٹر کھولو",
+    "browser": "براؤزر کھولو",
+    "listening": "سن رہا ہوں",
+    "working": "کام جاری ہے",
+    "done": "مکمل"
+  },
+  "uz": {
+    "down": "Pastga aylantir",
+    "up": "Yuqoriga aylantir",
+    "calculator": "Kalkulyatorni och",
+    "browser": "Brauzerni och",
+    "listening": "Tinglayapman",
+    "working": "Bajarilmoqda",
+    "done": "Tayyor"
+  },
+  "vi": {
+    "down": ["Cuộn xuống", "Cuộn trang xuống"],
+    "up": ["Cuộn lên", "Cuộn trang lên"],
+    "calculator": "Mở máy tính",
+    "browser": "Mở trình duyệt",
+    "listening": "Đang nghe",
+    "working": "Đang xử lý",
+    "done": "Xong"
+  },
+  "xh": {
+    "down": "Skrolela ezantsi",
+    "up": "Skrolela phezulu",
+    "calculator": "Vula isixhobo sokubala",
+    "browser": "Vula ibhrawuza",
+    "listening": "Ndimamele",
+    "working": "Kuyasetyenzwa",
+    "done": "Kugqityiwe"
+  },
+  "yo": {
+    "down": ["Yi lọ sí ìsàlẹ̀", "Yi lọ si isalẹ"],
+    "up": ["Yi lọ sí òkè", "Yi lọ si oke"],
+    "calculator": "Ṣí ẹ̀rọ ìṣirò",
+    "browser": "Ṣí aṣàwákiri",
+    "listening": "Mo ń gbọ́",
+    "working": "Mo ń ṣiṣẹ́",
+    "done": "Ó ti parí"
+  },
+  "yue": {
+    "down": ["向下碌", "碌落去"],
+    "up": ["向上碌", "碌上去"],
+    "calculator": ["打開計數機", "開計數機"],
+    "browser": "打開瀏覽器",
+    "listening": "聆聽中",
+    "working": "處理中",
+    "done": "完成"
+  },
+  "zh": {
+    "down": ["向下滚动", "往下滚动", "往下滚", "下滑", "向下滾動", "往下滾動"],
+    "up": ["向上滚动", "往上滚动", "往上滚", "上滑", "向上滾動", "往上滾動"],
+    "calculator": ["打开计算器", "打開計算器", "打開計算機"],
+    "browser": ["打开浏览器", "打開瀏覽器"],
+    "listening": "正在聆听",
+    "working": "正在处理",
+    "done": "完成"
+  },
+  "zh-Hant": {
+    "down": ["向下捲動", "向下滾動", "往下捲動"],
+    "up": ["向上捲動", "向上滾動", "往上捲動"],
+    "calculator": ["打開計算機", "打開計算器", "開啟計算機", "打开计算器"],
+    "browser": ["打開瀏覽器", "開啟瀏覽器"],
+    "listening": "正在聆聽",
+    "working": "正在處理",
+    "done": "完成"
+  },
+  "zu": {
+    "down": "Skrolela phansi",
+    "up": "Skrolela phezulu",
+    "calculator": "Vula isibali",
+    "browser": "Vula isiphequluli",
+    "listening": "Ngilalele",
+    "working": "Kuyasetshenzwa",
+    "done": "Kuqediwe"
+  }
+}

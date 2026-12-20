@@ -44,6 +44,16 @@ it.each(['[]', '["git","skills"]', 'not json'])(
     }
   }
 )
+it('keeps the same SkyDive control above Settings on Home and Images', async () => {
+  const wrapper = await render('/workspace')
+  const trigger = '[data-testid="skydive-trigger"]'
+  const button = wrapper.get(trigger).element
+  const settings = wrapper.get('[data-testid="navigation-settings"]').element
+  expect(button.parentElement).toBe(settings.parentElement)
+  expect(button.nextElementSibling).toBe(settings)
+  await wrapper.vm.$router.push('/images')
+  expect(wrapper.get(trigger).element).toBe(button)
+})
 it.each(['/git', '/ai-sessions', '/skills'])('marks More active for %s', async (route) => {
   const wrapper = await render(route)
   expect(wrapper.get('[data-testid="navigation-more"]').classes()).toContain(

@@ -1,0 +1,71 @@
+name: Electron regression
+description: Run the SDK desktop tests under Xvfb and Openbox on Linux.
+
+inputs:
+  suite:
+    description: Run the full suite or only the failures from a previous CI run
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Install the Linux window manager
+      shell: bash
+      run: |
+        # The runner mirror list keeps sending apt to azure.archive.ubuntu.com
+        # after that name stops resolving. Each entry below is a separate
+        # archive, not another try of the same mirror.
+        . /etc/os-release
+        install_window_manager() {
+          sudo rm -rf /var/lib/apt/lists/*
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends openbox wmctrl
+        }
+        use_archive() {
+          local archive="$1"
+          local security="$2"
+          echo "Using apt archive ${archive}"
+          sudo tee /etc/apt/sources.list.d/ubuntu.sources >/dev/null <<EOF
+        Types: deb
+        URIs: ${archive}
+        Suites: ${VERSION_CODENAME} ${VERSION_CODENAME}-updates ${VERSION_CODENAME}-backports
+        Components: main universe restricted multiverse
+        Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+
+        Types: deb
+        URIs: ${security}
+        Suites: ${VERSION_CODENAME}-security
+        Components: main universe restricted multiverse
+        Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+        EOF
+        }
+        echo "Using the runner apt mirror"
+        if install_window_manager; then
+          exit 0
+        fi
+        use_archive "http://archive.ubuntu.com/ubuntu" "http://security.ubuntu.com/ubuntu"
+        if install_window_manager; then
+          exit 0
+        fi
+        use_archive "http://mirrors.kernel.org/ubuntu" "http://mirrors.kernel.org/ubuntu"
+        if install_window_manager; then
+          exit 0
+        fi
+        use_archive "http://mirror.csclub.uwaterloo.ca/ubuntu" "http://mirror.csclub.uwaterloo.ca/ubuntu"
+        install_window_manager
+    - name: Run Electron tests
+      shell: bash
+      env:
+        ELECTRON_SUITE: ${{ inputs.suite }}
+        PI_HARNESS_E2E_AGENT_MODE: sdk
+      run: |
+        xvfb-run -a bash -e -c '
+          openbox --sm-disable > /tmp/pi-harness-window-manager.log 2>&1 &
+          for attempt in {1..50}; do
+            if wmctrl -m > /dev/null 2>&1; then
+              exec node scripts/ci/electron.ts "$ELECTRON_SUITE"
+            fi
+            sleep 0.1
+          done
+          cat /tmp/pi-harness-window-manager.log
+          exit 1
+        '

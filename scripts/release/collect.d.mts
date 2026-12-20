@@ -4,4 +4,4 @@ export function collect(
   version: string,
   revision: string,
   releaseNotes?: string
-): Promise<unknown>
+): Promise<Record<string, unknown>[]>

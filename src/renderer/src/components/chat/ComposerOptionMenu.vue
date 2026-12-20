@@ -160,7 +160,7 @@ function onResize() {
       @keydown="navigate"
     >
       <p v-if="heading" class="px-3 pb-1 pt-2 text-[12px] text-[var(--text-tertiary)]">
-        {{ heading }}
+        <slot name="heading">{{ heading }}</slot>
       </p>
       <button
         v-for="option in options"

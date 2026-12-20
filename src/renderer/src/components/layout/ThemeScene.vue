@@ -1,6 +1,17 @@
 <script setup lang="ts">
+import MuralScene from './MuralScene.vue'
+import { muralOptions } from '@renderer/utils/mural'
+import RiverScene from './RiverScene.vue'
+import WindowScene from './WindowScene.vue'
+import AmbientPlayer from './AmbientPlayer.vue'
 import { computed } from 'vue'
 import { festivalVerse } from '@shared/market/theme-scene'
+import { landscapeOptions, landscapeStyle } from '@renderer/utils/landscape'
+import DesktopScene from './DesktopScene.vue'
+import { desktopPack } from '@renderer/utils/desktop'
+import JournalScene from './JournalScene.vue'
+import PosterScene from './PosterScene.vue'
+import PanoramaScene from './PanoramaScene.vue'
 import FestivalScene from './FestivalScene.vue'
 import FestivalSnow from './FestivalSnow.vue'
 import type { AppSettings } from '@shared/ipc/api-types'
@@ -8,7 +19,7 @@ import { marketFileUrl } from '@shared/market/urls'
 import { useSettingsStore } from '@renderer/stores/settings'
 import { activeThemeScene, scenePreferences } from '@renderer/utils/visual-skin'
 
-const props = defineProps<{ preview?: AppSettings }>()
+const props = defineProps<{ preview?: AppSettings; shell?:boolean }>()
 const store = useSettingsStore()
 
 const view = computed(() => {
@@ -24,8 +35,18 @@ const view = computed(() => {
   const image = (file?: string) =>
     file ? `url("${marketFileUrl('theme', packId, file)}")` : 'none'
   const { layers } = scene
+  const art = landscapeOptions(packId, prefs.selected)
   return {
+    scene,
+    mural: scene.mural && muralOptions(scene.mural, prefs.selected, prefs.mural?.[prefs.selected]),
+    texture: prefs.texture,
+    journal: scene.journal,
+    panorama: scene.panorama,
+    packId,
     subject,
+    art,
+    preset: prefs.selected,
+    intensity: prefs.intensity,
     festival:
       scene.festival && prefs.festival
         ? {
@@ -34,16 +55,19 @@ const view = computed(() => {
             verse: festivalVerse(scene.festival, prefs.festival)
           }
         : undefined,
+    size: prefs.size,
     visible: prefs.visible,
     showBase: !subject.floating && Boolean(layers.base),
     style: {
+      ...(art ? landscapeStyle(art) : {}),
+      '--scene-clear': image(subject.clear),
       '--scene-texture': image(prefs.texture ? layers.texture : undefined),
       '--scene-left': image(layers.topLeft),
       '--scene-right': image(layers.topRight),
       '--scene-sun': image(layers.sun),
       '--scene-horizon': image(layers.horizon),
       '--scene-base': image(layers.base),
-      '--scene-subject': image(prefs.visible ? subject.image : undefined),
+      '--scene-subject': image(prefs.visible || scene.mural || scene.journal || scene.panorama?.layout === 'poster' ? subject.image : undefined),
       '--scene-scale': (subject.scale * prefs.size) / 100,
       '--scene-x': subject.anchorX - 0.5,
       '--scene-y': subject.anchorY,
@@ -54,15 +78,73 @@ const view = computed(() => {
 </script>
 
 <template>
+  <AmbientPlayer
+    v-if="view?.scene.audio && !preview && !shell"
+    :key="view.packId"
+    :preset="view.preset"
+  />
+  <DesktopScene
+    v-if="view && desktopPack(view.packId)"
+    :scene-style="view.style"
+    :pack-id="view.packId"
+    :preset="view.preset"
+    :visible="view.visible"
+    :preview="!!preview"
+  />
   <div
-    v-if="view"
+    v-else-if="view && (!view.scene.weather || preview || shell)"
     aria-hidden="true"
     class="theme-scene"
     :class="{ 'theme-scene-preview': preview }"
     :style="view.style"
+    :data-landscape="view.art ? view.preset : undefined"
     :data-testid="preview ? 'theme-scene-preview' : 'theme-scene'"
   >
-    <div class="scenery">
+    <MuralScene
+      v-if="view.mural"
+      :key="view.packId + '/' + view.preset"
+      :options="view.mural"
+      :texture="view.texture"
+      :visible="view.visible"
+      :preview="!!preview"
+      :data-preset="view.preset"
+    />
+    <RiverScene
+      v-else-if="view.scene.weather?.river"
+      :key="view.packId"
+      :config="view.scene.weather"
+      :scene="view.scene"
+      :pack="view.packId"
+      :preview="!!preview"
+      :visible="view.visible"
+      :preset="view.preset"
+    />
+    <WindowScene v-else-if="view.scene.weather" :key="view.packId" :size="view.size" :config="view.scene.weather" :scene="view.scene" :pack="view.packId" :preview="!!preview" :visible="view.visible" />
+    <JournalScene
+      v-else-if="view.journal"
+      :config="view.journal"
+      :pack-id="view.packId"
+      :season="view.preset"
+      :visible="view.visible"
+      :preview="!!preview"
+    />
+    <PosterScene
+      v-else-if="view.panorama?.layout === 'poster'"
+      :visible="view.visible"
+      :config="view.panorama"
+      :preset="view.preset"
+      :pack-id="view.packId"
+      :preview="!!preview"
+    />
+    <PanoramaScene
+      v-else-if="view.panorama"
+      :visible="view.visible"
+      :config="view.panorama"
+      :preset="view.preset"
+      :pack-id="view.packId"
+      :preview="!!preview"
+    />
+    <div v-else class="scenery">
       <FestivalScene
         v-if="view.festival"
         v-bind="view.festival"
@@ -73,6 +155,11 @@ const view = computed(() => {
         <div class="sky-left" />
         <div class="horizon" />
         <div class="margin">
+          <template v-if="view.art">
+            <div class="art-mist"></div>
+            <div class="art-water"></div>
+            <div class="art-dust"></div>
+          </template>
           <div class="sun" />
           <div class="sky-right" />
           <div v-if="view.showBase" class="base" />
@@ -83,6 +170,14 @@ const view = computed(() => {
             :data-scene-subject="view.subject.id"
           />
         </div>
+        <template v-if="view.art">
+          <div class="art-title">
+            {{ view.art.title }}<span v-if="view.art.seal">{{ view.art.seal }}</span>
+          </div>
+          <div class="art-verse">{{ view.art.verse }}<br />{{ view.art.second }}</div>
+          <div class="art-cloud"></div>
+          <div class="art-waves"></div>
+        </template>
       </template>
     </div>
   </div>

@@ -401,11 +401,11 @@ async function unlockMascot(): Promise<void> {
             >
               <div class="mascot-option-preview bg-[var(--bg-window)]/45">
                 <img
-                  v-if="skin.previewDataUrl || skin.wallpaperDataUrl || skin.portraitDataUrl"
-                  :src="skin.previewDataUrl || skin.wallpaperDataUrl || skin.portraitDataUrl || ''"
+                  v-if="skin.previewDataUrl"
+                  :src="skin.previewDataUrl"
                   alt=""
                   loading="lazy"
-                  class="mascot-option-image"
+                  class="mascot-option-image mascot-scene-preview"
                 />
                 <div
                   v-else

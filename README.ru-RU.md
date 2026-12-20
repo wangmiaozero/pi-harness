@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/pi-harness-logo.gif" width="520" alt="Pi-Harness">
+<img src="https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/assets/docs/assets/pi-harness-logo.gif" width="520" alt="Pi-Harness">
 
 ### Operational Superset для Pi Coding Agent
 
@@ -19,7 +19,7 @@
 
 <br>
 
-<img src="docs/assets/workspace-macbook.jpg" width="900" alt="Pi-Harness на MacBook: разговор и боковая панель проекта в одном окне">
+<img src="https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/assets/docs/assets/pi-harness-hero.png?v=7c2423a86e" width="900" alt="Рабочая область Pi-Harness с боковой панелью проектов и обсуждением сочетаний клавиш">
 
 </div>
 
@@ -30,7 +30,7 @@
 <table>
   <tr>
     <td width="580" align="center" valign="middle">
-        <a href="https://infistar.cc/register?aff=S26RFM4B&ref_source=link" style="color:transparent;background-color:transparent;text-decoration:none;border:none;"><img src="docs/assets/infistar-banner.png" width="560" alt="Pi-Harness × Infistar.cc 无限星河" style="color:transparent;background-color:transparent;text-decoration:none;border:none;" /></a>
+        <a href="https://infistar.cc/register?aff=S26RFM4B&ref_source=link" style="color:transparent;background-color:transparent;text-decoration:none;border:none;"><img src="https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/assets/docs/assets/infistar-banner.png" width="560" alt="Pi-Harness × Infistar.cc 无限星河" style="color:transparent;background-color:transparent;text-decoration:none;border:none;" /></a>
     </td>
     <td valign="middle">
       Pi-Harness × Infistar.cc 无限星河｜Claude、GPT、Gemini、Grok、DeepSeek 等，一个 Key，只花官方价的零头，省 99%；低至官方 0.1 折，100% 官方纯血，每个模型都能验真；上千线路安全冗余自动切换，200+ 模型、16 个品牌，一个 Key 搞定。<br>
@@ -39,7 +39,7 @@
   </tr>
   <tr>
     <td width="580" align="center" valign="middle">
-        <a href="https://tokenarmy.shop/r/TA-7FBJU-NUSUC" style="color:transparent;background-color:transparent;text-decoration:none;border:none;"><img src="docs/assets/tokenarmy-banner.png" width="560" alt="Pi-Harness × TokenArmy" style="color:transparent;background-color:transparent;text-decoration:none;border:none;" /></a>
+        <a href="https://tokenarmy.shop/r/TA-7FBJU-NUSUC" style="color:transparent;background-color:transparent;text-decoration:none;border:none;"><img src="https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/assets/docs/assets/tokenarmy-banner.png" width="560" alt="Pi-Harness × TokenArmy" style="color:transparent;background-color:transparent;text-decoration:none;border:none;" /></a>
     </td>
     <td valign="middle">
       <strong>Pi-Harness × TokenArmy</strong><br>
@@ -51,7 +51,7 @@
   </tr>
   <tr>
     <td width="580" align="center" valign="middle">
-        <a href="https://cloud.tencent.com/act/cps/redirect?redirect=6871&amp;cps_key=ece2099a1da90c2f7a4a4c437ad623f8&amp;from=console" style="color:transparent;background-color:transparent;text-decoration:none;border:none;"><img src="docs/assets/workbuddy-banner.jpg" width="560" alt="腾讯云 WorkBuddy" style="color:transparent;background-color:transparent;text-decoration:none;border:none;" /></a>
+        <a href="https://cloud.tencent.com/act/cps/redirect?redirect=6871&amp;cps_key=ece2099a1da90c2f7a4a4c437ad623f8&amp;from=console" style="color:transparent;background-color:transparent;text-decoration:none;border:none;"><img src="https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/assets/docs/assets/workbuddy-banner.jpg" width="560" alt="腾讯云 WorkBuddy" style="color:transparent;background-color:transparent;text-decoration:none;border:none;" /></a>
     </td>
     <td valign="middle">
       【腾讯云】WorkBuddy 全场景 AI 办公工作台，团队旗舰版低至198元/月<br>
@@ -64,6 +64,7 @@
 
 [Pi Coding Agent](https://github.com/earendil-works/pi) хорошо работает в терминале. Но на реальных проектах быстро хочется большего: видеть, что на самом деле сделал каждый запуск, возвращаться к рабочему состоянию, если запуск пошёл не так, и делить крупную задачу между несколькими агентами. Pi-Harness собирает всё это в одном настольном приложении поверх того же Pi:
 
+- Откройте [SkyDive](./docs/skydive.md) внизу боковой панели, чтобы задать вопрос голосом, поделиться экраном или запросить действие на рабочем столе. Каждый сеанс начинается в режиме наблюдения.
 - **Каждый запуск на виду**: Runs, Trace, Replay и Evaluation показывают действия инструментов, сравнивают результаты и помогают разбирать сбои по записанным данным.
 - **Работу можно восстановить**: Policy, Budget, Checkpoints и Recovery задают права инструментов и лимиты расходов, сохраняют точки восстановления и позволяют продолжить, ответвить или повторить работу.
 - **Координация команды**: Agent Teams, Task DAG и Worktrees распределяют зависимые задачи, передают результаты между агентами Pi и разделяют изменения каждого агента.
@@ -77,14 +78,12 @@ Pi-Harness подойдёт, если вы используете Pi на реа
 
 ## Видео
 
-**Рабочий режим.** DeepSeek открывает рабочую область для программирования. 13 секунд.
+<video controls preload="metadata" width="900" poster="https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/public/videos/pi-harness-demo.webp">
+  <source src="https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/assets/docs/promo/pi-harness-demo.mp4" type="video/mp4">
+  Your browser does not support embedded video.
+</video>
 
-https://github.com/user-attachments/assets/942b73c9-ece9-485e-ad82-0e51225a73c1
-
-**С возвращением.** Появляется компаньон и открывается обзор рабочей области. 11 секунд.
-
-https://github.com/user-attachments/assets/98708766-f490-4506-a33f-f1376d41770f
-
+[▶ Смотреть демонстрацию Pi-Harness](https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/assets/docs/promo/pi-harness-demo.mp4)
 <a id="download"></a>
 <a id="get-started"></a>
 
@@ -204,12 +203,7 @@ flowchart TD
 
 Просматривайте и ищите файлы, открывайте предпросмотр медиа и документов, редактируйте текст с подсветкой синтаксиса, номерами строк, поиском, отменой/повтором, явным сохранением и защитой от конфликтов внешних изменений. Git даёт различия, историю, графики активности, коммиты, необязательные сообщения коммитов с ИИ и worktree.
 
-<table>
-<tr>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E4%BB%A3%E7%A0%81%E7%BC%96%E8%BE%91.png" alt="Лёгкое редактирование файлов"><br><sub>Лёгкое редактирование файлов</sub></td>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/Git.png" alt="Различия, история и коммиты Git"><br><sub>Git</sub></td>
-</tr>
-</table>
+
 
 <a id="harness"></a>
 
@@ -224,12 +218,7 @@ flowchart TD
 | **Управление** | Политики инструментов и бюджеты запусков. Создавайте контрольные точки, затем продолжайте, ответвляйте или повторяйте работу |
 | **Проверка** | Evaluation, Diagnostics и базовые запуски для регрессий проверяют результаты и помогают разбирать сбои по записанным данным запусков |
 
-<table>
-<tr>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E5%B7%A5%E5%85%B7Harness-2.png" alt="Harness: состояние сессии и инструкции в очереди"><br><sub>Состояние сессии и инструкции в очереди</sub></td>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E5%B7%A5%E5%85%B7Harness-1.png" alt="Консоль Harness"><br><sub>Консоль Harness</sub></td>
-</tr>
-</table>
+
 
 <a id="multi-agent"></a>
 
@@ -237,12 +226,7 @@ flowchart TD
 
 Откройте **Рабочая область → Инструменты → Агенты**, чтобы координировать агентов Pi с помощью повторно используемых команд и шаблонов. Назначайте задачи с зависимостями и приоритетами, запускайте их вручную, последовательно или параллельно, передавайте результаты и артефакты следующей задаче и добавляйте этапы проверки. Worktrees разделяют изменения каждого агента. Бюджеты, подсказки о конфликтах, а также пауза, продолжение, остановка, повтор, пропуск и переназначение помогают управлять работой.
 
-<table>
-<tr>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E5%A4%9A%E6%99%BA%E8%83%BD%E4%BD%93-%E5%9B%A2%E9%98%9F.png" alt="Настроенная команда до запуска"><br><sub>Пример команды до запуска: три агента в ожидании, все задачи ожидают выполнения</sub></td>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E5%A4%9A%E6%99%BA%E8%83%BD%E4%BD%93-%E4%BB%BB%E5%8A%A1%E4%BE%9D%E8%B5%96.png" alt="Ожидающие задачи с зависимостями и требованием проверки"><br><sub>Зависимости задач и требование проверки</sub></td>
-</tr>
-</table>
+
 
 <a id="conversation-history"></a>
 
@@ -252,12 +236,7 @@ flowchart TD
 
 Откройте исходный разговор только для чтения, просмотрите передачу задачи и отредактируйте следующую инструкцию, прежде чем продолжить в новом чате Pi в том же проекте. Просмотр, локальный предпросмотр и повторное сканирование не расходуют токены модели; необязательные сводки с ИИ используют настроенную модель только по вашему запросу.
 
-<table>
-<tr>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E4%BC%9A%E8%AF%9D%E5%8E%86%E5%8F%B2.png" alt="История разговоров"><br><sub>История разговоров</sub></td>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E4%BC%9A%E8%AF%9D%E6%B8%85%E7%90%86.png" alt="Очистка сессий"><br><sub>Очистка сессий</sub></td>
-</tr>
-</table>
+
 
 <a id="project-architecture"></a>
 
@@ -271,7 +250,6 @@ flowchart TD
 | **Охват** | Импорты JavaScript, TypeScript и Vue анализируются локально; для других поддерживаемых языков строится файловый индекс. Каждый анализ показывает свой охват и ограничения |
 | **Границы** | Карты описывают поддерживаемые статические зависимости; это не полный граф вызовов функций |
 
-<img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E9%A1%B9%E7%9B%AE%E6%9E%B6%E6%9E%84-1.png" width="900" alt="Карта архитектуры проекта">
 
 <a id="providers-and-models"></a>
 <a id="skills-extensions-packages-and-mcp"></a>
@@ -288,16 +266,7 @@ flowchart TD
 | **Skills** | Просматривайте и редактируйте встроенные и локальные Skills. Введите `@` в поле сообщения, чтобы найти и вызвать установленный Skill |
 | **Пакеты и расширения** | Управляйте пакетами и расширениями Pi в центре возможностей. Дополнения, например [Superpowers](https://github.com/obra/superpowers), устанавливаются, обновляются и удаляются только по вашему выбору |
 
-<table>
-<tr>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/Provider%E4%B8%8E%E6%A8%A1%E5%9E%8B-1.png" alt="Провайдеры и модели"><br><sub>Провайдеры и модели</sub></td>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E8%83%BD%E5%8A%9B%E4%B8%AD%E5%BF%83-1.png" alt="Центр возможностей"><br><sub>Центр возможностей</sub></td>
-</tr>
-<tr>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/ChatGPT%E6%8E%88%E6%9D%83.png" alt="Вход через ChatGPT"><br><sub>Вход через ChatGPT</sub></td>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E5%85%8D%E8%B4%B9%E6%A8%A1%E5%9E%8B.png" alt="Бесплатные модели"><br><sub>Бесплатные модели</sub></td>
-</tr>
-</table>
+
 
 <a id="mcp-marketplace"></a>
 
@@ -307,7 +276,33 @@ flowchart TD
 
 В каталоге есть **15 встроенных шаблонов серверов**, включая Memory, Context7, Playwright, Filesystem и GitHub, а также поиск и постраничный просмотр официального реестра MCP. Перед сохранением просмотрите конфигурацию и место назначения. Шаблоны предназначены для установки и не все включены по умолчанию. Импортированные записи и записи реестра сохраняются выключенными, чтобы вы могли сначала их настроить.
 
-<img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/MCP%E5%B8%82%E5%9C%BA.png" width="900" alt="Каталог MCP и встроенные шаблоны серверов">
+Встроенный интерфейс Pi-Harness позволяет настраивать собственные серверы MCP. Для подключения сторонних сервисов не нужно добавлять их адреса в официальный каталог.
+
+Встроенный каталог MCP формируют сопровождающие Pi-Harness. Обычно они отклоняют PR, которые добавляют адреса сторонних сервисов только для рекламы или распространения.
+
+Используйте форму настройки MCP или существующий маркетплейс MCP для подключения сторонних сервисов.
+
+Откройте **+ Пользовательский MCP → JSON** и проверьте примеры локального Stdio и удалённого HTTP ниже. Укажите доверенные пакет и адрес. После импорта включите серверы вручную.
+
+```json
+{
+  "mcpServers": {
+    "my-local-mcp": {
+      "command": "npx",
+      "args": ["-y", "example-mcp-server"],
+      "env": { "API_KEY": "${MY_API_KEY}" },
+      "enabled": false
+    },
+    "my-remote-mcp": {
+      "type": "http",
+      "url": "https://example.com/mcp",
+      "headers": { "Authorization": "Bearer ${MCP_API_KEY}" },
+      "enabled": false
+    }
+  }
+}
+```
+
 
 <a id="agent-settings"></a>
 
@@ -317,13 +312,6 @@ flowchart TD
 
 | Страница | Что настраивается | |
 | :-- | :-- | :-- |
-| **AI** | Уровень рассуждений по умолчанию, автоматическое сжатие, повторы и параметры рабочей области | [Скриншот](docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/AI.png) |
-| **Голос в реальном времени** | Голосовая служба и аккаунт для звонков в рабочей области | [Скриншот](docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E5%AE%9E%E6%97%B6%E8%AF%AD%E9%9F%B3.png) |
-| **Сочетания клавиш** | Собственные сочетания для палитры команд, настроек, новых сессий и закрытия вкладок или значения по умолчанию | [Скриншот](docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E5%BF%AB%E6%8D%B7%E9%94%AE.png) |
-| **Инструкции** | Глобальные или проектные инструкции | [Скриншот](docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E6%8C%87%E4%BB%A4.png) |
-| **MCP** | Серверы MCP в каждой области | [Скриншот](docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/MCP%E6%9C%8D%E5%8A%A1%E5%99%A8.png) |
-| **Субагенты** | Повторно используемые субагенты с ролью, инструкциями, моделью, уровнем рассуждений и инструментами. Выберите общую рабочую область или отдельный worktree, затем запустите задачу или используйте шаблон в команде | [Скриншот](docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E5%AD%90%E6%99%BA%E8%83%BD%E4%BD%93.png) |
-| **Удалённые хосты** | Хосты с запущенным pi-host, сопряжённые по адресу и токену сопряжения | [Скриншот](docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E8%BF%9C%E7%A8%8B%E4%B8%BB%E6%9C%BA.png) |
 
 <a id="realtime-voice"></a>
 
@@ -338,7 +326,6 @@ flowchart TD
 
 Передача недавнего контекста по умолчанию выключена. Если её включить, передаются только последние шесть текстовых сообщений, без вложений и результатов инструментов. Рабочие запросы из звонка отправляются в рабочий разговор только после вашей проверки.
 
-<img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E5%B7%A5%E4%BD%9C%E5%8C%BA%E8%AF%AD%E9%9F%B3.png" width="900" alt="Голос в рабочей области: настройка и подготовка перед звонком">
 
 <a id="remote-hosts"></a>
 
@@ -354,13 +341,7 @@ flowchart TD
 
 Во время простоя в контекстном меню с поиском доступны 193 действия. Во время задач ручные взаимодействия приостанавливаются, а при перетаскивании рабочая анимация продолжается. Импортируйте локальные наборы питомцев и настраивайте размер, непрозрачность и подсказки ползунками.
 
-<table>
-<tr>
-<td width="33%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E6%A1%8C%E5%AE%A0%E8%AE%BE%E7%BD%AE.png" alt="Настройки питомца и ползунки"><br><sub>Настройки и ползунки</sub></td>
-<td width="33%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E6%A1%8C%E5%AE%A0%E8%8F%9C%E5%8D%95.png" alt="Контекстное меню"><br><sub>Контекстное меню</sub></td>
-<td width="33%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/%E6%A1%8C%E5%AE%A0%E5%8A%A8%E4%BD%9C.png" alt="Список действий с поиском"><br><sub>Действия с поиском</sub></td>
-</tr>
-</table>
+
 
 <a id="themes-and-custom-skins"></a>
 <a id="screenshots"></a>
@@ -379,23 +360,7 @@ flowchart TD
 
 Многоязычный шаблон содержит рекомендации по цветам, превью, обоям и необязательному изображению персонажа. Храните оформление в отдельном репозитории, чтобы обновлять и распространять его независимо.
 
-<table>
-<tr>
-<td width="50%"><img src="docs/%E4%B8%BB%E9%A2%98%E5%B1%95%E7%A4%BA/%E5%A4%A7%E6%98%8E/%E9%9B%AA%E5%A2%83%E6%9C%9D%E8%87%A3.png" alt="Ming · Чиновник среди снегов"><br><sub>Ming · Чиновник среди снегов</sub></td>
-<td width="50%"><img src="docs/%E4%B8%BB%E9%A2%98%E5%B1%95%E7%A4%BA/%E5%A4%A7%E6%98%8E/%E9%9B%AA%E5%A4%9C%E7%AC%9B%E5%A7%AC.png" alt="Ming · Флейтистка в снежную ночь"><br><sub>Ming · Флейтистка в снежную ночь</sub></td>
-</tr>
-<tr>
-<td width="50%"><img src="docs/%E4%B8%BB%E9%A2%98%E5%B1%95%E7%A4%BA/%E5%A4%A7%E6%98%8E/%E6%9C%88%E5%9F%8E%E4%B9%A6%E5%A7%AC.png" alt="Ming · Книжница при луне"><br><sub>Ming · Книжница при луне</sub></td>
-<td width="50%"><img src="docs/%E4%B8%BB%E9%A2%98%E5%B1%95%E7%A4%BA/%E6%98%9F%E8%88%B0/%E9%9C%9C%E6%98%9F%E9%A2%86%E8%88%AA.png" alt="Starship Cockpit"><br><sub>Starship Cockpit</sub></td>
-</tr>
-<tr>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E5%A4%A7%E6%98%8E/%E9%80%9A%E7%94%A8%E8%AE%BE%E7%BD%AE.png" alt="Общие настройки Ming"><br><sub>Ming · Общие настройки</sub></td>
-<td width="50%"><img src="docs/%E5%8A%9F%E8%83%BD%E7%95%8C%E9%9D%A2/%E5%A4%A7%E6%98%8E/%E4%B8%BB%E9%A2%98%E7%9A%AE%E8%82%A4%E5%BA%93.png" alt="Галерея тем и оформления"><br><sub>Ming · Галерея тем и оформления</sub></td>
-</tr>
-<tr>
-<td colspan="2"><img src="docs/%E4%B8%BB%E9%A2%98%E5%B1%95%E7%A4%BA/%E7%BB%8F%E5%85%B8%E4%B8%BB%E9%A2%98/macos27.png" alt="macOS 27 · Liquid Ether"><br><sub>macOS 27 · Liquid Ether</sub></td>
-</tr>
-</table>
+
 
 <a id="harness-plugins"></a>
 
@@ -434,7 +399,7 @@ flowchart TD
 | **[Harness Plugins](docs/plugins/getting-started.md)** | Разработка и установка плагинов; см. также [архитектуру](docs/plugins/architecture.md), [SDK API](docs/plugins/api-reference.md) и [границу безопасности](docs/plugins/security.md) |
 | **[Community Release](docs/release/community-release.md)** | Как подписываются, проверяются и [обновляются](docs/release/update-strategy.md) сборки сообщества |
 | **[Устранение неполадок](docs/release/troubleshooting.md)** | Проблемы с контрольной суммой, предупреждениями безопасности, запуском и обновлением |
-| **[Указатель скриншотов](docs/README.md)** | Все интерфейсы и темы по категориям |
+| **[Указатель скриншотов](https://wangmiaozero.github.io/pi-harness-website/#gallery)** | Все интерфейсы и темы по категориям |
 | **[История изменений](CHANGELOG.md)** | Что изменилось в каждом выпуске |
 
 ## Разработка

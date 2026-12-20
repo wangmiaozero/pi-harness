@@ -10,11 +10,18 @@
 const invoke = (name: string) => `pi-harness:${name}` as const
 
 export const IPC_INVOKE = {
+  skyHost: invoke('skydive:host'),
+  // Only the isolated SkyDive panel sends BarCommand, including approvals and surface geometry.
+  skyBar: invoke('skydive:bar'),
+  skyVoice: invoke('skydive:voice'),
   agentSettingsAiGet: invoke('agent-settings:ai:get'),
   agentSettingsAiSet: invoke('agent-settings:ai:set'),
   agentSettingsInstructionsRead: invoke('agent-settings:instructions:read'),
   agentSettingsInstructionsSave: invoke('agent-settings:instructions:save'),
   agentSettingsMcpList: invoke('agent-settings:mcp:list'),
+  mcpImport: invoke('agent-settings:mcp:import'),
+  mcpProbe: invoke('agent-settings:mcp:probe'),
+  mcpCancel: invoke('agent-settings:mcp:cancel'),
   agentSettingsMcpSave: invoke('agent-settings:mcp:save'),
   agentSettingsMcpToggle: invoke('agent-settings:mcp:toggle'),
   agentSettingsMcpRemove: invoke('agent-settings:mcp:remove'),
@@ -466,6 +473,8 @@ export const IPC_INVOKE = {
 
 /** Main → renderer push events (one-way, via webContents.send). */
 export const IPC_EVENT = {
+  skyStatus: 'pi-harness:skydive:status',
+  skyPanel: 'pi-harness:skydive:panel',
   voiceEvent: 'pi-harness:voice:event',
   architectureSelected: 'architecture:selected',
   architectureControl: 'architecture:control-event',

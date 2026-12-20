@@ -3,10 +3,19 @@ import { createPinia, setActivePinia } from 'pinia'
 import { useSessionStore } from '@renderer/stores/sessions'
 import { defineComponent } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { askConfirm } from '@renderer/composables/useConfirmDialog'
 import { i18n } from '@renderer/i18n'
 import type { McpInventory, McpScanCandidate } from '@shared/agent-settings/schema'
 import McpSettings from './McpSettings.vue'
-const mocks = vi.hoisted(() => ({ list: vi.fn(), scan: vi.fn(), save: vi.fn(), toggle: vi.fn() }))
+vi.mock('@renderer/composables/useConfirmDialog', () => ({ askConfirm: vi.fn(async () => true) }))
+const mocks = vi.hoisted(() => ({
+  import: vi.fn(),
+  probe: vi.fn(),
+  list: vi.fn(),
+  scan: vi.fn(),
+  save: vi.fn(),
+  toggle: vi.fn()
+}))
 vi.mock('@renderer/composables/useApi', () => ({
   getApi: () => ({ agentSettings: { mcp: mocks } })
 }))
@@ -16,7 +25,7 @@ const Dialog = defineComponent({
 })
 const inventory: McpInventory = { path: '/fixture/mcp.json', revision: 'a'.repeat(64), entries: [] }
 const candidate: McpScanCandidate = {
-  key: 'fixture',
+  key: 'a'.repeat(24),
   source: 'Cursor',
   blocked: false,
   warnings: [],
@@ -71,7 +80,7 @@ describe('MCP scan import flow', () => {
     await button('Review import').trigger('click')
     expect(wrapper!.find('[data-testid="mcp-scan-results"]').exists()).toBe(false)
     const dialog = wrapper!.get('[role="dialog"]')
-    expect(dialog.attributes('aria-label')).toBe('Add MCP server')
+    expect(dialog.attributes('aria-label')).toBe('Custom MCP')
     expect((dialog.get('input[pattern]').element as HTMLInputElement).value).toBe('imported-server')
     await dialog.get('form').trigger('submit')
     await flushPromises()
@@ -196,5 +205,116 @@ describe('MCP scan import flow', () => {
     expect(button('Added').attributes('disabled')).toBeDefined()
     expect(wrapper!.text()).toContain('imported-server')
     expect(mocks.save).not.toHaveBeenCalled()
+  })
+})
+
+describe('MCP custom editor', () => {
+  async function start() {
+    wrapper = mount(McpSettings, { global: { plugins: [i18n], stubs: { Dialog } } })
+    await flushPromises()
+    await button('Custom MCP').trigger('click')
+    await button('JSON').trigger('click')
+    return wrapper.get('[data-testid="mcp-json"]')
+  }
+  it('previews one server, converts both ways and saves imported entries disabled', async () => {
+    mocks.import.mockResolvedValue(inventory)
+    const input = await start()
+    await input.setValue('{"servers":{"demo":{"url":"http://localhost:8080/mcp","enabled":true}}}')
+    await button('Validate and preview').trigger('click')
+    await button('Visual editor').trigger('click')
+    expect((wrapper!.get('input[type=url]').element as HTMLInputElement).value).toBe(
+      'http://localhost:8080/mcp'
+    )
+    await wrapper!.get('input[type=url]').setValue('https://example.com/api')
+    await button('JSON').trigger('click')
+    expect(
+      (wrapper!.get('[data-testid="mcp-json"]').element as HTMLTextAreaElement).value
+    ).toContain('https://example.com/api')
+    await wrapper!.get('form').trigger('submit')
+    await flushPromises()
+    expect(mocks.import).toHaveBeenCalledWith({
+      revision: inventory.revision,
+      entries: [
+        {
+          replace: false,
+          server: expect.objectContaining({ id: 'demo', type: 'http', enabled: false })
+        }
+      ]
+    })
+    expect(mocks.probe).not.toHaveBeenCalled()
+  })
+  it('keeps invalid JSON, duplicate ids and unsupported fields out of IPC', async () => {
+    const input = await start()
+    for (const json of [
+      '{',
+      '{"a":{"command":"a","command":"b"}}',
+      '{"mcpServers":{"demo":{"command":"a","shell":true}}}'
+    ]) {
+      await input.setValue(json)
+      await button('Validate and preview').trigger('click')
+      expect(wrapper!.find('[role=alert]').exists()).toBe(true)
+    }
+    expect(wrapper!.text()).toContain('shell')
+    expect(mocks.import).not.toHaveBeenCalled()
+    expect(mocks.save).not.toHaveBeenCalled()
+  })
+  it('requires an explicit replacement and leaves the preview intact on cancellation', async () => {
+    mocks.list.mockResolvedValue({
+      ...inventory,
+      entries: [
+        { ...candidate.template, id: 'demo', source: 'custom', description: '', headers: {} }
+      ]
+    })
+    mocks.import.mockResolvedValue(inventory)
+    const input = await start()
+    await input.setValue('{"mcpServers":{"demo":{"command":"replacement"}}}')
+    await button('Validate and preview').trigger('click')
+    await wrapper!.get('[data-testid="mcp-preview"] label input[type="checkbox"]').setValue(true)
+    vi.mocked(askConfirm).mockResolvedValueOnce(false)
+    await wrapper!.get('form').trigger('submit')
+    await flushPromises()
+    expect(askConfirm).toHaveBeenCalledWith(
+      expect.objectContaining({ description: expect.stringContaining('demo') })
+    )
+    expect(mocks.import).not.toHaveBeenCalled()
+    await wrapper!.get('form').trigger('submit')
+    await flushPromises()
+    expect(mocks.import).toHaveBeenCalledWith({
+      revision: inventory.revision,
+      entries: [{ replace: true, server: expect.objectContaining({ id: 'demo', enabled: false }) }]
+    })
+  })
+  it('skips existing names by default, permits a rename and filters by recorded source', async () => {
+    mocks.list.mockResolvedValue({
+      ...inventory,
+      entries: [
+        { ...candidate.template, id: 'memory', source: 'custom', description: '', headers: {} }
+      ]
+    })
+    mocks.import.mockResolvedValue(inventory)
+    const input = await start()
+    await input.setValue('{"mcp":{"memory":{"command":"fixture"},"another":{"command":"second"}}}')
+    await button('Validate and preview').trigger('click')
+    const box = wrapper!.get('input[aria-label="memory"]')
+    expect((box.element as HTMLInputElement).checked).toBe(false)
+    await box.setValue(true)
+    await wrapper!.get('form').trigger('submit')
+    expect(mocks.import).not.toHaveBeenCalled()
+    await wrapper!.get('[data-testid="mcp-preview"] input[aria-label="Name"]').setValue('renamed')
+    await wrapper!.get('input[aria-label="another"]').setValue(false)
+    await wrapper!.get('form').trigger('submit')
+    await flushPromises()
+    expect(mocks.import).toHaveBeenCalledWith(
+      expect.objectContaining({
+        entries: [{ replace: false, server: expect.objectContaining({ id: 'renamed' }) }]
+      })
+    )
+    await button('Reload').trigger('click')
+    await flushPromises()
+    const filter = wrapper!.get('[data-testid="mcp-source"]')
+    await filter.setValue('official')
+    expect(wrapper!.find('[data-testid="mcp-server-memory"]').exists()).toBe(false)
+    await filter.setValue('custom')
+    expect(wrapper!.find('[data-testid="mcp-server-memory"]').exists()).toBe(true)
   })
 })

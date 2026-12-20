@@ -29,6 +29,12 @@ const open = ref(false)
 const previewSrc = ref<string | null>(null)
 const previewOpen = ref(false)
 const kind = computed(() => toolActivityKind(props.block.toolName))
+const cancelled = computed(() => {
+  const details = props.result?.details
+  return (
+    !!details && typeof details === 'object' && 'cancelled' in details && details.cancelled === true
+  )
+})
 const outcome = computed(() => toolOutcome(props.block, props.result))
 const status = computed(() => {
   if (outcome.value === 'no-match') return t('workspace.activity.noMatches')
@@ -94,6 +100,7 @@ function onToggle(event: Event) {
   <details
     class="tool-call-hud activity-details"
     :data-outcome="outcome"
+    :data-cancelled="cancelled || undefined"
     :open="open"
     @toggle="onToggle"
   >

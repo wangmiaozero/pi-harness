@@ -20,12 +20,15 @@ import {
 import type { FileAccessService } from '../files/file-access-service'
 import type { AgentPreferencesService } from './preferences-service'
 import { ConfigError } from '../services/errors'
+import { normalizeMcp } from '@shared/agent-settings/mcp-json'
+import { safeArgs } from './mcp-config'
 import { redactSecretText } from '../services/logger'
 
 const record = (v: unknown): Record<string, any> =>
   v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, any>) : {}
 const digest = (v: string) => createHash('sha256').update(v).digest('hex').slice(0, 24)
 export class McpDiscoveryService {
+  private scanKeys = new Set<string>()
   private registry = new Map<string, { entry: McpCatalogEntry; at: number }>()
   constructor(
     private preferences: AgentPreferencesService,
@@ -122,7 +125,11 @@ export class McpDiscoveryService {
         report.status = (e as NodeJS.ErrnoException).code === 'ENOENT' ? 'missing' : 'error'
       }
     }
+    this.scanKeys = new Set(result.candidates.map((e) => e.key))
     return result
+  }
+  isScanned(key: string) {
+    return this.scanKeys.has(key)
   }
   private candidate(
     source: string,
@@ -155,30 +162,44 @@ export class McpDiscoveryService {
       )
     const id =
       name
-        .replace(/[^a-zA-Z0-9_.-]/g, '-')
+        .replace(/[^a-zA-Z0-9_-]/g, '-')
         .replace(/^[^a-zA-Z0-9]+/, '')
         .slice(0, 100) || `server-${digest(key)}`
     if (!resourceId.safeParse(id).success) return null
+    try {
+      const template = normalizeMcp(id, value)
+      const strings = [template.command, template.url, template.description, template.cwd].filter(
+        Boolean
+      )
+      if (
+        !template.auth &&
+        !template.oauth &&
+        strings.every((v) => safe(v!) === v) &&
+        JSON.stringify(safeArgs(template.args)) === JSON.stringify(template.args ?? [])
+      ) {
+        return {
+          key: digest(key),
+          source,
+          template: { ...template, enabled: false },
+          blocked: false,
+          warnings: []
+        }
+      }
+    } catch {
+      blocked = true
+      warnings.push('unsupported')
+    }
+    if (raw.type && !['local', 'remote', 'stdio', 'http', 'streamable-http'].includes(raw.type))
+      return null
     const url = typeof raw.url === 'string' ? raw.url : ''
     const command = Array.isArray(raw.command) ? raw.command[0] : raw.command
     const rawArgs = Array.isArray(raw.command) ? raw.command.slice(1) : (raw.args ?? [])
-    let secretNext = false
-    const args = Array.isArray(rawArgs)
-      ? rawArgs.map((arg) => {
-          if (typeof arg !== 'string') {
-            blocked = true
-            return ''
-          }
-          const isSecret = secretNext
-          secretNext = /^--?(?:api[-_]?key|token|password|secret|authorization)$/i.test(arg)
-          if (isSecret) {
-            blocked = true
-            warnings.push('credentials')
-            return '[redacted]'
-          }
-          return safe(arg)
-        })
-      : []
+    const args = safeArgs(rawArgs).map((v, index) => {
+      if (v === rawArgs[index]) return v
+      blocked = true
+      warnings.push('credentials')
+      return '[redacted]'
+    })
     if (raw.oauth || raw.auth || raw.bearer_token_env_var) {
       blocked = true
       warnings.push('authorization')
@@ -207,7 +228,7 @@ export class McpDiscoveryService {
       exposure: 'codemode' as const,
       description: typeof raw.description === 'string' ? safe(raw.description).slice(0, 2000) : '',
       ...(url
-        ? { url: endpoint, headers: map(raw.headers ?? raw.http_headers) }
+        ? { url: safe(endpoint), headers: map(raw.headers ?? raw.http_headers) }
         : {
             command: typeof command === 'string' ? safe(command) : '',
             args,
@@ -361,7 +382,8 @@ export class McpDiscoveryService {
         ...template,
         ...(input.root ? { root: input.root } : {}),
         revision: input.revision
-      })
+      }),
+      MCP_CATALOG.includes(entry) ? 'official' : 'market'
     )
   }
 }

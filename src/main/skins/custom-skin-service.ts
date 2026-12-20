@@ -30,7 +30,7 @@ const STARTER_MANIFEST: CustomSkinManifest = {
   description: '由 Codex 或 Pi 按 Pi-Harness 声明式皮肤规范生成。',
   author: '',
   appearance: 'dark',
-  assets: {},
+  assets: { preview: 'assets/preview.webp' },
   tokens: {
     window: '#111318',
     titlebar: '#171a21',
@@ -78,7 +78,7 @@ const STARTER_README = `# Pi-Harness 自定义皮肤项目
 3. 生成以下资源：
    - assets/wallpaper.webp：16:9 应用壁纸，需保证半透明面板上的文字仍清晰可读。
    - assets/portrait.webp：透明背景竖版角色图，四周保留安全边距；不需要角色时可以省略。
-   - assets/preview.webp：16:10 主题卡片预览图，必须准确反映最终皮肤效果。
+   - assets/preview.webp：必填，使用应用该皮肤后的完整工作区截图，建议 16:10，保留侧栏、会话和输入框。
 4. 根据图片同步完善 pi-harness-skin.json：设置唯一的 kebab-case id、名称、版本、明暗模式、资源相对路径和完整颜色令牌。
 5. 图片只能使用 PNG、JPEG 或 WebP，单个文件不得超过 12 MiB；禁止外部链接、SVG、CSS、JavaScript、HTML、字体和可执行文件。
 6. 完成后按 skin.schema.json 校验清单，检查全部资源存在且路径正确，并输出最终文件清单与校验结果。
@@ -99,7 +99,7 @@ const STARTER_SCHEMA = {
   title: 'Pi-Harness Declarative Skin',
   type: 'object',
   additionalProperties: false,
-  required: ['schemaVersion', 'id', 'name', 'version', 'appearance', 'tokens'],
+  required: ['schemaVersion', 'id', 'name', 'version', 'appearance', 'assets', 'tokens'],
   properties: {
     $schema: { type: 'string' },
     schemaVersion: { const: 1 },
@@ -116,6 +116,7 @@ const STARTER_SCHEMA = {
     appearance: { enum: ['dark', 'light'] },
     assets: {
       type: 'object',
+      required: ['preview'],
       additionalProperties: false,
       properties: {
         preview: { $ref: '#/$defs/asset' },
@@ -175,6 +176,7 @@ const STARTER_AGENTS = `# Pi-Harness skin agent instructions
 - Assets must be local PNG, JPEG, or WebP files under \`assets/\`.
 - Do not add JavaScript, CSS, SVG, remote URLs, executable files, or embedded HTML.
 - Keep each image below 12 MiB. Prefer WebP for wallpapers and PNG/WebP for transparent portraits.
+- Include a full workspace screenshot in assets/preview.webp and declare assets.preview.
 - Wallpaper should remain readable behind translucent application panels.
 - Portrait art should have transparent background and generous safe margins.
 - Finish by validating every referenced asset path and summarizing manifest/token changes.
@@ -188,7 +190,7 @@ const STARTER_BRIEF = `# 皮肤设计需求
 
 - 16:9 壁纸：\`assets/wallpaper.webp\`
 - 竖版透明角色图：\`assets/portrait.webp\`
-- 16:10 皮肤预览图：\`assets/preview.webp\`
+- 完整工作区截图（必填，建议 16:10）：\`assets/preview.webp\`
 - 与图片一致且对比度合格的颜色令牌
 
 设计主题：在这里写你的风格、人物、配色、时代与氛围要求。
@@ -236,14 +238,14 @@ export class CustomSkinService {
 
     await fs.mkdir(staging, { recursive: true })
     try {
-      const normalized: CustomSkinManifest = { ...manifest, assets: {} }
-      for (const [role, relativePath] of Object.entries(manifest.assets ?? {})) {
+      const normalized: CustomSkinManifest = { ...manifest, assets: { ...manifest.assets } }
+      for (const [role, relativePath] of Object.entries(manifest.assets)) {
         if (!relativePath) continue
         const sourceAsset = await this.resolveAsset(source, relativePath)
         const extension = path.extname(sourceAsset).toLowerCase()
         const installedName = `${role}${extension}`
         await fs.copyFile(sourceAsset, path.join(staging, installedName))
-        normalized.assets![role as keyof NonNullable<CustomSkinManifest['assets']>] = installedName
+        normalized.assets[role as keyof CustomSkinManifest['assets']] = installedName
       }
       await atomicWriteJson(path.join(staging, MANIFEST_FILE), normalized)
       await fs.mkdir(this.installRoot, { recursive: true })
@@ -301,9 +303,9 @@ export class CustomSkinService {
       author: manifest.author || null,
       appearance: manifest.appearance,
       tokens: manifest.tokens,
-      previewDataUrl: await this.readAssetDataUrl(root, manifest.assets?.preview),
-      wallpaperDataUrl: await this.readAssetDataUrl(root, manifest.assets?.wallpaper),
-      portraitDataUrl: await this.readAssetDataUrl(root, manifest.assets?.portrait)
+      previewDataUrl: await this.readAssetDataUrl(root, manifest.assets.preview),
+      wallpaperDataUrl: await this.readAssetDataUrl(root, manifest.assets.wallpaper),
+      portraitDataUrl: await this.readAssetDataUrl(root, manifest.assets.portrait)
     }
   }
 

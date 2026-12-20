@@ -1,4 +1,6 @@
+export type { BarAPI as SkyBarAPI, BarCommand as SkyBarCommand } from '../skydive'
 import type { ScenePreferences } from '../market/theme-scene'
+export type { McpImport, McpProbe, McpProbeResult } from '../agent-settings/schema'
 import type { AgentSettingsAPI } from '../agent-settings/schema'
 import type {
   GiftCollectible,
@@ -1011,6 +1013,7 @@ export interface AgentPermissionDecision {
 }
 
 export interface PiSwitchAPI {
+  skydive: import('../skydive').SkyAPI
   celebrationGift: {
     get(occasion: GiftOccasion): Promise<GiftCollectible | null>
     generate(input: GenerateGiftInput): Promise<GiftGreeting | null>
