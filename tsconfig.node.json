@@ -29,6 +29,7 @@
     "src/main/**/*",
     "src/preload/**/*",
     "src/shared/**/*",
+    "scripts/ci/**/*.ts",
     "electron.vite.config.ts",
     "packages/harness-plugin-sdk/**/*.ts",
     "packages/harness-plugin-sdk/**/*.mts"

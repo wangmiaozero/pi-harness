@@ -43,6 +43,14 @@
 - 修复失败先验证原用例和共享夹具涉及的场景。打包问题先定位平台和步骤，仅在需要新产物时重打对应平台的包。
 - 报告实际宿主、后端、结果与限制。模拟平台和轮询只证明执行过的路径。没跑写“未运行”，缺少平台证据写“未验证”。
 
+### GitHub Actions 失败重测
+
+- 保留[全量 CI](.github/workflows/ci.yml) 现有的分支推送、PR 触发条件和路径过滤。手动重测独立运行，不取消或缩减自动 CI。
+- 用户要求在 GitHub Actions 只重跑失败的 Electron 用例时，使用 [Rerun failed Electron tests](.github/workflows/rerun-failed.yml) → **Run workflow**，选择包含修复的分支。工作流用所选分支当前提交重新构建，只运行原先失败的 Linux SDK 用例。GitHub 的 **Re-run failed jobs** 会在原提交上重跑整个失败作业，无法验证新提交。
+- 用户指定了失败运行时，`run_id` 填运行链接中 `/runs/` 后的数字，勿填 `/job/` 后的作业 ID。留空时自动选择本仓库同分支最近一次已结束且失败的推送或手动 CI。仅授权提交或推送时，不额外触发手动重测。
+- 从 `source-quality` 产物读取失败清单，旧产物可按错误报告中的完整用例名精确匹配。产物不可用、没有失败用例或匹配不完整时停止并说明原因，禁止自动改跑全量。跳过的用例不计为通过。触发后按下文规定禁止监控 CI/CD。
+- **定向通过不能替代发布前的全量验证。** [发布工作流](.github/workflows/release.yml) 必须继续调用全量 CI，保留原生平台、安装包和升级检查。
+
 ## 提交与公开内容
 
 - 维护者提交的 author 和 committer 只能是 `wangmiao <tuziling84@gmail.com>`。保留外部贡献者的原提交与署名。禁止在提交身份、`Co-authored-by`、`Made-with` 等尾注、README 贡献者、LICENSE、包作者或版权中加入 AI 署名。
@@ -54,6 +62,6 @@
 1. **准备候选**。核对远端 `main`、最新公开版本、同名标签及 Release。解决仍影响候选的已知失败。同步 `package.json` 和 `CHANGELOG.md`，用 `## X.Y.Z — YYYY-MM-DD`，只建有内容的 `### Added` 或 `### Fixed`。
 2. **验证并提交**。备好当前平台的 Node、Pi 夹具，启用 `PI_HARNESS_REQUIRE_RUNTIME_TESTS=1`。依次通过类型检查、lint、全量单测、编译、相关 Electron E2E 和 `pnpm security:node --source-only --online --audit --release`。E2E 按上文复用有效结果，只补测缺口。安全检查须退出码 0 且 `overall`、`dependencyAudit.status` 均为 `PASS`。核对提交与验证内容一致。只授权本地提交时，报告完整 SHA 后停止，不打标签。
 3. **推送候选**。获准后只推 `main`，不带标签。报告版本、完整 SHA 和验证结果，结束本轮。候选有改动须重新确认新 SHA。
-4. **发布标签**。用户确认该 SHA 必需 CI 全绿并要求发布后，核对提交在远端 `main` 历史中、提交内版本与变更记录匹配且无同名标签或 Release。为该 SHA 创建 `vX.Y.Z` 注释标签，单独推送。报告标签和 SHA 后结束。
+4. **发布标签**。用户确认该 SHA 的全量 CI 中所有必需检查均已通过并要求发布后，核对提交在远端 `main` 历史中、提交内版本与变更记录匹配且无同名标签或 Release。为该 SHA 创建 `vX.Y.Z` 注释标签，单独推送。报告标签和 SHA 后结束。
 
 **禁止监控 CI/CD**。不轮询、不用 `gh run watch`、不后台等待或定时检查。仅在用户提供失败信息或明确要求查看某次运行时，检查对应作业。禁止分支与标签同推，禁止移动、删除或覆盖已推标签和已公开 Release。标签推送后发布失败，修复后使用下一补丁版本。
