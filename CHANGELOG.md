@@ -2,6 +2,21 @@
 
 Release notes describe user-visible additions and fixes.
 
+## 2.5.1 — 2026-12-20
+
+### Added
+
+#### MCP servers
+
+- Configure custom MCP servers with guided JSON editing, validation and connection checks.
+- Review discovered MCP tools and server details before saving a configuration.
+
+### Fixed
+
+#### Documentation
+
+- Refresh the localized READMEs with the current workspace screenshot and updated documentation media.
+
 ## 2.5.0 — 2026-12-20
 
 Pi-Harness for macOS now requires Apple silicon. If your current version cannot verify the update, download the installer from [GitHub Releases](https://github.com/wangmiaozero/pi-harness/releases), verify it and install it manually.
