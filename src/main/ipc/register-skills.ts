@@ -1,10 +1,13 @@
 import { z } from 'zod'
 import { IPC_INVOKE } from '@shared/ipc/channels'
 import {
+  builtinSkillMutationTargetSchema,
   optionalProjectRootSchema,
   pathSegmentSchema,
   piPackageRegistryDetailSchema,
   piPackageRegistrySearchSchema,
+  piPackageTargetSchema,
+  piPackageTargetsSchema,
   skillFormSchema,
   skillImportSchema
 } from '@shared/schemas/domain'
@@ -15,8 +18,8 @@ import { registerValidatedIpc } from './validated-ipc'
 
 /**
  * Validate the first positional argument and attach the zod issues to the
- * thrown ValidationError's details. Kept local (not exported): the
- * broadcast-channel half of this registrar reuses it in this same file.
+ * thrown ValidationError's details. Kept local (not exported): it would be a
+ * natural shared helper once both domain registrars land upstream.
  */
 function withIssues<T>(schema: z.ZodType<T>, message: string) {
   return (input: unknown): T => {
@@ -27,9 +30,9 @@ function withIssues<T>(schema: z.ZodType<T>, message: string) {
 }
 
 /**
- * Registers the skills/packages IPC channels that never broadcast
- * configChanged; the mutating channels still register inline in register.ts
- * until they move here with their onConfigChanged callback.
+ * Registers all 27 skills/packages IPC channels. The 13 mutating channels
+ * call onConfigChanged once after the underlying service promise resolves;
+ * validation failures and service rejections never reach it.
  */
 export function registerSkillsIpc(
   ipc: IpcHandleRegistrar,
@@ -49,8 +52,29 @@ export function registerSkillsIpc(
     | 'import'
     | 'validate'
     | 'delete'
-  >
+    | 'installBuiltinSkills'
+    | 'updateBuiltinSkills'
+    | 'uninstallBuiltinSkills'
+    | 'installPackages'
+    | 'updatePackage'
+    | 'updateAllPackages'
+    | 'repairPackage'
+    | 'registerPackage'
+    | 'removePackages'
+    | 'removePackage'
+    | 'deleteOrphanPackage'
+    | 'cleanupThirdParty'
+    | 'repairPermissions'
+  >,
+  onConfigChanged: () => void
 ): void {
+  // Mutating channels broadcast once after the service promise resolves;
+  // validation failures and service rejections never reach the callback.
+  const notifyMutation = <T>(operation: () => Promise<T>): Promise<T> =>
+    operation().then((result) => {
+      onConfigChanged()
+      return result
+    })
   // projectRoot channels: invalid input throws ValidationError('Invalid project root') without details.issues.
   registerValidatedIpc(
     ipc,
@@ -167,5 +191,98 @@ export function registerSkillsIpc(
       }
       return skills.validate(r.data)
     }
+  )
+  // Mutating broadcast channels: same validation contracts as above, plus one
+  // onConfigChanged per successful service call.
+  registerValidatedIpc(
+    ipc,
+    wrap,
+    IPC_INVOKE.packagesUpdateAll,
+    [{ schema: optionalProjectRootSchema, message: 'Invalid project root' }],
+    (_event, projectRoot) => notifyMutation(() => skills.updateAllPackages(projectRoot))
+  )
+  registerValidatedIpc(
+    ipc,
+    wrap,
+    IPC_INVOKE.skillsCleanupThirdParty,
+    [{ schema: optionalProjectRootSchema, message: 'Invalid project root' }],
+    (_event, projectRoot) => notifyMutation(() => skills.cleanupThirdParty(projectRoot))
+  )
+  registerValidatedIpc(
+    ipc,
+    wrap,
+    IPC_INVOKE.skillsRepairPermissions,
+    [{ schema: optionalProjectRootSchema, message: 'Invalid project root' }],
+    (_event, projectRoot) => notifyMutation(() => skills.repairPermissions(projectRoot))
+  )
+  registerValidatedIpc(
+    ipc,
+    wrap,
+    IPC_INVOKE.skillsInstallBuiltin,
+    [{ preprocess: withIssues(builtinSkillMutationTargetSchema, 'Invalid built-in Skill target') }],
+    (_event, target) => notifyMutation(() => skills.installBuiltinSkills(target))
+  )
+  registerValidatedIpc(
+    ipc,
+    wrap,
+    IPC_INVOKE.skillsUpdateBuiltin,
+    [{ preprocess: withIssues(builtinSkillMutationTargetSchema, 'Invalid built-in Skill target') }],
+    (_event, target) => notifyMutation(() => skills.updateBuiltinSkills(target))
+  )
+  registerValidatedIpc(
+    ipc,
+    wrap,
+    IPC_INVOKE.skillsUninstallBuiltin,
+    [{ preprocess: withIssues(builtinSkillMutationTargetSchema, 'Invalid built-in Skill target') }],
+    (_event, target) => notifyMutation(() => skills.uninstallBuiltinSkills(target))
+  )
+  registerValidatedIpc(
+    ipc,
+    wrap,
+    IPC_INVOKE.skillsInstallPackages,
+    [{ preprocess: withIssues(piPackageTargetsSchema, 'Invalid package targets') }],
+    (_event, targets) => notifyMutation(() => skills.installPackages(targets))
+  )
+  registerValidatedIpc(
+    ipc,
+    wrap,
+    IPC_INVOKE.skillsRemovePackages,
+    [{ preprocess: withIssues(piPackageTargetsSchema, 'Invalid package targets') }],
+    (_event, targets) => notifyMutation(() => skills.removePackages(targets))
+  )
+  registerValidatedIpc(
+    ipc,
+    wrap,
+    IPC_INVOKE.packagesUpdate,
+    [{ preprocess: withIssues(piPackageTargetSchema, 'Invalid package target') }],
+    (_event, target) => notifyMutation(() => skills.updatePackage(target))
+  )
+  registerValidatedIpc(
+    ipc,
+    wrap,
+    IPC_INVOKE.skillsRepairPackage,
+    [{ preprocess: withIssues(piPackageTargetSchema, 'Invalid package target') }],
+    (_event, target) => notifyMutation(() => skills.repairPackage(target))
+  )
+  registerValidatedIpc(
+    ipc,
+    wrap,
+    IPC_INVOKE.skillsRegisterPackage,
+    [{ preprocess: withIssues(piPackageTargetSchema, 'Invalid package target') }],
+    (_event, target) => notifyMutation(() => skills.registerPackage(target))
+  )
+  registerValidatedIpc(
+    ipc,
+    wrap,
+    IPC_INVOKE.skillsRemovePackage,
+    [{ preprocess: withIssues(piPackageTargetSchema, 'Invalid package target') }],
+    (_event, target) => notifyMutation(() => skills.removePackage(target))
+  )
+  registerValidatedIpc(
+    ipc,
+    wrap,
+    IPC_INVOKE.skillsDeleteOrphanPackage,
+    [{ preprocess: withIssues(piPackageTargetSchema, 'Invalid package target') }],
+    (_event, target) => notifyMutation(() => skills.deleteOrphanPackage(target))
   )
 }

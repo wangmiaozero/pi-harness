@@ -63,13 +63,7 @@ import type { DiagnosticsService } from '../services/diagnostics-service'
 import { piProcess } from '../process/pi-process'
 import { logFilePath } from '../services/app-paths'
 import { readTextFile } from '../services/storage'
-import {
-  builtinSkillMutationTargetSchema,
-  optionalProjectRootSchema,
-  piPackageTargetSchema,
-  piPackageTargetsSchema,
-  providerModelDiscoverySchema
-} from '@shared/schemas/domain'
+import { providerModelDiscoverySchema } from '@shared/schemas/domain'
 import { SecurityError, ValidationError } from '../services/errors'
 import {
   cancelUpdate,
@@ -633,88 +627,7 @@ export function registerIpc(services: Services): void {
   )
 
   // ---- skills ----
-  registerSkillsIpc(ipcMain, wrap, skills)
-  const parseProjectRoot = (input: unknown): string | null | undefined => {
-    const parsed = optionalProjectRootSchema.safeParse(input)
-    if (!parsed.success) throw new ValidationError('Invalid project root')
-    return parsed.data
-  }
-  const parsePackageTarget = (input: unknown) => {
-    const parsed = piPackageTargetSchema.safeParse(input)
-    if (!parsed.success) {
-      throw new ValidationError('Invalid package target', { issues: parsed.error.issues })
-    }
-    return parsed.data
-  }
-  const notifyPackageMutation = <T>(operation: () => Promise<T>): Promise<T> =>
-    operation().then((result) => {
-      broadcastConfigChanged(services.getMainWindow())
-      return result
-    })
-  const parseBuiltinSkillTarget = (input: unknown) => {
-    const parsed = builtinSkillMutationTargetSchema.safeParse(input)
-    if (!parsed.success) {
-      throw new ValidationError('Invalid built-in Skill target', { issues: parsed.error.issues })
-    }
-    return parsed.data
-  }
-  ipcMain.handle(IPC_INVOKE.skillsInstallBuiltin, (_e, target: unknown) =>
-    wrap(() =>
-      notifyPackageMutation(() => skills.installBuiltinSkills(parseBuiltinSkillTarget(target)))
-    )
-  )
-  ipcMain.handle(IPC_INVOKE.skillsUpdateBuiltin, (_e, target: unknown) =>
-    wrap(() =>
-      notifyPackageMutation(() => skills.updateBuiltinSkills(parseBuiltinSkillTarget(target)))
-    )
-  )
-  ipcMain.handle(IPC_INVOKE.skillsUninstallBuiltin, (_e, target: unknown) =>
-    wrap(() =>
-      notifyPackageMutation(() => skills.uninstallBuiltinSkills(parseBuiltinSkillTarget(target)))
-    )
-  )
-  ipcMain.handle(IPC_INVOKE.skillsInstallPackages, (_e, targets: unknown) =>
-    wrap(() => {
-      const parsed = piPackageTargetsSchema.safeParse(targets)
-      if (!parsed.success) {
-        throw new ValidationError('Invalid package targets', { issues: parsed.error.issues })
-      }
-      return notifyPackageMutation(() => skills.installPackages(parsed.data))
-    })
-  )
-  ipcMain.handle(IPC_INVOKE.packagesUpdate, (_e, target: unknown) =>
-    wrap(() => notifyPackageMutation(() => skills.updatePackage(parsePackageTarget(target))))
-  )
-  ipcMain.handle(IPC_INVOKE.packagesUpdateAll, (_e, projectRoot: unknown) =>
-    wrap(() => notifyPackageMutation(() => skills.updateAllPackages(parseProjectRoot(projectRoot))))
-  )
-  ipcMain.handle(IPC_INVOKE.skillsRepairPackage, (_e, target: unknown) =>
-    wrap(() => notifyPackageMutation(() => skills.repairPackage(parsePackageTarget(target))))
-  )
-  ipcMain.handle(IPC_INVOKE.skillsRegisterPackage, (_e, target: unknown) =>
-    wrap(() => notifyPackageMutation(() => skills.registerPackage(parsePackageTarget(target))))
-  )
-  ipcMain.handle(IPC_INVOKE.skillsRemovePackages, (_e, targets: unknown) =>
-    wrap(() => {
-      const parsed = piPackageTargetsSchema.safeParse(targets)
-      if (!parsed.success) {
-        throw new ValidationError('Invalid package targets', { issues: parsed.error.issues })
-      }
-      return notifyPackageMutation(() => skills.removePackages(parsed.data))
-    })
-  )
-  ipcMain.handle(IPC_INVOKE.skillsRemovePackage, (_e, target: unknown) =>
-    wrap(() => notifyPackageMutation(() => skills.removePackage(parsePackageTarget(target))))
-  )
-  ipcMain.handle(IPC_INVOKE.skillsDeleteOrphanPackage, (_e, target: unknown) =>
-    wrap(() => notifyPackageMutation(() => skills.deleteOrphanPackage(parsePackageTarget(target))))
-  )
-  ipcMain.handle(IPC_INVOKE.skillsCleanupThirdParty, (_e, projectRoot: unknown) =>
-    wrap(() => notifyPackageMutation(() => skills.cleanupThirdParty(parseProjectRoot(projectRoot))))
-  )
-  ipcMain.handle(IPC_INVOKE.skillsRepairPermissions, (_e, projectRoot: unknown) =>
-    wrap(() => notifyPackageMutation(() => skills.repairPermissions(parseProjectRoot(projectRoot))))
-  )
+  registerSkillsIpc(ipcMain, wrap, skills, () => broadcastConfigChanged(services.getMainWindow()))
 
   // ---- capabilities ----
   capabilities.onProgress((progress) => {
