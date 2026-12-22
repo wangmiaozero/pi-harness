@@ -2,6 +2,7 @@ import { registerImageRequests } from './register-image-requests'
 import { registerProviderConnection } from './register-provider-connection'
 import { registerProviderGatewaySwitch } from './register-provider-gateway-switch'
 import { registerModelPreferences } from './register-model-preferences'
+import { registerSkillsIpc } from './register-skills'
 import { normalizeSettingsForRead } from './settings-read'
 import { createVoiceHost } from '../agent-settings/voice-host'
 import { registerAgentSettingsIpc } from './register-agent-settings'
@@ -65,13 +66,9 @@ import { readTextFile } from '../services/storage'
 import {
   builtinSkillMutationTargetSchema,
   optionalProjectRootSchema,
-  piPackageRegistryDetailSchema,
-  piPackageRegistrySearchSchema,
   piPackageTargetSchema,
   piPackageTargetsSchema,
-  providerModelDiscoverySchema,
-  skillFormSchema,
-  skillImportSchema
+  providerModelDiscoverySchema
 } from '@shared/schemas/domain'
 import { SecurityError, ValidationError } from '../services/errors'
 import {
@@ -107,7 +104,7 @@ import {
   normalizeMacOS27Background,
   normalizeMacOS27BackgroundImage
 } from '@shared/constants/macos27-background'
-import { providerKeySchema, backupIdSchema, pathSegmentSchema } from '@shared/schemas/domain'
+import { providerKeySchema, backupIdSchema } from '@shared/schemas/domain'
 import {
   appSettingsPatchSchema,
   giftGreetingSchema,
@@ -636,6 +633,7 @@ export function registerIpc(services: Services): void {
   )
 
   // ---- skills ----
+  registerSkillsIpc(ipcMain, wrap, skills)
   const parseProjectRoot = (input: unknown): string | null | undefined => {
     const parsed = optionalProjectRootSchema.safeParse(input)
     if (!parsed.success) throw new ValidationError('Invalid project root')
@@ -653,16 +651,6 @@ export function registerIpc(services: Services): void {
       broadcastConfigChanged(services.getMainWindow())
       return result
     })
-
-  ipcMain.handle(IPC_INVOKE.skillsList, (_e, projectRoot: unknown) =>
-    wrap(() => skills.list(parseProjectRoot(projectRoot)))
-  )
-  ipcMain.handle(IPC_INVOKE.skillsPackages, (_e, projectRoot: unknown) =>
-    wrap(() => skills.listPackages(parseProjectRoot(projectRoot)))
-  )
-  ipcMain.handle(IPC_INVOKE.skillsMarket, (_e, projectRoot: unknown) =>
-    wrap(() => skills.listMarket(parseProjectRoot(projectRoot)))
-  )
   const parseBuiltinSkillTarget = (input: unknown) => {
     const parsed = builtinSkillMutationTargetSchema.safeParse(input)
     if (!parsed.success) {
@@ -694,31 +682,6 @@ export function registerIpc(services: Services): void {
       return notifyPackageMutation(() => skills.installPackages(parsed.data))
     })
   )
-  ipcMain.handle(IPC_INVOKE.packagesRegistrySearch, (_e, input: unknown) =>
-    wrap(() => {
-      const parsed = piPackageRegistrySearchSchema.safeParse(input)
-      if (!parsed.success) {
-        throw new ValidationError('Invalid package Registry search', {
-          issues: parsed.error.issues
-        })
-      }
-      return skills.searchRegistry(parsed.data)
-    })
-  )
-  ipcMain.handle(IPC_INVOKE.packagesRegistryDetail, (_e, input: unknown) =>
-    wrap(() => {
-      const parsed = piPackageRegistryDetailSchema.safeParse(input)
-      if (!parsed.success) {
-        throw new ValidationError('Invalid package Registry detail request', {
-          issues: parsed.error.issues
-        })
-      }
-      return skills.getRegistryPackageDetail(parsed.data.name, parsed.data.refresh)
-    })
-  )
-  ipcMain.handle(IPC_INVOKE.packagesCheckUpdates, (_e, projectRoot: unknown) =>
-    wrap(() => skills.checkPackageUpdates(parseProjectRoot(projectRoot)))
-  )
   ipcMain.handle(IPC_INVOKE.packagesUpdate, (_e, target: unknown) =>
     wrap(() => notifyPackageMutation(() => skills.updatePackage(parsePackageTarget(target))))
   )
@@ -746,56 +709,11 @@ export function registerIpc(services: Services): void {
   ipcMain.handle(IPC_INVOKE.skillsDeleteOrphanPackage, (_e, target: unknown) =>
     wrap(() => notifyPackageMutation(() => skills.deleteOrphanPackage(parsePackageTarget(target))))
   )
-  ipcMain.handle(IPC_INVOKE.skillsCleanupPlan, (_e, projectRoot: unknown) =>
-    wrap(() => skills.cleanupPlan(parseProjectRoot(projectRoot)))
-  )
   ipcMain.handle(IPC_INVOKE.skillsCleanupThirdParty, (_e, projectRoot: unknown) =>
     wrap(() => notifyPackageMutation(() => skills.cleanupThirdParty(parseProjectRoot(projectRoot))))
   )
   ipcMain.handle(IPC_INVOKE.skillsRepairPermissions, (_e, projectRoot: unknown) =>
     wrap(() => notifyPackageMutation(() => skills.repairPermissions(parseProjectRoot(projectRoot))))
-  )
-  ipcMain.handle(IPC_INVOKE.skillRead, (_e, input: unknown) =>
-    wrap(() => skills.read(parseInput(pathSegmentSchema, input, 'Invalid skill path')))
-  )
-  ipcMain.handle(IPC_INVOKE.skillCreate, (_e, form: unknown) =>
-    wrap(() => {
-      const r = skillFormSchema.safeParse(form)
-      if (!r.success) throw new ValidationError('Invalid skill form', { issues: r.error.issues })
-      return skills.create(r.data)
-    })
-  )
-  ipcMain.handle(IPC_INVOKE.skillUpdate, (_e, form: unknown) =>
-    wrap(() => {
-      const r = skillFormSchema.safeParse(form)
-      if (!r.success) throw new ValidationError('Invalid skill form', { issues: r.error.issues })
-      return skills.update(r.data)
-    })
-  )
-  ipcMain.handle(IPC_INVOKE.skillImport, (_e, input: unknown) =>
-    wrap(() => {
-      const r = skillImportSchema.safeParse(input)
-      if (!r.success) throw new ValidationError('Invalid import input', { issues: r.error.issues })
-      return skills.import(r.data)
-    })
-  )
-  ipcMain.handle(IPC_INVOKE.skillValidate, (_e, form: unknown) =>
-    wrap(async () => {
-      const r = skillFormSchema.safeParse(form)
-      if (!r.success) {
-        return {
-          valid: false,
-          issues: r.error.issues.map((i) => ({ level: 'error' as const, message: i.message }))
-        }
-      }
-      return skills.validate(r.data)
-    })
-  )
-  ipcMain.handle(IPC_INVOKE.skillDelete, (_e, input: unknown) =>
-    wrap(() => skills.delete(parseInput(pathSegmentSchema, input, 'Invalid skill path')))
-  )
-  ipcMain.handle(IPC_INVOKE.skillsRefresh, (_e, projectRoot: unknown) =>
-    wrap(() => skills.list(parseProjectRoot(projectRoot)))
   )
 
   // ---- capabilities ----
