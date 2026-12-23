@@ -2,21 +2,16 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import type { RuntimeProvider } from './active'
 import type { ResolvedRuntime } from '@shared/runtime/schema'
+import type { LoadedMcpConfig } from '@earendil-works/pi-coding-agent'
 import { assessNodeSecurity } from '@shared/runtime/node-security-policy.mjs'
 import { EnvironmentError } from '../services/errors'
 import { inspectMcpCompatibility } from './mcp-compatibility'
 
-function record(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {}
-}
-async function servers(file: string): Promise<Record<string, unknown>> {
+async function assertConfigReadable(file: string): Promise<void> {
   try {
-    return record(record(JSON.parse(await fs.readFile(file, 'utf8'))).mcpServers)
+    await fs.readFile(file, 'utf8')
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT' || error instanceof SyntaxError)
-      return {}
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return
     throw new EnvironmentError(
       'COMMAND_FAILED',
       'MCP configuration could not be checked before starting Node-dependent work'
@@ -41,23 +36,24 @@ export async function assertMcpNodeExecution(
   executionNode?: () => Promise<ResolvedRuntime>
 ): Promise<void> {
   const node = await provider.resolve('node')
-  const global = await servers(path.join(agentDir, 'mcp.json'))
-  const project = projectTrusted === false ? {} : await servers(path.join(cwd, '.pi/mcp.json'))
-  const merged = { ...global }
-  for (const [id, raw] of Object.entries(project)) {
-    const entry = record(raw)
-    if (entry.command === undefined && entry.url === undefined && entry.type === undefined) {
-      if (
-        global[id] &&
-        Object.keys(entry).every((key) => ['enabled', 'exposure', 'toolExposure'].includes(key))
-      )
-        merged[id] = { ...record(global[id]), ...entry }
-    } else merged[id] = entry
+  await assertConfigReadable(path.join(agentDir, 'mcp.json'))
+  if (projectTrusted !== false) await assertConfigReadable(path.join(cwd, '.pi/mcp.json'))
+
+  // Pi 1.10.0 exposes the config types, but its read-only loader is not a package export.
+  const { loadMcpConfig } = (await import(
+    new URL('./extensions/mcp/config.js', import.meta.resolve('@earendil-works/pi-coding-agent'))
+      .href
+  )) as {
+    loadMcpConfig(options: {
+      agentDir: string
+      cwd: string
+      projectTrusted: boolean
+    }): LoadedMcpConfig
   }
   // RPC resolves project trust in the child. Check both possible configurations until then.
-  const candidates =
-    projectTrusted === undefined ? [global, merged] : [projectTrusted ? merged : global]
-  for (const candidate of candidates) {
+  for (const trusted of projectTrusted === undefined ? [false, true] : [projectTrusted]) {
+    const { servers } = loadMcpConfig({ agentDir, cwd, projectTrusted: trusted })
+    const candidate = Object.fromEntries(servers.map(({ name, config }) => [name, config]))
     const requirements = inspectMcpCompatibility({ mcpServers: candidate }, node, Infinity).filter(
       (entry) => ['node', 'npm', 'npx'].includes(entry.type) && entry.status !== 'external'
     )
