@@ -8,7 +8,7 @@ import { imageDownloadName } from './image-files'
 const props = defineProps<{ work: StudioImage }>()
 const emit = defineEmits<{ preview: []; edit: []; reference: []; remove: [] }>()
 const url = URL.createObjectURL(props.work.image)
-const filename = imageDownloadName(props.work.modelId, props.work.createdAt, props.work.image.type)
+const filename = imageDownloadName(props.work)
 onBeforeUnmount(() => URL.revokeObjectURL(url))
 </script>
 

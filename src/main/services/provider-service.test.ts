@@ -277,6 +277,71 @@ describe('ProviderService image models', () => {
     })
   })
 
+  it.each([undefined, 'image/webp', 'application/octet-stream', 'image/png', 'image/png; charset=binary'])(
+    'prefers the WebP bytes over the URL response header %s',
+    async (contentType) => {
+      const bytes = await fs.readFile(path.join(process.cwd(), 'e2e/fixtures/pet-frame.webp'))
+      const fetchMock = vi.fn()
+        .mockResolvedValueOnce(Response.json({ data: [{ url: 'https://images.example.test/image' }] }))
+        .mockResolvedValueOnce(new Response(bytes, {
+          headers: contentType ? { 'Content-Type': contentType } : {}
+        }))
+      vi.stubGlobal('fetch', fetchMock)
+      const result = await imageService().invokeImageModel({
+        providerKey: 'stepfun',
+        modelId: 'step-image-edit-2',
+        prompt: 'ink landscape'
+      })
+      expect(result).toMatchObject({ mimeType: 'image/webp', base64: bytes.toString('base64') })
+    }
+  )
+
+  it.each([
+    ['89504e470d0a1a0a', 'image/png'],
+    ['ffd8ffe0', 'image/jpeg'],
+    ['52494646080000005745425056503820', 'image/webp'],
+    ['474946383961', 'image/gif'],
+    ['00000018667479706d696631000000006d69663161766966', 'image/avif'],
+    ['000000146674797061766966000000006d696631', 'image/avif'],
+    ['0000000166747970000000000000001c61766973000000006d696631', 'image/avif']
+  ])('uses the same image signature for Base64 and URL (%s)', async (hex, mimeType) => {
+    const bytes = Buffer.from(hex, 'hex')
+    const base64 = bytes.toString('base64')
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(Response.json({ data: [{ b64_json: base64 }] }))
+      .mockResolvedValueOnce(Response.json({ data: [{ url: 'https://images.example.test/image' }] }))
+      .mockResolvedValueOnce(new Response(bytes, { headers: { 'Content-Type': 'image/png' } }))
+    vi.stubGlobal('fetch', fetchMock)
+    const service = imageService()
+    const input = { providerKey: 'stepfun', modelId: 'step-image-edit-2', prompt: 'ink landscape' }
+    await expect(service.invokeImageModel(input)).resolves.toMatchObject({ mimeType, base64 })
+    await expect(service.invokeImageModel(input)).resolves.toMatchObject({ mimeType, base64 })
+  })
+
+  it.each([
+    '00000014667479706d6966310000000068656963',
+    '00000014667479706d6966316176696668656963',
+    '00000014667479706d696631000000006865696361766966',
+    'ffd80041',
+    '524946460400000057454250',
+    '6e6f7420616e20696d616765'
+  ])('preserves the existing MIME fallback for unrecognized image bytes (%s)', async (hex) => {
+    const bytes = Buffer.from(hex, 'hex')
+    const base64 = bytes.toString('base64')
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(Response.json({ data: [{ b64_json: base64 }] }))
+      .mockResolvedValueOnce(Response.json({ data: [{ url: 'https://images.example.test/image' }] }))
+      .mockResolvedValueOnce(new Response(bytes, { headers: { 'Content-Type': 'application/octet-stream; charset=binary' } }))
+      .mockResolvedValueOnce(Response.json({ data: [{ url: 'https://images.example.test/image' }] }))
+      .mockResolvedValueOnce(new Response(bytes, { headers: { 'Content-Type': 'image/avif; charset=binary' } }))
+    )
+    const service = imageService()
+    const input = { providerKey: 'stepfun', modelId: 'step-image-edit-2', prompt: 'ink landscape' }
+    await expect(service.invokeImageModel(input)).resolves.toMatchObject({ mimeType: 'image/png', base64 })
+    await expect(service.invokeImageModel(input)).resolves.toMatchObject({ mimeType: 'application/octet-stream', base64 })
+    await expect(service.invokeImageModel(input)).resolves.toMatchObject({ mimeType: 'image/avif', base64 })
+  })
+
   it('uses multipart image edits when a source image is supplied', async () => {
     const fetchMock = vi.fn(
       async (_input: string | URL | Request, _init?: RequestInit) =>

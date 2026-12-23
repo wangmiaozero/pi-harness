@@ -1,4 +1,5 @@
 import type { ImageModelRequest } from '@shared/ipc/api-types'
+import type { StudioImage } from './library'
 
 export const REFERENCE_MIME_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const
 type ReferenceMime = (typeof REFERENCE_MIME_TYPES)[number]
@@ -28,8 +29,18 @@ export async function readReferenceImage(
   }
 }
 
-export function imageDownloadName(modelId: string, createdAt: number, mimeType: string): string {
+export function imageDownloadName({
+  modelId,
+  createdAt,
+  image,
+  detectedMimeType
+}: StudioImage): string {
+  const mimeType = image.type
   const extension =
-    mimeType === 'image/jpeg' ? 'jpg' : (mimeType.match(/^image\/(png|webp|gif)$/)?.[1] ?? 'png')
+    detectedMimeType === 'image/avif'
+      ? 'avif'
+      : mimeType === 'image/jpeg'
+        ? 'jpg'
+        : (mimeType.match(/^image\/(png|webp|gif)$/)?.[1] ?? 'png')
   return `${modelId.replace(/[^\w.-]+/g, '-').slice(0, 80)}-${createdAt}.${extension}`
 }

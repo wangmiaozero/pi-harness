@@ -1,9 +1,13 @@
+import { detectImageMimeType, IMAGE_HEADER_BYTES, imageHeaderSize } from '@shared/image-mime'
+
 export interface StudioImage {
   id: string
   prompt: string
   modelId: string
   createdAt: number
   image: Blob
+  /** Transient byte-signature evidence, excluded from the stored record. */
+  detectedMimeType?: string
   fallbackModelId?: string
   /** Where the image was made. Older records have no origin and came from the image page. */
   origin?: 'studio' | 'chat'
@@ -42,7 +46,7 @@ async function libraryRequest<T>(
 export const readImageLibrary = () =>
   libraryRequest<StudioImage[]>('readonly', (store) => store.getAll())
 
-export const writeStudioImage = (work: StudioImage) =>
+export const writeStudioImage = ({ detectedMimeType: _detectedMimeType, ...work }: StudioImage) =>
   libraryRequest('readwrite', (store) => store.put(work))
 
 export const removeStudioImage = (id: string) =>
@@ -50,6 +54,28 @@ export const removeStudioImage = (id: string) =>
 
 export function imageVersionRoot(work: Pick<StudioImage, 'id' | 'rootId'>): string {
   return work.rootId ?? work.id
+}
+
+function readBytes(blob: Blob): Promise<Uint8Array> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(new Uint8Array(reader.result as ArrayBuffer))
+    reader.onerror = () => reject(reader.error)
+    reader.readAsArrayBuffer(blob)
+  })
+}
+
+export async function restoreStudioImageType(work: StudioImage): Promise<StudioImage> {
+  const { image } = work
+  let bytes = await readBytes(image.slice(0, IMAGE_HEADER_BYTES))
+  const headerSize = imageHeaderSize(bytes, image.size)
+  if (headerSize > bytes.length) bytes = await readBytes(image.slice(0, headerSize))
+  const mimeType = detectImageMimeType(bytes)
+  return {
+    ...work,
+    detectedMimeType: mimeType,
+    image: mimeType && mimeType !== image.type ? image.slice(0, image.size, mimeType) : image
+  }
 }
 
 export function createStudioImage(input: {
@@ -62,15 +88,15 @@ export function createStudioImage(input: {
   parent?: Pick<StudioImage, 'id' | 'rootId'> | null
 }): StudioImage {
   const id = crypto.randomUUID()
+  const bytes = Uint8Array.from(atob(input.base64), (character) => character.charCodeAt(0))
+  const detectedMimeType = detectImageMimeType(bytes)
   return {
     id,
     prompt: input.prompt,
     modelId: input.modelId,
     createdAt: Date.now(),
-    image: new Blob(
-      [Uint8Array.from(atob(input.base64), (character) => character.charCodeAt(0))],
-      { type: input.mimeType }
-    ),
+    detectedMimeType,
+    image: new Blob([bytes], { type: detectedMimeType ?? input.mimeType }),
     ...(input.fallbackModelId ? { fallbackModelId: input.fallbackModelId } : {}),
     origin: input.origin,
     ...(input.parent
