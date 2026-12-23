@@ -62,6 +62,39 @@ function resolveReferences(map: Record<string, string> | undefined, credentials:
 const expandHome = (value: string) =>
   value.startsWith('~/') ? path.join(os.homedir(), value.slice(2)) : value
 
+// pi-mcp spawns stdio servers through cross-spawn, which wraps any Windows command it cannot
+// resolve in cmd.exe; the launch then fails as a bare connection-closed error, so probeFailure
+// never sees the ENOENT. Report a missing command only where neither the spawn nor cmd.exe can
+// find it; every doubt is left to the original launch path.
+async function resolvableOnWindows(command: string, env: Record<string, string>, cwd: string) {
+  if (process.platform !== 'win32') return true
+  const keys = Object.keys(env)
+  // The keys cross-spawn reads: the last PATH spelling (path-key), the first PATHEXT spelling.
+  const extKey = keys.find((k) => k.toUpperCase() === 'PATHEXT')
+  const pathKey = keys.reverse().find((k) => k.toUpperCase() === 'PATH')
+  const exts = ((extKey && env[extKey]) ?? '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean)
+  // Windows file names cannot contain double quotes; cross-spawn removes them before resolving.
+  const name = command.replace(/"/g, '')
+  const dirs = /[\\/]/.test(name)
+    ? [cwd]
+    : ((pathKey && env[pathKey]) ?? '')
+        .split(';')
+        .map((dir) => dir.trim().replace(/^"(.*)"$/, '$1'))
+        .filter(Boolean)
+  for (const dir of dirs) {
+    const base = path.resolve(dir, name)
+    for (const candidate of [base, ...exts.map((ext) => base + ext)])
+      try {
+        if ((await fs.stat(candidate)).isFile()) return true
+      } catch (e) {
+        // Only a missing entry counts as absent. A stat refused with another code (an app
+        // execution alias, an unreachable directory) may still start through cmd.exe.
+        if ((e as NodeJS.ErrnoException).code !== 'ENOENT') return true
+      }
+  }
+  return false
+}
+
 async function localTransport(server: McpDefinition, dir: string, credentials: string[]) {
   const runtime = getRuntimeProvider()
   const base = Object.fromEntries(
@@ -86,12 +119,15 @@ async function localTransport(server: McpDefinition, dir: string, credentials: s
     const env = await runtime.environment('mcp', base)
     if (env.PATH) base.PATH = env.PATH
   }
+  const transportEnv = { ...base, ...resolveReferences(server.env, credentials) }
+  if (!(await resolvableOnWindows(server.command!, transportEnv, dir)))
+    throw Object.assign(new Error(`Command not found: ${server.command}`), { code: 'ENOENT' })
   return new StdioTransport({
     command: server.command!,
     args: server.args,
     cwd: dir,
     inheritEnv: false,
-    env: { ...base, ...resolveReferences(server.env, credentials) },
+    env: transportEnv,
     maxMessageBytes: 1024 * 1024,
     maxStderrBytes: 1024
   })
