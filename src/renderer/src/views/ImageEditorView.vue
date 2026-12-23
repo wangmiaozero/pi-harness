@@ -79,11 +79,7 @@ const canSubmit = computed(() => {
 const submitLabel = computed(() =>
   t(id.value || studio.source ? 'models.imageEdit' : 'models.imageGenerate')
 )
-const downloadName = computed(() =>
-  current.value
-    ? imageDownloadName(current.value.modelId, current.value.createdAt, current.value.image.type)
-    : ''
-)
+const downloadName = computed(() => (current.value ? imageDownloadName(current.value) : ''))
 
 watch(
   versions,

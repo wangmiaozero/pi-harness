@@ -15,6 +15,7 @@ import {
   createStudioImage,
   readImageLibrary,
   removeStudioImage,
+  restoreStudioImageType,
   writeStudioImage,
   type StudioImage
 } from './library'
@@ -89,8 +90,11 @@ export const useImageStudio = defineStore('image-studio', () => {
     loadingLibrary.value = true
     libraryError.value = false
     load = readImageLibrary()
-      .then((saved) => {
-        images.value = saved.sort((a, b) => b.createdAt - a.createdAt)
+      .then(async (saved) => {
+        const works = await Promise.all(
+          saved.map((work) => restoreStudioImageType(work).catch(() => work))
+        )
+        images.value = works.sort((a, b) => b.createdAt - a.createdAt)
       })
       .catch(() => {
         libraryError.value = true
