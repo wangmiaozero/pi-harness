@@ -1,11 +1,14 @@
 // @vitest-environment node
 import { createServer, type RequestListener } from 'node:http'
 import { randomUUID } from 'node:crypto'
+import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { McpEntry, McpProbe } from '@shared/agent-settings/schema'
 import { McpProbeService, probeFailure } from './mcp-probe'
+import { getRuntimeProvider, setRuntimeProvider } from '../runtime/active'
+import { buildRuntimeEnvironment } from '../runtime/environment'
 
 const target: McpProbe = {
   requestId: randomUUID(),
@@ -160,5 +163,105 @@ describe('native Pi MCP diagnostics', () => {
     ['unsupported protocol version', 'protocol']
   ])('classifies %s', (message, reason) => {
     expect(probeFailure(new Error(message))).toBe(reason)
+  })
+})
+
+// Locks the Windows command pre-check to the spawn's resolution: a command that cmd.exe or the
+// spawn itself would find must connect, not be reported as missing (reason 'command').
+const fixtureServer = `const readline = require('node:readline')
+const send = (message) => process.stdout.write(JSON.stringify(message) + '\\n')
+readline.createInterface({ input: process.stdin }).on('line', (line) => {
+  let message
+  try {
+    message = JSON.parse(line)
+  } catch {
+    return
+  }
+  if (message.id === undefined) return
+  if (message.method === 'initialize')
+    send({
+      jsonrpc: '2.0',
+      id: message.id,
+      result: {
+        protocolVersion: message.params.protocolVersion,
+        serverInfo: { name: 'fixture', version: '1' },
+        capabilities: { tools: {} }
+      }
+    })
+  else if (message.method === 'tools/list')
+    send({ jsonrpc: '2.0', id: message.id, result: { tools: [] } })
+  else send({ jsonrpc: '2.0', id: message.id, result: {} })
+})
+`
+describe.skipIf(process.platform !== 'win32')('Windows stdio command resolution', () => {
+  let bin: string
+  let savedPath: Array<[string, string | undefined]> = []
+  const pathSpellingKeys = () =>
+    Object.keys(process.env).filter((key) => key.toLowerCase() === 'path')
+  const setPathSpelling = (system: string) => {
+    for (const key of pathSpellingKeys()) delete process.env[key]
+    process.env.Path = system
+  }
+  beforeEach(async () => {
+    savedPath = pathSpellingKeys().map((key) => [key, process.env[key]])
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'pi-mcp-probe-win-'))
+    close.push(() => void fs.rm(root, { recursive: true, force: true }))
+    const server = path.join(root, 'server.cjs')
+    bin = path.join(root, 'bin')
+    await fs.mkdir(path.join(root, 'system'))
+    await fs.mkdir(bin)
+    await fs.writeFile(server, fixtureServer)
+    await fs.writeFile(
+      path.join(bin, 'npx.cmd'),
+      `@echo off\r\n"${process.execPath}" "${server}" %*\r\n`
+    )
+  })
+  afterEach(() => {
+    setRuntimeProvider(null)
+    for (const key of pathSpellingKeys()) delete process.env[key]
+    for (const [key, value] of savedPath.splice(0))
+      if (value !== undefined) process.env[key] = value
+  })
+  it('connects through an absolute command path', async () => {
+    const result = await fixture({ command: path.join(bin, 'npx.cmd'), args: [] }).probes.probe(
+      target
+    )
+    expect(result).toMatchObject({ ok: true, count: 0 })
+  })
+  it('resolves a bare command through the last PATH spelling when Path and PATH coexist', async () => {
+    // Explorer spawns the app with the registry spelling `Path`; the selected runtime then
+    // appends a second `PATH` (mcp-probe.ts runtime block) with the bundled Node directory.
+    // The two spellings coexist only in the transport env object, since process.env itself is
+    // case-insensitive: rebuild the production flow through a runtime provider whose PATH is
+    // the only place `bin` is reachable. cross-spawn reads the last spelling (path-key), so
+    // the pre-check must too.
+    setPathSpelling(path.join(path.dirname(bin), 'system'))
+    const node = {
+      source: 'bundled',
+      executablePath: path.join(bin, 'node.exe'),
+      version: process.versions.node,
+      platform: process.platform,
+      arch: process.arch,
+      valid: true,
+      integrity: 'verified',
+      diagnosticMessages: [],
+      npx: { cliPath: path.join(path.dirname(bin), 'npx-cli.js'), version: '1.0.0' }
+    }
+    setRuntimeProvider({
+      resolve: async () => node,
+      environment: async (
+        purpose: 'pi' | 'mcp' | 'extension' | 'npm' | 'terminal',
+        base?: NodeJS.ProcessEnv
+      ) => buildRuntimeEnvironment(base ?? process.env, node.executablePath, purpose)
+    } as unknown as ReturnType<typeof getRuntimeProvider>)
+    const result = await fixture({ command: 'npx', args: [] }).probes.probe(target)
+    expect(result).toMatchObject({ ok: true, count: 0 })
+  })
+  it('connects through a quoted absolute command path', async () => {
+    const result = await fixture({
+      command: `"${path.join(bin, 'npx.cmd')}"`,
+      args: []
+    }).probes.probe(target)
+    expect(result).toMatchObject({ ok: true, count: 0 })
   })
 })
