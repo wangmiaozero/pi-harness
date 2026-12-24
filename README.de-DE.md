@@ -1,3 +1,13 @@
+> **Nutzung und Übertragung**
+>
+> Dieses Projekt darf nicht kommerziell genutzt und nicht verfälscht, gefälscht oder nachgeahmt werden. Es darf für keinerlei rechtswidrige oder strafbare Handlungen verwendet werden, einschließlich, aber nicht beschränkt auf Betrug, Diebstahl von Konten oder Daten, unbefugten Zugriff, Verbreitung von Schadsoftware, Verletzung der Rechte anderer oder sonstige Gesetzesverstöße.
+>
+> Wenn Sie an diesem Projekt interessiert sind, können Sie es käuflich erwerben. Für den Kauf wenden Sie sich an [wangmiao](mailto:tuziling84@gmail.com).
+>
+> **Haftungsausschluss**
+>
+> Dieses Projekt wird ohne Mängelgewähr bereitgestellt. Nutzer müssen selbst entscheiden, ob eine Nutzung rechtmäßig und für ihre Umgebung geeignet ist, und tragen alle Folgen aus Nutzung, Änderung, Weitergabe oder Abhängigkeit von diesem Projekt. Verluste, Streitigkeiten oder rechtliche Verantwortung aus verbotener, rechtswidriger oder missbräuchlicher Nutzung, Verfälschung oder Inhalten Dritter liegen allein beim Nutzer und betreffen den Autor nicht. Der Autor haftet nicht für direkte oder indirekte Schäden aus der Nutzung dieses Projekts.
+
 <div align="center">
 
 <img src="https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/assets/docs/assets/pi-harness-logo.gif" width="520" alt="Pi-Harness">

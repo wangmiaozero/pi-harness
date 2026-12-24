@@ -1,3 +1,13 @@
+> **使用與轉讓**
+>
+> 本專案不得用於商業用途，不得篡改、偽造或冒充本專案。不得利用本專案從事任何違法犯罪活動，包括但不限於詐騙、盜取帳號或資料、未經授權存取、傳播惡意程式、侵犯他人權益，以及其他違反法律法規的行為。
+>
+> 如您看中本專案，可以花錢買走。購買事宜請聯絡 [wangmiao](mailto:tuziling84@gmail.com)。
+>
+> **免責聲明**
+>
+> 本專案按現狀提供。使用者須自行判斷用途是否合法、是否適合自己的環境，並自行承擔使用、修改、分發或依賴本專案所產生的全部後果。因違規使用、違法使用、誤用、篡改或第三方內容導致的任何損失、糾紛或法律責任，均由使用者自行承擔，與作者無關。作者不對使用本專案造成的直接或間接損失負責。
+
 <div align="center">
 
 <img src="https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/assets/docs/assets/pi-harness-logo.gif" width="520" alt="Pi-Harness">

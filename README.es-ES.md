@@ -1,3 +1,13 @@
+> **Uso y cesión**
+>
+> Este proyecto no puede usarse con fines comerciales, ni alterarse, falsificarse o hacerse pasar por él. No puede usarse en ninguna actividad ilegal o delictiva, incluidos, entre otros, el fraude, el robo de cuentas o datos, el acceso no autorizado, la distribución de software malicioso, la vulneración de derechos de terceros o cualquier otra conducta contraria a la ley.
+>
+> Si le interesa este proyecto, puede comprarlo. Para la compra, contacte con [wangmiao](mailto:tuziling84@gmail.com).
+>
+> **Descargo de responsabilidad**
+>
+> Este proyecto se ofrece tal cual. El usuario debe decidir por sí mismo si un uso es legal y adecuado para su entorno, y asume todas las consecuencias de usar, modificar, distribuir o depender de este proyecto. Cualquier pérdida, disputa o responsabilidad legal derivada de un uso prohibido, ilegal, indebido, de una alteración o de contenido de terceros corresponde únicamente al usuario y no tiene relación con el autor. El autor no responde de pérdidas directas o indirectas causadas por el uso de este proyecto.
+
 <div align="center">
 
 <img src="https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/assets/docs/assets/pi-harness-logo.gif" width="520" alt="Pi-Harness">
