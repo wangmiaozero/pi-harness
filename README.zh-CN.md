@@ -1,3 +1,13 @@
+> **使用与转让**
+>
+> 本项目不得用于商业用途，不得篡改、伪造或冒充本项目。不得利用本项目从事任何违法犯罪活动，包括但不限于诈骗、盗取账号或数据、未经授权访问、传播恶意程序、侵犯他人权益，以及其他违反法律法规的行为。
+>
+> 如您看中本项目，可以花钱买走。购买事宜请联系 [wangmiao](mailto:tuziling84@gmail.com)。
+>
+> **免责声明**
+>
+> 本项目按现状提供。使用者须自行判断用途是否合法、是否适合自己的环境，并自行承担使用、修改、分发或依赖本项目所产生的全部后果。因违规使用、违法使用、误用、篡改或第三方内容导致的任何损失、纠纷或法律责任，均由使用者自行承担，与作者无关。作者不对使用本项目造成的直接或间接损失负责。
+
 <div align="center">
 
 <img src="https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/assets/docs/assets/pi-harness-logo.gif" width="520" alt="Pi-Harness">
