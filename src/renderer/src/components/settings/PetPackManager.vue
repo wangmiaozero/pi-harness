@@ -5,6 +5,7 @@ import { toast } from 'vue-sonner'
 import Button from '@renderer/components/ui/Button.vue'
 import Badge from '@renderer/components/ui/Badge.vue'
 import { Check, PawPrint } from '@lucide/vue'
+import { getErrorMessage } from '@renderer/composables/useApi'
 import type { PetPackSummary } from '@shared/ipc/api-types'
 
 const { t } = useI18n()
@@ -17,7 +18,6 @@ const importing = ref(false)
 const removing = ref(false)
 
 const selectedId = defineModel<string>({ default: 'bigfish' })
-
 
 const selectedPack = computed(
   () => packs.value.find((pack) => pack.id === selectedId.value) ?? null
@@ -36,7 +36,7 @@ async function refresh(): Promise<void> {
     const list = (await window.piSwitch?.pets.list()) ?? []
     packs.value = list
   } catch (error) {
-    toast.error(t('settings.petPackListFailed'), { description: errorText(error) })
+    toast.error(t('settings.petPackListFailed'), { description: getErrorMessage(error) })
   } finally {
     loading.value = false
     loaded.value = true
@@ -51,7 +51,7 @@ async function onSelectionChange(id: string): Promise<void> {
     await window.piSwitch?.pets.setActive(id)
   } catch (error) {
     selectedId.value = previous
-    toast.error(t('settings.petPackSwitchFailed'), { description: errorText(error) })
+    toast.error(t('settings.petPackSwitchFailed'), { description: getErrorMessage(error) })
   }
 }
 
@@ -68,7 +68,7 @@ async function importPack(kind: 'zip' | 'directory'): Promise<void> {
     selectedId.value = result.id
     await refresh()
   } catch (error) {
-    toast.error(t('settings.petPackImportFailed'), { description: errorText(error) })
+    toast.error(t('settings.petPackImportFailed'), { description: getErrorMessage(error) })
   } finally {
     importing.value = false
   }
@@ -84,14 +84,10 @@ async function removePack(): Promise<void> {
     selectedId.value = 'bigfish'
     await refresh()
   } catch (error) {
-    toast.error(t('settings.petPackRemoveFailed'), { description: errorText(error) })
+    toast.error(t('settings.petPackRemoveFailed'), { description: getErrorMessage(error) })
   } finally {
     removing.value = false
   }
-}
-
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }
 
 onMounted(() => {

@@ -2,18 +2,16 @@ import { registerImageRequests } from './register-image-requests'
 import { registerProviderConnection } from './register-provider-connection'
 import { registerProviderGatewaySwitch } from './register-provider-gateway-switch'
 import { registerModelPreferences } from './register-model-preferences'
+import { registerSkillsIpc } from './register-skills'
 import { normalizeSettingsForRead } from './settings-read'
 import { createVoiceHost } from '../agent-settings/voice-host'
 import { registerAgentSettingsIpc } from './register-agent-settings'
+import { registerRuntimesIpc } from './register-runtimes'
 import type { HarnessPluginHost } from '../harness/plugins/plugin-host'
 import { registerHarnessPluginsIpc } from './register-harness-plugins'
 import fs from 'node:fs/promises'
 import type { RuntimeManager } from '../runtime/runtime-manager'
-import {
-  piMaintenanceTargetSchema,
-  runtimeSwitchSchema,
-  runtimeMaintenanceSchema
-} from '@shared/runtime/schema'
+import { piMaintenanceTargetSchema } from '@shared/runtime/schema'
 /**
  * IPC handler registration — all channels validated; errors become AppErrorPayload.
  */
@@ -62,17 +60,7 @@ import type { DiagnosticsService } from '../services/diagnostics-service'
 import { piProcess } from '../process/pi-process'
 import { logFilePath } from '../services/app-paths'
 import { readTextFile } from '../services/storage'
-import {
-  builtinSkillMutationTargetSchema,
-  optionalProjectRootSchema,
-  piPackageRegistryDetailSchema,
-  piPackageRegistrySearchSchema,
-  piPackageTargetSchema,
-  piPackageTargetsSchema,
-  providerModelDiscoverySchema,
-  skillFormSchema,
-  skillImportSchema
-} from '@shared/schemas/domain'
+import { providerModelDiscoverySchema } from '@shared/schemas/domain'
 import { SecurityError, ValidationError } from '../services/errors'
 import {
   cancelUpdate,
@@ -107,7 +95,7 @@ import {
   normalizeMacOS27Background,
   normalizeMacOS27BackgroundImage
 } from '@shared/constants/macos27-background'
-import { providerKeySchema, backupIdSchema, pathSegmentSchema } from '@shared/schemas/domain'
+import { providerKeySchema, backupIdSchema } from '@shared/schemas/domain'
 import {
   appSettingsPatchSchema,
   giftGreetingSchema,
@@ -269,8 +257,6 @@ export function registerIpc(services: Services): void {
   ipcMain.handle(IPC_INVOKE.skyHost, (_event, ...args) =>
     wrap(async () => services.sky?.command(args))
   )
-  const runtimePathGrants = new Map<string, string>()
-
   ipcMain.handle(IPC_INVOKE.celebrationGiftGet, (_event, ...args) =>
     wrap(async () => {
       const [occasion] = parseInput(z.tuple([giftOccasionSchema]), args, 'Invalid gift request')
@@ -298,72 +284,7 @@ export function registerIpc(services: Services): void {
     })
   )
 
-  ipcMain.handle(IPC_INVOKE.runtimeDiagnostics, (_event, ...input) =>
-    wrap(async () => {
-      parseInput(noArgsSchema, input, 'Invalid runtime request')
-      return services.runtimes.diagnostics()
-    })
-  )
-  ipcMain.handle(IPC_INVOKE.runtimeSwitch, (_event, input) =>
-    wrap(async () => {
-      const { kind, selection } = parseInput(
-        runtimeSwitchSchema,
-        input,
-        'Invalid runtime selection'
-      )
-      if (selection.source === 'custom') {
-        const current = (await services.runtimes.configuration())[kind]
-        const selectedPath = await fs.realpath(selection.customPath!).catch(() => null)
-        const savedPath =
-          current.source === 'custom' && current.customPath
-            ? await fs.realpath(current.customPath).catch(() => null)
-            : null
-        if (
-          !selectedPath ||
-          (selectedPath !== savedPath && runtimePathGrants.get(kind) !== selectedPath)
-        ) {
-          throw new SecurityError(
-            'Choose the executable with the file picker before applying a custom runtime'
-          )
-        }
-      }
-      const result = await services.runtimes.switchRuntime(kind, selection)
-      piProcess.invalidateCache()
-      return result
-    })
-  )
-  for (const [channel, action] of [
-    [IPC_INVOKE.runtimeVerify, (kind) => services.runtimes.verify(kind)],
-    [IPC_INVOKE.runtimeUpdate, (kind) => environment.maintainRuntime(kind, 'update')],
-    [IPC_INVOKE.runtimeRollback, (kind) => environment.maintainRuntime(kind, 'rollback')]
-  ] as const satisfies ReadonlyArray<
-    readonly [string, (kind: import('@shared/runtime/schema').RuntimeKind) => Promise<unknown>]
-  >) {
-    ipcMain.handle(channel, (_event, input) =>
-      wrap(async () =>
-        action(parseInput(runtimeMaintenanceSchema, input, 'Invalid runtime request').kind)
-      )
-    )
-  }
-  ipcMain.handle(IPC_INVOKE.runtimeCheckUpdates, (_event, ...input) =>
-    wrap(async () => {
-      parseInput(noArgsSchema, input, 'Invalid runtime request')
-      return services.runtimes.checkUpdates()
-    })
-  )
-  ipcMain.handle(IPC_INVOKE.runtimePick, (_event, input) =>
-    wrap(async () => {
-      const { kind } = parseInput(runtimeMaintenanceSchema, input, 'Invalid runtime request')
-      const result = await dialog.showOpenDialog({
-        title: kind === 'pi' ? 'Choose Pi executable' : 'Choose Node.js executable',
-        properties: ['openFile']
-      })
-      if (result.canceled || !result.filePaths[0]) return null
-      const selectedPath = await fs.realpath(result.filePaths[0])
-      runtimePathGrants.set(kind, selectedPath)
-      return selectedPath
-    })
-  )
+  registerRuntimesIpc(ipcMain, wrap, services.runtimes, environment)
 
   // ---- system ----
   ipcMain.handle(IPC_INVOKE.systemInfo, () =>
@@ -636,167 +557,7 @@ export function registerIpc(services: Services): void {
   )
 
   // ---- skills ----
-  const parseProjectRoot = (input: unknown): string | null | undefined => {
-    const parsed = optionalProjectRootSchema.safeParse(input)
-    if (!parsed.success) throw new ValidationError('Invalid project root')
-    return parsed.data
-  }
-  const parsePackageTarget = (input: unknown) => {
-    const parsed = piPackageTargetSchema.safeParse(input)
-    if (!parsed.success) {
-      throw new ValidationError('Invalid package target', { issues: parsed.error.issues })
-    }
-    return parsed.data
-  }
-  const notifyPackageMutation = <T>(operation: () => Promise<T>): Promise<T> =>
-    operation().then((result) => {
-      broadcastConfigChanged(services.getMainWindow())
-      return result
-    })
-
-  ipcMain.handle(IPC_INVOKE.skillsList, (_e, projectRoot: unknown) =>
-    wrap(() => skills.list(parseProjectRoot(projectRoot)))
-  )
-  ipcMain.handle(IPC_INVOKE.skillsPackages, (_e, projectRoot: unknown) =>
-    wrap(() => skills.listPackages(parseProjectRoot(projectRoot)))
-  )
-  ipcMain.handle(IPC_INVOKE.skillsMarket, (_e, projectRoot: unknown) =>
-    wrap(() => skills.listMarket(parseProjectRoot(projectRoot)))
-  )
-  const parseBuiltinSkillTarget = (input: unknown) => {
-    const parsed = builtinSkillMutationTargetSchema.safeParse(input)
-    if (!parsed.success) {
-      throw new ValidationError('Invalid built-in Skill target', { issues: parsed.error.issues })
-    }
-    return parsed.data
-  }
-  ipcMain.handle(IPC_INVOKE.skillsInstallBuiltin, (_e, target: unknown) =>
-    wrap(() =>
-      notifyPackageMutation(() => skills.installBuiltinSkills(parseBuiltinSkillTarget(target)))
-    )
-  )
-  ipcMain.handle(IPC_INVOKE.skillsUpdateBuiltin, (_e, target: unknown) =>
-    wrap(() =>
-      notifyPackageMutation(() => skills.updateBuiltinSkills(parseBuiltinSkillTarget(target)))
-    )
-  )
-  ipcMain.handle(IPC_INVOKE.skillsUninstallBuiltin, (_e, target: unknown) =>
-    wrap(() =>
-      notifyPackageMutation(() => skills.uninstallBuiltinSkills(parseBuiltinSkillTarget(target)))
-    )
-  )
-  ipcMain.handle(IPC_INVOKE.skillsInstallPackages, (_e, targets: unknown) =>
-    wrap(() => {
-      const parsed = piPackageTargetsSchema.safeParse(targets)
-      if (!parsed.success) {
-        throw new ValidationError('Invalid package targets', { issues: parsed.error.issues })
-      }
-      return notifyPackageMutation(() => skills.installPackages(parsed.data))
-    })
-  )
-  ipcMain.handle(IPC_INVOKE.packagesRegistrySearch, (_e, input: unknown) =>
-    wrap(() => {
-      const parsed = piPackageRegistrySearchSchema.safeParse(input)
-      if (!parsed.success) {
-        throw new ValidationError('Invalid package Registry search', {
-          issues: parsed.error.issues
-        })
-      }
-      return skills.searchRegistry(parsed.data)
-    })
-  )
-  ipcMain.handle(IPC_INVOKE.packagesRegistryDetail, (_e, input: unknown) =>
-    wrap(() => {
-      const parsed = piPackageRegistryDetailSchema.safeParse(input)
-      if (!parsed.success) {
-        throw new ValidationError('Invalid package Registry detail request', {
-          issues: parsed.error.issues
-        })
-      }
-      return skills.getRegistryPackageDetail(parsed.data.name, parsed.data.refresh)
-    })
-  )
-  ipcMain.handle(IPC_INVOKE.packagesCheckUpdates, (_e, projectRoot: unknown) =>
-    wrap(() => skills.checkPackageUpdates(parseProjectRoot(projectRoot)))
-  )
-  ipcMain.handle(IPC_INVOKE.packagesUpdate, (_e, target: unknown) =>
-    wrap(() => notifyPackageMutation(() => skills.updatePackage(parsePackageTarget(target))))
-  )
-  ipcMain.handle(IPC_INVOKE.packagesUpdateAll, (_e, projectRoot: unknown) =>
-    wrap(() => notifyPackageMutation(() => skills.updateAllPackages(parseProjectRoot(projectRoot))))
-  )
-  ipcMain.handle(IPC_INVOKE.skillsRepairPackage, (_e, target: unknown) =>
-    wrap(() => notifyPackageMutation(() => skills.repairPackage(parsePackageTarget(target))))
-  )
-  ipcMain.handle(IPC_INVOKE.skillsRegisterPackage, (_e, target: unknown) =>
-    wrap(() => notifyPackageMutation(() => skills.registerPackage(parsePackageTarget(target))))
-  )
-  ipcMain.handle(IPC_INVOKE.skillsRemovePackages, (_e, targets: unknown) =>
-    wrap(() => {
-      const parsed = piPackageTargetsSchema.safeParse(targets)
-      if (!parsed.success) {
-        throw new ValidationError('Invalid package targets', { issues: parsed.error.issues })
-      }
-      return notifyPackageMutation(() => skills.removePackages(parsed.data))
-    })
-  )
-  ipcMain.handle(IPC_INVOKE.skillsRemovePackage, (_e, target: unknown) =>
-    wrap(() => notifyPackageMutation(() => skills.removePackage(parsePackageTarget(target))))
-  )
-  ipcMain.handle(IPC_INVOKE.skillsDeleteOrphanPackage, (_e, target: unknown) =>
-    wrap(() => notifyPackageMutation(() => skills.deleteOrphanPackage(parsePackageTarget(target))))
-  )
-  ipcMain.handle(IPC_INVOKE.skillsCleanupPlan, (_e, projectRoot: unknown) =>
-    wrap(() => skills.cleanupPlan(parseProjectRoot(projectRoot)))
-  )
-  ipcMain.handle(IPC_INVOKE.skillsCleanupThirdParty, (_e, projectRoot: unknown) =>
-    wrap(() => notifyPackageMutation(() => skills.cleanupThirdParty(parseProjectRoot(projectRoot))))
-  )
-  ipcMain.handle(IPC_INVOKE.skillsRepairPermissions, (_e, projectRoot: unknown) =>
-    wrap(() => notifyPackageMutation(() => skills.repairPermissions(parseProjectRoot(projectRoot))))
-  )
-  ipcMain.handle(IPC_INVOKE.skillRead, (_e, input: unknown) =>
-    wrap(() => skills.read(parseInput(pathSegmentSchema, input, 'Invalid skill path')))
-  )
-  ipcMain.handle(IPC_INVOKE.skillCreate, (_e, form: unknown) =>
-    wrap(() => {
-      const r = skillFormSchema.safeParse(form)
-      if (!r.success) throw new ValidationError('Invalid skill form', { issues: r.error.issues })
-      return skills.create(r.data)
-    })
-  )
-  ipcMain.handle(IPC_INVOKE.skillUpdate, (_e, form: unknown) =>
-    wrap(() => {
-      const r = skillFormSchema.safeParse(form)
-      if (!r.success) throw new ValidationError('Invalid skill form', { issues: r.error.issues })
-      return skills.update(r.data)
-    })
-  )
-  ipcMain.handle(IPC_INVOKE.skillImport, (_e, input: unknown) =>
-    wrap(() => {
-      const r = skillImportSchema.safeParse(input)
-      if (!r.success) throw new ValidationError('Invalid import input', { issues: r.error.issues })
-      return skills.import(r.data)
-    })
-  )
-  ipcMain.handle(IPC_INVOKE.skillValidate, (_e, form: unknown) =>
-    wrap(async () => {
-      const r = skillFormSchema.safeParse(form)
-      if (!r.success) {
-        return {
-          valid: false,
-          issues: r.error.issues.map((i) => ({ level: 'error' as const, message: i.message }))
-        }
-      }
-      return skills.validate(r.data)
-    })
-  )
-  ipcMain.handle(IPC_INVOKE.skillDelete, (_e, input: unknown) =>
-    wrap(() => skills.delete(parseInput(pathSegmentSchema, input, 'Invalid skill path')))
-  )
-  ipcMain.handle(IPC_INVOKE.skillsRefresh, (_e, projectRoot: unknown) =>
-    wrap(() => skills.list(parseProjectRoot(projectRoot)))
-  )
+  registerSkillsIpc(ipcMain, wrap, skills, () => broadcastConfigChanged(services.getMainWindow()))
 
   // ---- capabilities ----
   capabilities.onProgress((progress) => {

@@ -5,7 +5,7 @@ import { toast } from 'vue-sonner'
 import { ChevronDown, ChevronRight, Folder, LoaderCircle, RefreshCw, Upload } from '@lucide/vue'
 import { useWorkspaceStore } from '@renderer/stores/workspace'
 import { useSessionStore } from '@renderer/stores/sessions'
-import { callApi, getApi } from '@renderer/composables/useApi'
+import { callApi, getApi, getErrorMessage, getErrorPayload } from '@renderer/composables/useApi'
 import { askConfirm } from '@renderer/composables/useConfirmDialog'
 import IconButton from '@renderer/components/ui/IconButton.vue'
 import FileTreeNode from '@renderer/components/files/FileTreeNode.vue'
@@ -206,7 +206,7 @@ async function onFileChange(event: Event) {
     toast.error(
       t('workspace.uploadFailed', {
         name: currentName,
-        message: errorMessage(error)
+        message: getErrorMessage(error)
       })
     )
   } finally {
@@ -242,14 +242,7 @@ function readFileBase64(file: File): Promise<string> {
 }
 
 function isFileExistsError(error: unknown): boolean {
-  return errorMessage(error).includes('File already exists')
-}
-
-function errorMessage(error: unknown): string {
-  if (error && typeof error === 'object' && 'message' in error) {
-    return String((error as { message: unknown }).message)
-  }
-  return error instanceof Error ? error.message : String(error)
+  return getErrorPayload(error).message.includes('File already exists')
 }
 
 async function runSearch() {
@@ -262,7 +255,7 @@ async function runSearch() {
   try {
     searchHits.value = await workspace.searchFiles(query)
   } catch (error) {
-    toast.error(errorMessage(error))
+    toast.error(getErrorMessage(error))
   } finally {
     searching.value = false
   }

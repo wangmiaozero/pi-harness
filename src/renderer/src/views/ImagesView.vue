@@ -96,7 +96,7 @@ async function applyTemplate() {
 async function preview(work: StudioImage) {
   try {
     previewSrc.value = await readImageDataUrl(work.image)
-    previewName.value = imageDownloadName(work.modelId, work.createdAt, work.image.type)
+    previewName.value = imageDownloadName(work)
     previewOpen.value = true
   } catch {
     toast.error(t('common.failed'))
@@ -104,10 +104,7 @@ async function preview(work: StudioImage) {
 }
 
 async function useAsReference(work: StudioImage) {
-  await composer.value?.addReference(
-    work.image,
-    imageDownloadName(work.modelId, work.createdAt, work.image.type)
-  )
+  await composer.value?.addReference(work.image, imageDownloadName(work))
   await composer.value?.focus()
 }
 

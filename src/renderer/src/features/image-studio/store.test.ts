@@ -4,6 +4,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import type { ImageModelResult, PiSwitchAPI } from '@shared/ipc/api-types'
 import { i18n } from '@renderer/i18n'
 import * as library from './library'
+import { imageDownloadName, readImageDataUrl } from './image-files'
 import { followImageGeneration } from './navigation'
 import { useImageStudio } from './store'
 
@@ -31,6 +32,61 @@ describe('image generation and version navigation', () => {
     delete window.piSwitch
     vi.restoreAllMocks()
   })
+
+  it.each([
+    ['iVBORw0KGgo=', 'image/png', 'image/png', 'png'],
+    ['/9j/4A==', 'image/avif', 'image/jpeg', 'jpg'],
+    ['UklGRggAAABXRUJQVlA4IA==', 'image/avif', 'image/webp', 'webp'],
+    ['R0lGODlh', 'image/avif', 'image/gif', 'gif'],
+    ['AAAAFGZ0eXBhdmlmAAAAAG1pZjE=', 'image/png', 'image/avif', 'avif'],
+    ['AAAAFGZ0eXBtaWYxAAAAAGhlaWM=', 'image/avif', 'image/avif', 'png'],
+    ['bm90IGFuIGltYWdl', 'image/avif', 'image/avif', 'png'],
+    ['AAAAFGZ0eXBtaWYxAAAAAGhlaWM=', 'image/png', 'image/png', 'png'],
+    ['bm90IGFuIGltYWdl', 'image/png', 'image/png', 'png'],
+    ['/9gAQQ==', 'application/octet-stream', 'application/octet-stream', 'png'],
+    ['UklGRgQAAABXRUJQ', 'application/octet-stream', 'application/octet-stream', 'png']
+  ])(
+    'stores image bytes with the matching MIME and name (%s)',
+    async (base64, declared, mimeType, extension) => {
+      const work = library.createStudioImage({
+        prompt: 'sample',
+        modelId: 'model / name',
+        base64,
+        mimeType: declared,
+        origin: 'studio'
+      })
+      expect(work.image.type).toBe(mimeType)
+      expect(imageDownloadName(work)).toBe(`model-name-${work.createdAt}.${extension}`)
+      expect(await readImageDataUrl(work.image)).toBe(`data:${mimeType};base64,${base64}`)
+    }
+  )
+
+  it.each([
+    ['UklGRggAAABXRUJQVlA4IA==', 'image/png', 'image/webp', 'webp'],
+    ['AAAAHGZ0eXBtaWYxAAAAAG1pZjFtaWFmYXZpZg==', 'image/png', 'image/avif', 'avif'],
+    ['AAAAFGZ0eXBtaWYxAAAAAGhlaWM=', 'image/avif', 'image/avif', 'png'],
+    ['bm90IGFuIGltYWdl', 'image/avif', 'image/avif', 'png'],
+    ['/9gAQQ==', 'application/octet-stream', 'application/octet-stream', 'png'],
+    ['UklGRgQAAABXRUJQ', 'application/octet-stream', 'application/octet-stream', 'png']
+  ])(
+    'reopens an incorrectly typed old work without rewriting its original record (%s)',
+    async (base64, declared, mimeType, extension) => {
+      setActivePinia(createPinia())
+      const image = new Blob([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))], {
+        type: declared
+      })
+      const saved = { ...parent, image }
+      vi.spyOn(library, 'readImageLibrary').mockResolvedValue([saved])
+      const write = vi.spyOn(library, 'writeStudioImage')
+      const studio = useImageStudio()
+      await studio.loadLibrary()
+      const work = studio.images[0]!
+      expect(imageDownloadName(work)).toBe(`gpt-image-1-1.${extension}`)
+      expect(await readImageDataUrl(work.image)).toBe(`data:${mimeType};base64,${base64}`)
+      expect(saved.image.type).toBe(declared)
+      expect(write).not.toHaveBeenCalled()
+    }
+  )
 
   it('opens the finished image even when generation finishes before navigation from the gallery', async () => {
     const router = imageRouter()

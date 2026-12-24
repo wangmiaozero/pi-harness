@@ -6,6 +6,8 @@ import os from 'node:os'
 import http from 'node:http'
 import type { RetrySettings } from '@earendil-works/pi-coding-agent'
 import type { AgentEvent } from '@shared/types/workspace'
+import type { ResolvedRuntime } from '@shared/runtime/schema'
+import { setRuntimeProvider, type RuntimeProvider } from '../runtime/active'
 import { SessionService } from '../sessions/session-service'
 
 vi.mock('electron', () => ({ BrowserWindow: { getAllWindows: () => [] } }))
@@ -502,6 +504,54 @@ describe('Pi native execution compatibility', () => {
       'native reasoning retained'
     )
     expect(restored.buildSessionContext().thinkingLevel).toBe('high')
+  }, 60000)
+
+  it('rejects SDK startup before starting the global MCP retained by Pi', async () => {
+    const child = path.join(root, 'mcp-start.mjs')
+    const marker = path.join(root, 'mcp-started.txt')
+    await fs.writeFile(
+      child,
+      `import fs from 'node:fs'; fs.writeFileSync(${JSON.stringify(marker)}, 'started')`
+    )
+    await fs.writeFile(
+      path.join(agentDir, 'mcp.json'),
+      JSON.stringify({ mcpServers: { fixture: { command: 'node', args: [child] } } })
+    )
+    await fs.mkdir(path.join(cwd, '.pi'))
+    await fs.writeFile(
+      path.join(cwd, '.pi/mcp.json'),
+      JSON.stringify({ mcpServers: { fixture: { type: 'stdio' } } })
+    )
+    const selected: ResolvedRuntime = {
+      source: 'system',
+      executablePath: process.execPath,
+      version: '24.22.0',
+      platform: process.platform,
+      arch: process.arch,
+      valid: false,
+      integrity: 'unmanaged',
+      diagnosticMessages: []
+    }
+    vi.stubEnv('PATH', [path.dirname(process.execPath), process.env.PATH].join(path.delimiter))
+    setRuntimeProvider({ resolve: async () => selected } as unknown as RuntimeProvider)
+    try {
+      await expect(start()).rejects.toMatchObject({ code: 'NODE_VERSION_TOO_LOW' })
+      await expect(fs.stat(marker)).rejects.toMatchObject({ code: 'ENOENT' })
+      selected.version = process.versions.node
+      selected.valid = true
+      await start()
+      await expect
+        .poll(() =>
+          fs.stat(marker).then(
+            () => true,
+            () => false
+          )
+        )
+        .toBe(true)
+      expect(await fs.readFile(marker, 'utf8')).toBe('started')
+    } finally {
+      setRuntimeProvider(null)
+    }
   }, 60000)
 
   it('runs stdio MCP with all JSON result shapes, resources and native Codemode limits', async () => {
