@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import type { EnvironmentInstallTask, PiEnvironment, PiSwitchAPI } from '@shared/ipc/api-types'

@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { STICK_TO_BOTTOM_THRESHOLD, useStickToBottom } from './useStickToBottom'
 import { ref } from 'vue'

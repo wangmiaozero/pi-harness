@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { expect, it, vi } from 'vitest'
 import { h, ref, nextTick } from 'vue'
 import { mount, flushPromises } from '@vue/test-utils'

@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest'
 import { themeSceneSchema } from '@shared/market/theme-scene'
 import { panoramaOptions, panoramaStyle, resetPanorama } from './panorama'

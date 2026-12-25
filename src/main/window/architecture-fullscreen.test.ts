@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { EventEmitter } from 'node:events'
 import type { BrowserWindow } from 'electron'
 import { afterEach, expect, it, vi } from 'vitest'

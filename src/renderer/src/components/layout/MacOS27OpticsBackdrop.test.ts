@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { mount } from '@vue/test-utils'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import MacOS27OpticsBackdrop from './MacOS27OpticsBackdrop.vue'
