@@ -2,6 +2,30 @@
 
 Release notes describe user-visible additions and fixes.
 
+## 2.5.2 — 2026-12-25
+
+### Added
+
+#### MCP servers
+
+- Configure custom MCP servers with guided JSON editing, validation and connection checks.
+- Review discovered MCP tools and server details before saving a configuration.
+
+### Fixed
+
+#### MCP servers
+
+- A globally configured MCP server stays available at startup when a project override is invalid.
+- On Windows, a missing MCP command is reported as a command failure.
+
+#### Images
+
+- Image Studio downloads keep the original format, including WebP and AVIF.
+
+#### Files and pets
+
+- File explorer upload and search errors, and pet pack errors, now show readable messages.
+
 ## 2.5.1 — 2026-12-24
 
 ### Added

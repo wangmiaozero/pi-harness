@@ -21,30 +21,37 @@ it('keeps one install and one upgrade check for every native runner', () => {
   expect(shared).toEqual([
     { os: 'macos-15', platform: 'darwin', arch: 'arm64', experimental: false }
   ])
+  expect(native).not.toContainEqual(shared[0])
   expect(mac['runs-on']).toBe('${{ matrix.os }}')
+  const platforms = [...native, ...shared]
   const commands = []
   for (const id of ['package-smoke', 'update-upgrade']) {
     const combined = [...targets(id), ...shared]
-    expect(combined).toHaveLength(native.length)
-    expect(combined).toEqual(expect.arrayContaining(native))
+    expect(combined).toHaveLength(platforms.length)
+    expect(combined).toEqual(expect.arrayContaining(platforms))
     commands.push(...pnpmCommands(jobs[id].steps))
   }
-  expect(pnpmCommands(steps)).toEqual(commands)
+  expect(pnpmCommands(steps).filter((command) => command.startsWith('pnpm release:'))).toEqual(
+    commands.filter((command) => command.startsWith('pnpm release:'))
+  )
 })
 
 it('keeps both Mac checks mandatory and saves install evidence before the clean upgrade', () => {
-  expect(mac.needs).toBe('native-regressions')
+  expect(mac.needs).toBeUndefined()
   expect(mac.if).toBe('${{ !cancelled() }}')
   expect(mac['continue-on-error']).toBeUndefined()
   expect(mac.steps).not.toContainEqual(
     expect.objectContaining({ 'continue-on-error': expect.anything() })
   )
 
-  const gate = steps.findIndex((step) => step.if === "needs.native-regressions.result != 'success'")
+  const native = steps.findIndex((step) => step.id === 'native_tests')
+  const gate = steps.findIndex((step) => step.if === "steps.native_tests.outcome != 'success'")
   const install = steps.findIndex((step) => step.run?.includes('pnpm release:package'))
   const clean = steps.findIndex((step) => step.id === 'upgrade_checkout')
   const upgrade = steps.findIndex((step) => step.run?.includes('pnpm release:test-upgrade'))
+  expect(native).toBeGreaterThan(-1)
   expect(steps[gate]?.run).toContain('exit 1')
+  expect(gate).toBeGreaterThan(native)
   expect(install).toBeGreaterThan(gate)
   expect(steps[install].if).toBeUndefined()
   expect(steps.slice(install + 1, clean)).toEqual(

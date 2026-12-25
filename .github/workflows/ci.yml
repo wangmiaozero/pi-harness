@@ -91,11 +91,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - &macos-arm64
-            os: macos-15
-            platform: darwin
-            arch: arm64
-            experimental: false
           - os: windows-2025
             platform: win32
             arch: x64
@@ -300,30 +295,66 @@ jobs:
             out/update-validation/${{ matrix.platform }}-${{ matrix.arch }}/playwright-*/
           if-no-files-found: warn
 
-  # One hosted Mac allocation for both installer checks. Keep native tests on
-  # their own VM and run the independent upgrade check even if packaging fails.
+  # One hosted Mac allocation for native tests, packaging and the upgrade check.
+  # A second macos-15 request can sit unassigned until GitHub cancels the job.
   macos-arm64-install-upgrade:
     name: Installed community packages and signed manual upgrade (darwin-arm64)
-    needs: native-regressions
     if: ${{ !cancelled() }}
     strategy:
       matrix:
         include:
-          - *macos-arm64
+          - &macos-arm64
+            os: macos-15
+            platform: darwin
+            arch: arm64
+            experimental: false
     runs-on: ${{ matrix.os }}
-    # Retain the two 90-minute budgets. A phase timeout must fail the job.
-    timeout-minutes: 180
+    # Native tests plus the two 90-minute installer budgets.
+    timeout-minutes: 240
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       CSC_FOR_PULL_REQUEST: 'true'
+      PI_HARNESS_EXPECTED_ARCH: ${{ matrix.arch }}
+      PI_HARNESS_RELEASE_CHANNEL: community
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - id: toolchain
         uses: ./.github/actions/setup-native-toolchain
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .runtime-cache
+            ~/.cache/electron
+            ~/Library/Caches/electron
+            ~/AppData/Local/electron/Cache
+          key: downloads-${{ runner.os }}-${{ matrix.arch }}-${{ hashFiles('pnpm-lock.yaml', 'src/main/runtime/catalog.json') }}
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm security:node --source-only
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - name: Verify pinned SDK and native runtime versions
+        run: |
+          pnpm runtime:prepare
+          pnpm runtime:check --offline --native
+          pnpm security:node --online
+      - name: Native platform unit and integration regressions
+        id: native_tests
+        env:
+          PI_HARNESS_REQUIRE_RUNTIME_TESTS: '1'
+        run: pnpm exec vitest run --maxWorkers=2 --reporter=default --reporter=json --outputFile=out/platform-tests.json
+      - uses: ./.github/actions/upload-artifact-retry
+        if: always()
+        with:
+          name: platform-regressions-${{ matrix.platform }}-${{ matrix.arch }}
+          path: |
+            out/platform-tests.json
+            out/runtime-validation/
+            out/security/
+          if-no-files-found: warn
       - name: Require successful native regressions before packaging
-        if: needs.native-regressions.result != 'success'
+        if: steps.native_tests.outcome != 'success'
         run: |
           echo "::error::Native regressions did not pass. Only the independent upgrade check can run."
           exit 1
