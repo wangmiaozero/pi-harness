@@ -852,7 +852,12 @@ export default function(pi: any) {
           .filter((tool) => tool.active)
           .map((tool) => tool.name)
           .sort()
-      ).toEqual((tools.includes('bash') ? [...tools, 'profile_extra'] : [...tools]).sort())
+      ).toEqual(
+        (tools.includes('bash')
+          ? [...tools, 'profile_extra', 'read_work_session']
+          : [...tools]
+        ).sort()
+      )
     }
   }, 30_000)
 
