@@ -106,6 +106,7 @@ import {
   moveReferences,
   referenceEnd,
   rememberProjectMention,
+  textEdit,
   type ActiveMention,
   type DraftProjectReference
 } from './composer-mention'
@@ -179,8 +180,10 @@ const imageModelValue = ref<string | null>(null)
 const skillMention = ref<ActiveMention | null>(null)
 const mentionFilter = ref<MentionFilter>()
 type ReferenceDraft = typeof workspace.draftReferences
-const referenceUndo = new Map<string, NonNullable<ReferenceDraft>>()
-const sameTextReferenceEdits = new Map<string, { states: ReferenceDraft[]; index: number }>()
+const referenceUndo: (ReturnType<typeof textEdit> & { references: ReferenceDraft })[] = []
+let referenceUndoText: string | undefined
+let referenceUndoIndex = -1
+let editingReference = false
 
 const skillMenuStyle = ref<Record<string, string>>({})
 const slashQuery = ref<string | null>(null)
@@ -289,11 +292,24 @@ function removeQueued(id: string) {
 function editQueued(id: string) {
   const sessionId = sessions.currentId
   if (!sessionId || inputLocked.value) return
-  const item = composerQueue.remove(sessionId, id)
+  const item = composerQueue.itemsFor(sessionId).find((entry) => entry.id === id)
   if (!item) return
   const current = workspace.draft
   const references = workspace.draftReferences
   const queued = item.draft.references
+  if (queued && (queued.cwd !== workspace.referenceCwd || (references && references.cwd !== queued.cwd))) {
+    toast.warning(t('workspace.mentionSessionUnavailable'))
+    return
+  }
+  if (item.draft.images.length + workspace.draftImages.length > MAX_ATTACHED_IMAGES) {
+    toast.warning(t('workspace.imageLimit', { count: MAX_ATTACHED_IMAGES }))
+    return
+  }
+  if ((queued?.items.length ?? 0) + (references?.items.length ?? 0) > MAX_PROJECT_REFERENCES) {
+    toast.warning(t('workspace.mentionLimit', { count: MAX_PROJECT_REFERENCES }))
+    return
+  }
+  composerQueue.remove(sessionId, id, 'edit')
   const prefix = current.trim() ? `${item.draft.text}\n` : item.draft.text
   const cwd = queued?.cwd ?? references?.cwd ?? null
   workspace.setReferenceDraft(current.trim() ? prefix + current : prefix, cwd, [
@@ -898,6 +914,10 @@ async function submitSlashCommand() {
     emit('send', null, agentMode.value)
     return
   }
+  if (workspace.draftReferences?.items.some((item) => item.kind === 'session')) {
+    toast.warning(t('workspace.mentionSessionUnavailable'))
+    return
+  }
   if (!id || workspace.draftImages.length) {
     toast.warning(t('workspace.slashUnavailable'))
     return
@@ -1014,8 +1034,7 @@ function syncEditorText() {
     return
   if (element.textContent !== draft) {
     element.textContent = draft
-    referenceUndo.clear()
-    sameTextReferenceEdits.clear()
+    clearReferenceHistory()
   }
   appliedDraft = draft
 }
@@ -1100,32 +1119,46 @@ function replaceEditorSelection(text: string) {
     moveReferences(references?.items ?? [], selection.start, selection.end, text.length)
   )
   syncEditorText()
+  // Replacing a token with identical plain text can remove its binding without a DOM edit.
+  if (references?.items.length !== workspace.draftReferences?.items.length) {
+    clearReferenceHistory()
+    rememberUndoReferences()
+  }
   const cursor = selection.start + text.length
   setEditorSelection(cursor)
   updateSkillMention(workspace.draft, cursor)
 }
 
 function onComposerInput(event?: Event) {
-  if (inputLocked.value) return
+  if (inputLocked.value || editingReference) return
   historyCursor = null
   unknownSlash.value = false
   const text = editorTextValue()
   const key = text.replaceAll('\u00a0', ' ')
+  const previous = workspace.draft.replaceAll('\u00a0', ' ')
   const inputType = event instanceof InputEvent ? event.inputType : ''
+  const inserted =
+    inputType === 'insertText' && event instanceof InputEvent ? (event.data?.length ?? 0) : 0
+  const start = (editorSelection()?.start ?? -1) - inserted
+  const end = start + previous.length - key.length + inserted
   const direction = inputType === 'historyUndo' ? -1 : inputType === 'historyRedo' ? 1 : 0
-  const sameText =
-    direction && key === workspace.draft.replaceAll('\u00a0', ' ')
-      ? sameTextReferenceEdits.get(key)
-      : undefined
-  const nextIndex = sameText ? sameText.index + direction : -1
-  const undo = direction ? referenceUndo.get(key) : undefined
-  rememberUndoReferences()
-  if (sameText && nextIndex >= 0 && nextIndex < sameText.states.length) {
-    sameText.index = nextIndex
-    const snapshot = sameText.states[nextIndex]
-    workspace.setReferenceDraft(text, snapshot?.cwd ?? null, snapshot?.items ?? [])
-  } else if (undo) workspace.setReferenceDraft(text, undo.cwd, undo.items)
-  else workspace.draft = text
+  if (referenceUndoText !== previous) {
+    clearReferenceHistory()
+    rememberUndoReferences()
+  }
+  if (direction) restoreUndoReferences(text, key, direction)
+  else if (
+    workspace.draftReferences &&
+    start >= 0 &&
+    end >= start &&
+    (inputType === 'insertText' || inputType.startsWith('delete')) &&
+    previous.slice(0, start) === key.slice(0, start) &&
+    previous.slice(end) === key.slice(start + inserted)
+  ) {
+    const { cwd, items } = workspace.draftReferences
+    workspace.setReferenceDraft(text, cwd, moveReferences(items, start, end, inserted))
+  } else workspace.draft = text
+  if (!direction) rememberUndoReferences()
   if (event instanceof InputEvent && event.isComposing) {
     skillMention.value = null
     slashQuery.value = null
@@ -1207,11 +1240,44 @@ function removeSelectedSkill() {
   })
 }
 
+function clearReferenceHistory() {
+  referenceUndo.length = 0
+  referenceUndoIndex = -1
+  referenceUndoText = undefined
+}
+
 function rememberUndoReferences() {
-  const snapshot = workspace.draftReferences
-  if (!snapshot) return
-  if (referenceUndo.size >= 32) referenceUndo.delete(referenceUndo.keys().next().value!)
-  referenceUndo.set(workspace.draft.replaceAll('\u00a0', ' '), snapshot)
+  referenceUndo.splice(referenceUndoIndex + 1)
+  const text = workspace.draft.replaceAll('\u00a0', ' ')
+  referenceUndo.push({
+    ...textEdit(referenceUndoText ?? '', text),
+    references: workspace.draftReferences
+  })
+  referenceUndoText = text
+  referenceUndoIndex = referenceUndo.length - 1
+}
+
+function restoreUndoReferences(text: string, key: string, direction: -1 | 1) {
+  // Replay compact edits because Chromium can group many inputs into one undo.
+  let candidate = referenceUndoText ?? ''
+  for (
+    let index = referenceUndoIndex + direction;
+    index >= 0 && index < referenceUndo.length;
+    index += direction
+  ) {
+    const { start, removed, inserted } = referenceUndo[direction === 1 ? index : index + 1]
+    const [before, after] = direction === 1 ? [removed, inserted] : [inserted, removed]
+    candidate = candidate.slice(0, start) + after + candidate.slice(start + before.length)
+    if (candidate !== key) continue
+    const { references } = referenceUndo[index]
+    referenceUndoIndex = index
+    referenceUndoText = key
+    workspace.setReferenceDraft(text, references?.cwd ?? null, references?.items ?? [])
+    return
+  }
+  workspace.setReferenceDraft(text, null, [])
+  clearReferenceHistory()
+  rememberUndoReferences()
 }
 
 function editReferenceText(
@@ -1226,24 +1292,22 @@ function editReferenceText(
   const references = moveReferences(before?.items ?? [], start, end, insertion.length)
   if (picked) references.push(picked)
   const next = text.slice(0, start) + insertion + text.slice(end)
-  rememberUndoReferences()
+  if (referenceUndoText !== text.replaceAll('\u00a0', ' ')) {
+    clearReferenceHistory()
+    rememberUndoReferences()
+  }
   editor.value?.focus({ preventScroll: true })
   setEditorSelection(start, end)
   // Chromium keeps the edit in the editor's native undo stack.
-  const changed = document.execCommand?.(insertion ? 'insertText' : 'delete', false, insertion)
-  workspace.setReferenceDraft(next, cwd, references)
-  // An exact completion can select a reference without changing its spelling.
-  // Chromium emits historyUndo/historyRedo for that edit with identical text.
-  if (changed && picked && next === text) {
-    const key = text.replaceAll('\u00a0', ' ')
-    const existing = sameTextReferenceEdits.get(key)
-    const states = existing ? existing.states.slice(0, existing.index + 1) : [before]
-    states.push(workspace.draftReferences)
-    if (sameTextReferenceEdits.size >= 32) {
-      sameTextReferenceEdits.delete(sameTextReferenceEdits.keys().next().value!)
+  editingReference = true
+  try {
+    if (!document.execCommand?.(insertion ? 'insertText' : 'delete', false, insertion)) {
+      clearReferenceHistory()
     }
-    sameTextReferenceEdits.set(key, { states, index: states.length - 1 })
+  } finally {
+    editingReference = false
   }
+  workspace.setReferenceDraft(next, cwd, references)
   // Chromium can render a trailing space as NBSP. Replacing the DOM here
   // would clear the native edit history even though the text is equivalent.
   if (editorTextValue().replaceAll('\u00a0', ' ') === next.replaceAll('\u00a0', ' ')) {
@@ -1271,7 +1335,10 @@ function selectMention(choice: MentionOption) {
     toast.warning(t('workspace.mentionOtherProject'))
     return
   }
-  const reference = { kind: choice.kind, path: choice.path, start: mention.start }
+  const reference: DraftProjectReference =
+    choice.kind === 'session'
+      ? { kind: 'session', sessionId: choice.sessionId, title: choice.name, start: mention.start }
+      : { kind: choice.kind, path: choice.path, start: mention.start }
   const duplicate = existing?.items.some((item) => projectReferenceId(item) === choice.id)
   if (duplicate) {
     editReferenceText(mention.start, mention.end, '', cwd)
@@ -1290,7 +1357,8 @@ function selectMention(choice: MentionOption) {
     cwd,
     reference
   )
-  rememberProjectMention(cwd, { kind: reference.kind, path: reference.path })
+  if (reference.kind !== 'session')
+    rememberProjectMention(cwd, { kind: reference.kind, path: reference.path })
 }
 
 function removeProjectReference(reference: DraftProjectReference) {
@@ -1847,8 +1915,7 @@ watch(
   () => workspace.draftKey,
   () => {
     historyCursor = null
-    referenceUndo.clear()
-    sameTextReferenceEdits.clear()
+    clearReferenceHistory()
     skillMention.value = null
     mentionFilter.value = undefined
     slashQuery.value = null
@@ -1999,10 +2066,10 @@ onBeforeUnmount(() => {
               </span>
               <span
                 class="min-w-0 flex-1 truncate text-[var(--text-primary)]"
-                :title="row.item.request.displayText"
+                :title="row.item.draft.text || row.item.request.displayText"
               >
                 {{
-                  queuedPreview(row.item.request.displayText) ||
+                  queuedPreview(row.item.draft.text || row.item.request.displayText) ||
                   $t('workspace.harnessArtifactType.image')
                 }}
               </span>
@@ -2150,7 +2217,10 @@ onBeforeUnmount(() => {
             <span
               v-for="reference in referenceChips"
               :key="projectReferenceId(reference)"
-              :title="reference.path"
+              :title="reference.kind === 'session' ? reference.title : reference.path"
+              :data-mention-session-id="
+                reference.kind === 'session' ? reference.sessionId : undefined
+              "
               data-testid="composer-reference-chip"
               class="inline-flex max-w-full items-center gap-1 rounded-[var(--radius-xs)] bg-[var(--accent-tint)] px-1.5 text-xs text-[var(--accent)]"
             >
@@ -2160,14 +2230,16 @@ onBeforeUnmount(() => {
                 aria-hidden="true"
               />
               <span class="truncate">{{
-                reference.kind === 'directory'
-                  ? reference.path + '/'
-                  : reference.path.split('/').at(-1)
+                reference.kind === 'session'
+                  ? reference.title
+                  : reference.kind === 'directory'
+                    ? reference.path + '/'
+                    : reference.path.split('/').at(-1)
               }}</span>
               <button
                 type="button"
                 :disabled="inputLocked"
-                :aria-label="`${$t('common.delete')} ${reference.path}`"
+                :aria-label="`${$t('common.delete')} ${reference.kind === 'session' ? reference.title : reference.path}`"
                 class="inline-flex size-5 shrink-0 items-center justify-center rounded hover:bg-[var(--bg-hover)]"
                 @click="removeProjectReference(reference)"
               >

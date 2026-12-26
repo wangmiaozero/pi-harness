@@ -70,4 +70,15 @@ describe('composer references', () => {
     saveReferenceDraft('session-id', { ...snapshot, text: 'Changed' })
     expect(restoreReferenceDrafts()).toEqual({})
   })
+
+  it('restores history references by their selected IDs even when their titles coincide', () => {
+    const first = { kind: 'session', sessionId: 'one', title: 'Shared title', start: 0 } as const
+    const second = { ...first, sessionId: 'two', start: 16 }
+    const text = '@"Shared title" @"Shared title"'
+    const snapshot = { cwd: '/project', text, skill: null, references: [first, second] }
+    saveReferenceDraft('one-project', snapshot)
+    expect(restoreReferenceDrafts()).toEqual({ 'one-project': snapshot })
+    expect(reconcileReferences([first, second], text, '@"Shared title"')).toEqual([first])
+    expect(referencesInText([], text)).toEqual([])
+  })
 })

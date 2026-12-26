@@ -40,6 +40,22 @@ function sentTexts(send: ReturnType<typeof setup>['send']) {
 }
 
 describe('composer task queue', () => {
+  it.each(['cancel', 'run'] as const)('releases a failed edit on %s', async (action) => {
+    const { agent, queue, send } = setup()
+    send.mockResolvedValueOnce(null)
+    const first = queue.enqueue('session-1', ...entry('A'))
+    const next = queue.enqueue('session-1', ...entry('B'))
+    agent.runningIds = []
+    await flushPromises()
+    queue.remove('session-1', first.id, 'edit')
+    if (action === 'cancel') queue.cancelEdit('session-1')
+    else await queue.runNow('session-1', next.id)
+    await flushPromises()
+    expect(queue.isEditing('session-1')).toBe(false)
+    expect(send).toHaveBeenCalledTimes(2)
+    expect(send.mock.calls[1][0].message).toBe('runtime:B')
+  })
+
   it('keeps items while the task runs and sends them one at a time as each run finishes', async () => {
     const { agent, queue, send } = setup()
     queue.enqueue('session-1', ...entry('first'))
@@ -184,6 +200,35 @@ describe('composer task queue', () => {
       'second'
     ])
     expect(queue.isPaused('session-1')).toBe(true)
+  })
+
+  it('locks dispatch per session and preserves a failed head across unrelated activity', async () => {
+    const { agent, queue, send } = setup()
+    const head = queue.enqueue('session-1', ...entry('first'))
+    const tail = queue.enqueue('session-1', ...entry('later'))
+    send.mockResolvedValueOnce(null)
+    const attempt = queue.runNow('session-1', head.id)
+    expect(await queue.runNow('session-1', tail.id)).toBe(false)
+    expect(await attempt).toBe(false)
+    agent.runningIds = []
+    await flushPromises()
+    agent.runningIds = ['session-1']
+    queue.enqueue('session-1', ...entry('third'))
+    await flushPromises()
+    agent.runningIds = []
+    await flushPromises()
+    expect(send).toHaveBeenCalledOnce()
+    expect(await queue.runNow('session-1', tail.id)).toBe(false)
+    queue.remove('session-1', head.id, 'edit')
+    queue.enqueue('session-2', ...entry('independent'))
+    queue.enqueue('session-1', ...entry('fixed'))
+    await flushPromises()
+    expect(send.mock.calls.map(([input]) => [input.sessionId, input.message])).toEqual([
+      ['session-1', 'runtime:first'],
+      ['session-2', 'runtime:independent'],
+      ['session-1', 'runtime:fixed']
+    ])
+    expect(queue.itemsFor('session-1')[0].id).toBe(tail.id)
   })
 
   it('keeps an item when the session is still applying tool changes', async () => {

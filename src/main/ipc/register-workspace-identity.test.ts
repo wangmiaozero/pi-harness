@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
@@ -263,6 +263,7 @@ it('scopes mention search and prompt references to the runtime working directory
       {
         agent: { getSessionCwd: () => cwd, prompt },
         access: { assertAllowed: realpath },
+        sessions: { list: async () => [] },
         git: { status: async () => null }
       } as unknown as WorkspaceServices
     )
@@ -296,7 +297,128 @@ it('scopes mention search and prompt references to the runtime working directory
       '/skill:review Check @file.txt\n\nProject references (relative to the working directory):\n- File: "file.txt"',
       { images: undefined, streamingBehavior: undefined }
     )
+    prompt.mockClear()
+    const source = { kind: 'session', sessionId: 'source' }
+    const mixed = [source, ...projectReferences.items, { kind: 'directory', path: '.' }]
+    const submit = (items: unknown[], message = 'Check', extra = {}) =>
+      send(null, { sessionId, message, projectReferences: { cwd, items }, ...extra })
+    for (const item of [
+      { ...source, path: 'file.txt' },
+      { ...source, title: 'secret' },
+      { ...source, sessionId: '../source' },
+      { ...source, sessionId }
+    ]) await expect(submit([source, item])).rejects.toThrow()
+    await expect(submit(mixed)).rejects.toThrow()
+    const full = [source, ...Array(15).fill(projectReferences.items[0])]
+    await expect(submit([...full, source])).rejects.toThrow('Invalid prompt')
+    await expect(submit([source], 'a'.repeat(200_000))).rejects.toThrow('too long')
+    expect(prompt).not.toHaveBeenCalled()
+    for (const sessionId of ['.a', 'a.', '-bad', 'bad_'])
+      await expect(submit([{ ...source, sessionId }])).rejects.toThrow()
+    await submit([source], 'Check', { streamingBehavior: 'steer' })
+    await submit(full)
+    await submit([source, source])
+    for (const [, text, options] of prompt.mock.calls) {
+      expect(text.match(/read_work_session/g)).toHaveLength(1)
+      expect(text).toContain('Session: "source"')
+      expect(text).not.toContain(cwd)
+      expect(options?.sessionReferenceIds).toEqual(['source'])
+    }
+    await submit([{ ...source, sessionId: 'release.v2' }])
+    expect(prompt.mock.calls.at(-1)?.[2]?.sessionReferenceIds).toEqual(['release.v2'])
+    await send(null, { sessionId, message: '@"Shared history"' })
+    expect(prompt.mock.calls.at(-1)?.[2]?.sessionReferenceIds).toBeUndefined()
   } finally {
     await rm(cwd, { recursive: true, force: true })
+  }
+})
+
+it('returns only persisted readable sessions belonging to the project, distinguished by ID and time', async () => {
+  const base = await realpath(await mkdtemp(path.join(tmpdir(), 'pi-harness-session-mentions-')))
+  try {
+    const cwd = path.join(base, 'main')
+    const worktree = path.join(base, 'worktree')
+    const other = path.join(base, 'other')
+    const history = path.join(base, 'sessions')
+    await Promise.all([cwd, worktree, other, history].map((dir) => mkdir(dir)))
+    await symlink(other, path.join(history, 'redirect'), 'junction')
+    await writeFile(path.join(cwd, 'keep.txt'), 'fixture')
+    const validId = 'a'.repeat(128)
+    const candidates = [
+      ['one', cwd, cwd],
+      ['two', worktree, cwd],
+      ['current', cwd, cwd],
+      ['elsewhere', other, other],
+      ['missing', cwd, cwd],
+      ['unknown', cwd, ''],
+      ['stale-project', other, cwd],
+      ['stale-id', cwd, cwd],
+      ['outside-log', cwd, cwd, base],
+      ['escaped-log', cwd, cwd, path.join(history, 'redirect')],
+      ['duplicate', cwd, cwd],
+      ['duplicate', worktree, cwd],
+      ['cross-duplicate', cwd, cwd],
+      ['cross-duplicate', other, other],
+      ['a'.repeat(129), cwd, cwd],
+      [validId, cwd, cwd]
+    ].map(([id, dir, projectRoot, logRoot = history], index) => ({
+      id,
+      cwd: dir,
+      projectRoot,
+      projectKey: projectRoot,
+      name: 'Shared title',
+      modified: new Date(Date.UTC(2026, 11, 20 + index)).toISOString(),
+      path: path.join(logRoot, index + '-session.jsonl')
+    }))
+    for (const { id, cwd, path } of candidates) {
+      if (id === 'missing') continue
+      const header = { type: 'session', id: id === 'stale-id' ? 'wrong' : id, cwd }
+      await writeFile(path, JSON.stringify(header) + '\n')
+    }
+    const handlers = new Map<string, (...args: unknown[]) => Promise<unknown>>()
+    registerWorkspaceIpc(
+      {
+        handle: (channel: string, handler: (...args: unknown[]) => Promise<unknown>) =>
+          handlers.set(channel, handler)
+      } as unknown as IpcHandleRegistrar,
+      async (fn) => ({ ok: true, data: await fn() }),
+      {
+        agent: { getSessionCwd: (id: string) => (id === 'current' ? cwd : undefined) },
+        access: { assertAllowed: realpath },
+        git: { status: async () => null },
+        sessions: {
+          list: async () => candidates,
+          sessionsRoot: () => history,
+          resolvePath: async (id: string) => candidates.find((entry) => entry.id === id)?.path
+        },
+        worktrees: {
+          resolveProject: async (dir: string) => ({ projectRoot: dir === worktree ? cwd : dir })
+        }
+      } as unknown as WorkspaceServices
+    )
+    const search = handlers.get(IPC_INVOKE.workspaceSearchMentions)!
+    const request = { cwd, sessionId: 'current', query: 'shared' }
+    const data = [candidates.at(-1)!, candidates[1], candidates[0]].map(
+      ({ id, name, modified }) => ({
+        kind: 'session',
+        sessionId: id,
+        title: name,
+        modified,
+        group: 'sessions'
+      })
+    )
+    await expect.soft(search(null, request)).resolves.toEqual({ ok: true, data })
+    await expect(search(null, { ...request, cwd: other })).rejects.toThrow('does not match')
+    for (const sessionId of ['outside-log', 'escaped-log', 'stale-id', 'missing']) {
+      await expect.soft(search(null, { ...request, sessionId })).rejects.toThrow('unavailable')
+    }
+    await expect(search(null, { cwd, sessionId: 'one', query: 'keep' })).resolves.toEqual({
+      ok: true,
+      data: [{ kind: 'file', path: 'keep.txt', group: 'project' }]
+    })
+    const draft = (await search(null, { cwd, query: 'shared' })) as { data: typeof data }
+    expect(draft.data.map(({ sessionId }) => sessionId)).toEqual([validId, 'current', 'two', 'one'])
+  } finally {
+    await rm(base, { recursive: true, force: true })
   }
 })

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentSessionLike, PiSessionManagerLike } from './pi-sdk'
+import { AgentSession, type ToolDefinition } from '@earendil-works/pi-coding-agent'
 
 const loadPiCodingAgent = vi.hoisted(() => vi.fn())
 
@@ -152,7 +153,7 @@ describe('AgentRuntimeService', () => {
     await expect(runtime.start({ cwd: '/tmp/project' })).rejects.toThrow('shutting down')
   })
 
-  it('adds architecture retrieval through Native Pi custom tools without replacing its prompt', async () => {
+  it('registers native desktop tools and limits work session reads to the active prompt', async () => {
     const manager = createSessionManager()
     const inner = createAgentSession(manager)
     const customTools = vi.fn(async () => [
@@ -164,7 +165,24 @@ describe('AgentRuntimeService', () => {
         execute: async () => ({ content: [], details: {} })
       }
     ])
-    const create = vi.fn(async () => ({ session: inner }))
+    Object.assign(inner, {
+      model: { id: 'step-3.7-flash', provider: 'step-plan', api: 'openai-responses' }
+    })
+    inner.getActiveToolNames = () => ['write', 'edit', 'read_work_session']
+    let emitSdkEvent!: (event: object) => void
+    inner.subscribe = (listener) => {
+      emitSdkEvent = (event) =>
+        listener(event as import('@earendil-works/pi-coding-agent').AgentSessionEvent)
+      return () => undefined
+    }
+    inner.steer = vi.fn(async () => 'queued' as const)
+    inner.followUp = vi.fn(async () => 'queued' as const)
+    const nativeQueue = Object.assign(Object.create(AgentSession.prototype), {
+      _extensionRunner: { getCommand: (name: string) => name === 'registered' }
+    }) as AgentSession
+    const create = vi.fn(async (_options: { customTools: ToolDefinition[] }) => ({
+      session: inner
+    }))
     const services = vi.fn(async (_options: Record<string, unknown>) => ({}))
     loadPiCodingAgent.mockResolvedValue(
       fakeSdk({
@@ -174,11 +192,16 @@ describe('AgentRuntimeService', () => {
         getAgentDir: () => '/tmp/agent'
       })
     )
-    const runtime = new AgentRuntimeService({ invalidate: vi.fn() } as unknown as SessionService, {
+    const sessions = {
+      invalidate: vi.fn(),
+      validateReference: vi.fn(async () => ({})),
+      readReference: async () => ({ messages: ['approved text'] })
+    } as unknown as SessionService
+    const runtime = new AgentRuntimeService(sessions, {
       customTools,
       architectureHint: async () => 'Source-backed architecture is available.'
     })
-    await runtime.start({ cwd: '/tmp/project' })
+    const started = await runtime.start({ cwd: '/tmp/project' })
     expect(create).toHaveBeenCalledWith(
       expect.objectContaining({
         customTools: expect.arrayContaining([
@@ -195,7 +218,135 @@ describe('AgentRuntimeService', () => {
     expect(prompt[0]).toContain('Native project instructions')
     expect(prompt[0]).toContain('PI-HARNESS FILE INTEGRITY')
     expect(prompt[1]).toBe('Source-backed architecture is available.')
+    const tools = create.mock.calls[0][0].customTools
+    const tool = tools.find((entry) => entry.name === 'read_work_session')!
+    const read = (sessionId: string) =>
+      tool.execute('call', { sessionId }, undefined, undefined, undefined as never)
+    let afterRejected: unknown
+    let complete!: (event: unknown) => void
+    const completion = new Promise<unknown>((resolve) => {
+      complete = resolve
+    })
+    runtime.subscribe(started.sessionId, (event) => {
+      if (event.type === 'prompt_done') complete(event)
+    })
+    for (const ending of ['complete', 'steer', 'followUp', 'abort'] as const) {
+      let finish!: () => void
+      const pending = new Promise<void>((resolve) => {
+        finish = resolve
+      })
+      vi.mocked(inner.prompt).mockImplementationOnce(async (_message, options) => {
+        options?.preflightResult?.('started')
+        await pending
+      })
+      const initial = 'Create a file named new.html. Use read_work_session with sessionId "source"'
+      await runtime.prompt(started.sessionId, initial, { sessionReferenceIds: ['source'] })
+      const deliver = (text: string) =>
+        emitSdkEvent({ type: 'message_start', message: { role: 'user', content: [{ type: 'text', text }] } })
+      const marked = vi.mocked(inner.prompt).mock.calls.at(-1)![0]
+      expect(marked).toContain(initial)
+      await expect(read('source')).rejects.toThrow('unavailable')
+      deliver(marked)
+      expect(JSON.stringify(await read('source'))).toContain('approved text')
+      await expect(read('unselected')).rejects.toThrow('unavailable')
+      if (ending === 'complete') {
+        vi.mocked(inner.prompt).mockRejectedValue(new Error('fixture native busy rejection'))
+        emitSdkEvent({
+          type: 'message_end',
+          message: {
+            role: 'assistant',
+            stopReason: 'error',
+            content: [],
+            errorMessage: 'Fixture failure'
+          }
+        })
+        await expect(runtime.prompt(started.sessionId, 'ordinary busy')).rejects.toThrow(
+          'Agent is already processing'
+        )
+        expect
+          .soft(
+            await inner.agent.onPayload?.(
+              { tools: [{ type: 'function', function: { name: 'write' } }] },
+              inner.model!
+            )
+          )
+          .toMatchObject({ tool_choice: 'required' })
+        await expect(
+          runtime.prompt(started.sessionId, 'another reference', {
+            sessionReferenceIds: ['source']
+          })
+        ).rejects.toThrow('Finish the current request before referencing sessions')
+        expect(runtime.listRunning()).toContain(started.sessionId)
+        afterRejected = await read('source').catch((error) => ({ error: String(error) }))
+      } else if (ending === 'abort') await runtime.abort(started.sessionId)
+      else {
+        await expect(
+          runtime.prompt(started.sessionId, 'invalid image', {
+            streamingBehavior: ending,
+            images: [{}]
+          })
+        ).rejects.toThrow('image')
+        const queue = vi.mocked(inner[ending])
+        const refuse = nativeQueue[ending].bind(nativeQueue)
+        let entered!: () => void
+        const sending = new Promise<void>((resolve) => (entered = resolve))
+        let resume!: () => void
+        const pendingRefusal = new Promise<void>((resolve) => (resume = resolve))
+        queue.mockImplementation(refuse).mockImplementationOnce(async (message, images) => {
+          entered()
+          await pendingRefusal
+          return refuse(message, images)
+        })
+        const submit = () =>
+          runtime.prompt(started.sessionId, '/registered', { streamingBehavior: ending })
+        const first = submit()
+        await sending
+        const second = submit().catch((error: unknown) => error)
+        resume()
+        await expect(first).rejects.toThrow('cannot be queued')
+        expect.soft(await second).toMatchObject({ message: expect.stringContaining('cannot be queued') })
+        expect.soft(queue).toHaveBeenCalledTimes(2)
+        expect.soft(JSON.stringify(await read('source').catch(String))).toContain('approved text')
+        queue.mockResolvedValue('queued')
+        const steer = () => runtime.prompt(started.sessionId, 'selected', {
+          streamingBehavior: ending, sessionReferenceIds: ['next']
+        })
+        await steer()
+        await expect(steer()).rejects.toThrow()
+        await expect(read('next')).rejects.toThrow('unavailable')
+        expect(JSON.stringify(await read('source'))).toContain('approved text')
+        deliver(queue.mock.calls.at(-1)![0])
+        await expect(read('source')).rejects.toThrow('unavailable')
+        expect(JSON.stringify(await read('next'))).toContain('approved text')
+        await runtime.prompt(started.sessionId, 'unreferenced queued input', {
+          streamingBehavior: ending
+        })
+        expect(JSON.stringify(await read('next'))).toContain('approved text')
+        deliver('unreferenced queued input')
+        await expect(read('next')).rejects.toThrow('unavailable')
+      }
+      if (ending === 'complete') emitSdkEvent({ type: 'agent_settled', aborted: false })
+      finish()
+      await pending
+      if (ending === 'complete') {
+        expect.soft(await completion).toEqual({
+          type: 'prompt_done',
+          success: false,
+          errorMessage: 'Fixture failure'
+        })
+      }
+      await expect(read('source')).rejects.toThrow('unavailable')
+      if (ending === 'steer') {
+        emitSdkEvent({ type: 'agent_settled', aborted: false })
+        vi.mocked(inner.prompt).mockResolvedValueOnce(undefined)
+        await runtime.prompt(started.sessionId, 'idle selection', {
+          streamingBehavior: 'steer', sessionReferenceIds: ['source']
+        })
+        expect(vi.mocked(inner.prompt).mock.calls.at(-1)?.[0]).toContain('idle selection')
+      }
+    }
     await runtime.shutdownAll()
+    expect(JSON.stringify(afterRejected)).toContain('approved text')
   })
 
   it('requires a real tool call for explicit file-writing requests on compatible providers', async () => {

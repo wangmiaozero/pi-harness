@@ -665,6 +665,28 @@ describe('ChatComposer task queue', () => {
     expect(wrapper.emitted('queue')).toBeUndefined()
   })
 
+  it('keeps a mismatched project queued and restores the selected ID and title on edit', async () => {
+    const queue = useComposerQueueStore()
+    const workspace = useWorkspaceStore()
+    useAgentStore().runningIds = ['session-1']
+    const [draft, request] = queueEntry('Check @"Prior discussion"')
+    const source = { kind: 'session' as const, title: 'Prior discussion', sessionId: 'stable-id', start: 6 }
+    draft.references = { cwd: '/different', items: [source] }
+    const entry = queue.enqueue('session-1', draft, request)
+    const wrapper = mountComposer()
+    const edit = () => wrapper.get('[data-testid="composer-queue-edit"]').trigger('click')
+    await edit()
+    expect(queue.itemsFor('session-1')).toHaveLength(1)
+    expect(workspace.draft).toBe('')
+    queue.itemsFor('session-1')[0].draft.references!.cwd = '/code/test'
+    await edit()
+    expect(queue.itemsFor('session-1')).toHaveLength(0)
+    expect(workspace.draft).toBe(entry.draft.text)
+    expect(workspace.draftReferences?.items).toEqual([source])
+    await wrapper.get('[data-testid="composer-reference-chip"] button').trigger('click')
+    expect(workspace.draftReferences).toBeUndefined()
+  })
+
   it('pages queued items two at a time with send now, edit and remove actions', async () => {
     const agent = useAgentStore()
     const workspace = useWorkspaceStore()
@@ -843,6 +865,19 @@ describe('ChatComposer slash command autocomplete', () => {
     await typeDraft(wrapper, '/session ')
 
     expect(wrapper.find('[data-testid="composer-slash-ghost"]').exists()).toBe(false)
+  })
+
+  it('submits skill prompts with a session chip', async () => {
+    useSkillsStore().skills = [skill('apple-design', 'design')]
+    const wrapper = mountComposer()
+    const prefix = '/skill:apple-design '
+    useWorkspaceStore().setReferenceDraft(prefix + '@"Prior discussion"', '/code/test', [
+      { kind: 'session', title: 'Prior discussion', sessionId: 'release.v2', start: prefix.length }
+    ])
+    await flushPromises()
+    await wrapper.get('.command-execute-button').trigger('click')
+    await flushPromises()
+    expect(wrapper.emitted('send')).toHaveLength(1)
   })
 
   it('keeps Skill entries listed and selectable in the slash menu', async () => {

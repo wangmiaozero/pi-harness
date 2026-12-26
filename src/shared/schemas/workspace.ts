@@ -95,8 +95,19 @@ export const projectMentionSearchSchema = z.strictObject({
     .max(512)
     .refine((value) => !value.includes('\0')),
   kind: projectReferenceKindSchema.optional(),
+  newSessionTitle: z.string().min(1).max(256).optional(),
   recent: z.array(projectReferenceSchema).max(MAX_PROJECT_REFERENCES).optional()
 })
+
+export const referenceSessionIdSchema = sessionIdSchema.regex(/^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$/)
+
+const promptReferenceSchema = z.discriminatedUnion('kind', [
+  projectReferenceSchema,
+  z.strictObject({
+    kind: z.literal('session'),
+    sessionId: referenceSessionIdSchema
+  })
+])
 
 export const promptAgentSchema = z
   .object({
@@ -107,7 +118,7 @@ export const promptAgentSchema = z
     projectReferences: z
       .strictObject({
         cwd: cwdSchema,
-        items: z.array(projectReferenceSchema).min(1).max(MAX_PROJECT_REFERENCES)
+        items: z.array(promptReferenceSchema).min(1).max(MAX_PROJECT_REFERENCES)
       })
       .optional()
   })

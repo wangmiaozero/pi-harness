@@ -1920,6 +1920,8 @@ export const enUS = {
     pasteSaveFailed: 'Failed to save pasted files',
     mentionProject: 'Files and folders',
     mentionSkills: 'Skills',
+    mentionSessions: 'Work sessions',
+    mentionSessionUnavailable: 'Send session references directly in an idle chat.',
     mentionRecent: 'Recently used',
     mentionGit: 'Git changes',
     mentionFile: 'Reference a project file',

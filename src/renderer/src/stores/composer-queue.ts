@@ -37,6 +37,23 @@ export const useComposerQueueStore = defineStore('composerQueue', () => {
   const permission = usePermissionStore()
   const queues = ref<Record<string, QueuedComposerMessage[]>>({})
   const pausedSessions = ref<Record<string, true>>({})
+  const failures = ref<Record<string, string>>({})
+  const editing = new Set<string>()
+
+  function isEditing(sessionId: string | null) {
+    return Boolean(sessionId && editing.has(sessionId))
+  }
+
+  function cancelEdit(sessionId: string, resume = true) {
+    if (!editing.delete(sessionId)) return
+    delete failures.value[sessionId]
+    if (resume) void drain(sessionId)
+  }
+
+  function hasFailure(sessionId: string | null) {
+    return Boolean(sessionId && failures.value[sessionId])
+  }
+
   const dispatching = new Set<string>()
   // Busy state last seen per queued session. Recorded at enqueue time so a run
   // that ends before the watcher flushes still counts as a finished run.
@@ -48,7 +65,7 @@ export const useComposerQueueStore = defineStore('composerQueue', () => {
   }
 
   function isPaused(sessionId: string | null): boolean {
-    return Boolean(sessionId && pausedSessions.value[sessionId] && itemsFor(sessionId).length)
+    return Boolean(sessionId && (failures.value[sessionId] || pausedSessions.value[sessionId]) && itemsFor(sessionId).length)
   }
 
   function setItems(sessionId: string, items: QueuedComposerMessage[]) {
@@ -73,13 +90,17 @@ export const useComposerQueueStore = defineStore('composerQueue', () => {
   ): QueuedComposerMessage {
     const item: QueuedComposerMessage = { id: `queued-${++nextId}`, draft, request }
     if (!observedBusy.has(sessionId)) observedBusy.set(sessionId, agent.isBusy(sessionId))
-    setItems(sessionId, [...itemsFor(sessionId), item])
+    const items = itemsFor(sessionId)
+    if (editing.delete(sessionId)) {
+      delete failures.value[sessionId]
+      setItems(sessionId, [item, ...items])
+    } else setItems(sessionId, [...items, item])
     setPaused(sessionId, false)
     void drain(sessionId)
     return item
   }
 
-  function remove(sessionId: string, id: string): QueuedComposerMessage | undefined {
+  function remove(sessionId: string, id: string, action: 'edit' | 'send' | 'delete' = 'delete'): QueuedComposerMessage | undefined {
     const items = itemsFor(sessionId)
     const item = items.find((entry) => entry.id === id)
     if (item)
@@ -87,6 +108,13 @@ export const useComposerQueueStore = defineStore('composerQueue', () => {
         sessionId,
         items.filter((entry) => entry !== item)
       )
+    if (item && failures.value[sessionId] === id) {
+      if (action === 'edit') editing.add(sessionId)
+      else {
+        delete failures.value[sessionId]
+        if (action === 'delete') void drain(sessionId)
+      }
+    }
     return item
   }
 
@@ -122,15 +150,18 @@ export const useComposerQueueStore = defineStore('composerQueue', () => {
       dispatching.delete(sessionId)
     }
     if (sent) return true
+    failures.value[sessionId] = item.id
     setItems(sessionId, [item, ...itemsFor(sessionId)])
-    setPaused(sessionId, true)
     return false
   }
 
   /** Sends a queued item right away: it steers a running task or starts a new one. */
   async function runNow(sessionId: string, id: string): Promise<boolean> {
-    if (agent.isApplyingTools(sessionId)) return false
-    const item = remove(sessionId, id)
+    if (dispatching.has(sessionId) || agent.isApplyingTools(sessionId)) return false
+    if (!itemsFor(sessionId).some((item) => item.id === id)) return false
+    cancelEdit(sessionId, false)
+    if (failures.value[sessionId] && failures.value[sessionId] !== id) return false
+    const item = remove(sessionId, id, 'send')
     if (!item) return false
     setPaused(sessionId, false)
     return dispatch(sessionId, item, agent.isBusy(sessionId) ? 'steer' : 'followUp')
@@ -139,6 +170,7 @@ export const useComposerQueueStore = defineStore('composerQueue', () => {
   async function drain(sessionId: string) {
     if (
       dispatching.has(sessionId) ||
+      failures.value[sessionId] ||
       pausedSessions.value[sessionId] ||
       agent.isBusy(sessionId) ||
       agent.isApplyingTools(sessionId)
@@ -164,5 +196,5 @@ export const useComposerQueueStore = defineStore('composerQueue', () => {
     }
   })
 
-  return { queues, itemsFor, isPaused, enqueue, remove, pause, runNow }
+  return { queues, isEditing, cancelEdit, hasFailure, itemsFor, isPaused, enqueue, remove, pause, runNow }
 })

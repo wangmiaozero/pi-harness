@@ -19,9 +19,9 @@ export class WorktreeService {
     this.projectCache.clear()
   }
 
-  async resolveProject(cwd: string): Promise<ProjectInfo> {
+  async resolveProject(cwd: string, fresh = false): Promise<ProjectInfo> {
     const cached = this.projectCache.get(cwd)
-    if (cached && cached.expiresAt > Date.now()) return cached.info
+    if (!fresh && cached && cached.expiresAt > Date.now()) return cached.info
 
     let info: ProjectInfo
     try {
