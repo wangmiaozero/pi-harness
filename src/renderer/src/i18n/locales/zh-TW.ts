@@ -1885,6 +1885,8 @@ export const zhTW: MessageTree = {
     pasteSaveFailed: '貼上檔案儲存失敗',
     mentionProject: '檔案與資料夾',
     mentionSkills: '技能',
+    mentionSessions: '工作會話',
+    mentionSessionUnavailable: '請在對話閒置時直接傳送會話引用。',
     mentionRecent: '最近使用',
     mentionGit: 'Git 變更',
     mentionFile: '引用專案檔案',

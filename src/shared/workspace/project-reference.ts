@@ -5,20 +5,42 @@ export interface ProjectReference {
   path: string
 }
 
+export interface SessionReference {
+  kind: 'session'
+  sessionId: string
+  title: string
+}
+
+export type PromptProjectReference = ProjectReference | Pick<SessionReference, 'kind' | 'sessionId'>
+
+export function promptReference(entry: PromptProjectReference): PromptProjectReference {
+  return entry.kind === 'session'
+    ? { kind: entry.kind, sessionId: entry.sessionId }
+    : { kind: entry.kind, path: entry.path }
+}
+
+export type ComposerReference = ProjectReference | SessionReference
+
 export interface ProjectMentionSearch {
   cwd: string
   sessionId?: string
   query: string
   kind?: ProjectReference['kind']
   recent?: ProjectReference[]
+  newSessionTitle?: string
 }
 
-export interface ProjectMentionResult extends ProjectReference {
+export interface FileMentionResult extends ProjectReference {
   group: 'project' | 'recent' | 'git'
 }
 
-export function projectReferenceId(reference: ProjectReference): string {
-  return `${reference.kind}:${reference.path}`
+export type ProjectMentionResult =
+  FileMentionResult | (SessionReference & { group: 'sessions'; modified: string })
+
+export function projectReferenceId(reference: PromptProjectReference): string {
+  return reference.kind === 'session'
+    ? `session:${reference.sessionId}`
+    : `${reference.kind}:${reference.path}`
 }
 
 export function isProjectReferencePath(value: string): boolean {
@@ -32,7 +54,8 @@ export function isProjectReferencePath(value: string): boolean {
   )
 }
 
-export function projectReferenceToken(reference: ProjectReference): string {
+export function projectReferenceToken(reference: ComposerReference): string {
+  if (reference.kind === 'session') return '@' + JSON.stringify(reference.title)
   const path = reference.path + (reference.kind === 'directory' ? '/' : '')
   return '@' + (/[\s@"'`]/u.test(path) ? JSON.stringify(path) : path)
 }
@@ -40,14 +63,18 @@ export function projectReferenceToken(reference: ProjectReference): string {
 /** Native Pi persists the prompt text in JSONL. Keep resource types and paths readable there. */
 export function formatProjectReferencePrompt(
   message: string,
-  references: readonly ProjectReference[]
+  references: readonly PromptProjectReference[]
 ): string {
   const unique = [
     ...new Map(references.map((entry) => [projectReferenceId(entry), entry])).values()
   ]
   const lines = unique.map(
-    ({ kind, path }) =>
-      `- ${kind === 'file' ? 'File' : 'Directory'}: ${JSON.stringify(path + (kind === 'directory' ? '/' : ''))}`
+    (entry) => {
+      if (entry.kind === 'session')
+        return `- Session: ${JSON.stringify(entry.sessionId)} (use read_work_session with this sessionId if needed)`
+      const { kind, path } = entry
+      return `- ${kind === 'file' ? 'File' : 'Directory'}: ${JSON.stringify(path + (kind === 'directory' ? '/' : ''))}`
+    }
   )
   return `${message}\n\nProject references (relative to the working directory):\n${lines.join('\n')}`
 }

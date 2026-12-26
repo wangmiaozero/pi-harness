@@ -4,6 +4,7 @@ import http from 'node:http'
 import { execFileSync } from 'node:child_process'
 import type { ElectronApplication, Page } from '@playwright/test'
 import { test, expect } from './fixtures'
+import { seedWorkspaceSession } from './workspace-fixtures'
 
 test('mentions installed Skills from the workspace composer', async ({ page }) => {
   await page.locator('a[href="#/workspace"]').click()
@@ -255,7 +256,8 @@ async function importProject(page: Page, electronApp: ElectronApplication, root:
 test('selects project references with the keyboard and restores each project draft', async ({
   page,
   electronApp,
-  workspaceRoot
+  workspaceRoot,
+  piAgentDir
 }) => {
   const first = path.join(workspaceRoot, 'alpha')
   const second = path.join(workspaceRoot, 'beta')
@@ -265,6 +267,9 @@ test('selects project references with the keyboard and restores each project dra
   fs.writeFileSync(path.join(first, 'app', 'logic.ts'), 'alpha')
   fs.writeFileSync(path.join(first, 'tools', 'logic.ts'), 'tools')
   fs.writeFileSync(path.join(second, 'beta-only.md'), 'beta')
+  seedWorkspaceSession(piAgentDir, first, 'same-title-one', 'Shared history')
+  seedWorkspaceSession(piAgentDir, first, 'same-title-two', 'Shared history')
+  seedWorkspaceSession(piAgentDir, second, 'other-history', 'Shared history')
   execFileSync('git', ['-C', first, 'init', '--quiet'])
   execFileSync('git', ['-C', first, 'add', '--', 'app/logic.ts'])
   await page.locator('a[href="#/workspace"]').click()
@@ -286,7 +291,7 @@ test('selects project references with the keyboard and restores each project dra
   await editor.fill('Compare  with this')
   await editor.evaluate((node) => window.getSelection()?.collapse(node.firstChild!, 8))
   await page.keyboard.insertText('@logic')
-  await expect(menu.getByRole('option')).toHaveCount(2)
+  await expect(menu.locator('[data-mention-kind="file"]')).toHaveCount(2)
   await editor.press('ArrowDown')
   await expect(menu.locator('[data-mention-path="tools/logic.ts"]')).toHaveAttribute(
     'aria-selected',
@@ -326,6 +331,101 @@ test('selects project references with the keyboard and restores each project dra
   await alpha.getByTestId(/^workspace-new-project-session-/).click()
   await expect(chips).toHaveCount(1)
   await expect(editor).toHaveText('Compare @tools/logic.ts with this')
+
+  await editor.press('End')
+  await page.keyboard.insertText(' @Shared')
+  const histories = menu.locator('[data-mention-kind="session"]')
+  await expect(histories).toHaveCount(2)
+  await expect(histories.first()).toContainText('Shared history')
+  await editor.press('ArrowDown')
+  await expect(histories.nth(1)).toHaveAttribute('aria-selected', 'true')
+  await editor.press('Enter')
+  await expect(chips).toHaveCount(2)
+  await page.keyboard.insertText('@Shared')
+  await expect(histories).toHaveCount(2)
+  const retainedId = await histories.first().getAttribute('data-mention-session-id')
+  await editor.press('Enter')
+  await expect(chips).toHaveCount(3)
+  await editor.press('End')
+  const count = '@"Shared history" '.length
+  for (let index = 0; index < count; index++) await editor.press('ArrowLeft')
+  for (let index = 0; index < count; index++) await editor.press('Shift+ArrowLeft')
+  await editor.press('Backspace')
+  await expect(chips.filter({ hasText: 'Shared history' })).toHaveAttribute(
+    'data-mention-session-id',
+    retainedId!
+  )
+  await expect(chips).toHaveCount(2)
+  await projects
+    .getByTestId(/^workspace-project-group-/)
+    .filter({ hasText: 'beta' })
+    .getByTestId(/^workspace-new-project-session-/)
+    .click()
+  await expect(chips).toHaveCount(0)
+  await alpha.getByTestId(/^workspace-new-project-session-/).click()
+  await expect(chips).toHaveCount(2)
+  await chips.filter({ hasText: 'Shared history' }).getByRole('button').click()
+  await expect(chips).toHaveCount(1)
+  await expect(editor).not.toContainText('Shared history')
+
+  async function expectPlainUndo(text: string) {
+    await editor.press('Escape')
+    await expect(chips).toHaveCount(0)
+    await editor.evaluate((node) => window.getSelection()?.selectAllChildren(node))
+    await editor.press('Backspace')
+    await expect(editor).toHaveText('')
+    expect(await editor.evaluate(() => document.execCommand('undo'))).toBe(true)
+    expect((await editor.textContent())!.replaceAll('\u00a0', ' ')).toBe(text)
+    await expect(chips).toHaveCount(0)
+  }
+
+  await chips.getByRole('button').click()
+  await editor.fill('@Shared')
+  await expect(histories).toHaveCount(2)
+  const selectedId = await histories.first().getAttribute('data-mention-session-id')
+  await editor.press('Enter')
+  await expect(chips).toHaveAttribute('data-mention-session-id', selectedId!)
+  const spelling = (await editor.textContent())!.replaceAll('\u00a0', ' ')
+  expect(await editor.evaluate(() => document.execCommand('undo'))).toBe(true)
+  await expect(chips).toHaveCount(0)
+  expect(await editor.evaluate(() => document.execCommand('redo'))).toBe(true)
+  await expect(chips).toHaveAttribute('data-mention-session-id', selectedId!)
+  await editor.press('End')
+  await editor.pressSequentially('x'.repeat(65))
+  expect(await editor.evaluate(() => document.execCommand('undo'))).toBe(true)
+  expect((await editor.textContent())!.replaceAll('\u00a0', ' ')).toBe(spelling)
+  await expect(chips).toHaveAttribute('data-mention-session-id', selectedId!)
+  expect(await editor.evaluate(() => document.execCommand('redo'))).toBe(true)
+  await expect(editor).toContainText('x'.repeat(65))
+  await expect(chips).toHaveAttribute('data-mention-session-id', selectedId!)
+  expect(await editor.evaluate(() => document.execCommand('undo'))).toBe(true)
+  await chips.getByRole('button').click()
+  await editor.evaluate((node) => window.getSelection()?.selectAllChildren(node))
+  await page.keyboard.insertText(spelling)
+  await expectPlainUndo(spelling)
+
+  await editor.fill('Compare  with this')
+  await editor.evaluate((node) => window.getSelection()?.collapse(node.firstChild!, 8))
+  await page.keyboard.insertText('@Shared')
+  await expect(histories).toHaveCount(2)
+  await editor.press('Enter')
+  await expect(chips).toHaveCount(1)
+  const beforePaste = (await editor.textContent())!
+  await editor.press('Home')
+  for (let index = 0; index < 'Compare '.length; index++) await editor.press('ArrowRight')
+  for (let index = 0; index < '@"Shared history"'.length; index++)
+    await editor.press('Shift+ArrowRight')
+  expect(await editor.evaluate(() => window.getSelection()?.toString())).toBe('@"Shared history"')
+  await editor.evaluate((node) => {
+    const data = new DataTransfer()
+    data.setData('text/plain', window.getSelection()!.toString())
+    node.dispatchEvent(
+      new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data })
+    )
+  })
+  await expect(chips).toHaveCount(0)
+  expect(await editor.textContent()).toBe(beforePaste)
+  await expectPlainUndo(beforePaste.replaceAll('\u00a0', ' '))
 })
 
 test('sends Skill, files and folders through Pi and preserves queued and failed references', async ({
@@ -334,6 +434,7 @@ test('sends Skill, files and folders through Pi and preserves queued and failed 
   workspaceRoot,
   piAgentDir
 }) => {
+  seedWorkspaceSession(piAgentDir, workspaceRoot, 'selected-history', 'Prior discussion', 'PRIVATE_SESSION_SENTINEL')
   const app = path.join(workspaceRoot, 'app')
   fs.mkdirSync(app)
   fs.writeFileSync(path.join(app, 'logic.ts'), 'PRIVATE_FILE_SENTINEL')
@@ -395,9 +496,15 @@ test('sends Skill, files and folders through Pi and preserves queued and failed 
     await menu.locator('[data-mention-path="app/logic.ts"]').click()
     await page.keyboard.insertText('@app/')
     await menu.locator('[data-mention-path="app"]').click()
+    const selectHistory = async () => {
+      await editor.focus()
+      await page.keyboard.insertText('@Prior')
+      await menu.locator('[data-mention-session-id="selected-history"]').click()
+    }
+    await selectHistory()
     await page.keyboard.insertText('@demo')
     await menu.getByRole('option', { name: /^@demo-skill/ }).click()
-    await expect(chips).toHaveCount(2)
+    await expect(chips).toHaveCount(3)
     await expect(composer.getByTestId('composer-skill-chip')).toContainText('@demo-skill')
     await editor.press('Enter')
 
@@ -410,6 +517,16 @@ test('sends Skill, files and folders through Pi and preserves queued and failed 
     expect(requests[0]).not.toContain('PRIVATE_FILE_SENTINEL')
 
     await expect(editor).toBeEmpty()
+    expect(requests[0]).toContain('read_work_session')
+    expect(requests[0]).toContain('selected-history')
+    expect(requests[0]).not.toContain('Prior discussion')
+    expect(requests[0]).not.toContain('PRIVATE_SESSION_SENTINEL')
+    expect(requests[0]).not.toContain('.jsonl')
+    await selectHistory()
+    await editor.press('ControlOrMeta+Enter')
+    await expect(chips).toHaveCount(1)
+    await expect(page.getByTestId('composer-queue-item')).toHaveCount(0)
+    await chips.getByRole('button').click()
     await editor.fill('Follow up @queued')
     await menu.locator('[data-mention-path="app/queued file.txt"]').click()
     await editor.press('ControlOrMeta+Enter')
@@ -422,13 +539,40 @@ test('sends Skill, files and folders through Pi and preserves queued and failed 
     finish(1)
     await expect(composer.getByRole('button', { name: /终止|Abort/, exact: true })).toHaveCount(0)
 
+    await editor.fill('Existing chat ')
+    await editor.press('End')
+    await selectHistory()
+    await editor.press('Enter')
+    await expect.poll(() => requests.length).toBe(3)
+    expect(requests[2]).toContain('selected-history')
+    expect(requests[2]).not.toContain('PRIVATE_SESSION_SENTINEL')
+    finish(2)
+    await expect(composer.getByRole('button', { name: /\u7ec8\u6b62|Abort/, exact: true })).toHaveCount(0)
+    await editor.fill('Retry this ')
+    await editor.press('End')
+    await selectHistory()
+    const log = fs.readdirSync(path.join(piAgentDir, 'sessions'), { recursive: true, encoding: 'utf8' })
+      .find((name) => name.endsWith('_selected-history.jsonl'))!
+    fs.unlinkSync(path.join(piAgentDir, 'sessions', log))
+    await editor.press('Enter')
+    await expect(page.getByText(/Selected work session is unavailable/).first()).toBeVisible()
+    await expect(chips).toHaveCount(1)
+    expect(requests).toHaveLength(3)
+    await chips.getByRole('button').click()
+    await editor.press('Enter')
+    await expect.poll(() => requests.length).toBe(4)
+    expect(requests[3]).toContain('Retry this')
+    expect(requests[3]).not.toContain('read_work_session')
+    finish(3)
+    await expect(composer.getByRole('button', { name: /终止|Abort/, exact: true })).toHaveCount(0)
+
     await editor.fill('Review again @queued')
     await menu.locator('[data-mention-path="app/queued file.txt"]').click()
     fs.unlinkSync(pendingFile)
     await editor.press('Enter')
     await expect(page.getByText(/Project reference is unavailable/).first()).toBeVisible()
     await expect(chips).toHaveCount(1)
-    expect(requests).toHaveLength(2)
+    expect(requests).toHaveLength(4)
 
     await page.reload()
     await expect(chips).toHaveCount(1)

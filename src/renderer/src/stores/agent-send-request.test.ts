@@ -140,6 +140,22 @@ afterEach(() => {
 })
 
 describe('agent.send request object equivalence', () => {
+  it('sends session IDs only while idle and never retries a busy refusal as steering', async () => {
+    const source = { kind: 'session' as const, sessionId: 'source', title: 'draft only', start: 0 }
+    const selected = { cwd: references.cwd, items: [source] }
+    expect((await directRun('steer', selected)).promptCalls).toBe(0)
+    expect((await directRun('followUp', selected)).prompt?.projectReferences?.items).toEqual([
+      { kind: 'session', sessionId: 'source' }
+    ])
+    setActivePinia(createPinia())
+    const bridge = mountBridge(false)
+    bridge.prompt.mockRejectedValueOnce(new Error('Agent is already processing'))
+    const agent = useAgentStore()
+    await agent.send({ sessionId, cwd: selected.cwd, message, images: [], preset: 'full', projectReferences: selected })
+    expect(bridge.prompt).toHaveBeenCalledOnce()
+    expect(agent.messages).toHaveLength(0)
+  })
+
   it('sends the same prompt whether the draft goes direct or through the queue while busy', async () => {
     const direct = await directRun('steer')
     const queued = await queuedRun('steer')

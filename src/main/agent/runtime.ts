@@ -13,6 +13,7 @@ export interface AgentPromptOptions {
   streamingBehavior?: 'steer' | 'followUp'
   /** Main-generated prompts can distinguish the current instruction from quoted history. */
   toolEnforcementText?: string
+  sessionReferenceIds?: readonly string[]
 }
 
 export interface AgentRuntime {

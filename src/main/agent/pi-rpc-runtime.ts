@@ -48,6 +48,7 @@ import type { HarnessAdapter, HarnessPromptOptions } from '../harness/harness-ty
 import { mapHarnessState } from '../harness/harness-state'
 import { mapAgentEvent } from '../harness/harness-events'
 import type { SessionService } from '../sessions/session-service'
+import { SESSION_REFERENCE_TOOL, SessionReferenceAccess } from './session-reference-tool'
 import type { RuntimeManager } from '../runtime/runtime-manager'
 import { AgentError } from '../services/errors'
 import { extractToolPath } from '../workspace/workspace-tool-guard'
@@ -99,6 +100,7 @@ interface LiveSession {
   error: string | null
   stopping: boolean
   controller: AbortController
+  references: SessionReferenceAccess
   lastSnapshotAt: number
   idleTimer: ReturnType<typeof setTimeout> | null
   noProgressTimer: ReturnType<typeof setTimeout> | null
@@ -277,7 +279,22 @@ export class PiRpcRuntime implements HarnessAdapter {
     const managedKeys = await readManagedProviderKeys(agentDir)
     if (managedKeys.some(({ provider, apiKey }) => provider === intended?.provider && !apiKey))
       throw new AgentError('The saved API key is unavailable for the selected provider')
-    const tools = (await this.options.workspace?.customTools?.(cwd, id)) ?? []
+    const fresh: { id: string; file?: string } | undefined = !input.sessionId && file === null ? { id } : undefined
+    const references = new SessionReferenceAccess(
+      this.sessions,
+      () => live?.id ?? id,
+      cwd,
+      async () =>
+        ((await live.bridge.request('tools')) as HarnessTool[]).some(
+          (tool) => tool.name === SESSION_REFERENCE_TOOL && tool.active
+        ),
+      (id) => this.getSessionLeaf(id),
+      fresh
+    )
+    const tools = [
+      ...((await this.options.workspace?.customTools?.(cwd, id)) ?? []),
+      references.tool()
+    ]
     const toolMap = new Map<string, ToolDefinition>(tools.map((tool) => [tool.name, tool]))
     let ready!: () => void
     const bridgeReady = new Promise<void>((resolve) => {
@@ -492,6 +509,7 @@ export class PiRpcRuntime implements HarnessAdapter {
         error: null,
         stopping: false,
         controller: new AbortController(),
+        references,
         lastSnapshotAt: 0,
         idleTimer: null,
         noProgressTimer: null,
@@ -508,6 +526,7 @@ export class PiRpcRuntime implements HarnessAdapter {
             errorMessage: 'Pi process disconnected; resume this session to continue'
           })
         live.controller.abort()
+        live.references.clear()
         if (live.idleTimer) clearTimeout(live.idleTimer)
         this.clearNoProgress(live)
         void bridge.close()
@@ -545,6 +564,10 @@ export class PiRpcRuntime implements HarnessAdapter {
       // Desktop conversations always retain Pi's automatic context management.
       await client.request({ type: 'set_auto_compaction', enabled: true })
       live.id = state.sessionId
+      if (fresh) {
+        fresh.id = state.sessionId
+        fresh.file = state.sessionFile
+      }
       if (state.sessionFile) this.sessions.cachePath(state.sessionId, state.sessionFile)
       if (this.closing) throw new AgentError('Pi runtime is shutting down')
       this.live.set(live.id, live)
@@ -579,6 +602,10 @@ export class PiRpcRuntime implements HarnessAdapter {
     const live = await this.require(id)
     if (live.slashCommand) throw new AgentError('Wait for the command to finish')
     const wasBusy = live.busy
+    if (options.sessionReferenceIds?.length && live.id !== id)
+      throw new AgentError('Selected work session is unavailable')
+    if (options.sessionReferenceIds?.length && (wasBusy || options.streamingBehavior))
+      throw new AgentError('Finish the current request before referencing sessions')
     this.armIdle(live)
     live.busy = true
     if (!wasBusy) {
@@ -587,8 +614,15 @@ export class PiRpcRuntime implements HarnessAdapter {
       this.armNoProgress(live)
     }
     this.broadcastRunning()
+    let grant: Awaited<ReturnType<SessionReferenceAccess['prepare']>> = undefined
     try {
       await this.ensureSmartCompaction(live)
+      grant = await live.references.prepare(
+        options.sessionReferenceIds,
+        wasBusy,
+        options.streamingBehavior
+      )
+      grant?.activate()
       const result = await live.client.request({
         type: 'prompt',
         message,
@@ -599,6 +633,7 @@ export class PiRpcRuntime implements HarnessAdapter {
         const snapshot = (await live.bridge.request('snapshot')) as DesktopSnapshot
         live.busy = !snapshot.idle
         if (!live.busy) {
+          grant?.release()
           this.clearNoProgress(live)
           this.emit(live.id, { type: 'prompt_done', success: true })
         }
@@ -606,6 +641,7 @@ export class PiRpcRuntime implements HarnessAdapter {
       }
       return result
     } catch (error) {
+      grant?.release()
       live.busy = wasBusy
       if (live.busy) this.armNoProgress(live)
       else this.clearNoProgress(live)
@@ -617,6 +653,7 @@ export class PiRpcRuntime implements HarnessAdapter {
     const live = this.live.get(id)
     if (!live) return
     const localModelBaseUrl = live.localModelBaseUrl
+    live.references.clear()
     live.controller.abort()
     const aborted = live.client.request({ type: 'abort' })
     if (localModelBaseUrl) await stopUserLocalModel(localModelBaseUrl).catch(() => undefined)
@@ -628,6 +665,7 @@ export class PiRpcRuntime implements HarnessAdapter {
     live.stopping = true
     if (live.idleTimer) clearTimeout(live.idleTimer)
     this.clearNoProgress(live)
+    live.references.clear()
     live.controller.abort()
     try {
       await live.client.request({ type: 'abort' }, 5000).catch(() => undefined)
@@ -1009,11 +1047,12 @@ export class PiRpcRuntime implements HarnessAdapter {
         if (live.slashCommand) throw new AgentError('Wait for the command to finish')
         const error = validateAgentImages(command.images)
         if (error) throw new AgentError(error.message, error.details)
-        return live.client.request({
+        const request = {
           type: command.type,
           message: String(command.message ?? ''),
           images: command.images
-        })
+        }
+        return live.references.queue(request.message, () => live.client.request(request))
       }
       case 'set_model': {
         if (command.provider === FREE_PROVIDER_KEY) {
@@ -1122,6 +1161,7 @@ export class PiRpcRuntime implements HarnessAdapter {
     const eventError = runtimeEventError(event as AgentEvent)
     if (eventError !== undefined) live.error = eventError
     if (event.type === 'agent_settled') {
+      live.references.clear()
       live.busy = false
       this.clearNoProgress(live)
       this.armIdle(live)

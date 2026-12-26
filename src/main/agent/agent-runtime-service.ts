@@ -65,6 +65,7 @@ import { createDesktopExtension, type DesktopSessionContext } from './desktop-ex
 import { getIsDev } from '../services/app-paths'
 import type { SessionService } from '../sessions/session-service'
 import type { AgentRuntime, AgentPromptOptions } from './runtime'
+import { SESSION_REFERENCE_TOOL, SessionReferenceAccess } from './session-reference-tool'
 import { getRuntimeProvider } from '../runtime/active'
 import { assertMcpNodeExecution } from '../runtime/node-execution-guard'
 import { resolveExecutable } from '../environment/command-resolver'
@@ -164,7 +165,8 @@ export class AgentSessionWrapper {
       entryId: string
     ) => Promise<{ cancelled: boolean; newSessionId?: string; newSessionFile?: string }>,
     private readonly syncChatGpt?: () => Promise<void>,
-    private readonly syncFreeModels?: (modelId?: string) => Promise<void>
+    private readonly syncFreeModels?: (modelId?: string) => Promise<void>,
+    private readonly references?: SessionReferenceAccess
   ) {
     this.toolSelection = createToolSelection(toolRegistry(inner))
     if (systemPromptController) systemPromptController.toolSelection = this.toolSelection
@@ -218,6 +220,7 @@ export class AgentSessionWrapper {
           }
         }
         if (event.type === 'agent_settled') {
+          this.references?.clear()
           this.fileToolEnforcement = null
           // Settlement precedes prompt() resolution. Report a final provider
           // error first so Harness cannot mark the run successful on idle.
@@ -285,7 +288,7 @@ export class AgentSessionWrapper {
     if (this.systemPromptController) this.systemPromptController.workspacePromptProvider = provider
   }
 
-  async send(command: Record<string, unknown>): Promise<unknown> {
+  async send(command: Record<string, unknown>, referenceIds?: readonly string[]): Promise<unknown> {
     this.resetIdleTimer()
     const type = command.type as string
     switch (type) {
@@ -333,11 +336,17 @@ export class AgentSessionWrapper {
           if (this.inner.isBashRunning) {
             throw new AgentError('Cannot send a prompt while a shell command is running')
           }
+          if (referenceIds?.length && this.isRunning())
+            throw new AgentError('Finish the current request before referencing sessions')
+          if (referenceIds?.length && !this.references)
+            throw new AgentError('Selected work session is unavailable')
           // Compact against this model's window first; then continue the user's turn.
           await this.ensureSmartCompaction(revision)
           this.assertPromptActive(revision)
           const images = await this.prepareImages(command.images)
           this.assertPromptActive(revision)
+          const wasBusy = this.isRunning()
+          let grant: Awaited<ReturnType<SessionReferenceAccess['prepare']>> = undefined
           let preflightAccepted = false
           let preflightSettled = false
           let promptSettled = false
@@ -359,19 +368,23 @@ export class AgentSessionWrapper {
           const finishPrompt = () => {
             if (promptSettled) return
             promptSettled = true
+            grant?.release()
             this.pendingPromptCount = Math.max(0, this.pendingPromptCount - 1)
             this.resetIdleTimer()
           }
           this.pendingPromptCount += 1
-          this.promptErrorMessage = null
-          this.prepareFileToolEnforcement(
-            typeof command.toolEnforcementText === 'string'
-              ? command.toolEnforcementText
-              : String(command.message ?? '')
-          )
           const streamingBehavior = command.streamingBehavior as 'steer' | 'followUp' | undefined
           let prompt: Promise<void>
           try {
+            grant = await this.references?.prepare(referenceIds, wasBusy, streamingBehavior)
+            this.assertPromptActive(revision)
+            grant?.activate()
+            this.promptErrorMessage = null
+            this.prepareFileToolEnforcement(
+              typeof command.toolEnforcementText === 'string'
+                ? command.toolEnforcementText
+                : String(command.message ?? '')
+            )
             prompt = this.inner.prompt(String(command.message ?? ''), {
               ...(images?.length ? { images } : {}),
               ...(streamingBehavior ? { streamingBehavior } : {}),
@@ -417,6 +430,7 @@ export class AgentSessionWrapper {
         }
       }
       case 'abort': {
+        this.references?.clear()
         this.abortRevision++
         const baseUrl = this.inner.model?.baseUrl
         const aborted = Promise.resolve().then(() => this.inner.abort())
@@ -516,20 +530,14 @@ export class AgentSessionWrapper {
           const imageError = validateAgentImages(command.images)
           if (imageError) throw new AgentError(imageError.message, imageError.details)
         }
-        await this.inner.steer(
-          String(command.message ?? ''),
-          await this.prepareImages(command.images)
-        )
+        await this.queueInput(command, 'steer')
         return null
       case 'follow_up':
         {
           const imageError = validateAgentImages(command.images)
           if (imageError) throw new AgentError(imageError.message, imageError.details)
         }
-        await this.inner.followUp(
-          String(command.message ?? ''),
-          await this.prepareImages(command.images)
-        )
+        await this.queueInput(command, 'followUp')
         return null
       case 'get_session_stats':
         return {
@@ -597,6 +605,7 @@ export class AgentSessionWrapper {
     if (!this._alive) return
     this._alive = false
     this.abortRevision++
+    this.references?.clear()
     smartCompactionGate.forget(this.sessionId)
     if (this.idleTimer) clearTimeout(this.idleTimer)
     if (this.inner.isBashRunning) this.inner.abortBash()
@@ -636,6 +645,7 @@ export class AgentSessionWrapper {
     if (!this._alive) return
     this.shutdownPromise = (async () => {
       this.abortRevision++
+      this.references?.clear()
       try {
         await this.inner.abort()
         await this.inner.extensionRunner.emit({ type: 'session_shutdown', reason: 'quit' })
@@ -676,6 +686,13 @@ export class AgentSessionWrapper {
         { recoverable: true }
       )
     }
+  }
+
+  private async queueInput(command: Record<string, unknown>, method: 'steer' | 'followUp') {
+    const message = String(command.message ?? '')
+    const images = await this.prepareImages(command.images)
+    const submit = () => this.inner[method](message, images)
+    return this.references?.queue(message, submit) ?? submit()
   }
 
   private async prepareImages(value: unknown): Promise<AgentImageAttachment[] | undefined> {
@@ -1045,8 +1062,12 @@ export class AgentRuntimeService implements AgentRuntime {
     message: string,
     extras: AgentPromptOptions = {}
   ): Promise<unknown> {
+    if (extras.sessionReferenceIds?.length && extras.streamingBehavior)
+      throw new AgentError('Finish the current request before referencing sessions')
     const wrapper = await this.require(sessionId)
-    return wrapper.send({
+    if (extras.sessionReferenceIds?.length && wrapper.sessionId !== sessionId)
+      throw new AgentError('Selected work session is unavailable')
+    const command = {
       type:
         extras.streamingBehavior === 'steer'
           ? 'steer'
@@ -1057,7 +1078,8 @@ export class AgentRuntimeService implements AgentRuntime {
       images: extras.images,
       streamingBehavior: extras.streamingBehavior,
       toolEnforcementText: extras.toolEnforcementText
-    })
+    }
+    return wrapper.send(command, extras.sessionReferenceIds)
   }
 
   async abort(sessionId: string): Promise<void> {
@@ -1336,15 +1358,23 @@ export class AgentRuntimeService implements AgentRuntime {
       if (!model || !(await chatGpt?.hasSelectableModel(intended.provider, model.id)))
         throw new AgentError('ChatGPT model is unavailable. Select another model to continue.')
     }
+    const createdId = !input.sessionId && !sessionStartEvent ? sessionManager.getSessionId() : undefined
+    const references = new SessionReferenceAccess(
+      this.sessions,
+      () => sessionManager.getSessionId(),
+      sessionCwd,
+      () => inner.getActiveToolNames().includes(SESSION_REFERENCE_TOOL),
+      async (id) => this.registry.get(id)?.inner.sessionManager.getLeafId(),
+      createdId ? { id: createdId, file: sessionManager.getSessionFile() } : undefined
+    )
     const { session: inner } = await sdk.createAgentSessionFromServices({
       services,
       sessionManager,
       ...(sessionStartEvent ? { sessionStartEvent } : {}),
-      ...(this.workspace?.customTools
-        ? {
-            customTools: await this.workspace.customTools(sessionCwd, sessionManager.getSessionId())
-          }
-        : {}),
+      customTools: [
+        ...((await this.workspace?.customTools?.(sessionCwd, sessionManager.getSessionId())) ?? []),
+        references.tool()
+      ],
       ...(model ? { model } : {}),
       ...(input.thinkingLevel
         ? { thinkingLevel: resolveModelThinkingLevel(input.thinkingLevel, model) }
@@ -1393,7 +1423,8 @@ export class AgentRuntimeService implements AgentRuntime {
         }
       },
       syncChatGpt,
-      syncFreeModels
+      syncFreeModels,
+      references
     )
     nativeRuntime.setBeforeSessionInvalidate(() => wrapper.detach())
     wrapper.setWorkspacePromptProvider(() => this.workspace?.getPrompt?.(realSessionId) ?? null)

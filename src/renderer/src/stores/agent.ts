@@ -52,7 +52,7 @@ import { imageErrorMessage } from '@renderer/features/image-studio/image-errors'
 import { useImageStudio } from '@renderer/features/image-studio/store'
 import { userInputText as userText } from '@shared/workspace/session-input'
 import { parseSkillInvocation } from '@shared/skills/skill-invocation'
-import { formatProjectReferencePrompt } from '@shared/workspace/project-reference'
+import { formatProjectReferencePrompt, promptReference } from '@shared/workspace/project-reference'
 import { agentModeDirective } from '@shared/workspace/agent-mode'
 
 /** One composer send, spelled by field name so callers never count positions. */
@@ -119,6 +119,7 @@ export const useAgentStore = defineStore('agent', () => {
         })
       )
     } catch (e) {
+      if (projectReferences?.items.some((item) => item.kind === 'session')) throw e
       if (!/already processing|streamingBehavior/i.test(getErrorMessage(e))) throw e
       return callApi(() =>
         getApi().agent.prompt({
@@ -539,7 +540,7 @@ export const useAgentStore = defineStore('agent', () => {
     // Queue entries are reactive. Send plain data across the Electron bridge.
     const references = projectReferences && {
       cwd: projectReferences.cwd,
-      items: projectReferences.items.map(({ kind, path }) => ({ kind, path }))
+      items: projectReferences.items.map(promptReference)
     }
     if ((!message.trim() && !images.length) || toolUpdates.value.has(sessionId ?? '')) return
     sending.value = true
@@ -630,6 +631,8 @@ export const useAgentStore = defineStore('agent', () => {
         snap?.isPromptRunning ||
         snap?.status === 'running' ||
         snap?.status === 'compacting'
+      if (isBusy && references?.items.some((item) => item.kind === 'session'))
+        throw new Error('Finish the current request before referencing sessions')
       if (permissionMode && isBusy) {
         await callApi(() => getApi().agent.setPermissionMode(sessionId, permissionMode))
       }
@@ -672,6 +675,7 @@ export const useAgentStore = defineStore('agent', () => {
       optimisticUserMessages.delete(optimistic)
       messages.value = messages.value.filter((message) => message !== optimistic)
       if (createdSessionId) {
+        if (loadedSessionId === createdSessionId) loadedSessionId = null
         transientSessionIds.delete(createdSessionId)
         composerSelections.delete(createdSessionId)
         useSessionStore().removeTransientSession(createdSessionId)

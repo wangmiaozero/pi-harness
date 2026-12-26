@@ -1918,6 +1918,8 @@ export const frFR: MessageTree = {
     pasteSaveFailed: "Échec de l'enregistrement des fichiers collés",
     mentionProject: 'Fichiers et dossiers',
     mentionSkills: 'Compétences',
+    mentionSessions: 'Sessions de travail',
+    mentionSessionUnavailable: 'Envoyez les références de session directement dans une conversation inactive.',
     mentionRecent: 'Récents',
     mentionGit: 'Modifications Git',
     mentionFile: 'Référencer un fichier du projet',

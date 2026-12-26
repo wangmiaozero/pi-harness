@@ -33,7 +33,7 @@ import { useSkillsStore } from '@renderer/stores/skills'
 import { useComposerQueueStore } from '@renderer/stores/composer-queue'
 import { buildMessageFileChanges } from './message-file-changes'
 import { parseSkillInvocation, resolveSkillMention } from './skill-invocation'
-import { projectReferenceId } from '@shared/workspace/project-reference'
+import { projectReferenceId, promptReference } from '@shared/workspace/project-reference'
 import { referenceEnd } from './composer-mention'
 import {
   agentModeDirective,
@@ -316,24 +316,38 @@ function composeDraftRequest(
   mode: AgentMode | undefined,
   literal: boolean
 ) {
-  const text = workspace.draft.trim()
-  const references = imageModel ? undefined : workspace.draftReferences
+  const referenceDraft = workspace.draftReferences
+  const items = referenceDraft?.items
+  if (imageModel && items?.some((item) => item.kind === 'session')) {
+    toast.warning(t('workspace.mentionSessionUnavailable'))
+    return
+  }
+  const references =
+    !imageModel && referenceDraft && items ? { cwd: referenceDraft.cwd, items } : undefined
   const projectReferences = references && {
     cwd: references.cwd,
     items: [
       ...new Map(
-        references.items.map(({ kind, path }) => {
-          const item = { kind, path }
+        references.items.map((reference) => {
+          const item = promptReference(reference)
           return [projectReferenceId(item), item]
         })
       ).values()
     ]
   }
   const leadingSpace = workspace.draft.length - workspace.draft.trimStart().length
-  const referenceRanges = references?.items.map((item) => ({
-    start: item.start - leadingSpace,
-    end: referenceEnd(item) - leadingSpace
-  }))
+  let message = workspace.draft.trimStart()
+  let offset = -leadingSpace
+  const referenceRanges = references?.items.slice().sort((a, b) => a.start - b.start).map((item) => {
+    const start = item.start + offset
+    if (item.kind === 'session') {
+      const token = `@session:${item.sessionId}`
+      message = message.slice(0, start) + token + message.slice(referenceEnd(item) + offset)
+      offset += token.length - (referenceEnd(item) - item.start)
+    }
+    return { start, end: referenceEnd(item) + offset }
+  })
+  const text = message.trim()
   const selectedSkillName = imageModel ? null : workspace.draftSkill
   const skillInvocation =
     imageModel || literal
@@ -373,11 +387,13 @@ function composeDraftRequest(
 function onQueue(mode?: AgentMode) {
   const sessionId = sessions.currentId
   if (!sessionId || pendingDrafts.value.has(sessionId)) return
-  const { runtimeText, displayText, images, projectReferences, references } = composeDraftRequest(
-    null,
-    mode,
-    false
-  )
+  if (workspace.draftReferences?.items.some((item) => item.kind === 'session')) {
+    toast.warning(t('workspace.mentionSessionUnavailable'))
+    return
+  }
+  const draft = composeDraftRequest(null, mode, false)
+  if (!draft) return
+  const { runtimeText, displayText, images, projectReferences, references } = draft
   if (!displayText && !images.length) return
   const selectedMode = normalizeAgentMode(mode)
   composerQueue.enqueue(
@@ -406,8 +422,9 @@ async function sendDraft(
   literal: boolean
 ) {
   const text = workspace.draft.trim()
-  const { skillInvocation, runtimeText, displayText, images, projectReferences } =
-    composeDraftRequest(imageModel, mode, literal)
+  const draft = composeDraftRequest(imageModel, mode, literal)
+  if (!draft) return
+  const { skillInvocation, runtimeText, displayText, images, projectReferences } = draft
   const draftKey = workspace.draftKey
   if (!displayText && !images.length) return
   stickToLatest()
@@ -436,6 +453,7 @@ async function sendDraft(
   const cwd = workspace.currentCwd
   const permissionMode = permission.modeFor(permissionSessionId)
   await completionSound.unlock()
+  if (workspace.draftKey !== draftKey || sessions.currentId !== permissionSessionId) return
   const sessionId = imageModel
     ? await agent.sendImage(permissionSessionId, cwd, text, effectivePreset, imageModel, images)
     : await agent.send({

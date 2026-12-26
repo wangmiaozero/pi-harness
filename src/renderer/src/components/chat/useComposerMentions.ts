@@ -1,9 +1,11 @@
 import { computed, ref, watch, type Ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 import type { SkillInfo } from '@shared/ipc/api-types'
 import {
   projectReferenceId,
   type ProjectMentionResult,
-  type ProjectReference
+  type ProjectReference,
+  type FileMentionResult
 } from '@shared/workspace/project-reference'
 import { callApi, getApi } from '@renderer/composables/useApi'
 import { recentProjectMentions, type ActiveMention } from './composer-mention'
@@ -18,7 +20,8 @@ type MentionCandidate = {
   title: string
 } & (
   | { kind: 'skill'; skill: SkillInfo; group: 'skills' | 'recent' }
-  | { kind: 'file' | 'directory'; path: string; group: ProjectMentionResult['group'] }
+  | { kind: 'file' | 'directory'; path: string; group: FileMentionResult['group'] }
+  | { kind: 'session'; sessionId: string; group: 'sessions' }
 )
 
 export type MentionOption = MentionCandidate & { index: number }
@@ -31,6 +34,7 @@ export function useComposerMentions(input: {
   sessionId: () => string | null
   skills: () => SkillInfo[]
 }) {
+  const { t } = useI18n()
   const results = ref<ProjectMentionResult[]>([])
   const loading = ref(false)
   const failed = ref(false)
@@ -66,6 +70,7 @@ export function useComposerMentions(input: {
                 cwd,
                 ...(sessionId ? { sessionId } : {}),
                 query,
+                newSessionTitle: t('workspace.newSession'),
                 ...(filter ? { kind: filter } : {}),
                 ...(!query
                   ? {
@@ -98,8 +103,17 @@ export function useComposerMentions(input: {
     const availableSkills = filter === 'file' || filter === 'directory' ? [] : input.skills()
     const recent = new Set(recentSkills.value)
     const entries: MentionCandidate[] = []
-    const groups: MentionGroup[] = ['recent', 'git', 'project', 'skills']
+    const groups: MentionGroup[] = ['recent', 'git', 'project', 'sessions', 'skills']
     for (const result of results.value) {
+      if (result.kind === 'session') {
+        entries.push({
+          ...result,
+          id: projectReferenceId(result),
+          name: result.title,
+          description: new Date(result.modified).toLocaleString()
+        })
+        continue
+      }
       entries.push({
         ...result,
         id: projectReferenceId(result),
