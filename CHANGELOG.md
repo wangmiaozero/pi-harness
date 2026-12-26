@@ -2,6 +2,12 @@
 
 Release notes describe user-visible additions and fixes.
 
+## 2.5.4 — 2026-12-26
+
+### Fixed
+
+- Fixed an issue that could leave the Intel Mac preview installer (`-x64.dmg`) out of a release.
+
 ## 2.5.3 — 2026-12-26
 
 ### Added
