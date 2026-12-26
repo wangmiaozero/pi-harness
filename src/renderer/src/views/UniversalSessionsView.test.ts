@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, isProxy } from 'vue'
 import { mount, flushPromises } from '@vue/test-utils'
