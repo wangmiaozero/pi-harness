@@ -7,7 +7,7 @@ const springZip = '/theme-' + spring + '.zip'
 const snowZip = '/theme-' + snow + '.zip'
 
 test.describe('January prefetch', () => {
-  test.use({ seasonalDate: '2027-01-01' })
+  test.use({ seasonalDate: '2028-01-01' })
   const { downloads } = setupScenePack(spring, snow)
 
   test('quietly installs both spring themes without applying them', async ({ page }) => {
@@ -41,7 +41,7 @@ test.describe('January prefetch', () => {
 })
 
 test.describe('Spring invitation', () => {
-  test.use({ seasonalDate: '2027-02-01' })
+  test.use({ seasonalDate: '2028-01-26' })
   const { downloads, capture } = setupScenePack(spring, snow)
 
   test('offers both themes every opening, persists the choice and reuses the downloads', async ({
@@ -63,7 +63,10 @@ test.describe('Spring invitation', () => {
       await page.evaluate(async () => (await window.piSwitch.settings.get()).mascotUnlocked)
     ).toBe(false)
 
+    await page.clock.setFixedTime(new Date(2028, 0, 26, 12))
     await page.reload()
+    await expect(invitation).toContainText('猴年新春')
+    await expect(invitation.locator('img[src$="zodiac-monkey.webp"]')).toHaveCount(2)
     await sheep.check()
     await accept.click()
     await expect(page.locator('html')).toHaveAttribute('data-visual-skin', snow)

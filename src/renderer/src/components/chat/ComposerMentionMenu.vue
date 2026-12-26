@@ -18,6 +18,7 @@ const groupLabels: Record<string, string> = {
   project: 'workspace.mentionProject',
   recent: 'workspace.mentionRecent',
   git: 'workspace.mentionGit',
+  sessions: 'workspace.mentionSessions',
   skills: 'workspace.mentionSkills'
 }
 
@@ -56,7 +57,8 @@ function highlight(text: string) {
         :id="`composer-skill-${choice.index}`"
         :key="choice.id"
         :data-mention-kind="choice.kind"
-        :data-mention-path="choice.kind === 'skill' ? undefined : choice.path"
+        :data-mention-path="'path' in choice ? choice.path : undefined"
+        :data-mention-session-id="choice.kind === 'session' ? choice.sessionId : undefined"
         :title="choice.title"
         type="button"
         role="option"

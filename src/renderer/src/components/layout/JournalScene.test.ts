@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { mount } from '@vue/test-utils'
 import { computed, nextTick, ref } from 'vue'
 import { it, expect, vi } from 'vitest'

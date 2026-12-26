@@ -3,10 +3,16 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { BRIEF_FLOW } from '@renderer/cinematic-flow-startup/config'
 import { doorCouplets } from '@renderer/i18n/festival'
+import { lanternCharacter, springAnimal, useSpringFestival } from '@renderer/utils/spring-festival'
 
 const props = defineProps<{ ready: boolean }>()
 const emit = defineEmits(['initialized', 'finish', 'fallback'])
 const { t, locale } = useI18n()
+const { greeting } = useSpringFestival()
+const knocker = computed(() => {
+  const image = new URL(`../../assets/new-year-knockers/${springAnimal.value}.webp`, import.meta.url)
+  return `url("${image.href}")`
+})
 const index = Math.floor(Math.random() * doorCouplets.length)
 const pair = doorCouplets[index]!
 const traditional = computed(() => locale.value === 'zh-TW')
@@ -58,7 +64,7 @@ onBeforeUnmount(() => {
     class="new-year"
     data-testid="startup-animation"
     :data-flow-stage="opening ? 'opening' : 'greeting'"
-    :style="{ '--reveal': revealMs + 'ms' }"
+    :style="{ '--reveal': revealMs + 'ms', '--knocker': knocker }"
     @click="skip"
   >
     <div class="light" aria-hidden="true" @animationend.self="emit('finish')" />
@@ -89,7 +95,7 @@ onBeforeUnmount(() => {
         :class="side"
         aria-hidden="true"
       >
-        <div class="lantern" />
+        <div class="lantern" :data-sign="lanternCharacter" />
         <div class="roof" />
         <div class="plum" />
       </div>
@@ -107,6 +113,7 @@ onBeforeUnmount(() => {
       />
     </div>
     <div class="greeting" role="status">
+      <div class="year-blessing">{{ greeting }}</div>
       <p v-if="phrases.length === 2" class="auspicious">
         <span>{{ phrases[0] }}</span><i>，</i><span>{{ phrases[1] }}</span>
       </p>

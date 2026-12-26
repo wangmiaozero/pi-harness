@@ -2,12 +2,12 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createHash } from 'node:crypto'
-import { validateVersion, digest, platforms, channel } from './policy.mjs'
+import { validateVersion, digest, platforms, optionalReleasePlatforms, channel } from './policy.mjs'
 import { verifyCandidate } from './verify-candidate.mjs'
 import { verifiedManifest } from '../../src/main/updater/security/manifest.mjs'
 import { createReleaseClient } from './github-release-client.mjs'
 
-export function validateReleaseEvidence(readiness, version, revision) {
+export function validateReleaseEvidence(readiness, version, revision, previews = []) {
   if (
     readiness?.readiness !== 'READY' ||
     readiness.version !== version ||
@@ -17,7 +17,9 @@ export function validateReleaseEvidence(readiness, version, revision) {
   )
     throw new Error('Release is not ready')
 
-  const missing = new Set(platforms)
+  if (previews.some((platform) => !optionalReleasePlatforms.includes(platform)))
+    throw new Error('Unsupported preview for publication')
+  const missing = new Set([...platforms, ...previews])
   for (const report of readiness.reports) {
     if (!missing.delete(report?.platform))
       throw new Error(`Unexpected or duplicate release platform: ${report?.platform}`)
@@ -127,10 +129,15 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const { version } = JSON.parse(await fs.readFile('package.json', 'utf8'))
   validateVersion(version, tag)
   const readiness = JSON.parse(await fs.readFile('release-readiness.json', 'utf8'))
-  validateReleaseEvidence(readiness, version, process.env.GITHUB_SHA)
-  await verifyCandidate(path.resolve('release-artifacts'), version, process.env.GITHUB_SHA, {
-    requireSignature: true
-  })
+  const manifest = await verifyCandidate(
+    path.resolve('release-artifacts'),
+    version,
+    process.env.GITHUB_SHA,
+    {
+      requireSignature: true
+    }
+  )
+  validateReleaseEvidence(readiness, version, process.env.GITHUB_SHA, manifest.previewPlatforms)
   const trust = JSON.parse(await fs.readFile('resources/release-public-keys.json', 'utf8'))
   const files = []
   for (const name of (await fs.readdir('release-artifacts')).sort()) {

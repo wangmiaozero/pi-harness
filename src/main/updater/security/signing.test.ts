@@ -116,6 +116,22 @@ it('selects the installer for the exact architecture and refuses unsupported or 
   f.manifest.artifacts = []
   expect(() => selectInstaller(f.manifest, 'linux', 'x64', 'standard')).toThrow()
 })
+it('requires both signed Intel Mac assets and selects the DMG independently of Apple silicon', () => {
+  const f = signingFixture('2.5.3', 'revision', ['darwin-x64'])
+  const verified = verifiedManifest(f.bytes, f.signature, f.trust, '2.5.3')
+  expect(selectInstaller(verified, 'darwin', 'x64', 'standard').file).toBe(
+    'Pi-Harness-2.5.3-x64.dmg'
+  )
+  expect(selectInstaller(verified, 'darwin', 'arm64', 'standard').file).toBe(
+    'Pi-Harness-2.5.3-arm64.dmg'
+  )
+  f.manifest.artifacts = f.manifest.artifacts.filter((item) => !item.file.endsWith('-x64-mac.zip'))
+  const incomplete = f.encode()
+  expect(() => verifiedManifest(incomplete, f.seal(incomplete), f.trust, '2.5.3')).toThrow(
+    'Incomplete'
+  )
+})
+
 it('recomputes real installer size/SHA256 and refuses missing files and symlinks', async () => {
   const f = signingFixture(),
     dir = await directory(),
@@ -194,7 +210,7 @@ it('signs complete candidates without modifying the manifest; official verificat
   expect(await fs.readFile(path.join(dir, 'checksums.json'))).toEqual(f.bytes)
   await expect(
     verifyCandidate(dir, '2.0.1', 'revision', { requireSignature: true, trust: f.trust })
-  ).resolves.toBeUndefined()
+  ).resolves.toEqual(f.manifest)
   await fs.writeFile(path.join(dir, f.manifest.artifacts[0].file), 'damaged')
   await expect(
     verifyCandidate(dir, '2.0.1', 'revision', { requireSignature: true, trust: f.trust })

@@ -14,7 +14,11 @@ afterEach(async () => {
   for (const dir of temporary.splice(0)) await fs.rm(dir, { recursive: true, force: true })
 })
 async function setup(platform = 'darwin', arch = 'arm64', variant = 'standard') {
-  const f = signingFixture()
+  const f = signingFixture(
+    '2.0.1',
+    'revision',
+    platform === 'darwin' && arch === 'x64' ? ['darwin-x64'] : []
+  )
   const destination = await fs.mkdtemp(path.join(os.tmpdir(), 'verified-download-'))
   temporary.push(destination)
   const files = new Map<string, Buffer | null>([
@@ -41,6 +45,7 @@ async function setup(platform = 'darwin', arch = 'arm64', variant = 'standard') 
 }
 it.each([
   ['darwin', 'arm64', 'standard'],
+  ['darwin', 'x64', 'standard'],
   ['win32', 'x64', 'standard'],
   ['linux', 'x64', 'standard']
 ])('downloads and reveals only verified %s %s %s bytes', async (platform, arch, variant) => {

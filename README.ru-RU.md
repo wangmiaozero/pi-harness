@@ -104,6 +104,7 @@ Pi-Harness подойдёт, если вы используете Pi на реа
 | | |
 | :-- | :-- |
 | **macOS** | `.dmg` для Apple Silicon (`arm64`). Откройте его и перетащите Pi-Harness в «Программы» |
+| **Intel Mac** (x86_64) | Предварительная версия с v2.5.3. Скачайте `-x64.dmg` и установите приложение заново. Поддержку планируется завершить 29 ноября 2027 года. |
 | **Windows** | Установщик `.exe` для x64. Запустите его и выберите папку установки |
 | **Linux** | `.AppImage` для x64. Сделайте файл исполняемым и откройте его |
 
@@ -129,7 +130,8 @@ chmod +x "./Pi-Harness-VERSION.AppImage"   # замените VERSION на ск�
 Скачайте `SHA256SUMS` вместе с установщиком, вычислите хеш своего файла и сравните его со значением для того же имени файла в списке (замените `VERSION` и архитектуру на значения своей загрузки):
 
 ```sh
-shasum -a 256 "Pi-Harness-VERSION-arm64.dmg"   # macOS
+shasum -a 256 "Pi-Harness-VERSION-arm64.dmg"   # Apple Silicon
+shasum -a 256 "Pi-Harness-VERSION-x64.dmg"     # Intel Mac
 sha256sum "Pi-Harness-VERSION.AppImage"        # Linux
 ```
 

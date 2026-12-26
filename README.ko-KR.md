@@ -104,6 +104,7 @@ macOS, Windows, Linux에서 실행됩니다. 커뮤니티 설치 파일에는 Pi
 | | |
 | :-- | :-- |
 | **macOS** | Apple Silicon(`arm64`)용 `.dmg`. 열고 Pi-Harness를 응용 프로그램 폴더로 드래그합니다 |
+| **Intel Mac** (x86_64) | v2.5.3부터 미리 보기 버전을 제공합니다. `-x64.dmg`를 다운로드하여 다시 설치하세요. 2027년 11월 29일에 지원이 종료될 예정입니다. |
 | **Windows** | x64 `.exe` 설치 프로그램. 실행하고 설치 디렉터리를 선택합니다 |
 | **Linux** | x64 `.AppImage`. 실행 권한을 준 뒤 엽니다 |
 
@@ -129,7 +130,8 @@ chmod +x "./Pi-Harness-VERSION.AppImage"   # VERSION을 다운로드한 버전�
 설치 파일과 함께 `SHA256SUMS`를 다운로드하고, 파일의 해시를 계산해 목록에서 같은 파일 이름의 값과 비교합니다(`VERSION`과 아키텍처는 다운로드한 파일에 맞게 바꾸세요).
 
 ```sh
-shasum -a 256 "Pi-Harness-VERSION-arm64.dmg"   # macOS
+shasum -a 256 "Pi-Harness-VERSION-arm64.dmg"   # Apple Silicon
+shasum -a 256 "Pi-Harness-VERSION-x64.dmg"     # Intel Mac
 sha256sum "Pi-Harness-VERSION.AppImage"        # Linux
 ```
 

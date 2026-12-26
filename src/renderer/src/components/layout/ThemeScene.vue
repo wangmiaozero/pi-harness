@@ -16,6 +16,8 @@ import FestivalScene from './FestivalScene.vue'
 import FestivalSnow from './FestivalSnow.vue'
 import type { AppSettings } from '@shared/ipc/api-types'
 import { marketFileUrl } from '@shared/market/urls'
+import { SPRING_THEME_PACKS } from '@shared/market/style-packs'
+import { lanternCharacter } from '@renderer/utils/spring-festival'
 import { useSettingsStore } from '@renderer/stores/settings'
 import { activeThemeScene, scenePreferences } from '@renderer/utils/visual-skin'
 
@@ -161,7 +163,10 @@ const view = computed(() => {
             <div class="art-dust"></div>
           </template>
           <div class="sun" />
-          <div class="sky-right" />
+          <div
+            class="sky-right"
+            :data-sign="view.packId === SPRING_THEME_PACKS.springOfTheGoat ? lanternCharacter : undefined"
+          />
           <div v-if="view.showBase" class="base" />
           <div
             v-if="view.visible"

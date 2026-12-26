@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   ArrowLeft,
@@ -22,18 +22,25 @@ import SettingsFeedback from './SettingsFeedback.vue'
 const props = defineProps<{ root?: string; inventory: McpInventory }>()
 const emit = defineEmits<{ back: []; installed: [inventory: McpInventory] }>()
 const { t, locale } = useI18n()
+type CommittedMarketSearch = {
+  /** Normalized query the remote entries and cursor belong to. */
+  query: string
+  /** Remote entries only. The built-in catalog is never part of a snapshot. */
+  entries: McpCatalogEntry[]
+  cursor?: string
+  offline: boolean
+}
 const query = ref(''),
   category = ref('all'),
-  entries = ref<McpCatalogEntry[]>([...MCP_CATALOG]),
+  committed = ref<CommittedMarketSearch | null>(null),
   remoteBusy = ref(false),
   busy = ref(false),
-  error = ref(''),
-  offline = ref(false),
-  nextCursor = ref<string>(),
+  searchError = ref(''),
+  installError = ref(''),
+  activeQuery = ref<string | null>(null),
   selected = ref<McpCatalogEntry | null>(null),
   open = ref(false),
-  folder = ref<string>(),
-  fetched = ref(false)
+  folder = ref<string>()
 const categories = ['all', 'devtools', 'web', 'docs', 'data', 'productivity']
 const icons = {
   devtools: Code,
@@ -42,13 +49,24 @@ const icons = {
   data: Database,
   productivity: ListChecks
 }
+/** Matches the IPC market query schema: surrounding whitespace is not part of the query. */
+const normalizedQuery = computed(() => query.value.trim())
+const builtinIds = new Set(MCP_CATALOG.map((entry) => entry.capability.id))
+const isCommittedActive = computed(
+  () => committed.value !== null && committed.value.query === normalizedQuery.value
+)
+const hasLoadMore = computed(() => isCommittedActive.value && Boolean(committed.value?.cursor))
+/** The built-in catalog always leads; a snapshot only appends its remote entries. */
+const source = computed(() =>
+  isCommittedActive.value ? [...MCP_CATALOG, ...committed.value!.entries] : MCP_CATALOG
+)
 const filtered = computed(() =>
-  entries.value.filter(
+  source.value.filter(
     (entry) =>
       (category.value === 'all' || entry.category === category.value) &&
       `${entry.capability.name} ${entry.capability.description} ${description(entry)}`
         .toLowerCase()
-        .includes(query.value.toLowerCase())
+        .includes(normalizedQuery.value.toLowerCase())
   )
 )
 function description(entry: McpCatalogEntry) {
@@ -62,7 +80,7 @@ function installed(entry: McpCatalogEntry) {
 function choose(entry: McpCatalogEntry) {
   selected.value = entry
   folder.value = props.root
-  error.value = ''
+  installError.value = ''
   open.value = true
 }
 const configPreview = computed(() => {
@@ -75,29 +93,75 @@ const configPreview = computed(() => {
     ]
   return JSON.stringify({ mcpServers: { [id]: configuration } }, null, 2)
 })
+/** Keeps remote entries only. A repeated capability id keeps its first position and latest content. */
+function mergeRemote(entries: McpCatalogEntry[], loaded: McpCatalogEntry[] = []) {
+  const byId = new Map(loaded.map((entry) => [entry.capability.id, entry]))
+  for (const entry of entries)
+    if (!builtinIds.has(entry.capability.id)) byId.set(entry.capability.id, entry)
+  return [...byId.values()]
+}
 let generation = 0
+watch(normalizedQuery, (next, prev) => {
+  if (next === prev) return
+  searchError.value = ''
+  const deviatesFromCommitted = committed.value !== null && committed.value.query !== next
+  const deviatesFromActive = activeQuery.value !== null && activeQuery.value !== next
+  if (deviatesFromCommitted || deviatesFromActive) {
+    committed.value = null
+    generation += 1
+    activeQuery.value = null
+    remoteBusy.value = false
+  }
+})
 async function search(more = false) {
+  if (remoteBusy.value) return
+  let target = normalizedQuery.value
+  let cursor: string | undefined
+  if (more) {
+    const snapshot = committed.value
+    if (!isCommittedActive.value || !snapshot?.cursor) return
+    target = snapshot.query
+    cursor = snapshot.cursor
+  }
   const ticket = ++generation
+  activeQuery.value = target
   remoteBusy.value = true
-  error.value = ''
+  searchError.value = ''
   try {
     const result = await getApi().agentSettings.mcp.market({
-      query: query.value,
-      ...(more && nextCursor.value ? { cursor: nextCursor.value } : {})
+      query: target,
+      ...(cursor ? { cursor } : {})
     })
-    if (ticket !== generation) return
-    const merged = more ? [...entries.value, ...result.entries] : result.entries
-    entries.value = [...new Map(merged.map((entry) => [entry.capability.id, entry])).values()]
-    offline.value = result.offline
-    nextCursor.value = result.nextCursor
-    fetched.value = true
-  } catch {
-    if (ticket === generation) {
-      offline.value = true
-      error.value = t('mcpMarket.loadError')
+    // A stale generation or a changed query means this response belongs to nobody.
+    if (ticket !== generation || normalizedQuery.value !== target) return
+    const latest = committed.value
+    if (!cursor) {
+      committed.value = {
+        query: target,
+        entries: mergeRemote(result.entries),
+        cursor: result.offline ? undefined : result.nextCursor,
+        offline: result.offline
+      }
+    } else if (latest && result.offline) {
+      // An offline page carries no cursor: keep the loaded pages and the cursor to retry with.
+      committed.value = { ...latest, offline: true }
+    } else if (latest) {
+      committed.value = {
+        query: target,
+        entries: mergeRemote(result.entries, latest.entries),
+        cursor: result.nextCursor,
+        offline: false
+      }
     }
+  } catch {
+    if (ticket !== generation || normalizedQuery.value !== target) return
+    if (!cursor) committed.value = null
+    searchError.value = t('mcpMarket.loadError')
   } finally {
-    if (ticket === generation) remoteBusy.value = false
+    if (ticket === generation) {
+      remoteBusy.value = false
+      activeQuery.value = null
+    }
   }
 }
 async function pickFolder() {
@@ -108,7 +172,7 @@ async function install() {
   const entry = selected.value
   if (!entry) return
   busy.value = true
-  error.value = ''
+  installError.value = ''
   try {
     const result = await getApi().agentSettings.mcp.install({
       catalogId: entry.capability.id,
@@ -119,7 +183,7 @@ async function install() {
     emit('installed', result)
     open.value = false
   } catch {
-    error.value = t('mcpMarket.installError')
+    installError.value = t('mcpMarket.installError')
   } finally {
     busy.value = false
   }
@@ -169,10 +233,15 @@ async function install() {
       >
     </div>
     <p v-if="remoteBusy" role="status" class="feature-hint">{{ t('mcpMarket.registryLoading') }}</p>
-    <p v-else-if="offline && fetched" role="status" class="feature-hint">
+    <p
+      v-else-if="isCommittedActive && committed?.offline && !remoteBusy"
+      role="status"
+      class="feature-hint"
+    >
       {{ t('mcpMarket.offline') }}
     </p>
-    <SettingsFeedback v-if="!open" :error="error" />
+    <SettingsFeedback v-if="!open" :error="searchError" />
+    <SettingsFeedback v-if="!open && installError" :error="installError" />
     <div class="grid grid-cols-1 gap-3 lg:grid-cols-2 2xl:grid-cols-3">
       <article
         v-for="entry in filtered"
@@ -226,7 +295,7 @@ async function install() {
     <div v-if="!filtered.length && !remoteBusy" class="feature-empty">
       {{ t('mcpMarket.noResults') }}
     </div>
-    <div v-if="nextCursor" class="flex justify-center">
+    <div v-if="hasLoadMore" class="flex justify-center">
       <Button :disabled="remoteBusy" @click="search(true)">{{ t('mcpMarket.loadMore') }}</Button>
     </div>
     <Dialog v-model:open="open" :title="t('mcpMarket.review')" large
@@ -247,7 +316,7 @@ async function install() {
           class="max-h-[320px] overflow-auto rounded-xl bg-[var(--bg-base)] p-4 text-xs leading-relaxed text-[var(--text-secondary)]"
           data-testid="mcp-install-preview"
           >{{ configPreview }}</pre>
-        <SettingsFeedback :error="error" />
+        <SettingsFeedback :error="installError" />
         <div class="feature-actions justify-end">
           <Button :disabled="busy" @click="open = false">{{
             t('agentSettings.cancel')

@@ -1,4 +1,4 @@
-import { WebContentsView, ipcMain, type BrowserWindow } from 'electron'
+import { WebContentsView, ipcMain, type BrowserWindow, type WebContents } from 'electron'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
@@ -58,6 +58,8 @@ export class ArchitectureViewer {
   private url: string | null = null
   private loading: Promise<void> | null = null
   private owner: BrowserWindow | null = null
+  // BrowserWindow.webContents is inaccessible by the time 'closed' fires.
+  private ownerContents: WebContents | null = null
   private version = 0
   private visible = false
   private appliedPresentation: string | null = null
@@ -118,13 +120,13 @@ export class ArchitectureViewer {
     if (!owner || owner.isDestroyed()) return
     if (!request.url) {
       this.visible = false
-      if (this.owner) setArchitectureFullscreenAllowed(this.owner.webContents, false)
+      if (this.ownerContents) setArchitectureFullscreenAllowed(this.ownerContents, false)
       this.view?.setVisible(false)
       return
     }
     if (!(await this.service.viewer(request.url)))
       throw new Error('Architecture viewer authorization expired.')
-    if (version !== this.version) return
+    if (version !== this.version || owner.isDestroyed()) return
     if (!this.view || this.owner !== owner || this.view.webContents.isDestroyed()) {
       this.close(false)
       const view = new WebContentsView({
@@ -139,9 +141,10 @@ export class ArchitectureViewer {
       })
       this.view = view
       this.owner = owner
+      this.ownerContents = owner.webContents
       view.setVisible(false)
       owner.contentView.addChildView(view)
-      owner.webContents.on('did-start-navigation', this.onOwnerNavigation)
+      this.ownerContents.on('did-start-navigation', this.onOwnerNavigation)
       // The diagram owns keyboard focus; Escape must exit its parent's fullscreen.
       view.webContents.on('before-input-event', (event, input) => {
         if (input.type !== 'keyDown' || input.key !== 'Escape' || owner.isDestroyed()) return
@@ -226,18 +229,15 @@ export class ArchitectureViewer {
   }
   close(invalidate = true): void {
     this.visible = false
-    if (this.owner) {
-      setArchitectureFullscreenAllowed(this.owner.webContents, false)
-      this.owner.webContents.removeListener('did-start-navigation', this.onOwnerNavigation)
-      this.owner.removeListener('closed', this.onOwnerClosed)
+    if (this.ownerContents) {
+      setArchitectureFullscreenAllowed(this.ownerContents, false)
+      this.ownerContents.removeListener('did-start-navigation', this.onOwnerNavigation)
+      this.ownerContents = null
     }
+    this.owner?.removeListener('closed', this.onOwnerClosed)
     if (invalidate) this.version++
     if (this.view) {
-      try {
-        this.owner?.contentView.removeChildView(this.view)
-      } catch {
-        /* owner closed */
-      }
+      if (this.owner && !this.owner.isDestroyed()) this.owner.contentView.removeChildView(this.view)
       if (!this.view.webContents.isDestroyed()) this.view.webContents.close()
       this.view = null
     }

@@ -1,3 +1,4 @@
+import { stripDeliveryMarker } from '@shared/workspace/session-input'
 import type { AgentMessage } from '@shared/types/workspace'
 import { stripImageMetadataSuffix } from '@shared/workspace/image-attachments'
 
@@ -30,7 +31,7 @@ export function shouldRenderConversationMinimap(input: {
 /** Plain text of a message: user strings or text blocks; tool noise stays out. */
 export function messageTextContent(message: AgentMessage): string {
   const content: unknown = (message as { content?: unknown }).content
-  if (typeof content === 'string') return content.trim()
+  if (typeof content === 'string') return stripDeliveryMarker(content).trim()
   if (!Array.isArray(content)) return ''
   const hasImages = content.some(
     (block) => block && typeof block === 'object' && (block as { type?: unknown }).type === 'image'
@@ -43,7 +44,7 @@ export function messageTextContent(message: AgentMessage): string {
       (block as { type?: unknown }).type === 'text' &&
       typeof (block as { text?: unknown }).text === 'string'
     ) {
-      const text = stripImageMetadataSuffix((block as { text: string }).text, hasImages).trim()
+      const text = stripImageMetadataSuffix(stripDeliveryMarker((block as { text: string }).text), hasImages).trim()
       if (text) parts.push(text)
     }
   }

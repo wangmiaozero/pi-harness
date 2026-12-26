@@ -34,13 +34,16 @@ export function isChristmasOfferPeriod(date: Date): boolean {
   return date.getMonth() === 11 && date.getDate() >= 18
 }
 
+const lunarMonth = new Intl.DateTimeFormat('en-u-ca-chinese', { month: 'numeric' })
+
 export function isSpringOfferPeriod(date: Date): boolean {
-  return date.getFullYear() === 2027 && date.getMonth() === 1
+  // Keep the February window and include Lunar New Year when it falls in January.
+  return date.getMonth() === 1 || (date.getMonth() === 0 && lunarMonth.format(date) === '1')
 }
 
 function season(date: Date): SeasonalThemeOffer | null {
   if (date.getMonth() === 11) return 'christmas'
-  if (date.getFullYear() === 2027 && date.getMonth() <= 1) return 'springFestival'
+  if (date.getMonth() <= 1) return 'springFestival'
   return null
 }
 

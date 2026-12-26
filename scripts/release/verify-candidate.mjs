@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { assetNames, digest, platforms, variants } from './policy.mjs'
+import { assetNames, digest, platforms, optionalReleasePlatforms, variants } from './policy.mjs'
 import { parseManifest, verifiedManifest } from '../../src/main/updater/security/manifest.mjs'
 export async function verifyCandidate(
   directory,
@@ -28,7 +28,10 @@ export async function verifyCandidate(
   const manifest = signature
     ? verifiedManifest(bytes, signature, trust, version, revision)
     : parseManifest(bytes, version, revision)
-  const expected = platforms.flatMap((platform) =>
+  const previews = manifest.previewPlatforms ?? []
+  if (previews.some((platform) => !optionalReleasePlatforms.includes(platform)))
+    throw new Error('Unsupported preview for publication')
+  const expected = [...platforms, ...previews].flatMap((platform) =>
     variants.flatMap((variant) => assetNames(version, platform, variant))
   )
   if (manifest.artifacts?.length !== expected.length)
@@ -63,4 +66,5 @@ export async function verifyCandidate(
     sums.delete(name)
   }
   if (sums.size) throw new Error('Checksum list references missing assets')
+  return manifest
 }

@@ -104,6 +104,7 @@
 | | |
 | :-- | :-- |
 | **macOS** | 选择 Apple Silicon（`arm64`）对应的 `.dmg`，打开后将 Pi-Harness 拖入“应用程序” |
+| **Intel Mac** (x86_64) | 从 v2.5.3 起提供预览版，请重新下载 `-x64.dmg` 安装。计划于 2027 年 11 月 29 日结束支持。 |
 | **Windows** | x64 `.exe` 安装程序，运行后选择安装目录 |
 | **Linux** | x64 `.AppImage`，授予执行权限后打开 |
 
@@ -129,7 +130,8 @@ Community 版本免费发布。macOS 安装包使用 **Ad-hoc 签名，未经 Ap
 同时下载 `SHA256SUMS`，计算安装包的哈希，并与列表中相同文件名的值比较（将 `VERSION` 和架构替换为实际下载值）：
 
 ```sh
-shasum -a 256 "Pi-Harness-VERSION-arm64.dmg"   # macOS
+shasum -a 256 "Pi-Harness-VERSION-arm64.dmg"   # Apple Silicon
+shasum -a 256 "Pi-Harness-VERSION-x64.dmg"     # Intel Mac
 sha256sum "Pi-Harness-VERSION.AppImage"        # Linux
 ```
 

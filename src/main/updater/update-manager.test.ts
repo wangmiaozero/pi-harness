@@ -22,7 +22,11 @@ async function setup(
 ) {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'update-manager-'))
   temporary.push(directory)
-  const f = signingFixture('2.2.2')
+  const f = signingFixture(
+    '2.2.2',
+    'revision',
+    platform === 'darwin' && arch === 'x64' ? ['darwin-x64'] : []
+  )
   Object.assign(f.manifest, {
     releaseNotes: '### Fixed\n- Safe update <script>not executable</script>'
   })
@@ -60,6 +64,7 @@ async function setup(
 }
 it.each([
   ['darwin', 'arm64', 'standard'],
+  ['darwin', 'x64', 'standard'],
   ['win32', 'x64', 'standard'],
   ['linux', 'x64', 'standard']
 ])(

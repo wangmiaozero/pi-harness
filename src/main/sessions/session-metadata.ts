@@ -1,3 +1,4 @@
+import { stripDeliveryMarker } from '@shared/workspace/session-input'
 import type { SessionHeader } from '@earendil-works/pi-coding-agent'
 import { createReadStream } from 'node:fs'
 import { readdir, stat } from 'node:fs/promises'
@@ -51,7 +52,7 @@ async function readMetadata(file: string, sdk: PiReader): Promise<Metadata | nul
       const limit = firstUser ? Infinity : room
       let text = ''
       if (typeof message.content === 'string') {
-        text = message.content.slice(0, limit)
+        text = stripDeliveryMarker(message.content).slice(0, limit)
       } else {
         if (!Array.isArray(message.content)) return null
         let separator = ''
@@ -59,7 +60,7 @@ async function readMetadata(file: string, sdk: PiReader): Promise<Metadata | nul
           if (!block) return null
           if (block.type !== 'text' || text.length >= limit) continue
           text += separator
-          text += String(block.text ?? '').slice(0, limit - text.length)
+          text += stripDeliveryMarker(String(block.text ?? '')).slice(0, limit - text.length)
           separator = ' '
         }
       }

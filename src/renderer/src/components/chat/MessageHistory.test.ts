@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h, onUpdated, type PropType } from 'vue'
 import { describe, expect, it, vi } from 'vitest'

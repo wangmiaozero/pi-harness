@@ -1,3 +1,4 @@
+import type { SystemInfo } from '@shared/ipc/api-types'
 import { registerImageRequests } from './register-image-requests'
 import { registerProviderConnection } from './register-provider-connection'
 import { registerProviderGatewaySwitch } from './register-provider-gateway-switch'
@@ -287,18 +288,22 @@ export function registerIpc(services: Services): void {
   registerRuntimesIpc(ipcMain, wrap, services.runtimes, environment)
 
   // ---- system ----
-  ipcMain.handle(IPC_INVOKE.systemInfo, () =>
-    wrap(async () => ({
-      platform: process.platform,
-      arch: process.arch,
-      versions: {
-        electron: process.versions.electron,
-        chrome: process.versions.chrome,
-        node: process.versions.node
-      },
-      appVersion: APP_VERSION,
-      packaged: app.isPackaged
-    }))
+  ipcMain.handle(IPC_INVOKE.systemInfo, (_event, ...args: unknown[]) =>
+    wrap(async () => {
+      parseInput(noArgsSchema, args, 'Unexpected system info arguments')
+      return {
+        platform: process.platform,
+        arch: process.arch,
+        runningUnderARM64Translation: app.runningUnderARM64Translation ?? false,
+        versions: {
+          electron: process.versions.electron,
+          chrome: process.versions.chrome,
+          node: process.versions.node
+        },
+        appVersion: APP_VERSION,
+        packaged: app.isPackaged
+      } satisfies SystemInfo
+    })
   )
   ipcMain.handle(IPC_INVOKE.systemCheckNetwork, (_e, ...args: unknown[]) =>
     wrap(async () => {

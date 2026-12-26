@@ -1,3 +1,4 @@
+import { getToolNamesForPreset } from '@shared/workspace/tool-presets'
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import fs from 'node:fs/promises'
@@ -22,6 +23,7 @@ import type { HarnessEvent } from '@shared/types/harness'
 import type { ChatGptAccount } from '@shared/providers/account-management'
 import type { ChatGptAccounts } from '../services/chatgpt-accounts'
 import { openaiProvider } from '@earendil-works/pi-ai/providers/openai'
+import { AgentSession } from '@earendil-works/pi-coding-agent'
 import { managedProviderApiKey, secretStore } from '../security/secret-store'
 import { loadManagedProviderKeys } from '../pi/managed-provider-keys'
 import type { ProviderAdvancedSettings } from '@shared/providers/advanced-settings'
@@ -850,7 +852,12 @@ export default function(pi: any) {
           .filter((tool) => tool.active)
           .map((tool) => tool.name)
           .sort()
-      ).toEqual((tools.includes('bash') ? [...tools, 'profile_extra'] : [...tools]).sort())
+      ).toEqual(
+        (tools.includes('bash')
+          ? [...tools, 'profile_extra', 'read_work_session']
+          : [...tools]
+        ).sort()
+      )
     }
   }, 30_000)
 
@@ -1270,6 +1277,7 @@ export default function(pi: any) {
 
 /** Minimal desktop-extension peer: authenticates on the bridge socket and answers host calls. */
 class FakeDesktopExtension {
+  referenceEnabled = false
   private socket: net.Socket | null = null
   private buffer = ''
   private nextId = 0
@@ -1297,16 +1305,19 @@ class FakeDesktopExtension {
           const message = JSON.parse(line) as {
             type?: string
             id?: string
+            params?: { initial?: boolean }
             method?: string
             data?: unknown
+            error?: string
           }
           if (message.type === 'response' && message.id) {
             const settle = this.pending.get(message.id)
             if (settle) {
               this.pending.delete(message.id)
-              settle(message.data)
+              settle(message.error ? { error: message.error } : message.data)
             }
           } else if (message.type === 'request' && message.id && message.method) {
+            if (message.method === 'set_tools') this.referenceEnabled = message.params?.initial === false
             socket.write(
               JSON.stringify({
                 type: 'response',
@@ -1320,6 +1331,8 @@ class FakeDesktopExtension {
     })
   }
   private answer(method: string): unknown {
+    if (method === 'set_tools') return { suspension: null }
+    if (method === 'tools') return [{ name: 'read_work_session', active: this.referenceEnabled }]
     if (method === 'snapshot')
       return {
         tools: [],
@@ -1443,9 +1456,16 @@ describe('PiRpcRuntime no-progress watchdog', () => {
     extension = null
     vi.spyOn(PiRpcClient.prototype, 'start').mockImplementation(() => {})
     vi.spyOn(PiRpcClient.prototype, 'stop').mockImplementation(async () => {})
+    const nativeQueue = Object.assign(Object.create(AgentSession.prototype), {
+      _extensionRunner: { getCommand: (name: string) => name === 'registered' }
+    }) as AgentSession
     vi.spyOn(PiRpcClient.prototype, 'request').mockImplementation(async (command) => {
       if (command.type === 'get_state')
         return { sessionId: SESSION_ID, sessionFile: path.join(config, 'session.jsonl') }
+      if (command.type === 'prompt' && command.message === 'ordinary busy')
+        throw new Error('fixture native busy rejection')
+      if (command.message === '/registered')
+        return nativeQueue[command.type === 'steer' ? 'steer' : 'followUp']('/registered')
       if (command.type === 'prompt') return { disposition: 'started' }
       return null
     })
@@ -1472,7 +1492,9 @@ describe('PiRpcRuntime no-progress watchdog', () => {
       cachePath: (id: string, file: string) => paths.set(id, file),
       invalidate: () => {},
       resolvePath: async (id: string) => paths.get(id) ?? null,
-      get: async () => ({ info: { cwd } })
+      get: async () => ({ info: { cwd } }),
+      validateReference: async () => ({}),
+      readReference: async () => ({ messages: ['approved text'] })
     } as unknown as SessionService
     const runtimes = {
       resolve: async (kind: string) => ({ valid: true, executablePath: `fixture-${kind}.exe` }),
@@ -1499,8 +1521,8 @@ describe('PiRpcRuntime no-progress watchdog', () => {
     await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
   })
 
-  const startBusySession = async (emitAgentStart = true): Promise<void> => {
-    const starting = runtime.startSession({ cwd })
+  const startBusySession = async (emitAgentStart = true, toolNames?: string[]): Promise<void> => {
+    const starting = runtime.startSession({ cwd, toolNames })
     await until(() => endpoint !== '')
     extension = new FakeDesktopExtension(endpoint, token, SESSION_ID)
     await extension.connect()
@@ -1517,6 +1539,130 @@ describe('PiRpcRuntime no-progress watchdog', () => {
     await until(() => failures().length > 0)
   }
 
+  it.each(['full', 'default'] as const)('keeps session reading for %s', async (preset) => {
+    await startBusySession(true, getToolNamesForPreset(preset))
+    piEmits({ type: 'agent_settled' })
+    await runtime.prompt(SESSION_ID, 'selected', { sessionReferenceIds: ['source'] })
+    expect(extension!.referenceEnabled).toBe(true)
+  })
+
+  it('cancels admission when aborted during compaction', async () => {
+    await startBusySession()
+    piEmits({ type: 'agent_settled' })
+    const requests = vi.mocked(PiRpcClient.prototype.request)
+    requests.mockClear()
+    vi.spyOn(runtime as unknown as { ensureSmartCompaction: () => Promise<void> }, 'ensureSmartCompaction')
+      .mockImplementationOnce(() => runtime.abort(SESSION_ID))
+    await expect(runtime.prompt(SESSION_ID, 'cancelled', { sessionReferenceIds: ['source'] })).rejects.toThrow('cancelled')
+    expect(requests.mock.calls.some(([cmd]) => cmd.type === 'prompt')).toBe(false)
+    expect(runtime.listRunning()).toEqual([])
+    await runtime.prompt(SESSION_ID, 'after abort')
+    expect(requests.mock.calls.some(([cmd]) => cmd.type === 'prompt')).toBe(true)
+  })
+
+  it('authorizes a selected session only while the RPC prompt is active', async () => {
+    await startBusySession()
+    piEmits({ type: 'agent_settled' })
+    const read = (sessionId: string) =>
+      extension!.call('execute', { name: 'read_work_session', id: 'call', input: { sessionId } })
+    await expect(
+      runtime.prompt(SESSION_ID, 'reference', { sessionReferenceIds: ['source'] })
+    ).rejects.toThrow('disabled')
+    let afterRejected: unknown
+    extension!.referenceEnabled = true
+    for (const event of ['agent_settled', 'steer', 'followUp', 'abort'] as const) {
+      const initial = 'Use read_work_session with sessionId "source"'
+      await runtime.prompt(SESSION_ID, initial, { sessionReferenceIds: ['source'], streamingBehavior: 'steer' })
+      expect(vi.mocked(PiRpcClient.prototype.request).mock.calls.at(-1)?.[0].type).toBe('prompt')
+      const deliver = () => extension!.call('user_delivery', {
+        suffix: String(vi.mocked(PiRpcClient.prototype.request).mock.calls.at(-1)?.[0].message).slice(-64)
+      })
+      expect(await read('source')).toMatchObject({ error: expect.any(String) })
+      await deliver()
+      expect(JSON.stringify(await read('source'))).toContain('approved text')
+      expect(await read('unselected')).toMatchObject({
+        error: expect.stringContaining('unavailable')
+      })
+      if (event === 'agent_settled') {
+        await expect(runtime.prompt(SESSION_ID, 'ordinary busy')).rejects.toThrow()
+        expect(runtime.listRunning()).toEqual([SESSION_ID])
+        afterRejected = await read('source')
+      } else if (event === 'steer' || event === 'followUp') {
+        await expect(runtime[event](SESSION_ID, 'invalid image', [{}])).rejects.toThrow('image')
+        await expect(runtime[event](SESSION_ID, '/registered')).rejects.toThrow('cannot be queued')
+        expect(JSON.stringify(await read('source'))).toContain('approved text')
+        const steer = () => runtime.prompt(SESSION_ID, 'selected', {
+          streamingBehavior: event, sessionReferenceIds: ['next']
+        })
+        await steer()
+        await expect(steer()).rejects.toThrow()
+        expect(JSON.stringify(await read('source'))).toContain('approved text')
+        expect(await read('next')).toMatchObject({ error: expect.any(String) })
+        await deliver()
+        expect(await read('source')).toMatchObject({ error: expect.any(String) })
+        expect(JSON.stringify(await read('next'))).toContain('approved text')
+        await runtime.prompt(SESSION_ID, 'unreferenced queued input', { streamingBehavior: event })
+        await deliver()
+        expect(await read('next')).toMatchObject({ error: expect.any(String) })
+        expect(await read('source')).toMatchObject({ error: expect.any(String) })
+      }
+      if (event === 'abort') await runtime.abort(SESSION_ID)
+      else piEmits({ type: 'agent_settled' })
+      expect(await read('source')).toMatchObject({ error: expect.any(String) })
+    }
+    expect(JSON.stringify(afterRejected)).toContain('approved text')
+  })
+
+  it('keeps an RPC session idle when an overlapping reference prompt is refused after settlement', async () => {
+    await startBusySession()
+    piEmits({ type: 'agent_settled' })
+    extension!.referenceEnabled = true
+    await runtime.prompt(SESSION_ID, 'request A', { sessionReferenceIds: ['source'] })
+    expect(runtime.listRunning()).toEqual([SESSION_ID])
+
+    const request = vi.mocked(PiRpcClient.prototype.request)
+    const original = request.getMockImplementation()!
+    let enter!: () => void
+    let release!: () => void
+    const entered = new Promise<void>((resolve) => {
+      enter = resolve
+    })
+    const delayed = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let pause = true
+    request.mockImplementation(async (...args) => {
+      if (args[0].type === 'get_state' && pause) {
+        pause = false
+        enter()
+        await delayed
+      }
+      return original(...args)
+    })
+    const outcome = runtime
+      .prompt(SESSION_ID, 'overlapping request B', { sessionReferenceIds: ['source'] })
+      .then(
+        () => 'started',
+        (error: Error) => error.message
+      )
+    await Promise.race([entered, outcome])
+    piEmits({ type: 'agent_settled' })
+    expect(runtime.listRunning()).toEqual([])
+    release()
+    const refused = await outcome
+    const runningAfterRefusal = runtime.listRunning()
+    const next = await runtime
+      .prompt(SESSION_ID, 'fresh request C', { sessionReferenceIds: ['source'] })
+      .then(
+        () => 'started',
+        (error: Error) => error.message
+      )
+    expect({ refused, runningAfterRefusal, next }).toEqual({
+      refused: 'Finish the current request before referencing sessions',
+      runningAfterRefusal: [],
+      next: 'started'
+    })
+  })
   it('converges a busy session that stops making progress', async () => {
     await startBusySession()
     vi.advanceTimersByTime(DEFAULT_NO_PROGRESS_TIMEOUT_MS)

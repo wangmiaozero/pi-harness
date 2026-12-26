@@ -134,8 +134,7 @@ describe('SeasonalThemeService', () => {
   it.each([
     new Date(2026, 10, 30, 23, 59),
     new Date(2027, 2, 1),
-    new Date(2028, 0, 1),
-    new Date(2028, 1, 1)
+    new Date(2028, 2, 1)
   ])('does no seasonal work on %s', async (now) => {
     const { service, market } = setup({ now })
     await expect(service.prefetch()).resolves.toBe(false)
@@ -266,7 +265,7 @@ describe('seasonal dates', () => {
     }
   )
 
-  it('uses December 18–31 every year and February 2027 only, in local time', () => {
+  it('uses local dates every year, including Lunar New Year in January', () => {
     for (const year of [2026, 2027, 2030]) {
       expect(isChristmasOfferPeriod(new Date(year, 11, 17, 23, 59))).toBe(false)
       expect(isChristmasOfferPeriod(new Date(year, 11, 18))).toBe(true)
@@ -277,7 +276,10 @@ describe('seasonal dates', () => {
     expect(isSpringOfferPeriod(new Date(2027, 1, 1))).toBe(true)
     expect(isSpringOfferPeriod(new Date(2027, 1, 28, 23, 59))).toBe(true)
     expect(isSpringOfferPeriod(new Date(2027, 2, 1))).toBe(false)
-    expect(isSpringOfferPeriod(new Date(2028, 1, 1))).toBe(false)
+    expect(isSpringOfferPeriod(new Date(2028, 0, 25, 23, 59))).toBe(false)
+    expect(isSpringOfferPeriod(new Date(2028, 0, 26))).toBe(true)
+    expect(isSpringOfferPeriod(new Date(2028, 1, 29))).toBe(true)
+    expect(isSpringOfferPeriod(new Date(2039, 1, 1))).toBe(true)
   })
 
   it('parses only valid local dates', () => {

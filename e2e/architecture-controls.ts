@@ -5,20 +5,27 @@ export async function clickArchitectureControl(
   app: ElectronApplication,
   action: 'previous' | 'next' | 'overview' | 'fullscreen'
 ): Promise<void> {
+  let targetPoint!: { id: number; x: number; y: number }
   await expect
     .poll(() =>
       app
-        .evaluate(async ({ webContents, BrowserWindow }, action) => {
-          const view = webContents
-            .getAllWebContents()
-            .find((view) => view.getURL().startsWith('pi-architecture:'))
-          if (!view) return { matches: false, reason: 'missing viewer' }
-          const owner = BrowserWindow.getAllWindows().find((window) =>
-            window.contentView.children.some(
-              (child) => (child as { webContents?: { id: number } }).webContents?.id === view.id
+        .evaluate(async ({ BrowserWindow, WebContentsView }, action) => {
+          const target = BrowserWindow.getAllWindows()
+            .flatMap((owner) => owner.contentView.children.map((child) => ({ owner, child })))
+            .find(
+              ({ child }) =>
+                child instanceof WebContentsView &&
+                child.getVisible() &&
+                !child.webContents.isDestroyed() &&
+                child.webContents.getURL().startsWith('pi-architecture:')
             )
-          )
-          if (!owner) return { matches: false, reason: 'missing owner' }
+          if (!(target?.child instanceof WebContentsView))
+            return { matches: false, reason: 'missing visible viewer' }
+          const { owner, child } = target
+          const view = child.webContents
+          if (view.isLoadingMainFrame()) return { matches: false, reason: 'loading viewer' }
+          if (!owner.isFocused()) owner.focus()
+          if (!view.isFocused()) view.focus()
           const host = await owner.webContents.executeJavaScript(`(()=>{
           const box=document.querySelector('[data-testid=architecture-viewer]')?.getBoundingClientRect();
           return box&&{width:Math.round(box.width),height:Math.round(box.height),fullscreen:document.fullscreenElement?.id==='pi-architecture-panel'};
@@ -34,34 +41,37 @@ export async function clickArchitectureControl(
             return { matches: false, reason: 'owner transition', host }
           const frame = await view.executeJavaScript(`(()=>{
           const button=document.querySelector('[data-testid="architecture-${action}"]');
-          return {ready:Boolean(button&&!button.disabled&&!button.hidden&&button.getBoundingClientRect().width),width:innerWidth,height:innerHeight,fullscreen:document.querySelector('[data-testid=architecture-fullscreen]')?.getAttribute('aria-pressed')==='true'};
+          const box=button?.getBoundingClientRect();
+          const point=box&&{x:Math.round(box.x+box.width/2),y:Math.round(box.y+box.height/2)};
+          const hit=point&&document.elementFromPoint(point.x,point.y);
+          return {point,ready:Boolean(button&&!button.disabled&&!button.hidden&&button.contains(hit)),focused:document.hasFocus(),width:innerWidth,height:innerHeight,fullscreen:document.querySelector('[data-testid=architecture-fullscreen]')?.getAttribute('aria-pressed')==='true'};
         })()`)
           return {
+            id: view.id,
             host,
             frame,
             matches:
               frame.ready &&
+              frame.focused &&
               Math.abs(frame.width - host.width) <= 1 &&
               Math.abs(frame.height - host.height) <= 1 &&
               frame.fullscreen === host.fullscreen
           }
         }, action)
-        .then((state) => (state.matches ? 'ready' : JSON.stringify(state)))
+        .then((state) => {
+          if (!state.matches || !state.id) return JSON.stringify(state)
+          targetPoint = { id: state.id, ...state.frame.point }
+          return 'ready'
+        })
     )
     .toBe('ready')
-  await app.evaluate(async ({ webContents }, action) => {
-    const view = webContents
-      .getAllWebContents()
-      .find((view) => view.getURL().startsWith('pi-architecture:'))!
-    const point = await view.executeJavaScript(`(()=>{
-      const button=document.querySelector('[data-testid="architecture-${action}"]');
-      if(!button || button.disabled || button.hidden)throw new Error('Architecture control unavailable');
-      const box=button.getBoundingClientRect();return {x:Math.round(box.x+box.width/2),y:Math.round(box.y+box.height/2)};
-    })()`)
-    view.focus()
+  await app.evaluate(({ webContents }, { id, ...point }) => {
+    const view = webContents.fromId(id)
+    if (!view) throw new Error('Architecture viewer closed before click')
+    view.sendInputEvent({ type: 'mouseMove', ...point })
     view.sendInputEvent({ type: 'mouseDown', button: 'left', clickCount: 1, ...point })
     view.sendInputEvent({ type: 'mouseUp', button: 'left', clickCount: 1, ...point })
-  }, action)
+  }, targetPoint)
 }
 
 /** Check painted text/icons as well as button boxes; intrinsic SVG sizing can leak past a box. */

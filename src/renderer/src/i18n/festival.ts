@@ -16,9 +16,9 @@ export const doorCouplets = [
     traditional: ['喜鵲登枝迎曉日', '紅梅綻蕊報新春']
   },
   {
-    upper: '金羊献瑞千门喜',
+    upper: '祥云献瑞千门喜',
     lower: '紫燕衔春万户欢',
-    traditional: ['金羊獻瑞千門喜', '紫燕銜春萬戶歡']
+    traditional: ['祥雲獻瑞千門喜', '紫燕銜春萬戶歡']
   },
   {
     upper: '碧水扬帆追旭日',
@@ -84,6 +84,21 @@ export const doorCouplets = [
 
 export const festivalMessages = {
   'zh-CN': {
+    yearGreeting: '{year} 年 · 祝你{zodiac}大吉',
+    zodiac: {
+      rat: '鼠年',
+      ox: '牛年',
+      tiger: '虎年',
+      rabbit: '兔年',
+      dragon: '龙年',
+      snake: '蛇年',
+      horse: '马年',
+      goat: '羊年',
+      monkey: '猴年',
+      rooster: '鸡年',
+      dog: '狗年',
+      pig: '猪年'
+    },
     newYear: '新年快乐',
     wishes: [
       '福星高照，万事如意',
@@ -95,7 +110,7 @@ export const festivalMessages = {
       '瑞雪迎春，吉庆有余',
       '紫气东来，福运绵长',
       '春和景明，喜乐安宁',
-      '金羊献瑞，福满乾坤',
+      '吉星献瑞，福满乾坤',
       '祥云送福，春满人间',
       '迎春纳福，岁岁吉祥',
       '鸿运当头，万事顺遂',
@@ -154,6 +169,21 @@ export const festivalMessages = {
     waves: '红金波纹'
   },
   'en-US': {
+    yearGreeting: 'Happy {year} · {zodiac}',
+    zodiac: {
+      rat: 'Year of the Rat',
+      ox: 'Year of the Ox',
+      tiger: 'Year of the Tiger',
+      rabbit: 'Year of the Rabbit',
+      dragon: 'Year of the Dragon',
+      snake: 'Year of the Snake',
+      horse: 'Year of the Horse',
+      goat: 'Year of the Goat',
+      monkey: 'Year of the Monkey',
+      rooster: 'Year of the Rooster',
+      dog: 'Year of the Dog',
+      pig: 'Year of the Pig'
+    },
     newYear: 'Happy New Year',
     wishes: [
       'Good fortune and every wish fulfilled',
@@ -165,7 +195,7 @@ export const festivalMessages = {
       'Fresh snow, new spring, lasting joy',
       'Good fortune for years to come',
       'Spring sunshine, joy and peace',
-      'Auspicious tidings in the Year of the Goat',
+      'May good news brighten your year',
       'Spring brings blessings far and wide',
       'A warm welcome to spring and good fortune',
       'Good luck in all that lies ahead',
@@ -224,6 +254,21 @@ export const festivalMessages = {
     waves: 'Red and gold waves'
   },
   'zh-TW': {
+    yearGreeting: '{year} 年 · 祝你{zodiac}大吉',
+    zodiac: {
+      rat: '鼠年',
+      ox: '牛年',
+      tiger: '虎年',
+      rabbit: '兔年',
+      dragon: '龍年',
+      snake: '蛇年',
+      horse: '馬年',
+      goat: '羊年',
+      monkey: '猴年',
+      rooster: '雞年',
+      dog: '狗年',
+      pig: '豬年'
+    },
     newYear: '新年快樂',
     wishes: [
       '福星高照，萬事如意',
@@ -235,7 +280,7 @@ export const festivalMessages = {
       '瑞雪迎春，吉慶有餘',
       '紫氣東來，福運綿長',
       '春和景明，喜樂安寧',
-      '金羊獻瑞，福滿乾坤',
+      '吉星獻瑞，福滿乾坤',
       '祥雲送福，春滿人間',
       '迎春納福，歲歲吉祥',
       '鴻運當頭，萬事順遂',
@@ -294,6 +339,21 @@ export const festivalMessages = {
     waves: '紅金波紋'
   },
   'ja-JP': {
+    yearGreeting: '{year}年 · {zodiac}に幸あれ',
+    zodiac: {
+      rat: '子年',
+      ox: '丑年',
+      tiger: '寅年',
+      rabbit: '卯年',
+      dragon: '辰年',
+      snake: '巳年',
+      horse: '午年',
+      goat: '未年',
+      monkey: '申年',
+      rooster: '酉年',
+      dog: '戌年',
+      pig: '亥年'
+    },
     newYear: '謹賀新年',
     wishes: [
       '万事如意、幸多き一年を',
@@ -305,7 +365,7 @@ export const festivalMessages = {
       '瑞雪に春の訪れ、喜びは尽きず',
       '末永く続く幸運を',
       '春うらら、穏やかな日々を',
-      '未年に福来たる',
+      '新しい年に福来たる',
       '春とともに広がる幸せ',
       '春を迎え、福を招く',
       '幸運に恵まれ、万事順調',
@@ -364,6 +424,21 @@ export const festivalMessages = {
     waves: '紅金の波'
   },
   'ko-KR': {
+    yearGreeting: '{year}년 {zodiac} · 새해 복 많이 받으세요',
+    zodiac: {
+      rat: '쥐띠',
+      ox: '소띠',
+      tiger: '호랑이띠',
+      rabbit: '토끼띠',
+      dragon: '용띠',
+      snake: '뱀띠',
+      horse: '말띠',
+      goat: '양띠',
+      monkey: '원숭이띠',
+      rooster: '닭띠',
+      dog: '개띠',
+      pig: '돼지띠'
+    },
     newYear: '새해 복 많이 받으세요',
     wishes: [
       '만사형통과 행운을 기원합니다',
@@ -375,7 +450,7 @@ export const festivalMessages = {
       '서설이 맞이하는 봄, 넘치는 기쁨',
       '오래도록 이어지는 행운',
       '화창한 봄날처럼 기쁘고 평안한 한 해',
-      '복을 부르는 희망찬 양의 해',
+      '희망과 복이 가득한 한 해',
       '봄과 함께 온 세상에 퍼지는 복',
       '봄을 맞아 복이 가득하길',
       '큰 행운이 따르고 만사가 순조롭기를',
@@ -434,6 +509,21 @@ export const festivalMessages = {
     waves: '홍금 물결'
   },
   'ru-RU': {
+    yearGreeting: 'С Новым {year} годом! · {zodiac}',
+    zodiac: {
+      rat: 'Год Крысы',
+      ox: 'Год Быка',
+      tiger: 'Год Тигра',
+      rabbit: 'Год Кролика',
+      dragon: 'Год Дракона',
+      snake: 'Год Змеи',
+      horse: 'Год Лошади',
+      goat: 'Год Козы',
+      monkey: 'Год Обезьяны',
+      rooster: 'Год Петуха',
+      dog: 'Год Собаки',
+      pig: 'Год Свиньи'
+    },
     newYear: 'С Новым годом!',
     wishes: [
       'Удачи и исполнения желаний!',
@@ -445,7 +535,7 @@ export const festivalMessages = {
       'С первым снегом — новую весну и радость!',
       'Удачи на долгие годы!',
       'Весеннего тепла, радости и покоя!',
-      'Добрых вестей в год Козы!',
+      'Добрых вестей в новом году!',
       'Пусть весна принесёт счастье всему миру!',
       'Встречаем весну и добрую удачу!',
       'Большой удачи во всех делах!',
@@ -504,6 +594,21 @@ export const festivalMessages = {
     waves: 'Золотые волны'
   },
   'fr-FR': {
+    yearGreeting: 'Bonne année {year} ! · {zodiac}',
+    zodiac: {
+      rat: 'Année du Rat',
+      ox: 'Année du Buffle',
+      tiger: 'Année du Tigre',
+      rabbit: 'Année du Lapin',
+      dragon: 'Année du Dragon',
+      snake: 'Année du Serpent',
+      horse: 'Année du Cheval',
+      goat: 'Année de la Chèvre',
+      monkey: 'Année du Singe',
+      rooster: 'Année du Coq',
+      dog: 'Année du Chien',
+      pig: 'Année du Cochon'
+    },
     newYear: 'Bonne année',
     wishes: [
       'Bonheur et vœux exaucés',
@@ -515,7 +620,7 @@ export const festivalMessages = {
       'Neige de bon augure, printemps de joie',
       'Une belle et longue suite de jours heureux',
       'Douceur du printemps, joie et sérénité',
-      'Heureuse année de la Chèvre',
+      'Que cette année vous porte bonheur',
       'Le printemps sème le bonheur partout',
       'Bienvenue au printemps et à la chance',
       'Bonne fortune et réussite en toute chose',
@@ -574,6 +679,21 @@ export const festivalMessages = {
     waves: 'Vagues rouges et or'
   },
   'de-DE': {
+    yearGreeting: 'Frohes neues Jahr {year} · {zodiac}',
+    zodiac: {
+      rat: 'Jahr der Ratte',
+      ox: 'Jahr des Büffels',
+      tiger: 'Jahr des Tigers',
+      rabbit: 'Jahr des Hasen',
+      dragon: 'Jahr des Drachen',
+      snake: 'Jahr der Schlange',
+      horse: 'Jahr des Pferdes',
+      goat: 'Jahr der Ziege',
+      monkey: 'Jahr des Affen',
+      rooster: 'Jahr des Hahns',
+      dog: 'Jahr des Hundes',
+      pig: 'Jahr des Schweins'
+    },
     newYear: 'Frohes neues Jahr',
     wishes: [
       'Viel Glück und erfüllte Wünsche',
@@ -585,7 +705,7 @@ export const festivalMessages = {
       'Glücksbringender Schnee und Frühlingsfreude',
       'Anhaltendes Glück für viele Jahre',
       'Frühlingssonne, Freude und Frieden',
-      'Alles Gute zum Jahr der Ziege',
+      'Alles Gute für das neue Jahr',
       'Der Frühling bringt Glück in alle Welt',
       'Willkommen, Frühling und Glück!',
       'Viel Glück und gutes Gelingen',

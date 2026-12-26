@@ -228,6 +228,11 @@ export const test = base.extend<Fixtures>({
     if (waitForStartup) {
       await expect(page.getByTestId('startup-animation')).toBeHidden({ timeout: 12_000 })
     }
+    if (packagedExecutable && process.platform === 'darwin' && process.arch === 'x64') {
+      await page.addLocatorHandler(page.getByTestId('intel-mac-notice'), async () => {
+        await page.getByTestId('intel-mac-acknowledge').click()
+      })
+    }
     await use(page)
   },
   startupMetrics: async ({ electronApp, page }, use) => {

@@ -29,6 +29,10 @@ it('renders English release summaries and feature sections without weakening cha
   expect(notes).toContain('---\n\n## Fixed\n\n### Navigation')
   expect(notes).not.toContain('Older release')
   expect(notes).toContain('## Downloads')
+  expect(notes).not.toContain('-x64.dmg')
+  const intel = renderReleaseNotes('', '2.5.3', 'fixture-revision', true)
+  expect(intel).toContain('-x64.dmg')
+  expect(intel).toContain('November 29, 2027')
   expect(notes).toContain('Windows/Linux ARM64 remain preview targets')
   expect(notes).toContain('Automatic installation has not been validated')
   expect(notes).toContain('checksums.json.sig')
@@ -38,7 +42,7 @@ it('renders English release summaries and feature sections without weakening cha
   expect(preview).toContain('Build previews are unsigned and are not trusted releases')
 })
 it('uses the builder Linux ARM64 metadata suffix without changing existing feeds', () => {
-  expect(() => metadataName('darwin-x64', 'standard')).toThrow('Unsupported')
+  expect(metadataName('darwin-x64', 'standard')).toBe('latest-mac.yml')
   expect(metadataName('linux-arm64', 'standard')).toBe('latest-linux-arm64.yml')
   expect(metadataName('darwin-arm64', 'standard')).toBe('latest-mac.yml')
   expect(metadataName('win32-arm64', 'standard')).toBe('latest.yml')
@@ -65,6 +69,7 @@ it('protects the historical release and rejects noncanonical or mismatched tags'
 it('keeps all supported installer names unique across architectures and variants', () => {
   const names = [
     'darwin-arm64',
+    'darwin-x64',
     'win32-x64',
     'win32-arm64',
     'linux-x64',
@@ -73,7 +78,10 @@ it('keeps all supported installer names unique across architectures and variants
   expect(new Set(names).size).toBe(names.length)
   expect(names).toContain('Pi-Harness-Setup-2.0.1.exe')
   expect(names).toContain('Pi-Harness-2.0.1-arm64-mac.zip')
-  expect(() => assetNames('2.4.40', 'darwin-x64', 'standard')).toThrow('Unsupported')
+  expect(assetNames('2.5.3', 'darwin-x64', 'standard')).toEqual([
+    'Pi-Harness-2.5.3-x64.dmg',
+    'Pi-Harness-2.5.3-x64-mac.zip'
+  ])
 })
 it('validates generated payload bytes and rejects wrong variant or unsafe metadata', async () => {
   const dir = await directory()
@@ -89,10 +97,9 @@ it('validates generated payload bytes and rejects wrong variant or unsafe metada
   await fs.writeFile(path.join(dir, file), 'altered')
   await expect(validateMetadata(dir, 'latest.yml', '2.0.1', [file])).rejects.toThrow('integrity')
 })
-it(
-  'rebuilds missing metadata for complete Apple silicon installers and verifies the ZIP',
-  async () => {
-    const platform = 'darwin-arm64'
+it.each(['darwin-arm64', 'darwin-x64'])(
+  'rebuilds missing metadata for complete %s installers and verifies the ZIP',
+  async (platform) => {
     const dir = await directory()
     const version = '2.4.18'
     const [dmg, zip] = assetNames(version, platform, 'standard')
@@ -222,92 +229,105 @@ it('rejects missing native platform evidence before producing a release candidat
   expect(await fs.readdir(output)).toEqual([])
 })
 
-it('collects only complete native variants and detects transport corruption before publication', async () => {
-  const { platforms, variants } = await import('../../../scripts/release/policy.mjs')
-  const { verifyCandidate } = await import('../../../scripts/release/verify-candidate.mjs')
-  const input = await directory()
-  const workspace = await directory()
-  const output = path.join(workspace, 'release-artifacts')
-  for (const platform of platforms) {
-    const target = path.join(input, `packages-${platform}`)
-    await fs.mkdir(target)
-    const report: any = {
-      schemaVersion: 1,
-      platform,
-      version: '2.0.1',
-      revision: 'source',
-      sourceDigest: 'a'.repeat(64),
-      sourceStable: true,
-      channel: 'community',
-      native: true,
-      readiness: 'READY',
-      variants: {}
-    }
-    for (const variant of variants) {
-      const artifacts = []
-      for (const file of assetNames('2.0.1', platform, variant)) {
-        await fs.writeFile(path.join(target, file), `fixture ${platform} ${variant}`)
-        artifacts.push({
-          file,
-          size: (await fs.stat(path.join(target, file))).size,
-          sha256: await digest(path.join(target, file))
-        })
+it.each([{ previews: [] }, { previews: ['darwin-x64'] }])(
+  'checks native evidence and transport integrity with previews $previews',
+  async ({ previews }) => {
+    const { platforms, variants } = await import('../../../scripts/release/policy.mjs')
+    const { verifyCandidate } = await import('../../../scripts/release/verify-candidate.mjs')
+    const input = await directory()
+    const workspace = await directory()
+    const output = path.join(workspace, 'release-artifacts')
+    for (const platform of [...platforms, ...previews]) {
+      const target = path.join(input, `packages-${platform}`)
+      await fs.mkdir(target)
+      const report: any = {
+        schemaVersion: 1,
+        platform,
+        version: '2.0.1',
+        revision: 'source',
+        sourceDigest: 'a'.repeat(64),
+        sourceStable: true,
+        channel: 'community',
+        native: true,
+        readiness: 'READY',
+        variants: {}
       }
-      report.variants[variant] = {
-        build: 'PASS',
-        integrity: 'PASS',
-        runtime: 'PASS',
-        installer: 'PASS',
-        e2e: 'PASS',
-        sessionRestart: 'PASS',
-        tests: 7,
-        updateMode: 'manual',
-        artifacts
+      for (const variant of variants) {
+        const artifacts = []
+        for (const file of assetNames('2.0.1', platform, variant)) {
+          await fs.writeFile(path.join(target, file), `fixture ${platform} ${variant}`)
+          artifacts.push({
+            file,
+            size: (await fs.stat(path.join(target, file))).size,
+            sha256: await digest(path.join(target, file))
+          })
+        }
+        report.variants[variant] = {
+          build: 'PASS',
+          integrity: 'PASS',
+          runtime: 'PASS',
+          installer: 'PASS',
+          e2e: 'PASS',
+          sessionRestart: 'PASS',
+          tests: 7,
+          updateMode: 'manual',
+          artifacts
+        }
       }
+      await fs.writeFile(path.join(target, 'evidence.json'), JSON.stringify(report))
     }
-    await fs.writeFile(path.join(target, 'evidence.json'), JSON.stringify(report))
-  }
-  const reports = await collect(input, output, '2.0.1', 'source')
-  const readiness = { readiness: 'READY', channel: 'community', version: '2.0.1', reports }
-  const check = (items: unknown) =>
-    validateReleaseEvidence({ ...readiness, reports: items }, '2.0.1', 'source')
-  expect(() => check([...reports].reverse())).not.toThrow()
-  expect(() => check(reports.slice(1))).toThrow('Missing release platforms')
-  expect(() => check([reports[1], ...reports.slice(1)])).toThrow('duplicate')
-  for (const platform of ['darwin-x64', 'linux-arm64', 'win32-arm64']) {
-    const extra = { ...reports[0], platform }
-    expect(() => check([...reports, extra])).toThrow('Unexpected')
-    expect(() => check([extra, ...reports.slice(1)])).toThrow('Unexpected')
-  }
-  for (const changes of [
-    { readiness: 'NOT_READY' },
-    { version: '2.0.0' },
-    { revision: 'other' },
-    { native: false },
-    { channel: 'verified' }
-  ])
-    expect(() => check([{ ...reports[0], ...changes }, ...reports.slice(1)])).toThrow('tag')
+    const reports = await collect(input, output, '2.0.1', 'source')
+    const readiness = { readiness: 'READY', channel: 'community', version: '2.0.1', reports }
+    const check = (items: unknown) =>
+      validateReleaseEvidence({ ...readiness, reports: items }, '2.0.1', 'source', previews)
+    expect(() => check([...reports].reverse())).not.toThrow()
+    expect(() => check(reports.slice(1))).toThrow('Missing release platforms')
+    expect(() => check([reports[1], ...reports.slice(1)])).toThrow('duplicate')
+    if (previews.length) {
+      expect(() => check(reports.slice(0, -1))).toThrow('Missing release platforms')
+      await fs.writeFile(path.join(input, 'packages-darwin-x64/evidence.json'), '{}')
+      await expect(collect(input, await directory(), '2.0.1', 'source')).rejects.toThrow(
+        'darwin-x64'
+      )
+    }
+    for (const platform of ['darwin-x64', 'linux-arm64', 'win32-arm64'].filter(
+      (name) => !previews.includes(name)
+    )) {
+      const extra = { ...reports[0], platform }
+      expect(() => check([...reports, extra])).toThrow('Unexpected')
+      expect(() => check([extra, ...reports.slice(1)])).toThrow('Unexpected')
+    }
+    for (const changes of [
+      { readiness: 'NOT_READY' },
+      { version: '2.0.0' },
+      { revision: 'other' },
+      { native: false },
+      { channel: 'verified' }
+    ])
+      expect(() => check([{ ...reports[0], ...changes }, ...reports.slice(1)])).toThrow('tag')
 
-  // Run the actual tag entry point without credentials. An unsigned fixture must stop at signing.
-  await fs.writeFile(path.join(workspace, 'package.json'), JSON.stringify({ version: '2.0.1' }))
-  await fs.writeFile(path.join(workspace, 'release-readiness.json'), JSON.stringify(readiness))
-  await expect(
-    promisify(execFile)(process.execPath, [path.resolve('scripts/release/publish.mjs')], {
-      cwd: workspace,
-      env: {
-        GITHUB_EVENT_NAME: 'push',
-        GITHUB_REF_TYPE: 'tag',
-        GITHUB_SHA: 'source',
-        RELEASE_TAG: 'v2.0.1'
-      }
-    })
-  ).rejects.toThrow('Required release signature is missing')
-  await expect(verifyCandidate(output, '2.0.1', 'source')).resolves.toBeUndefined()
-  expect(await fs.readdir(output)).not.toContain('latest-mac.yml')
-  const installer = assetNames('2.0.1', 'darwin-arm64', 'standard')[0]
-  await fs.writeFile(path.join(output, installer), 'corrupted transport')
-  await expect(verifyCandidate(output, '2.0.1', 'source')).rejects.toThrow('integrity')
-})
+    // Run the actual tag entry point without credentials. An unsigned fixture must stop at signing.
+    await fs.writeFile(path.join(workspace, 'package.json'), JSON.stringify({ version: '2.0.1' }))
+    await fs.writeFile(path.join(workspace, 'release-readiness.json'), JSON.stringify(readiness))
+    await expect(
+      promisify(execFile)(process.execPath, [path.resolve('scripts/release/publish.mjs')], {
+        cwd: workspace,
+        env: {
+          GITHUB_EVENT_NAME: 'push',
+          GITHUB_REF_TYPE: 'tag',
+          GITHUB_SHA: 'source',
+          RELEASE_TAG: 'v2.0.1'
+        }
+      })
+    ).rejects.toThrow('Required release signature is missing')
+    const manifest = await verifyCandidate(output, '2.0.1', 'source')
+    expect(manifest.previewPlatforms ?? []).toEqual(previews)
+    expect(await fs.readdir(output)).not.toContain('latest-mac.yml')
+    const installer = assetNames('2.0.1', previews[0] ?? 'darwin-arm64', 'standard')[0]
+    await fs.writeFile(path.join(output, installer), 'corrupted transport')
+    await expect(verifyCandidate(output, '2.0.1', 'source')).rejects.toThrow('integrity')
+  }
+)
 
 it('rejects publication before uploads if the tag is historical and leaves interrupted uploads in draft', async () => {
   const historical = fixtureClient()

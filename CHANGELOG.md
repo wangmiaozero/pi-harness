@@ -2,6 +2,48 @@
 
 Release notes describe user-visible additions and fixes.
 
+## 2.5.4 — 2026-12-26
+
+### Fixed
+
+- Fixed an issue that could leave the Intel Mac preview installer (`-x64.dmg`) out of a release.
+
+## 2.5.3 — 2026-12-26
+
+### Added
+
+- Intel Mac support returns as a preview on releases that include the `-x64.dmg` installer. Intel Mac users get a one-time reminder about the planned end of support on November 29, 2027.
+- To move to v2.5.3, download the installer for your hardware from GitHub Releases and reinstall Pi-Harness. Choose `-arm64.dmg` for Apple silicon.
+
+## 2.5.2 — 2026-12-26
+
+### Added
+
+#### Spring Festival themes
+
+- Zodiac Spring and Snowy Spring Festival now cycle through all twelve zodiac animals. Update either theme once in the Resource Market to see the animal, door knockers and greeting change each January 1.
+- Choose a Spring Festival theme at launch every February. When Lunar New Year falls in January, the invitation starts that day.
+
+#### MCP servers
+
+- Configure custom MCP servers with guided JSON editing, validation and connection checks.
+- Review discovered MCP tools and server details before saving a configuration.
+
+### Fixed
+
+#### MCP servers
+
+- A globally configured MCP server stays available at startup when a project override is invalid.
+- On Windows, a missing MCP command is reported as a command failure.
+
+#### Images
+
+- Image Studio downloads keep the original format, including WebP and AVIF.
+
+#### Files and pets
+
+- File explorer upload and search errors, and pet pack errors, now show readable messages.
+
 ## 2.5.1 — 2026-12-24
 
 ### Added

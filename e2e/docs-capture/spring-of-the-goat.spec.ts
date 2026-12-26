@@ -20,6 +20,7 @@ test('Spring of the Goat keeps one paper goat in the margin and respects motion 
   piAgentDir
 }) => {
   await page.setViewportSize(VIEWPORT)
+  await page.clock.setSystemTime(new Date(2027, 1, 6, 12))
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   const cwd = setupProject(piAgentDir, workspaceRoot)
   await mockSessionContextUsage(electronApp, shellId)
@@ -234,6 +235,7 @@ test('Spring of the Goat keeps the editor usable if local artwork fails to load'
   fs.unlinkSync(path.join(art, 'lantern.svg'))
   const native = await electronApp.browserWindow(page)
   await native.evaluate((win) => win.webContents.session.clearCache())
+  await page.clock.setFixedTime(new Date(2027, 1, 6, 12))
   await page.reload()
   await page.getByTestId('settings-section-mascot').click()
   await openSession(page, { cwd, sessionId: id, title: '桌面工作台布局' })
@@ -243,7 +245,8 @@ test('Spring of the Goat keeps the editor usable if local artwork fails to load'
   const results = await scene.evaluate(async (root) => {
     const decoded = async (selector: string, pseudo?: string) => {
       const img = new Image()
-      img.src = getComputedStyle(root.querySelector(selector)!, pseudo).backgroundImage.slice(5, -2)
+      const background = getComputedStyle(root.querySelector(selector)!, pseudo).backgroundImage
+      img.src = background.match(/url\("([^"]+)"\)/)![1]
       return img.decode().then(
         () => true,
         () => false

@@ -16,11 +16,13 @@ it('supports standalone package consumers in NodeNext and Bundler without applic
       recursive: true
     })
     for (const dependency of ['zod', 'semver']) {
-      await fs.symlink(
-        await fs.realpath(path.resolve('node_modules', dependency)),
-        path.join(modules, dependency),
-        process.platform === 'win32' ? 'junction' : 'dir'
-      )
+      const target = await fs.realpath(path.resolve('node_modules', dependency))
+      const dest = path.join(modules, dependency)
+      if (process.platform === 'win32') {
+        await fs.cp(target, dest, { recursive: true })
+      } else {
+        await fs.symlink(target, dest, 'dir')
+      }
     }
     await fs.writeFile(path.join(directory, 'package.json'), '{"type":"module"}')
     const source = `

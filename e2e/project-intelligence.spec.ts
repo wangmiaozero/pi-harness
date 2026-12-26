@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import http from 'node:http'
+import { APP_LANGUAGE_LABELS } from '../src/shared/constants/language'
 import { test, expect } from './fixtures'
 import { clickArchitectureControl, expectArchitectureDockToFit } from './architecture-controls'
 import { _electron as electron } from '@playwright/test'
@@ -77,8 +78,13 @@ test('explores all map pages, packages, localized controls and project-specific 
   fs.copyFileSync(pngPath, testInfo.outputPath('focused-map.png'))
   await page.getByTestId('architecture-packages').selectOption('packages/api/package.json')
   await expect(page.getByTestId('architecture-module')).toHaveCount(2)
-  const window = await electronApp.browserWindow(page)
-  await window.evaluate((w) => w.setSize(1000, 900))
+  const nativeWindow = await electronApp.browserWindow(page)
+  await nativeWindow.evaluate((w) => w.setSize(1000, 900))
+  const nativeFullscreen = () =>
+    nativeWindow.evaluate(
+      (w) => w.isFullScreen() || (process.platform === 'darwin' && w.isSimpleFullScreen())
+    )
+  const nativeBounds = () => nativeWindow.evaluate((w) => w.getBounds())
   const copies = [
     ['en-US', 'Project Intelligence', 'Fullscreen'],
     ['zh-CN', '项目智能理解', '全屏'],
@@ -89,22 +95,25 @@ test('explores all map pages, packages, localized controls and project-specific 
     ['fr-FR', 'Analyse du projet', 'Plein écran'],
     ['de-DE', 'Projektanalyse', 'Vollbild']
   ] as const
+  await page.evaluate(() => window.piSwitch!.settings.set({ theme: 'light' }))
   for (const [language, title, fullscreenLabel] of copies) {
-    await page.evaluate(
-      (language) => window.piSwitch!.settings.set({ language, theme: 'light' }),
-      language
-    )
-    await page.reload()
-    await expect(page.getByTestId('startup-animation')).toBeHidden({ timeout: 12000 })
-    await page.getByTestId('workspace-architecture').click()
+    // Switch in-app: reloading the owner tears down the native map after every fullscreen exit.
+    await page.locator('a[href="#/settings"]').click()
+    await page.locator('.ui-select-trigger').first().click()
+    await page.getByRole('option', { name: APP_LANGUAGE_LABELS[language], exact: true }).click()
+    await expect
+      .poll(() => page.evaluate(async () => (await window.piSwitch!.settings.get()).language))
+      .toBe(language)
+    await page.locator('a[href="#/workspace"]').click()
     await expect(page.getByTestId('project-intelligence')).toContainText(title)
+    await expect(page.getByTestId('architecture-viewer')).toBeVisible()
     await expect
       .poll(() =>
         electronApp.evaluate(async ({ webContents }) => {
           const view = webContents
             .getAllWebContents()
             .find((view) => view.getURL().startsWith('pi-architecture:'))
-          if (!view) return null
+          if (!view || view.isLoadingMainFrame()) return null
           return view.executeJavaScript(
             'document.querySelector("[data-testid=architecture-fullscreen]")?.getAttribute("aria-label")'
           )
@@ -129,10 +138,12 @@ test('explores all map pages, packages, localized controls and project-specific 
     })
     expect(dockOverflow).toBe(0)
     await expectArchitectureDockToFit(electronApp)
+    const windowedBounds = await nativeBounds()
     await clickArchitectureControl(electronApp, 'fullscreen')
     await expect
       .poll(() => page.evaluate(() => document.fullscreenElement?.id))
       .toBe('pi-architecture-panel')
+    await expect.poll(nativeFullscreen).toBe(true)
     await expect
       .poll(() =>
         electronApp.evaluate(async ({ webContents }) => {
@@ -148,6 +159,8 @@ test('explores all map pages, packages, localized controls and project-specific 
     await expectArchitectureDockToFit(electronApp)
     await clickArchitectureControl(electronApp, 'fullscreen')
     await expect.poll(() => page.evaluate(() => document.fullscreenElement?.id ?? null)).toBeNull()
+    await expect.poll(nativeFullscreen).toBe(false)
+    await expect.poll(nativeBounds).toEqual(windowedBounds)
     expect(
       await page
         .getByTestId('project-intelligence')

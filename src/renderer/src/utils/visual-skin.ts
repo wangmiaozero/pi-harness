@@ -5,7 +5,8 @@ import type { ThemeScene, ScenePreferences } from '@shared/market/theme-scene'
 import type { MascotStyle } from '@shared/constants/mascot'
 import { resolveMascotStyle, STARSHIP_COCKPIT_MASCOT_STYLE } from '@shared/constants/mascot'
 import { marketFileUrl } from '@shared/market/urls'
-import { themePackForStyle } from '@shared/market/style-packs'
+import { SPRING_THEME_PACKS, themePackForStyle } from '@shared/market/style-packs'
+import { springAnimal } from './spring-festival'
 import { getCustomVisualSkin, getVisualSkin, type VisualSkin } from './skin-catalog'
 import type { CustomSkinTokenKey } from '@shared/types/custom-skin'
 
@@ -83,12 +84,33 @@ export function setInstalledThemeAssets(themes: InstalledThemeAsset[] | null): v
   installRevision.value += 1
 }
 
+function springSubject(style: MascotStyle) {
+  if (!Object.hasOwn(SPRING_THEME_PACKS, style)) return
+  void installRevision.value
+  const animal = springAnimal.value
+  // The two original illustrations have different IDs. Keep both for installed packs.
+  const id = animal === 'goat' && style === 'snowySpringFestival' ? 'sheep' : animal
+  return installedScenes.get(style)?.items.find((item) => item.id === id)
+}
+
+export function springPreview(style: MascotStyle) {
+  const item = springSubject(style)
+  if (item) return marketFileUrl('theme', themePackForStyle(style)!, item.image)
+}
+
 export function activeThemeScene(settings: VisualSkinSettings | null | undefined) {
   void installRevision.value
   if (!settings?.mascotUnlocked || settings.customSkinId) return
   const packId = themePackForStyle(settings.mascotStyle)
   const scene = installedScenes.get(settings.mascotStyle)
-  if (packId && scene) return { packId, scene }
+  if (!packId || !scene) return
+  const subject = springSubject(settings.mascotStyle)
+  if (!subject) return { packId, scene }
+  // Expose only this year's subject so previous selections cannot pin an old animal.
+  return {
+    packId,
+    scene: { ...scene, label: subject.name, defaultId: subject.id, items: [subject] }
+  }
 }
 
 export function scenePreferences(scene: ThemeScene, saved?: ScenePreferences[string]) {

@@ -15,8 +15,11 @@ import { reloadInstalledCatalog } from '@renderer/market/catalog'
 import { startupAnimationVisible } from '@renderer/startup'
 import { useSettingsStore } from '@renderer/stores/settings'
 import { MASCOT_IMAGES } from '@renderer/utils/mascot-images'
+import { syncSpringYear, useSpringFestival } from '@renderer/utils/spring-festival'
+import { springPreview } from '@renderer/utils/visual-skin'
 
 const { t } = useI18n()
+const { greeting, paperThemeName } = useSpringFestival()
 const settings = useSettingsStore()
 const offer = ref<SeasonalThemeOffer | null>(null)
 const spring = computed(() => offer.value === 'springFestival')
@@ -49,6 +52,7 @@ async function refreshInstalled() {
 }
 
 async function check(): Promise<void> {
+  syncSpringYear()
   if (
     !MASCOT_ENABLED ||
     !settings.settings ||
@@ -124,15 +128,19 @@ watch([() => Boolean(settings.settings), startupAnimationVisible], () => void ch
   immediate: true
 })
 onMounted(() => {
+  window.addEventListener('focus', syncSpringYear)
   if (MASCOT_ENABLED) offerTimer = window.setInterval(() => void check(), OFFER_CHECK_INTERVAL_MS)
 })
-onUnmounted(() => window.clearInterval(offerTimer))
+onUnmounted(() => {
+  window.removeEventListener('focus', syncSpringYear)
+  window.clearInterval(offerTimer)
+})
 </script>
 
 <template>
   <Dialog
     :open="offer !== null"
-    :title="spring ? t('seasonalTheme.springTitle') : t('seasonalTheme.christmasTitle')"
+    :title="spring ? greeting : t('seasonalTheme.christmasTitle')"
     :description="spring ? t('seasonalTheme.springBody') : t('seasonalTheme.christmasBody')"
     :wide="spring"
     :medium="!spring"
@@ -165,7 +173,8 @@ onUnmounted(() => window.clearInterval(offerTimer))
         <div class="spring-preview">
           <img
             v-if="available(style) && !missingPreview.includes(style)"
-            :src="MASCOT_IMAGES[style]!"
+            :src="springPreview(style) ?? MASCOT_IMAGES[style]!"
+            :data-zodiac-preview="springPreview(style) ? style : undefined"
             alt=""
             @error="missingPreview.push(style)"
           />
@@ -178,7 +187,7 @@ onUnmounted(() => window.clearInterval(offerTimer))
           /></span>
           <span>{{
             style === 'springOfTheGoat'
-              ? t('settings.mascotSpringOfTheGoat')
+              ? paperThemeName
               : t('settings.mascotSnowySpringFestival')
           }}</span>
           <small v-if="!available(style)">{{ t('settings.marketPackMissing') }}</small>
@@ -257,6 +266,7 @@ onUnmounted(() => window.clearInterval(offerTimer))
 }
 .spring-preview {
   display: grid;
+  grid-template-rows: minmax(0, 1fr);
   place-items: center;
   aspect-ratio: 8 / 5;
   background: var(--bg-hover);

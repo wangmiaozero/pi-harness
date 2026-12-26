@@ -3,7 +3,9 @@ import {
   MAX_PROJECT_REFERENCES,
   projectReferenceId,
   projectReferenceToken,
-  type ProjectReference
+  type ComposerReference,
+  type ProjectReference,
+  type SessionReference
 } from '@shared/workspace/project-reference'
 
 export interface ActiveMention {
@@ -12,9 +14,7 @@ export interface ActiveMention {
   query: string
 }
 
-export interface DraftProjectReference extends ProjectReference {
-  start: number
-}
+export type DraftProjectReference = ComposerReference & { start: number }
 
 export type RecentMention = ProjectReference | { kind: 'skill'; name: string }
 
@@ -63,6 +63,14 @@ export function reconcileReferences(
   next: string
 ): DraftProjectReference[] {
   if (!references.length || previous === next) return [...references]
+  const { start, removed, inserted } = textEdit(previous, next)
+  return referencesInText(
+    moveReferences(references, start, start + removed.length, inserted.length),
+    next
+  )
+}
+
+export function textEdit(previous: string, next: string) {
   let start = 0
   while (start < previous.length && start < next.length && previous[start] === next[start]) start++
   let oldEnd = previous.length
@@ -71,7 +79,7 @@ export function reconcileReferences(
     oldEnd--
     newEnd--
   }
-  return referencesInText(moveReferences(references, start, oldEnd, newEnd - start), next)
+  return { start, removed: previous.slice(start, oldEnd), inserted: next.slice(start, newEnd) }
 }
 
 export function referencesInText(
@@ -115,11 +123,20 @@ function saveEntry(key: string, scope: string, value: unknown) {
   }
 }
 
-function recentMentions(raw: unknown): RecentMention[] {
+function validMentions(raw: unknown): (RecentMention | SessionReference)[] {
   if (!Array.isArray(raw)) return []
   return raw
-    .filter((item): item is RecentMention => {
+    .filter((item): item is RecentMention | SessionReference => {
       if (item?.kind === 'skill') return typeof item.name === 'string' && item.name.length <= 128
+      if (item?.kind === 'session')
+        return (
+          typeof item.sessionId === 'string' &&
+          item.sessionId.length > 0 &&
+          item.sessionId.length <= 128 &&
+          typeof item.title === 'string' &&
+          item.title.length > 0 &&
+          item.title.length <= 256
+        )
       return (
         (item?.kind === 'file' || item?.kind === 'directory') &&
         typeof item.path === 'string' &&
@@ -130,7 +147,9 @@ function recentMentions(raw: unknown): RecentMention[] {
 }
 
 export function recentProjectMentions(cwd: string): RecentMention[] {
-  return recentMentions(readEntries(RECENT_KEY).find(([root]) => root === cwd)?.[1])
+  return validMentions(readEntries(RECENT_KEY).find(([root]) => root === cwd)?.[1]).filter(
+    (item): item is RecentMention => item.kind !== 'session'
+  )
 }
 
 export function rememberProjectMention(cwd: string, entry: RecentMention) {
@@ -160,7 +179,7 @@ export function restoreReferenceDrafts(): Record<string, ReferenceDraft> {
         return []
       const text = snapshot.text
       const references = referencesInText(
-        recentMentions(snapshot.references).filter(
+        validMentions(snapshot.references).filter(
           (item): item is DraftProjectReference =>
             item.kind !== 'skill' &&
             'start' in item &&

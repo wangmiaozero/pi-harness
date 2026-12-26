@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, ref } from 'vue'
 import { toast } from 'vue-sonner'

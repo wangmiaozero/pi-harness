@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, it, expect } from 'vitest'
 import { themeSceneSchema } from '@shared/market/theme-scene'
 import { journalOptions, journalStyle, saveJournal, verseNumber } from './journal'

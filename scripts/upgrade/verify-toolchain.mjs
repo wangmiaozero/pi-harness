@@ -29,7 +29,7 @@ try {
         types: []
       },
       vueCompilerOptions: { strictTemplates: true },
-      include: ['./Probe.vue']
+      include: ['./Probe.vue', './Slotted.vue']
     })
   )
   const cli = fileURLToPath(new URL('./dist/cli.mjs', import.meta.resolve('vue-tsgo/package.json')))
@@ -39,19 +39,42 @@ try {
       timeout: 30_000
     })
   await fs.writeFile(
+    path.join(temporary, 'Slotted.vue'),
+    '<script setup lang="ts">\ndefineExpose({ focus: () => true })\n</script>\n<template><slot /></template>\n'
+  )
+  await fs.writeFile(
     fixture,
-    '<script setup lang="ts">\nconst title: string = "ok"\n</script>\n<template>{{ title.toUpperCase() }}</template>\n'
+    `<script setup lang="ts">
+import Slotted from './Slotted.vue'
+declare const child: InstanceType<typeof Slotted>
+const focused: boolean = child.focus()
+const title: string = "ok"
+</script>
+<template>{{ focused && title.toUpperCase() }}</template>
+`
   )
   await check()
   await fs.writeFile(
     fixture,
-    '<script setup lang="ts">\nconst title: string = 1\n</script>\n<template>{{ title.toFixed() }}</template>\n'
+    `<script setup lang="ts">
+import Slotted from './Slotted.vue'
+declare const child: InstanceType<typeof Slotted>
+child.missingMethod()
+const title: string = 1
+</script>
+<template>{{ title.toFixed() }}</template>
+`
   )
   let rejected = false
   try {
     await check()
   } catch (error) {
     assert.match(error.stdout, /TS2322/, 'Vue script type errors must fail the check')
+    assert.match(
+      error.stdout,
+      /TS2339:.*missingMethod/,
+      'Slotted components must retain their exposed types'
+    )
     assert.match(error.stdout, /TS2551/, 'Vue template type errors must fail the check')
     rejected = true
   }

@@ -7,7 +7,7 @@ import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'ele
 import { IPC_EVENT, IPC_INVOKE } from '../shared/ipc/channels'
 import { readChatGptConnectProgress } from '../shared/providers/connect-progress'
 import { isCodeWorkspacePath } from '../shared/workspace/project-sources'
-import type { PiSwitchAPI, IpcEventListener } from '../shared/ipc/api-types'
+import type { PiSwitchAPI, IpcEventListener, SystemInfo } from '../shared/ipc/api-types'
 import type { AppErrorPayload } from '../shared/types/errors'
 import type { HarnessTool } from '../shared/types/harness'
 import { API_NAMESPACE } from '../shared/constants/index'
@@ -173,7 +173,7 @@ const api: PiSwitchAPI = {
     continue: (id) => invoke(IPC_INVOKE.universalContinue, { id })
   },
   system: {
-    info: () => invoke(IPC_INVOKE.systemInfo),
+    info: () => invoke<SystemInfo>(IPC_INVOKE.systemInfo),
     checkNetwork: () => invoke(IPC_INVOKE.systemCheckNetwork),
     openPath: (path) => invoke(IPC_INVOKE.systemOpenPath, path),
     showItem: (path) => invoke(IPC_INVOKE.systemShowItem, path),

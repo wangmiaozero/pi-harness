@@ -7,8 +7,7 @@ import { binaryIdentity } from '../../src/main/runtime/binary-identity.mjs'
 export default async function afterPack(context) {
   const arch = { 1: 'x64', 3: 'arm64' }[context.arch]
   const platform = context.electronPlatformName
-  if (platform === 'darwin' && arch !== 'arm64')
-    throw new Error('macOS packaging requires Apple silicon (arm64)')
+  if (!arch) throw new Error('Only official x64 and arm64 runtime distributions can be packaged')
   const resources =
     platform === 'darwin'
       ? path.join(

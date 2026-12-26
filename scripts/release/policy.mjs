@@ -17,6 +17,8 @@ import {
 export { assetNames }
 export const platforms = releasePlatforms
 export const experimentalPlatforms = previewPlatforms
+// Only native previews approved for distribution can enter a signed release.
+export const optionalReleasePlatforms = ['darwin-x64']
 export const variants = releaseVariants
 export const channel = process.env.PI_HARNESS_RELEASE_CHANNEL ?? 'community'
 if (!['community', 'verified'].includes(channel)) throw new Error('Unknown release channel')

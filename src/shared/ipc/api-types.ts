@@ -841,6 +841,7 @@ export interface ConnectionTestResult {
 export interface SystemInfo {
   platform: string
   arch: string
+  runningUnderARM64Translation: boolean
   versions: { electron: string; chrome: string; node: string }
   appVersion: string
   /** True when running from an installed / electron-builder package (not `pnpm dev`). */

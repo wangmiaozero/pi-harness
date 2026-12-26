@@ -6,8 +6,9 @@ import {
   formatProjectReferencePrompt,
   isProjectReferencePath,
   projectReferenceId,
-  type ProjectMentionResult,
+  type FileMentionResult,
   type ProjectMentionSearch,
+  type PromptProjectReference,
   type ProjectReference
 } from '@shared/workspace/project-reference'
 import { isIgnoredWorkspaceDirectoryName } from '@shared/workspace/search-ignore'
@@ -71,7 +72,7 @@ export class ProjectMentionService {
     return index.ready
   }
 
-  async search(input: ProjectMentionSearch, root: string): Promise<ProjectMentionResult[]> {
+  async search(input: ProjectMentionSearch, root: string): Promise<FileMentionResult[]> {
     const query = input.query.replaceAll('\\', '/').toLowerCase()
     const { entries, changed } = await this.getIndex(root)
     const recent = new Map(
@@ -92,10 +93,10 @@ export class ProjectMentionService {
           a.entry.path.length - b.entry.path.length ||
           a.entry.path.localeCompare(b.entry.path)
       )
-    const results: ProjectMentionResult[] = []
+    const results: FileMentionResult[] = []
     const seen = new Set<string>()
     const collect = async (
-      group: ProjectMentionResult['group'],
+      group: FileMentionResult['group'],
       limit: number,
       candidates: typeof ranked
     ) => {
@@ -142,7 +143,7 @@ export class ProjectMentionService {
     cwd: string,
     expectedRoot: string,
     message: string,
-    references: ProjectReference[]
+    references: PromptProjectReference[]
   ): Promise<string> {
     const root = await this.projectRoot(cwd)
     if (!samePath(root, await this.projectRoot(expectedRoot))) {
@@ -152,6 +153,7 @@ export class ProjectMentionService {
       ...new Map(references.map((entry) => [projectReferenceId(entry), entry])).values()
     ]
     for (const entry of unique) {
+      if (entry.kind === 'session') continue
       if (!(await isReadableReference(root, entry))) {
         throw new ValidationError(`Project reference is unavailable: ${JSON.stringify(entry.path)}`)
       }

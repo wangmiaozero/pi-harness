@@ -1,7 +1,7 @@
 import { changelogSection } from './policy.mjs'
 import { catalog } from '../../src/main/runtime/distribution.mjs'
 
-export function renderReleaseNotes(changelog, version, previewRevision) {
+export function renderReleaseNotes(changelog, version, previewRevision, hasIntelMac = false) {
   const notes = previewRevision
     ? `# Build Preview ${version}\n\nThis is an unpublished test build from ${previewRevision}.`
     : changelogSection(changelog, version)
@@ -18,7 +18,7 @@ export function renderReleaseNotes(changelog, version, previewRevision) {
 
 Community Release · free distribution.
 
-Supported platforms: macOS on Apple silicon (arm64), Windows x64, Linux x64. Windows/Linux ARM64 remain preview targets.
+Supported platforms: macOS on Apple silicon (arm64), Windows x64, Linux x64. Windows/Linux ARM64 remain preview targets.${hasIntelMac ? '\n\nThe Intel Mac preview uses the `-x64.dmg` installer. [GitHub plans to retire the Intel build environment on November 29, 2027](https://github.com/actions/runner-images/issues/15456).' : ''}
 
 Runtime versions: Pi ${catalog.pi.version}; Node.js ${catalog.node.version}; npm/npx ${catalog.node.npmVersion}.
 
