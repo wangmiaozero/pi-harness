@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'
 import { Minus, Plus, Sparkles, Undo2 } from '@lucide/vue'
@@ -235,7 +235,26 @@ async function runAction(input: Omit<GitActionRequest, 'cwd'>, label: string) {
   }
 }
 
+let unmounted = false
+onBeforeUnmount(() => {
+  unmounted = true
+})
+
+function isUntrackedFile(file: GitFileStatus): boolean {
+  return file.indexStatus === '?' || file.worktreeStatus === '?' || file.status === 'untracked'
+}
+
 async function discard(file: GitFileStatus) {
+  if (isUntrackedFile(file) || mutating.value) return
+  const targetRepository = repository.value
+  const targetFilePath = file.filePath
+  if (!targetRepository) return
+
+  // An open context menu can still reference a file replaced by a status refresh.
+  const isCurrentTarget = () =>
+    files.value.some((item) => item.filePath === targetFilePath && !isUntrackedFile(item))
+  if (!isCurrentTarget()) return
+
   const ok = await askConfirm({
     title: t('workspace.gitDiscardFile'),
     description: t('workspace.gitDiscardFileConfirm', {
@@ -244,13 +263,9 @@ async function discard(file: GitFileStatus) {
     confirmLabel: t('workspace.gitDiscard'),
     tone: 'danger'
   })
-  if (!ok) return
-  if (file.indexStatus === '?') {
-    // Untracked: restore cannot remove it, drop the file itself.
-    await runAction({ action: 'discard-all' }, t('workspace.gitDiscard'))
-    return
-  }
-  await runAction({ action: 'discard-file', target: file.filePath }, t('workspace.gitDiscard'))
+  if (!ok || unmounted || repository.value !== targetRepository || mutating.value) return
+  if (!isCurrentTarget()) return
+  await runAction({ action: 'discard-file', target: targetFilePath }, t('workspace.gitDiscard'))
 }
 
 async function generate() {
@@ -336,7 +351,7 @@ const fileMenuEntries = computed(() => {
     },
     { type: 'separator', id: 's1' }
   ]
-  if (file.indexStatus !== '?') {
+  if (!isUntrackedFile(file)) {
     entries.push({
       type: 'action',
       id: 'discard',
@@ -419,6 +434,7 @@ function statusClass(status: string, area: 'worktree' | 'index'): string {
               </span>
             </button>
             <IconButton
+              v-if="!isUntrackedFile(file)"
               :label="$t('workspace.gitDiscard')"
               class="mr-0.5 opacity-0 group-hover:opacity-100"
               :disabled="mutating"
