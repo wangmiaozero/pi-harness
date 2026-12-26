@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { it, expect, vi } from 'vitest'
 import { i18n } from '../i18n'
 import { defaults, type BarEvent, type Panel } from '@shared/skydive'
@@ -102,7 +102,10 @@ it('sends multiline Markdown intact and formats both roles without formatting ap
     await field.setValue(source)
     const preview = wrapper.get('[data-testid=sky-preview-toggle]')
     await preview.trigger('click')
-    await vi.waitFor(() => expect(wrapper.get('.draft-preview h2').text()).toBe('说明'))
+    // The first preview lazy-loads DeferredMarkdown before Suspense can render the parsed draft.
+    await vi.dynamicImportSettled()
+    await flushPromises()
+    expect(wrapper.get('.draft-preview h2').text()).toBe('说明')
     await preview.trigger('click')
     expect((field.element as HTMLTextAreaElement).value).toBe(source)
     await field.trigger('keydown', { key: 'Enter', shiftKey: true })
@@ -124,7 +127,8 @@ it('sends multiline Markdown intact and formats both roles without formatting ap
         preview: { action: 'type', id: '1', text: '**raw**', where: 'window' }
       }
     })
-    await vi.waitFor(() => expect(wrapper.find('.user h2').text()).toBe('说明'))
+    await flushPromises()
+    expect(wrapper.get('.user h2').text()).toBe('说明')
     expect(wrapper.get('.user li strong').text()).toBe('重点')
     expect(wrapper.get('.user pre').text()).toContain('const a = 2')
     expect(wrapper.get('.assistant strong').text()).toBe('答复')
