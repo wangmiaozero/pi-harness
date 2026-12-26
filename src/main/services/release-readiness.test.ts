@@ -82,6 +82,10 @@ it('accepts complete matching fixture reports and fails for absent evidence', as
     ].map(([platform, arch]) => reportFile(platform, arch))
   )
   expect((await readiness(files)).data.readiness).toBe('READY')
+  const intel = await reportFile('darwin', 'x64')
+  const withIntel = await readiness([...files, intel])
+  expect(withIntel.data.platformVerification['darwin-x64']).toBe('PASS')
+  expect(withIntel.success).toBe(true)
   expect((await readiness([])).success).toBe(false)
 })
 it('blocks release when native execution passed but installation or installed-profile upgrades were not run', async () => {

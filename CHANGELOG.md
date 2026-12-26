@@ -2,6 +2,13 @@
 
 Release notes describe user-visible additions and fixes.
 
+## 2.5.3 — 2026-12-26
+
+### Added
+
+- Intel Mac support returns as a preview on releases that include the `-x64.dmg` installer. Intel Mac users get a one-time reminder about the planned end of support on November 29, 2027.
+- To move to v2.5.3, download the installer for your hardware from GitHub Releases and reinstall Pi-Harness. Choose `-arm64.dmg` for Apple silicon.
+
 ## 2.5.2 — 2026-12-26
 
 ### Added

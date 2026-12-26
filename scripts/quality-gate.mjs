@@ -154,11 +154,11 @@ try {
     'e2e/quality-performance.spec.ts'
   ])
   if (packageRequested) {
-    if (process.platform === 'darwin' && process.arch !== 'arm64')
-      throw new Error('macOS packaging requires Apple silicon (arm64)')
     const command =
       process.platform === 'darwin'
-        ? 'build:mac'
+        ? process.arch === 'x64'
+          ? 'build:mac:intel'
+          : 'build:mac'
         : process.platform === 'win32'
           ? 'build:win'
           : 'build:linux'

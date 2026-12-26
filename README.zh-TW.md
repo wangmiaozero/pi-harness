@@ -104,6 +104,7 @@
 | | |
 | :-- | :-- |
 | **macOS** | Apple Silicon（`arm64`）的 `.dmg`。開啟後將 Pi-Harness 拖曳到「應用程式」 |
+| **Intel Mac** (x86_64) | 自 v2.5.3 起提供預覽版，請重新下載 `-x64.dmg` 安裝。預計於 2027 年 11 月 29 日結束支援。 |
 | **Windows** | x64 `.exe` 安裝程式。執行後選擇安裝目錄 |
 | **Linux** | x64 `.AppImage`。設定為可執行後開啟 |
 
@@ -129,7 +130,8 @@ chmod +x "./Pi-Harness-VERSION.AppImage"   # 將 VERSION 換成下載的版本�
 與安裝程式一起下載 `SHA256SUMS`，計算檔案的雜湊值，並與清單中同名檔案的值比對（將 `VERSION` 與架構換成你下載的檔案）：
 
 ```sh
-shasum -a 256 "Pi-Harness-VERSION-arm64.dmg"   # macOS
+shasum -a 256 "Pi-Harness-VERSION-arm64.dmg"   # Apple Silicon
+shasum -a 256 "Pi-Harness-VERSION-x64.dmg"     # Intel Mac
 sha256sum "Pi-Harness-VERSION.AppImage"        # Linux
 ```
 

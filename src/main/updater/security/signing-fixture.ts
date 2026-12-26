@@ -2,7 +2,11 @@
 import { generateKeyPairSync, sign, createHash } from 'node:crypto'
 import { assetNames, releasePlatforms, releaseVariants } from './manifest.mjs'
 
-export function signingFixture(version = '2.0.1', revision = 'revision') {
+export function signingFixture(
+  version = '2.0.1',
+  revision = 'revision',
+  previewPlatforms: string[] = []
+) {
   const { privateKey, publicKey } = generateKeyPairSync('ed25519')
   const keyId = 'ephemeral-test-key'
   const trust = {
@@ -21,7 +25,8 @@ export function signingFixture(version = '2.0.1', revision = 'revision') {
     version,
     channel: 'community',
     revision,
-    artifacts: releasePlatforms.flatMap((target) =>
+    ...(previewPlatforms.length ? { previewPlatforms } : {}),
+    artifacts: [...releasePlatforms, ...previewPlatforms].flatMap((target) =>
       releaseVariants.flatMap((variant) =>
         assetNames(version, target, variant).map((file) => ({
           file,

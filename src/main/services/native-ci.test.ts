@@ -4,7 +4,7 @@ import { expect, it } from 'vitest'
 import { parse } from 'yaml'
 
 const { jobs } = parse(readFileSync('.github/workflows/ci.yml', 'utf8'))
-const mac = jobs['macos-arm64-install-upgrade']
+const mac = jobs['macos-install-upgrade']
 const targets = (id: string) => jobs[id].strategy.matrix.include
 type Step = { id?: string; if?: string; run?: string; uses?: string }
 const steps: Step[] = mac.steps
@@ -19,9 +19,10 @@ it('keeps one install and one upgrade check for every native runner', () => {
   const native = targets('native-regressions')
   const shared = mac.strategy.matrix.include
   expect(shared).toEqual([
-    { os: 'macos-15', platform: 'darwin', arch: 'arm64', experimental: false }
+    { os: 'macos-15', platform: 'darwin', arch: 'arm64', experimental: false },
+    { os: 'macos-15-intel', platform: 'darwin', arch: 'x64', experimental: true }
   ])
-  expect(native).not.toContainEqual(shared[0])
+  for (const runner of shared) expect(native).not.toContainEqual(runner)
   expect(mac['runs-on']).toBe('${{ matrix.os }}')
   const platforms = [...native, ...shared]
   const commands = []
@@ -36,10 +37,11 @@ it('keeps one install and one upgrade check for every native runner', () => {
   )
 })
 
-it('keeps both Mac checks mandatory and saves install evidence before the clean upgrade', () => {
+it('requires Apple silicon and only uploads validated Mac packages after the clean upgrade', () => {
   expect(mac.needs).toBeUndefined()
   expect(mac.if).toBe('${{ !cancelled() }}')
-  expect(mac['continue-on-error']).toBeUndefined()
+  expect(mac['continue-on-error']).toBe('${{ matrix.experimental }}')
+  expect(mac.strategy['fail-fast']).toBe(false)
   expect(mac.steps).not.toContainEqual(
     expect.objectContaining({ 'continue-on-error': expect.anything() })
   )
@@ -54,11 +56,12 @@ it('keeps both Mac checks mandatory and saves install evidence before the clean 
   expect(gate).toBeGreaterThan(native)
   expect(install).toBeGreaterThan(gate)
   expect(steps[install].if).toBeUndefined()
-  expect(steps.slice(install + 1, clean)).toEqual(
-    jobs['package-smoke'].steps.filter(
-      (step: Step) => step.uses === './.github/actions/upload-artifact-retry'
-    )
+  const [upload, evidence] = jobs['package-smoke'].steps.filter(
+    (step: Step) => step.uses === './.github/actions/upload-artifact-retry'
   )
+  expect(steps.slice(install + 1, clean)).toContainEqual(evidence)
+  expect(steps.slice(0, upgrade)).not.toContainEqual(upload)
+  expect(steps[clean - 1].run).toContain('mv out/community-packages')
   expect(steps[clean]).toMatchObject({
     uses: expect.stringMatching(/^actions\/checkout@/),
     if: "${{ !cancelled() && steps.toolchain.outcome == 'success' }}",
@@ -72,5 +75,8 @@ it('keeps both Mac checks mandatory and saves install evidence before the clean 
   expect(steps[upgrade]).toMatchObject({
     if: "${{ !cancelled() && steps.upgrade_checkout.outcome == 'success' }}"
   })
-  expect(steps.at(-1)).toEqual(jobs['update-upgrade'].steps.at(-1))
+  expect(steps[upgrade + 1]).toEqual(jobs['update-upgrade'].steps.at(-1))
+  expect(steps.at(-2)?.if).toBe('success()')
+  expect(steps.at(-1)).toEqual(upload)
+  expect(upload.if).toBe('success()')
 })

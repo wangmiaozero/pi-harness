@@ -4,11 +4,13 @@ Download Pi-Harness from the [official Releases page](https://github.com/wangmia
 Choose the package for your operating system and architecture. Themes and desktop pets are
 installed from the Resource Market.
 
-- Starting with v2.4.40, the macOS DMG and ZIP require Apple silicon (arm64). Community builds use ad-hoc signing and are distributed without notarization.
+- Apple silicon Macs use the `-arm64.dmg` installer.
+- Intel Macs (x86_64) can use the `-x64.dmg` preview starting with v2.5.3. Intel support is scheduled to end on November 29, 2027, when [GitHub plans to retire the Intel build environment](https://github.com/actions/runner-images/issues/15456). Installed copies won't be disabled. Back up your projects and plan a move to Apple silicon when convenient.
+- Both macOS builds use ad-hoc signing and are distributed without notarization. `pnpm build:mac` builds the Apple silicon DMG and ZIP. Use `pnpm build:mac:intel` for Intel.
 - Windows: NSIS installer. Community installers are unsigned and may show a SmartScreen warning.
 - Linux: AppImage.
 
-Older versions may expect Intel Mac installers and fail to verify the update on any platform. In that case, download the installer for your platform directly from the official Releases page and install it manually after verification.
+For the first upgrade to v2.5.3, download the matching installer from the official Releases page, verify it and reinstall the app. The Intel preview is listed only when its native checks pass.
 
 Verify the download against the release's `SHA256SUMS`. A matching checksum checks file
 consistency, not publisher identity; use the official repository.

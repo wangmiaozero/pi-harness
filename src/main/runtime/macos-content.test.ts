@@ -42,21 +42,26 @@ it.skipIf(process.platform !== 'darwin')(
 )
 
 it.skipIf(process.platform !== 'darwin')(
-  'verifies arm64 nested native module re-signing and rejects changed module code',
+  'verifies nested native module re-signing and rejects changed module code',
   async () => {
     const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'pi-nested-signature-'))
     try {
       const directory = path.join(temporary, 'pi')
-      await fs.cp(path.resolve('resources/runtimes/darwin-arm64/pi'), directory, { recursive: true })
-      for (const relative of ['native/darwin/prebuilds/darwin-arm64/darwin-platform.node', 'pi'])
+      await fs.cp(path.resolve(`resources/runtimes/darwin-${process.arch}/pi`), directory, {
+        recursive: true
+      })
+      const addonPath = `native/darwin/prebuilds/darwin-${process.arch}/darwin-platform.node`
+      for (const relative of [addonPath, 'pi'])
         await promisify(execFile)('/usr/bin/codesign', [
           '--force',
           '--sign',
           '-',
           path.join(directory, relative)
         ])
-      await expect(verifyDistribution(directory, 'pi', 'darwin', 'arm64')).resolves.toBeTruthy()
-      const addon = path.join(directory, 'native/darwin/prebuilds/darwin-arm64/darwin-platform.node')
+      await expect(
+        verifyDistribution(directory, 'pi', 'darwin', process.arch)
+      ).resolves.toBeTruthy()
+      const addon = path.join(directory, addonPath)
       const file = await fs.open(addon, 'r+')
       try {
         const byte = Buffer.alloc(1)
@@ -67,7 +72,9 @@ it.skipIf(process.platform !== 'darwin')(
         await file.close()
       }
       await promisify(execFile)('/usr/bin/codesign', ['--force', '--sign', '-', addon])
-      await expect(verifyDistribution(directory, 'pi', 'darwin', 'arm64')).rejects.toThrow('content')
+      await expect(verifyDistribution(directory, 'pi', 'darwin', process.arch)).rejects.toThrow(
+        'content'
+      )
     } finally {
       await fs.rm(temporary, { recursive: true, force: true })
     }

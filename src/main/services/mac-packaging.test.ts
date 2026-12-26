@@ -17,7 +17,7 @@ vi.mock('electron-builder', async (importOriginal) => ({
 }))
 
 const temporary: string[] = []
-const unpacked = ['mac-arm64']
+const unpacked = ['mac-arm64', 'mac']
 
 afterEach(async () => {
   vi.restoreAllMocks()
@@ -47,35 +47,41 @@ async function fixture() {
   return { projectDir, directory, preserved }
 }
 
-it('rejects Intel Mac packaging, verification and executables', async () => {
-  await expect(buildMac({ arches: ['x64'] })).rejects.toThrow('Apple silicon')
+it('rejects unsupported or mixed targets and identifies both macOS executable architectures', async () => {
+  await expect(buildMac({ arches: ['arm64', 'x64'] })).rejects.toThrow('one macOS')
+  await expect(buildMac({ arches: ['ia32'] })).rejects.toThrow('one macOS')
   await expect(
     afterPack({
       electronPlatformName: 'darwin',
-      arch: 1,
+      arch: 0,
       appOutDir: 'unused',
       packager: { projectDir: 'unused', appInfo: { productFilename: 'Pi-Harness' } }
     })
-  ).rejects.toThrow('Apple silicon')
-  await expect(verifyMacBundle('unused', 'x64')).rejects.toThrow('Apple silicon')
+  ).rejects.toThrow('x64 and arm64')
+  await expect(verifyMacBundle('unused', 'ia32')).rejects.toThrow('Unsupported')
   expect(builder.build).not.toHaveBeenCalled()
   const { projectDir } = await fixture()
   const file = path.join(projectDir, 'mach-o')
   const header = Buffer.alloc(32)
   header.writeUInt32LE(0xfeedfacf)
-  header.writeUInt32LE(0x1000007, 4)
+  header.writeUInt32LE(7, 4)
   await fs.writeFile(file, header)
   expect(await binaryIdentity(file)).toEqual({ platform: 'darwin', arch: 'unsupported' })
+  header.writeUInt32LE(0x1000007, 4)
+  await fs.writeFile(file, header)
+  expect(await binaryIdentity(file)).toEqual({ platform: 'darwin', arch: 'x64' })
   header.writeUInt32LE(0x100000c, 4)
   await fs.writeFile(file, header)
   expect(await binaryIdentity(file)).toEqual({ platform: 'darwin', arch: 'arm64' })
 })
 
-it('removes all staging apps only after macOS artifacts finish', async () => {
+it.each(['arm64', 'x64'] as const)(
+  'removes staging apps only after macOS %s artifacts finish',
+  async (arch) => {
     const { projectDir, directory, preserved } = await fixture()
     const artifacts = preserved.filter((file) => /\.(dmg|zip)$/.test(file))
     builder.build.mockImplementation(async (options) => {
-      expect(options.targets.get(Platform.MAC)).toEqual(new Map([[Arch.arm64, []]]))
+      expect(options.targets.get(Platform.MAC)).toEqual(new Map([[Arch[arch], []]]))
       expect(options.config).toBe('electron-builder.yml')
       for (const name of unpacked)
         await expect(fs.stat(path.join(directory, name, 'Pi-Harness.app'))).resolves.toBeTruthy()
@@ -83,7 +89,7 @@ it('removes all staging apps only after macOS artifacts finish', async () => {
       await fs.writeFile(artifacts[1], 'completed')
       return artifacts
     })
-    await expect(buildMac({ projectDir })).resolves.toEqual(artifacts)
+    await expect(buildMac({ projectDir, arches: [arch] })).resolves.toEqual(artifacts)
     for (const name of unpacked)
       await expect(fs.stat(path.join(directory, name))).rejects.toMatchObject({ code: 'ENOENT' })
     for (const file of preserved)
@@ -92,15 +98,14 @@ it('removes all staging apps only after macOS artifacts finish', async () => {
 )
 
 it('cleans failed macOS builds and preserves the failure', async () => {
-    const { projectDir, directory, preserved } = await fixture()
-    const error = new Error('DMG creation failed')
-    builder.build.mockRejectedValue(error)
-    await expect(buildMac({ projectDir, arches: ['arm64'] })).rejects.toBe(error)
-    for (const name of unpacked)
-      await expect(fs.stat(path.join(directory, name))).rejects.toMatchObject({ code: 'ENOENT' })
-    for (const file of preserved) expect(await fs.readFile(file, 'utf8')).toBe('preserve')
-  }
-)
+  const { projectDir, directory, preserved } = await fixture()
+  const error = new Error('DMG creation failed')
+  builder.build.mockRejectedValue(error)
+  await expect(buildMac({ projectDir, arches: ['arm64'] })).rejects.toBe(error)
+  for (const name of unpacked)
+    await expect(fs.stat(path.join(directory, name))).rejects.toMatchObject({ code: 'ENOENT' })
+  for (const file of preserved) expect(await fs.readFile(file, 'utf8')).toBe('preserve')
+})
 
 it('fails packaging when staging app cleanup fails', async () => {
   const { projectDir } = await fixture()
@@ -111,24 +116,28 @@ it('fails packaging when staging app cleanup fails', async () => {
 })
 
 it('cleans upgrade staging on a failed DMG build without accepting partial artifacts', async () => {
-    const { projectDir } = await fixture()
-    const directory = path.join(projectDir, 'out/update-validation/darwin-arm64', 'standard', '2.3.19')
-    const app = path.join(directory, 'mac-arm64/Pi-Harness.app')
-    await fs.mkdir(app, { recursive: true })
-    const zip = path.join(directory, 'Pi-Harness.zip')
-    const options = { config: { directories: { output: directory } } }
-    const error = new Error('Unable to detach device cleanly: Resource busy')
-    builder.build.mockImplementation(async (actual) => {
-      expect(actual).toBe(options)
-      await expect(fs.stat(app)).resolves.toBeTruthy()
-      await fs.writeFile(zip, 'completed ZIP, failed DMG')
-      throw error
-    })
-    await expect(buildMacWithCleanup(options, directory)).rejects.toBe(error)
-    await expect(fs.stat(app)).rejects.toMatchObject({ code: 'ENOENT' })
-    expect(await fs.readFile(zip, 'utf8')).toBe('completed ZIP, failed DMG')
-  }
-)
+  const { projectDir } = await fixture()
+  const directory = path.join(
+    projectDir,
+    'out/update-validation/darwin-arm64',
+    'standard',
+    '2.3.19'
+  )
+  const app = path.join(directory, 'mac-arm64/Pi-Harness.app')
+  await fs.mkdir(app, { recursive: true })
+  const zip = path.join(directory, 'Pi-Harness.zip')
+  const options = { config: { directories: { output: directory } } }
+  const error = new Error('Unable to detach device cleanly: Resource busy')
+  builder.build.mockImplementation(async (actual) => {
+    expect(actual).toBe(options)
+    await expect(fs.stat(app)).resolves.toBeTruthy()
+    await fs.writeFile(zip, 'completed ZIP, failed DMG')
+    throw error
+  })
+  await expect(buildMacWithCleanup(options, directory)).rejects.toBe(error)
+  await expect(fs.stat(app)).rejects.toMatchObject({ code: 'ENOENT' })
+  expect(await fs.readFile(zip, 'utf8')).toBe('completed ZIP, failed DMG')
+})
 
 it('unlinks staging symlinks without deleting their targets and tolerates missing directories', async () => {
   const { projectDir, directory, preserved } = await fixture()

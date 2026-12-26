@@ -10,7 +10,7 @@
 
 ## 开发边界
 
-- 自 v2.4.40 起，macOS 仅支持 Apple 芯片（`darwin-arm64`）。Intel Mac（`darwin-x64`）已停止支持。构建、运行时、CI、安装与升级验证、发布清单、文档和官网下载入口均按此范围维护。保留 Windows 和 Linux 的 x64 支持及 ARM64 预览，不修改历史标签和已发布的安装包。
+- 自 v2.5.3 起，macOS 保留 Apple 芯片正式版（`darwin-arm64`），恢复 Intel Mac 预览版（`darwin-x64`），计划于 2027 年 11 月 29 日结束 Intel 支持。两种架构分别打包并验证，Intel 包通过原生回归、安装和升级验证后才加入签名清单和官网下载。保留 Windows 和 Linux 的 x64 支持及 ARM64 预览，不修改历史标签和已发布的安装包。
 - 保留 Electron、Vue 3、Pinia、electron-vite、Vitest、Playwright 技术栈。使用 Node 24.22.1（`>=24.22.1 <25`）和 pnpm 9.12.1。版本不对先切换，不放宽 `engines`。按需用 `pnpm install --frozen-lockfile` 初始化，`pnpm dev` 启动。
 - 保持 Pi Session、JSONL、Skills、Provider、Model 兼容。只读索引不改历史。写配置时保留未知字段，检查外部变更，失败保留原件。
 - Vue Renderer → 类型化 preload API → 校验来源与参数的 IPC → Main 服务 → 领域适配器 → Pi SDK 或操作系统。保持 `contextIsolation: true`、`nodeIntegration: false`。Renderer 不直接访问 Node.js、Electron 原生接口、文件、进程或 Pi SDK。

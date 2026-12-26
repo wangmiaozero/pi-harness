@@ -295,19 +295,24 @@ jobs:
             out/update-validation/${{ matrix.platform }}-${{ matrix.arch }}/playwright-*/
           if-no-files-found: warn
 
-  # One hosted Mac allocation for native tests, packaging and the upgrade check.
-  # A second macos-15 request can sit unassigned until GitHub cancels the job.
-  macos-arm64-install-upgrade:
-    name: Installed community packages and signed manual upgrade (darwin-arm64)
+  # One hosted Mac per architecture for native tests, packaging and upgrade.
+  macos-install-upgrade:
+    name: Installed community packages and signed manual upgrade (darwin-${{ matrix.arch }})
     if: ${{ !cancelled() }}
     strategy:
+      fail-fast: false
       matrix:
         include:
-          - &macos-arm64
-            os: macos-15
+          - os: macos-15
             platform: darwin
             arch: arm64
             experimental: false
+          # Intel preview from v2.5.3. Hosted runner retirement planned for 2027-11-29.
+          - os: macos-15-intel
+            platform: darwin
+            arch: x64
+            experimental: true
+    continue-on-error: ${{ matrix.experimental }}
     runs-on: ${{ matrix.os }}
     # Native tests plus the two 90-minute installer budgets.
     timeout-minutes: 240
@@ -377,11 +382,12 @@ jobs:
           export TMPDIR
           pnpm install --frozen-lockfile
           pnpm release:package
-      - *upload-packages
       - *upload-install-validation
 
-      # Upload first. A clean checkout removes ignored outputs, installed
-      # dependencies and runtimes before building the upgrade fixtures.
+      # Keep the packages outside the clean checkout. A failed preview must
+      # never make its way into the candidate via the packages-* download.
+      - name: Stage Mac packages until the upgrade passes
+        run: mv out/community-packages "$RUNNER_TEMP/community-packages"
       - name: Start the upgrade check from a clean checkout
         id: upgrade_checkout
         if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
@@ -407,6 +413,10 @@ jobs:
           pnpm runtime:prepare
           pnpm release:test-upgrade
       - *upload-upgrade-validation
+      - name: Restore validated Mac packages
+        if: success()
+        run: mv "$RUNNER_TEMP/community-packages" out/community-packages
+      - *upload-packages
 
   performance:
     name: Desktop performance samples

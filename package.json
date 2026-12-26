@@ -1,6 +1,6 @@
 {
   "name": "pi-harness",
-  "version": "2.5.2",
+  "version": "2.5.3",
   "description": "Operational Superset Harness and Desktop Control Plane for Pi Coding Agent",
   "productName": "Pi-Harness",
   "author": {
@@ -31,6 +31,7 @@
     "compile": "pnpm check:builtin-skills && node scripts/runtime/verify-sdk.mjs && electron-vite build",
     "build": "pnpm build:mac && pnpm build:win && pnpm build:linux",
     "build:mac": "pnpm compile && node scripts/electron-builder-mac.mjs --arm64",
+    "build:mac:intel": "pnpm compile && node scripts/electron-builder-mac.mjs --x64",
     "build:win": "pnpm compile && electron-builder --publish never --win --x64",
     "build:linux": "pnpm compile && node scripts/electron-builder-linux.mjs",
     "build:release:mac-linux": "pnpm build:mac && pnpm build:linux",

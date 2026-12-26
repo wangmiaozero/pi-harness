@@ -104,6 +104,7 @@ Läuft unter macOS, Windows und Linux. Die Community-Installer enthalten Pi und 
 | | |
 | :-- | :-- |
 | **macOS** | Die `.dmg` für Apple Silicon (`arm64`). Öffnen und Pi-Harness in den Ordner „Programme“ ziehen |
+| **Intel Mac** (x86_64) | Vorschau ab v2.5.3. Lade die `-x64.dmg` herunter und installiere die App neu. Der Support endet voraussichtlich am 29. November 2027. |
 | **Windows** | Der x64-Installer `.exe`. Ausführen und ein Installationsverzeichnis wählen |
 | **Linux** | Das x64-`.AppImage`. Ausführbar machen und dann öffnen |
 
@@ -129,7 +130,8 @@ Community-Releases sind kostenlos. macOS-Pakete verwenden eine **Ad-hoc-Signatur
 Lade `SHA256SUMS` zusammen mit dem Installer herunter, berechne den Hash deiner Datei und vergleiche ihn mit demselben Dateinamen in der Liste (ersetze `VERSION` und die Architektur durch die Werte deines Downloads):
 
 ```sh
-shasum -a 256 "Pi-Harness-VERSION-arm64.dmg"   # macOS
+shasum -a 256 "Pi-Harness-VERSION-arm64.dmg"   # Apple Silicon
+shasum -a 256 "Pi-Harness-VERSION-x64.dmg"     # Intel Mac
 sha256sum "Pi-Harness-VERSION.AppImage"        # Linux
 ```
 

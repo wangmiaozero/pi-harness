@@ -1,4 +1,5 @@
 export const platforms: string[]
+export const optionalReleasePlatforms: string[]
 export const variants: string[]
 export function assetNames(version: string, platform: string, variant: string): string[]
 export function metadataName(platform: string, variant: string): string

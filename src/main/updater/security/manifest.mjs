@@ -4,7 +4,7 @@ import { createReadStream } from 'node:fs'
 import fs from 'node:fs/promises'
 
 export const releasePlatforms = ['darwin-arm64', 'win32-x64', 'linux-x64']
-export const previewPlatforms = ['win32-arm64', 'linux-arm64']
+export const previewPlatforms = ['darwin-x64', 'win32-arm64', 'linux-arm64']
 export const releaseVariants = ['standard']
 export const stableVersion = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/
 export const keyIdentifier = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/
@@ -15,7 +15,7 @@ export function assetNames(version, platform, variant) {
   const [os, arch] = platform.split('-')
   if (variant !== 'standard') throw new Error('Unknown release variant')
   if (os === 'darwin')
-    return [`Pi-Harness-${version}-arm64.dmg`, `Pi-Harness-${version}-arm64-mac.zip`]
+    return [`Pi-Harness-${version}-${arch}.dmg`, `Pi-Harness-${version}-${arch}-mac.zip`]
   if (os === 'win32')
     return [`Pi-Harness-Setup-${version}${arch === 'arm64' ? '-arm64' : ''}.exe`]
   return [

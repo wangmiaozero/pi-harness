@@ -121,6 +121,7 @@ Runs on macOS, Windows and Linux. Community installers bundle Pi and Node.js, so
 | | |
 | :-- | :-- |
 | **macOS** | The `.dmg` for Apple Silicon (`arm64`). Open it and drag Pi-Harness to Applications |
+| **Intel Mac** (x86_64) | Preview from v2.5.3. Download and reinstall the `-x64.dmg` package. Support is scheduled to end on November 29, 2027. |
 | **Windows** | The x64 `.exe` installer. Run it and choose an installation directory |
 | **Linux** | The x64 `.AppImage`. Make it executable, then open it |
 
@@ -146,7 +147,8 @@ Community releases are free. macOS packages use **ad-hoc signing without Apple D
 Download `SHA256SUMS` alongside the installer, calculate the hash of your file and compare it with the same filename in the list (replace `VERSION` and the architecture with your download's values):
 
 ```sh
-shasum -a 256 "Pi-Harness-VERSION-arm64.dmg"   # macOS
+shasum -a 256 "Pi-Harness-VERSION-arm64.dmg"   # Apple Silicon
+shasum -a 256 "Pi-Harness-VERSION-x64.dmg"     # Intel Mac
 sha256sum "Pi-Harness-VERSION.AppImage"        # Linux
 ```
 

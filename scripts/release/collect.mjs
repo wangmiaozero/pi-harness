@@ -3,6 +3,7 @@ import path from 'node:path'
 import {
   root,
   platforms,
+  optionalReleasePlatforms,
   variants,
   assetNames,
   digest,
@@ -14,7 +15,11 @@ export async function collect(input, output, version, revision, releaseNotes = '
   const artifacts = []
   const reports = []
   let expectedSourceDigest
-  for (const platform of platforms) {
+  const packages = await fs.readdir(input)
+  const previewPlatforms = optionalReleasePlatforms.filter((platform) =>
+    packages.includes(`packages-${platform}`)
+  )
+  for (const platform of [...platforms, ...previewPlatforms]) {
     const directory = path.join(input, `packages-${platform}`)
     const report = JSON.parse(await fs.readFile(path.join(directory, 'evidence.json'), 'utf8'))
     if (
@@ -87,7 +92,18 @@ export async function collect(input, output, version, revision, releaseNotes = '
   await fs.writeFile(path.join(output, 'SHA256SUMS'), uploaded.join('\n') + '\n', { flag: 'wx' })
   await fs.writeFile(
     path.join(output, 'checksums.json'),
-    JSON.stringify({ version, channel, revision, artifacts, releaseNotes }, null, 2) + '\n',
+    JSON.stringify(
+      {
+        version,
+        channel,
+        revision,
+        ...(previewPlatforms.length ? { previewPlatforms } : {}),
+        artifacts,
+        releaseNotes
+      },
+      null,
+      2
+    ) + '\n',
     { flag: 'wx' }
   )
   return reports
@@ -110,7 +126,8 @@ if (process.argv[1] === new URL(import.meta.url).pathname) {
     renderReleaseNotes(
       await fs.readFile(path.join(root, 'CHANGELOG.md'), 'utf8'),
       version,
-      process.env.GITHUB_EVENT_NAME === 'workflow_dispatch' ? process.env.GITHUB_SHA : undefined
+      process.env.GITHUB_EVENT_NAME === 'workflow_dispatch' ? process.env.GITHUB_SHA : undefined,
+      reports.some((report) => report.platform === 'darwin-x64')
     )
   )
   await fs.writeFile(

@@ -6,7 +6,11 @@ import { binaryIdentity } from '../../src/main/runtime/binary-identity.mjs'
 import { verifyDistribution } from '../../src/main/runtime/distribution.mjs'
 const exec = promisify(execFile)
 export async function verifyMacBundle(app, arch) {
-  if (arch !== 'arm64') throw new Error('macOS verification requires Apple silicon (arm64)')
+  if (!['arm64', 'x64'].includes(arch)) throw new Error('Unsupported macOS architecture')
+  const executable = path.join(app, 'Contents/MacOS', path.basename(app, '.app'))
+  const identity = await binaryIdentity(executable)
+  if (identity?.platform !== 'darwin' || identity.arch !== arch)
+    throw new Error('macOS application architecture mismatch')
   let binaries = 0
   async function walk(directory) {
     for (const entry of await fs.readdir(directory, { withFileTypes: true })) {
@@ -37,8 +41,7 @@ export async function verifyMacBundle(app, arch) {
 }
 export default async function afterSign(context) {
   if (context.electronPlatformName !== 'darwin') return
-  if (context.arch !== 3) throw new Error('macOS signing requires Apple silicon (arm64)')
-  const arch = 'arm64'
+  const arch = { 1: 'x64', 3: 'arm64' }[context.arch]
   const app = path.join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`)
   const result = await verifyMacBundle(app, arch)
   const directory = path.join(context.packager.projectDir, 'out/runtime-validation')

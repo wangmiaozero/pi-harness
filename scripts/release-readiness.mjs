@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { releasePlatforms as requiredPlatforms } from '../src/main/updater/security/manifest.mjs'
+import { platforms as requiredPlatforms, optionalReleasePlatforms } from './release/policy.mjs'
 
 const reports = process.argv.slice(2)
 const requiredChecks = [
@@ -28,7 +28,10 @@ for (const file of reports) {
   try {
     const report = JSON.parse(await fs.readFile(file, 'utf8'))
     const nativePlatform = `${report.environment.platform}-${report.environment.arch}`
-    if (report.schemaVersion !== 1 || !requiredPlatforms.includes(nativePlatform))
+    if (
+      report.schemaVersion !== 1 ||
+      ![...requiredPlatforms, ...optionalReleasePlatforms].includes(nativePlatform)
+    )
       throw new Error('Unknown quality report')
     version ??= report.version
     sourceDigest ??= report.sourceDigest
