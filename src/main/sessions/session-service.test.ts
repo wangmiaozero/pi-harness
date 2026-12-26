@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
+// Preload Pi SDK at module import so cold evaluation does not exhaust the 5s test timeout.
+import '@earendil-works/pi-coding-agent'
 import type { JsonStore } from '../services/storage'
 import type { AppSettings } from '@shared/ipc/api-types'
 import type { WorktreeService } from '../git/worktree-service'
