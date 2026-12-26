@@ -34,6 +34,7 @@ import {
   sessionExportSchema,
   projectExportSchema,
   sessionIdSchema,
+  referenceSessionIdSchema,
   sessionRenameSchema,
   sessionCleanupPreviewSchema,
   sessionCleanupExecuteSchema,
@@ -184,7 +185,7 @@ export function registerWorkspaceIpc(
           entry.id !== input.sessionId &&
           !entry.transient &&
           counts.get(entry.id) === 1 &&
-          sessionIdSchema.safeParse(entry.id).success &&
+          referenceSessionIdSchema.safeParse(entry.id).success &&
           entry.projectKey &&
           entry.projectRoot &&
           samePath(entry.projectRoot, projectRoot)
@@ -598,7 +599,7 @@ export function registerWorkspaceIpc(
       for (const item of projectReferences?.items ?? []) {
         if (item.kind === 'session') ids.add(item.sessionId)
       }
-      if (ids.size && (ids.has(sessionId) || parsed.data.streamingBehavior))
+      if (ids.has(sessionId))
         throw new ValidationError('Invalid session reference for this request')
       const message = projectReferences
         ? await mentions.prompt(

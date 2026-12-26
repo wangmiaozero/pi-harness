@@ -303,6 +303,8 @@ async function onSend(
 ) {
   const key = workspace.draftKey
   if (pendingDrafts.value.has(key)) return
+  if (!imageModel && (composerQueue.isEditing(sessions.currentId) || composerQueue.hasFailure(sessions.currentId)))
+    return onQueue(mode, literal)
   pendingDrafts.value.set(key, imageModel ? 'image' : 'message')
   try {
     await sendDraft(imageModel, mode, literal)
@@ -384,14 +386,18 @@ function composeDraftRequest(
   return { skillInvocation, runtimeText, displayText, images, projectReferences, references }
 }
 
-function onQueue(mode?: AgentMode) {
+watch(
+  [() => workspace.draft, () => workspace.draftImages.length, () => workspace.draftSkill],
+  () => {
+    if (sessions.currentId && !workspace.draft && !workspace.draftImages.length && !workspace.draftSkill)
+      composerQueue.cancelEdit(sessions.currentId)
+  }
+)
+
+function onQueue(mode?: AgentMode, literal = false) {
   const sessionId = sessions.currentId
   if (!sessionId || pendingDrafts.value.has(sessionId)) return
-  if (workspace.draftReferences?.items.some((item) => item.kind === 'session')) {
-    toast.warning(t('workspace.mentionSessionUnavailable'))
-    return
-  }
-  const draft = composeDraftRequest(null, mode, false)
+  const draft = composeDraftRequest(null, mode, literal)
   if (!draft) return
   const { runtimeText, displayText, images, projectReferences, references } = draft
   if (!displayText && !images.length) return

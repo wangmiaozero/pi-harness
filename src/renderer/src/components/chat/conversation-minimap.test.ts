@@ -12,6 +12,12 @@ import {
 } from './conversation-minimap'
 import ConversationMinimap from './ConversationMinimap.vue'
 
+it('removes delivery markers from navigation text', () => {
+  const text = 'hello\n<!--pi-delivery:12345678-1234-1234-1234-123456789abc-->'
+  for (const content of [text, [{ type: 'text' as const, text }]])
+    expect(messageTextContent({ role: 'user', content, timestamp: 1 })).toBe('hello')
+})
+
 enableAutoUnmount(afterEach)
 
 function entry(key: string, message: AgentMessage): MinimapMessage {

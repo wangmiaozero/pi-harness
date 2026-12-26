@@ -241,7 +241,12 @@ describe('AgentRuntimeService', () => {
       })
       const initial = 'Create a file named new.html. Use read_work_session with sessionId "source"'
       await runtime.prompt(started.sessionId, initial, { sessionReferenceIds: ['source'] })
-      expect(vi.mocked(inner.prompt).mock.calls.at(-1)?.[0]).toBe(initial)
+      const deliver = (text: string) =>
+        emitSdkEvent({ type: 'message_start', message: { role: 'user', content: [{ type: 'text', text }] } })
+      const marked = vi.mocked(inner.prompt).mock.calls.at(-1)![0]
+      expect(marked).toContain(initial)
+      await expect(read('source')).rejects.toThrow('unavailable')
+      deliver(marked)
       expect(JSON.stringify(await read('source'))).toContain('approved text')
       await expect(read('unselected')).rejects.toThrow('unavailable')
       if (ending === 'complete') {
@@ -296,17 +301,29 @@ describe('AgentRuntimeService', () => {
           runtime.prompt(started.sessionId, '/registered', { streamingBehavior: ending })
         const first = submit()
         await sending
-        const second = await submit().catch((error: unknown) => error)
+        const second = submit().catch((error: unknown) => error)
         resume()
         await expect(first).rejects.toThrow('cannot be queued')
-        expect.soft(second).toMatchObject({ message: 'Agent is already processing' })
-        expect.soft(queue).toHaveBeenCalledOnce()
+        expect.soft(await second).toMatchObject({ message: expect.stringContaining('cannot be queued') })
+        expect.soft(queue).toHaveBeenCalledTimes(2)
         expect.soft(JSON.stringify(await read('source').catch(String))).toContain('approved text')
         queue.mockResolvedValue('queued')
+        const steer = () => runtime.prompt(started.sessionId, 'selected', {
+          streamingBehavior: ending, sessionReferenceIds: ['next']
+        })
+        await steer()
+        await expect(steer()).rejects.toThrow()
+        await expect(read('next')).rejects.toThrow('unavailable')
+        expect(JSON.stringify(await read('source'))).toContain('approved text')
+        deliver(queue.mock.calls.at(-1)![0])
+        await expect(read('source')).rejects.toThrow('unavailable')
+        expect(JSON.stringify(await read('next'))).toContain('approved text')
         await runtime.prompt(started.sessionId, 'unreferenced queued input', {
           streamingBehavior: ending
         })
-        await expect(read('source')).rejects.toThrow('unavailable')
+        expect(JSON.stringify(await read('next'))).toContain('approved text')
+        deliver('unreferenced queued input')
+        await expect(read('next')).rejects.toThrow('unavailable')
       }
       if (ending === 'complete') emitSdkEvent({ type: 'agent_settled', aborted: false })
       finish()
@@ -319,6 +336,14 @@ describe('AgentRuntimeService', () => {
         })
       }
       await expect(read('source')).rejects.toThrow('unavailable')
+      if (ending === 'steer') {
+        emitSdkEvent({ type: 'agent_settled', aborted: false })
+        vi.mocked(inner.prompt).mockResolvedValueOnce(undefined)
+        await runtime.prompt(started.sessionId, 'idle selection', {
+          streamingBehavior: 'steer', sessionReferenceIds: ['source']
+        })
+        expect(vi.mocked(inner.prompt).mock.calls.at(-1)?.[0]).toContain('idle selection')
+      }
     }
     await runtime.shutdownAll()
     expect(JSON.stringify(afterRejected)).toContain('approved text')

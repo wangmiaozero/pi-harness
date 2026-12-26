@@ -133,6 +133,17 @@ it('queues the draft while a task runs and sends it after the task finishes', as
       busyBehavior: 'followUp'
     })
     expect(queue.itemsFor('session-1')).toEqual([])
+
+    send.mockResolvedValueOnce(null)
+    const failed = queue.enqueue('session-1', { text: 'fix', skill: null, images: [], mode: 'plan' },
+      { runtimeText: 'fix', displayText: 'fix', images: [], preset: 'read-only' })
+    await flushPromises()
+    queue.remove('session-1', failed.id, 'edit')
+    workspace.draft = 'corrected'
+    wrapper.getComponent<typeof ChatComposer>(ChatComposer).vm.$emit('send', null, 'plan')
+    await flushPromises()
+    expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ displayMessage: 'corrected' }))
+    expect(queue.isEditing('session-1')).toBe(false)
   } finally {
     wrapper.unmount()
   }

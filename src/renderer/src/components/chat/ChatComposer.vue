@@ -292,11 +292,24 @@ function removeQueued(id: string) {
 function editQueued(id: string) {
   const sessionId = sessions.currentId
   if (!sessionId || inputLocked.value) return
-  const item = composerQueue.remove(sessionId, id)
+  const item = composerQueue.itemsFor(sessionId).find((entry) => entry.id === id)
   if (!item) return
   const current = workspace.draft
   const references = workspace.draftReferences
   const queued = item.draft.references
+  if (queued && (queued.cwd !== workspace.referenceCwd || (references && references.cwd !== queued.cwd))) {
+    toast.warning(t('workspace.mentionSessionUnavailable'))
+    return
+  }
+  if (item.draft.images.length + workspace.draftImages.length > MAX_ATTACHED_IMAGES) {
+    toast.warning(t('workspace.imageLimit', { count: MAX_ATTACHED_IMAGES }))
+    return
+  }
+  if ((queued?.items.length ?? 0) + (references?.items.length ?? 0) > MAX_PROJECT_REFERENCES) {
+    toast.warning(t('workspace.mentionLimit', { count: MAX_PROJECT_REFERENCES }))
+    return
+  }
+  composerQueue.remove(sessionId, id, 'edit')
   const prefix = current.trim() ? `${item.draft.text}\n` : item.draft.text
   const cwd = queued?.cwd ?? references?.cwd ?? null
   workspace.setReferenceDraft(current.trim() ? prefix + current : prefix, cwd, [
@@ -884,10 +897,6 @@ async function submitSlashCommand() {
     if (workspace.draftKey !== key || workspace.draft !== original || commandDrafts.has(key)) return
     command = findChatCommand(slashCommands.value, parsed.name)
   }
-  if (workspace.draftReferences?.items.some((item) => item.kind === 'session')) {
-    toast.warning(t('workspace.mentionSessionUnavailable'))
-    return
-  }
   if (!command) {
     unknownSlash.value = true
     syncSkillMenu()
@@ -903,6 +912,10 @@ async function submitSlashCommand() {
     slashQuery.value = null
     unknownSlash.value = false
     emit('send', null, agentMode.value)
+    return
+  }
+  if (workspace.draftReferences?.items.some((item) => item.kind === 'session')) {
+    toast.warning(t('workspace.mentionSessionUnavailable'))
     return
   }
   if (!id || workspace.draftImages.length) {
@@ -2053,10 +2066,10 @@ onBeforeUnmount(() => {
               </span>
               <span
                 class="min-w-0 flex-1 truncate text-[var(--text-primary)]"
-                :title="row.item.request.displayText"
+                :title="row.item.draft.text || row.item.request.displayText"
               >
                 {{
-                  queuedPreview(row.item.request.displayText) ||
+                  queuedPreview(row.item.draft.text || row.item.request.displayText) ||
                   $t('workspace.harnessArtifactType.image')
                 }}
               </span>

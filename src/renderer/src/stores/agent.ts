@@ -619,8 +619,8 @@ export const useAgentStore = defineStore('agent', () => {
           started.cwd,
           displayMessage.trim() || '[image]'
         )
-        void useWorkspaceStore().bindCurrentSession(started.sessionId)
         await promptQueuedOrRetry(started.sessionId, message, images, busyBehavior, references)
+        void useWorkspaceStore().bindCurrentSession(started.sessionId)
         return started.sessionId
       }
       const snap = await callApi(() => getApi().agent.state(sessionId))
@@ -631,8 +631,6 @@ export const useAgentStore = defineStore('agent', () => {
         snap?.isPromptRunning ||
         snap?.status === 'running' ||
         snap?.status === 'compacting'
-      if (isBusy && references?.items.some((item) => item.kind === 'session'))
-        throw new Error('Finish the current request before referencing sessions')
       if (permissionMode && isBusy) {
         await callApi(() => getApi().agent.setPermissionMode(sessionId, permissionMode))
       }
@@ -675,6 +673,7 @@ export const useAgentStore = defineStore('agent', () => {
       optimisticUserMessages.delete(optimistic)
       messages.value = messages.value.filter((message) => message !== optimistic)
       if (createdSessionId) {
+        void getApi().sessions.delete(createdSessionId).catch(() => undefined)
         if (loadedSessionId === createdSessionId) loadedSessionId = null
         transientSessionIds.delete(createdSessionId)
         composerSelections.delete(createdSessionId)

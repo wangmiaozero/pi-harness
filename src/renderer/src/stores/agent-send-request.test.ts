@@ -43,6 +43,7 @@ function mountBridge(busy: boolean) {
   const setPermissionMode = vi.fn().mockResolvedValue(undefined)
   window.piSwitch = {
     on: vi.fn(() => () => undefined),
+    sessions: { delete: vi.fn().mockResolvedValue(undefined) },
     agent: {
       state: vi.fn().mockResolvedValue({
         sessionId,
@@ -140,10 +141,21 @@ afterEach(() => {
 })
 
 describe('agent.send request object equivalence', () => {
-  it('sends session IDs only while idle and never retries a busy refusal as steering', async () => {
+  it('deletes a new session after first prompt rejection', async () => {
+    setActivePinia(createPinia())
+    const bridge = mountBridge(false)
+    bridge.prompt.mockRejectedValueOnce(new Error('rejected'))
+    await useAgentStore().send({ sessionId: null, cwd: references.cwd, message, preset: 'full', images: [] })
+    expect(window.piSwitch!.sessions.delete).toHaveBeenCalledWith(sessionId)
+  })
+
+  it('sends session IDs while steering and idle and never retries a busy refusal as steering', async () => {
     const source = { kind: 'session' as const, sessionId: 'source', title: 'draft only', start: 0 }
     const selected = { cwd: references.cwd, items: [source] }
-    expect((await directRun('steer', selected)).promptCalls).toBe(0)
+    expect((await directRun('steer', selected)).prompt).toMatchObject({
+      streamingBehavior: 'steer',
+      projectReferences: { items: [{ kind: 'session', sessionId: 'source' }] }
+    })
     expect((await directRun('followUp', selected)).prompt?.projectReferences?.items).toEqual([
       { kind: 'session', sessionId: 'source' }
     ])

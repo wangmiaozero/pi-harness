@@ -16,6 +16,7 @@ import type { ToolResults } from './message-activity'
 import { normalizeAssistantName, normalizeUserName } from '@shared/constants/chat-participants'
 import { hasRenderableMessageContent } from './message-visibility'
 import { parseSkillInvocation } from './skill-invocation'
+import { stripDeliveryMarker } from '@shared/workspace/session-input'
 import { stripImageMetadataSuffix } from '@shared/workspace/image-attachments'
 import { callApi, getApi } from '@renderer/composables/useApi'
 import { askConfirm } from '@renderer/composables/useConfirmDialog'
@@ -158,7 +159,7 @@ const userText = computed(() => {
           .join('\n')
   // Pi appends an `[Image: …]` metadata line to persisted image prompts; it is
   // model-facing context and should never be shown to the user.
-  return stripImageMetadataSuffix(raw, hasImages).trim()
+  return stripImageMetadataSuffix(stripDeliveryMarker(raw), hasImages).trim()
 })
 const userSkillInvocation = computed(() => parseSkillInvocation(userText.value))
 const displayedUserText = computed(() => userSkillInvocation.value?.prompt ?? userText.value)

@@ -317,6 +317,15 @@ export default async function desktopExtension(pi) {
     }
     return undefined
   })
+  // Await delivery on the tool socket so a tool request cannot race RPC stdout.
+  pi.on('message_start', async ({ message }) => {
+    if (message.role !== 'user') return
+    const text = typeof message.content === 'string'
+      ? message.content
+      : Array.isArray(message.content) ? message.content.filter((part) => part?.type === 'text').map((part) => part.text).join('') : ''
+    const start = text.lastIndexOf('\n<!--pi-delivery:')
+    await request('user_delivery', { suffix: start < 0 ? '' : text.slice(start) })
+  })
   pi.on('turn_end', () => toolSelection.refresh())
   pi.on('before_agent_start', async (event) => {
     toolSelection.refresh()

@@ -1,3 +1,4 @@
+import { stripDeliveryMarker } from '@shared/workspace/session-input'
 import { lstat, open, readdir, readFile, realpath, stat, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { AppSettings } from '@shared/ipc/api-types'
@@ -289,12 +290,13 @@ export class SessionService {
       if (entry.type !== 'message') continue
       const { message } = entry
       if (message.role !== 'user' && message.role !== 'assistant') continue
-      const text =
+      const text = stripDeliveryMarker(
         typeof message.content === 'string'
           ? message.content
           : message.content
               .flatMap((block) => (block.type === 'text' ? [block.text] : []))
               .join('\n')
+      )
       if (!text) continue
       const bounded = messages.length < 40 ? text.slice(0, remaining) : ''
       if (bounded) messages.push({ role: message.role, text: bounded })
@@ -480,12 +482,12 @@ export class SessionService {
       name:
         s.name ||
         (s.messageCount > 0
-          ? this.titles?.title(s) || s.suggestedTitle || summarizeSessionTitle([s.firstMessage])
+          ? this.titles?.title(s) || s.suggestedTitle || summarizeSessionTitle([stripDeliveryMarker(s.firstMessage || '')])
           : undefined),
       created: s.created instanceof Date ? s.created.toISOString() : String(s.created),
       modified: s.modified instanceof Date ? s.modified.toISOString() : String(s.modified),
       messageCount: s.messageCount,
-      firstMessage: s.firstMessage || '(no messages)',
+      firstMessage: stripDeliveryMarker(s.firstMessage || '') || '(no messages)',
       parentSessionId: s.parentSessionPath
         ? pathToId.get(sessionPathKey(s.parentSessionPath))
         : undefined,
@@ -558,7 +560,7 @@ export class SessionService {
       created: header.timestamp,
       modified,
       messageCount: context.messages.length,
-      firstMessage,
+      firstMessage: stripDeliveryMarker(firstMessage),
       parentSessionId: header.parentSession
         ? await this.resolveIdByPath(header.parentSession)
         : undefined
@@ -577,7 +579,7 @@ export class SessionService {
               .map((block) => (block.type === 'text' ? block.text : ''))
               .join('\n')
       )
-    return { ...info, name: this.titles?.title(info) || summarizeSessionTitle(texts) }
+    return { ...info, name: this.titles?.title(info) || summarizeSessionTitle(texts.map(stripDeliveryMarker)) }
   }
 
   private async readEntries(filePath: string): Promise<SessionEntry[]> {

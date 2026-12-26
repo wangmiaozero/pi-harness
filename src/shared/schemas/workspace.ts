@@ -99,11 +99,13 @@ export const projectMentionSearchSchema = z.strictObject({
   recent: z.array(projectReferenceSchema).max(MAX_PROJECT_REFERENCES).optional()
 })
 
+export const referenceSessionIdSchema = sessionIdSchema.regex(/^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$/)
+
 const promptReferenceSchema = z.discriminatedUnion('kind', [
   projectReferenceSchema,
   z.strictObject({
     kind: z.literal('session'),
-    sessionId: sessionIdSchema.regex(/^[a-zA-Z0-9_-]+$/)
+    sessionId: referenceSessionIdSchema
   })
 ])
 

@@ -65,7 +65,7 @@ import { createDesktopExtension, type DesktopSessionContext } from './desktop-ex
 import { getIsDev } from '../services/app-paths'
 import type { SessionService } from '../sessions/session-service'
 import type { AgentRuntime, AgentPromptOptions } from './runtime'
-import { SESSION_REFERENCE_TOOL, SessionReferenceAccess } from './session-reference-tool'
+import { queuePreview, SESSION_REFERENCE_TOOL, SessionReferenceAccess } from './session-reference-tool'
 import { getRuntimeProvider } from '../runtime/active'
 import { assertMcpNodeExecution } from '../runtime/node-execution-guard'
 import { resolveExecutable } from '../environment/command-resolver'
@@ -206,6 +206,7 @@ export class AgentSessionWrapper {
   start(): void {
     this.unsubscribe = this.inner.subscribe((event) => {
       try {
+        if (event.type === 'message_start') this.references?.delivered(event.message)
         if (event.type === 'agent_start') this.promptErrorMessage = null
         const eventError = runtimeEventError(event)
         if (eventError !== undefined) this.promptErrorMessage = eventError
@@ -229,7 +230,9 @@ export class AgentSessionWrapper {
           }
         }
         if (isIdleResetEvent(event.type)) this.resetIdleTimer()
-        this.emit(this.throttleWireSnapshot(event as AgentEvent))
+        if (event.type === 'queue_update') {
+          this.emit({ ...event, steering: queuePreview(event.steering), followUp: queuePreview(event.followUp) })
+        } else this.emit(this.throttleWireSnapshot(event as AgentEvent))
       } catch (error) {
         log.agent.error('failed to handle Pi session event:', error)
       }
@@ -291,6 +294,8 @@ export class AgentSessionWrapper {
   async send(command: Record<string, unknown>, referenceIds?: readonly string[]): Promise<unknown> {
     this.resetIdleTimer()
     const type = command.type as string
+    if ((type === 'steer' || type === 'follow_up') && !this.isRunning())
+      return this.send({ ...command, type: 'prompt', streamingBehavior: undefined }, referenceIds)
     switch (type) {
       case 'list_slash_commands':
         return normalizeNativeSlashCommands([
@@ -376,16 +381,15 @@ export class AgentSessionWrapper {
           const streamingBehavior = command.streamingBehavior as 'steer' | 'followUp' | undefined
           let prompt: Promise<void>
           try {
-            grant = await this.references?.prepare(referenceIds, wasBusy, streamingBehavior)
+            grant = await this.references?.prepare(referenceIds, wasBusy, streamingBehavior, String(command.message ?? ''))
             this.assertPromptActive(revision)
-            grant?.activate()
             this.promptErrorMessage = null
             this.prepareFileToolEnforcement(
               typeof command.toolEnforcementText === 'string'
                 ? command.toolEnforcementText
                 : String(command.message ?? '')
             )
-            prompt = this.inner.prompt(String(command.message ?? ''), {
+            prompt = this.inner.prompt(grant?.message ?? String(command.message ?? ''), {
               ...(images?.length ? { images } : {}),
               ...(streamingBehavior ? { streamingBehavior } : {}),
               source: 'rpc',
@@ -466,7 +470,9 @@ export class AgentSessionWrapper {
         }
         if (!this.inner.sessionManager.isPersisted()) return { cancelled: true }
         if (!this.forkSession) throw new AgentError('Native session lifecycle is not bound')
-        return this.forkSession(String(command.entryId ?? ''))
+        const result = await this.forkSession(String(command.entryId ?? ''))
+        if (!result.cancelled) this.references?.clear()
+        return result
       }
       case 'navigate_tree': {
         if (this.inner.isBashRunning) {
@@ -530,14 +536,14 @@ export class AgentSessionWrapper {
           const imageError = validateAgentImages(command.images)
           if (imageError) throw new AgentError(imageError.message, imageError.details)
         }
-        await this.queueInput(command, 'steer')
+        await this.queueInput(command, 'steer', referenceIds)
         return null
       case 'follow_up':
         {
           const imageError = validateAgentImages(command.images)
           if (imageError) throw new AgentError(imageError.message, imageError.details)
         }
-        await this.queueInput(command, 'followUp')
+        await this.queueInput(command, 'followUp', referenceIds)
         return null
       case 'get_session_stats':
         return {
@@ -588,8 +594,8 @@ export class AgentSessionWrapper {
       }),
       pendingMessageCount: this.inner.pendingMessageCount ?? 0,
       queuedMessages: {
-        steering: [...steeringMessages],
-        followUp: [...followUpMessages]
+        steering: queuePreview(steeringMessages),
+        followUp: queuePreview(followUpMessages)
       }
     }
   }
@@ -688,11 +694,25 @@ export class AgentSessionWrapper {
     }
   }
 
-  private async queueInput(command: Record<string, unknown>, method: 'steer' | 'followUp') {
+  private async queueInput(command: Record<string, unknown>, method: 'steer' | 'followUp', ids?: readonly string[]) {
     const message = String(command.message ?? '')
-    const images = await this.prepareImages(command.images)
-    const submit = () => this.inner[method](message, images)
-    return this.references?.queue(message, submit) ?? submit()
+    const revision = this.abortRevision
+    const release = await this.acquirePromptAdmission()
+    try {
+      this.assertPromptActive(revision)
+      const images = await this.prepareImages(command.images)
+      this.assertPromptActive(revision)
+      if (!this.isRunning()) throw new AgentError('Agent stopped before delivery')
+      if (ids?.length && !this.references) throw new AgentError('Selected work session is unavailable')
+      const submit = (text: string) => {
+        this.assertPromptActive(revision)
+        if (!this.isRunning()) throw new AgentError('Agent stopped before delivery')
+        return this.inner[method](text, images)
+      }
+      await (this.references?.queue(message, submit, ids) ?? submit(message))
+    } finally {
+      release()
+    }
   }
 
   private async prepareImages(value: unknown): Promise<AgentImageAttachment[] | undefined> {
@@ -1062,8 +1082,6 @@ export class AgentRuntimeService implements AgentRuntime {
     message: string,
     extras: AgentPromptOptions = {}
   ): Promise<unknown> {
-    if (extras.sessionReferenceIds?.length && extras.streamingBehavior)
-      throw new AgentError('Finish the current request before referencing sessions')
     const wrapper = await this.require(sessionId)
     if (extras.sessionReferenceIds?.length && wrapper.sessionId !== sessionId)
       throw new AgentError('Selected work session is unavailable')

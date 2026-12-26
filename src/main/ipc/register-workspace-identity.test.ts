@@ -309,11 +309,13 @@ it('scopes mention search and prompt references to the runtime working directory
       { ...source, sessionId }
     ]) await expect(submit([source, item])).rejects.toThrow()
     await expect(submit(mixed)).rejects.toThrow()
-    await expect(submit([source], 'Check', { streamingBehavior: 'steer' })).rejects.toThrow()
     const full = [source, ...Array(15).fill(projectReferences.items[0])]
     await expect(submit([...full, source])).rejects.toThrow('Invalid prompt')
     await expect(submit([source], 'a'.repeat(200_000))).rejects.toThrow('too long')
     expect(prompt).not.toHaveBeenCalled()
+    for (const sessionId of ['.a', 'a.', '-bad', 'bad_'])
+      await expect(submit([{ ...source, sessionId }])).rejects.toThrow()
+    await submit([source], 'Check', { streamingBehavior: 'steer' })
     await submit(full)
     await submit([source, source])
     for (const [, text, options] of prompt.mock.calls) {
@@ -322,6 +324,8 @@ it('scopes mention search and prompt references to the runtime working directory
       expect(text).not.toContain(cwd)
       expect(options?.sessionReferenceIds).toEqual(['source'])
     }
+    await submit([{ ...source, sessionId: 'release.v2' }])
+    expect(prompt.mock.calls.at(-1)?.[2]?.sessionReferenceIds).toEqual(['release.v2'])
     await send(null, { sessionId, message: '@"Shared history"' })
     expect(prompt.mock.calls.at(-1)?.[2]?.sessionReferenceIds).toBeUndefined()
   } finally {
