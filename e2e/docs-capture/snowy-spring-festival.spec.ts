@@ -627,6 +627,7 @@ test('Snowy Spring Festival keeps the editor usable if local artwork fails to lo
   fs.unlinkSync(path.join(art, 'palace-lantern.webp'))
   const native = await electronApp.browserWindow(page)
   await native.evaluate((win) => win.webContents.session.clearCache())
+  await page.clock.setFixedTime(new Date(2027, 1, 6, 12))
   await page.reload()
   await page.getByTestId('settings-section-mascot').click()
   await openSession(page, { cwd, sessionId: id, title: '桌面工作台布局' })

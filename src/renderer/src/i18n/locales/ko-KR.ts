@@ -866,9 +866,9 @@ export const koKR: MessageTree = {
     mascotStarshipCockpit: '우주선 조종석 · 서리 항해사',
     mascotStarshipCockpitHint: '우주선 조종석의 서리 항해사',
     mascotSnowySpringFestival: '눈 내리는 춘절',
-    mascotSnowySpringFestivalHint: '눈 쌓인 처마와 등불 아래서 빨간 망토를 두른 양과 함께 춘련을 써 보세요.',
-    mascotSpringOfTheGoat: '양띠의 새봄',
-    mascotSpringOfTheGoatHint: '황금빛 구름과 홍매화, 등불 사이에 빨간 목도리를 두른 종이 염소가 서 있습니다.',
+    mascotSnowySpringFestivalHint: '눈 쌓인 처마와 등불 아래서 빨간 망토를 두른 올해의 띠 동물과 함께 춘련을 써 보세요.',
+    mascotSpringOfTheGoat: '{zodiac}의 새봄',
+    mascotSpringOfTheGoatHint: '황금빛 구름과 홍매화, 등불 사이에 빨간 목도리를 두른 올해의 띠 동물이 종이접기로 서 있습니다.',
     journal: {
       mode: '프리셋',
       rotation: '시 전환',

@@ -20,7 +20,7 @@ index 1f53386892abe3b32117bb10afe26976fe2b7da0..a8c08343456961c0fa3d3f9f869062bc
  		console.error("[Vue] Could not find a tsconfig.json file.");
  		process.exit(1);
 diff --git a/dist/project-hmAxFytF.mjs b/dist/project-hmAxFytF.mjs
-index bd5edb2e031988fdd6ff3220fe5a82450ebed762..c42bea23638b472a1c596e52c8e26eaf2bc08857 100644
+index bd5edb2e031988fdd6ff3220fe5a82450ebed762..96b619f37cde07f11bed85fa99e7fcc6674c9d9a 100644
 --- a/dist/project-hmAxFytF.mjs
 +++ b/dist/project-hmAxFytF.mjs
 @@ -4,7 +4,7 @@ import { glob, mkdir, readFile, rm, stat, symlink, writeFile } from "node:fs/pro
@@ -32,6 +32,29 @@ index bd5edb2e031988fdd6ff3220fe5a82450ebed762..c42bea23638b472a1c596e52c8e26eaf
  import resolver, { ResolverFactory } from "oxc-resolver";
  import { basename, dirname, extname, isAbsolute, join, matchesGlob, relative } from "pathe";
  import { RequestType, StreamMessageReader, StreamMessageWriter, createMessageConnection } from "vscode-jsonrpc/node";
+@@ -1140 +1140 @@ function createScriptCodegenContext(options) {
+-		localTypes: getLocalTypesGenerator(options.vueCompilerOptions)
++		localTypes: getLocalTypesGenerator(options.vueCompilerOptions, "ts")
+@@ -1250 +1250 @@ function* generateRuntimePropsOption(options, ctx, scriptSetup, scriptSetupRange
+-		yield `{} as ${`${ctx.localTypes.TypePropsToOption}<${helpers.PickNotAny}<${ctx.localTypes.OmitIndexSignature}<${attrsType}>, {}>>`}`;
++		yield `{} as ${ctx.localTypes.TypePropsToOption(`${helpers.PickNotAny}<${ctx.localTypes.OmitIndexSignature(attrsType)}, {}>`)}`;
+@@ -1253,2 +1253,2 @@ function* generateRuntimePropsOption(options, ctx, scriptSetup, scriptSetupRange
+-		let propsType = `${ctx.localTypes.TypePropsToOption}<${names.PublicProps}>`;
+-		if (scriptSetupRanges.withDefaults?.arg) propsType = `${ctx.localTypes.WithDefaults}<${propsType}, typeof ${names.defaults}>`;
++		let propsType = ctx.localTypes.TypePropsToOption(names.PublicProps);
++		if (scriptSetupRanges.withDefaults?.arg) propsType = ctx.localTypes.WithDefaults(propsType, `typeof ${names.defaults}`);
+@@ -1284 +1284 @@ function* generateSetupGeneric(options, ctx, scriptSetup, scriptSetupRanges, gen
+-  ${names.ctx}?: ${ctx.localTypes.PrettifyLocal}<Pick<NonNullable<Awaited<typeof ${names.setup}>>, "attrs" | "emit" | "slots">>,
++  ${names.ctx}?: ${ctx.localTypes.PrettifyLocal(`Pick<NonNullable<Awaited<typeof ${names.setup}>>, "attrs" | "emit" | "slots">`)},
+@@ -1311 +1311 @@ function* generateSetupGeneric(options, ctx, scriptSetup, scriptSetupRanges, gen
+-	if (propTypes.length) yield ` & ${ctx.localTypes.PrettifyLocal}<${propTypes.join(` & `)}>`;
++	if (propTypes.length) yield ` & ${ctx.localTypes.PrettifyLocal(propTypes.join(` & `))}`;
+@@ -1395 +1395 @@ function* generateSetupBody(options, ctx, scriptSetup, scriptSetupRanges, body,
+-		yield `{} as ${ctx.localTypes.WithSlots}<typeof ${names.base}, ${names.Slots}>;
++		yield `{} as ${ctx.localTypes.WithSlots(`typeof ${names.base}`, names.Slots)};
+@@ -1536 +1536 @@ function* generatePublicProps(options, ctx, scriptSetup, scriptSetupRanges) {
+-	if (options.vueCompilerOptions.jsxSlots && hasSlotsType(options)) propTypes.push(`${ctx.localTypes.PropsChildren}<${names.Slots}>`);
++	if (options.vueCompilerOptions.jsxSlots && hasSlotsType(options)) propTypes.push(ctx.localTypes.PropsChildren(names.Slots));
 @@ -3184,8 +3184,10 @@ var Project = class Project {
  		return lang === "js" ? "ts" : lang === "jsx" ? "tsx" : lang;
  	}

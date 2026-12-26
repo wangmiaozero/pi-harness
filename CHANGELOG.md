@@ -2,9 +2,14 @@
 
 Release notes describe user-visible additions and fixes.
 
-## 2.5.2 — 2026-12-25
+## 2.5.2 — 2026-12-26
 
 ### Added
+
+#### Spring Festival themes
+
+- Zodiac Spring and Snowy Spring Festival now cycle through all twelve zodiac animals. Update either theme once in the Resource Market to see the animal, door knockers and greeting change each January 1.
+- Choose a Spring Festival theme at launch every February. When Lunar New Year falls in January, the invitation starts that day.
 
 #### MCP servers
 

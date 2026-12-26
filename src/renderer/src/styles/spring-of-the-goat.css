@@ -1,3 +1,12 @@
+img[data-zodiac-preview='springOfTheGoat'] {
+  padding: 10px;
+  background:
+    var(--market-spring-sprig, none) right top / 31% auto no-repeat,
+    var(--market-spring-cloud, none) left 75% / 42% auto no-repeat,
+    var(--market-spring-waves, none) bottom / 100% 16% no-repeat,
+    linear-gradient(#ffe9cf, #fff6e9);
+}
+
 /* The shell and teleported panels share the same paper, ink and status colours. */
 :root[data-visual-skin='spring-of-the-goat'][data-appearance='light'] {
   --bg-window: #fbecdc;
@@ -150,6 +159,7 @@
   }
 
   & .theme-scene .sky-right {
+    container-type: inline-size;
     top: 0;
     width: min(100cqw, 39cqh, 406px);
     height: auto;
@@ -171,6 +181,18 @@
     left: 41%;
     width: 34%;
     aspect-ratio: 120 / 248;
+    display: grid;
+    place-items: center;
+    /* The lantern's diamond is centered at (60, 94) in the 120 × 248 drawing. */
+    padding-bottom: 17%;
+    color: #fff4b3;
+    background:
+      radial-gradient(circle closest-side at 50% 38%, #da3612 37%, transparent 38%),
+      var(--market-spring-lantern, none) no-repeat center / contain;
+    mask: var(--market-spring-lantern, none) no-repeat center / contain;
+    font: 700 10cqw/1 'Xingkai SC', 'Kaiti SC', KaiTi, serif;
+    text-shadow: 0 1px #8f260e;
+    content: attr(data-sign);
   }
 
   & .theme-scene .sky-right::after {

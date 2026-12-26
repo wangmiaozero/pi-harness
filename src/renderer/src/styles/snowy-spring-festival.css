@@ -1,3 +1,12 @@
+img[data-zodiac-preview='snowySpringFestival'] {
+  padding: 10px;
+  background:
+    var(--market-festival-plum, none) right top / 33% auto no-repeat,
+    var(--market-festival-lantern, none) 7% -5px / auto 52% no-repeat,
+    var(--market-festival-wave, none) bottom / 100% 15% no-repeat,
+    linear-gradient(#f9d6c2, #fff1dd 60%, #fffaf5);
+}
+
 /* The shell and teleported panels share the same paper, ink and status colours. */
 :root[data-visual-skin='snowy-spring-festival'][data-appearance='light'] {
   --bg-window: #fff0e2;

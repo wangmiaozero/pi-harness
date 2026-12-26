@@ -1,6 +1,5 @@
 export const seasonalThemeMessages = {
   'en-US': {
-    springTitle: 'Happy Lunar New Year!',
     springBody: 'Choose a festive theme for your workspace.',
     springAccept: 'Switch theme',
     installAndApply: 'Download and apply',
@@ -13,7 +12,6 @@ export const seasonalThemeMessages = {
     christmasHint: 'You can change themes any time in Settings → Theme.'
   },
   'zh-CN': {
-    springTitle: '新春快乐！',
     springBody: '选一款喜欢的主题，换上新春装扮。',
     springAccept: '换上主题',
     installAndApply: '下载并应用',
@@ -26,7 +24,6 @@ export const seasonalThemeMessages = {
     christmasHint: '随时可以在 设置 → 主题 中更换。'
   },
   'zh-TW': {
-    springTitle: '新春快樂！',
     springBody: '選一款喜歡的主題，換上新春裝扮。',
     springAccept: '換上主題',
     installAndApply: '下載並套用',
@@ -39,7 +36,6 @@ export const seasonalThemeMessages = {
     christmasHint: '隨時可以在 設定 → 主題 中更換。'
   },
   'ja-JP': {
-    springTitle: '春節おめでとうございます！',
     springBody: 'お好きな春節のテーマを選んでください。',
     springAccept: 'テーマを変更',
     installAndApply: 'ダウンロードして適用',
@@ -52,7 +48,6 @@ export const seasonalThemeMessages = {
     christmasHint: 'テーマは「設定 → テーマ」でいつでも変更できます。'
   },
   'ko-KR': {
-    springTitle: '새해 복 많이 받으세요!',
     springBody: '마음에 드는 설날 테마를 선택하세요.',
     springAccept: '테마 변경',
     installAndApply: '다운로드 후 적용',
@@ -65,7 +60,6 @@ export const seasonalThemeMessages = {
     christmasHint: '테마는 설정 → 테마에서 언제든 바꿀 수 있습니다.'
   },
   'ru-RU': {
-    springTitle: 'С Новым годом по лунному календарю!',
     springBody: 'Выберите праздничную тему.',
     springAccept: 'Сменить тему',
     installAndApply: 'Скачать и применить',
@@ -78,7 +72,6 @@ export const seasonalThemeMessages = {
     christmasHint: 'Тему можно сменить в любой момент в разделе «Настройки → Тема».'
   },
   'fr-FR': {
-    springTitle: 'Bonne année lunaire !',
     springBody: 'Choisissez un thème pour le Nouvel An lunaire.',
     springAccept: 'Changer de thème',
     installAndApply: 'Télécharger et appliquer',
@@ -91,7 +84,6 @@ export const seasonalThemeMessages = {
     christmasHint: 'Vous pouvez changer de thème à tout moment dans Paramètres → Thème.'
   },
   'de-DE': {
-    springTitle: 'Frohes neues Mondjahr!',
     springBody: 'Wähle ein festliches Design zum Mondneujahr.',
     springAccept: 'Design wechseln',
     installAndApply: 'Herunterladen und anwenden',

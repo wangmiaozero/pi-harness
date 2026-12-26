@@ -874,9 +874,9 @@ export const ruRU: MessageTree = {
     mascotStarshipCockpit: 'Кабина звездолёта · Ледяной навигатор',
     mascotStarshipCockpitHint: 'Ледяной навигатор на мостике звездолёта',
     mascotSnowySpringFestival: 'Снежный Праздник весны',
-    mascotSnowySpringFestivalHint: 'Сочините весенние пожелания под снежными крышами в компании ягнёнка в красной накидке.',
-    mascotSpringOfTheGoat: 'Весна Козы',
-    mascotSpringOfTheGoatHint: 'Бумажная коза в красном шарфе среди золотых облаков, цветущих слив и фонариков.',
+    mascotSnowySpringFestivalHint: 'Сочините весенние пожелания под снежными крышами в компании символа года в красной накидке.',
+    mascotSpringOfTheGoat: 'Весна · {zodiac}',
+    mascotSpringOfTheGoatHint: 'Бумажный символ года в красном шарфе среди золотых облаков, цветущих слив и фонариков.',
     journal: {
       mode: 'Стиль',
       rotation: 'Смена',

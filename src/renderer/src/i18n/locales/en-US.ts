@@ -872,9 +872,9 @@ export const enUS = {
     mascotStarshipCockpit: 'Starship Cockpit · Frost Navigator',
     mascotStarshipCockpitHint: 'Frost navigator aboard a starship cockpit',
     mascotSnowySpringFestival: 'Snowy Spring Festival',
-    mascotSnowySpringFestivalHint: 'Write your own spring couplets beneath snowy eaves and glowing lanterns, with a lamb in a red cape.',
-    mascotSpringOfTheGoat: 'Spring of the Goat',
-    mascotSpringOfTheGoatHint: 'A paper goat in a red scarf stands among golden clouds, plum blossoms and lanterns.',
+    mascotSnowySpringFestivalHint: 'Write spring couplets under snowy eaves with this year’s zodiac animal in a red cape.',
+    mascotSpringOfTheGoat: 'Spring Festival · {zodiac}',
+    mascotSpringOfTheGoatHint: 'A paper zodiac animal in a red scarf stands among golden clouds, plum blossoms and lanterns.',
     journal: {
       mode: 'Preset',
       rotation: 'Rotation',

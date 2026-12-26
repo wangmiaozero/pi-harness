@@ -146,7 +146,7 @@
   width: min(32%, 23vh);
   aspect-ratio: 1;
   transform: translate(-50%, -50%);
-  background: url('../../assets/new-year-knocker.webp') center / contain no-repeat;
+  background: var(--knocker) center / contain no-repeat;
   filter: drop-shadow(0 0.4vh 0.2vh #290304ac) drop-shadow(0 1.3vh 1vh #40020bd6);
 }
 .left .knocker {
@@ -330,6 +330,26 @@
 }
 [data-startup-variant='springOfTheGoat'] .lantern {
   top: 11%;
+  container-type: inline-size;
+}
+[data-startup-variant='springOfTheGoat'] .lantern::after {
+  position: absolute;
+  left: 50%;
+  top: 38%;
+  translate: -50% -50%;
+  display: grid;
+  place-items: center;
+  width: 38%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  color: #fff4b3;
+  background: #da3612;
+  font: 700 30cqw/1 var(--brush);
+  text-shadow: 0 1px #8f260e;
+  content: attr(data-sign);
+}
+.right .lantern::after {
+  transform: scaleX(-1);
 }
 [data-startup-variant='springOfTheGoat'] .plum {
   aspect-ratio: 1.35;
@@ -364,6 +384,13 @@
   text-align: center;
   text-shadow: 0 2px 5px #460000;
   animation: appear 700ms 540ms ease-out both;
+}
+.year-blessing {
+  margin-bottom: 0.65vh;
+  font: 600 min(1.5vw, 2.35vh)/1.4 Georgia, 'Songti SC', STSong, serif;
+  color: #fff0c6;
+  letter-spacing: 0.06em;
+  text-wrap: balance;
 }
 .greeting p {
   margin: 0;

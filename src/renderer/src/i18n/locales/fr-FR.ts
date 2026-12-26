@@ -874,9 +874,9 @@ export const frFR: MessageTree = {
     mascotStarshipCockpit: 'Cockpit de vaisseau · Navigatrice de givre',
     mascotStarshipCockpitHint: 'Navigatrice de givre à bord d\'un cockpit de vaisseau',
     mascotSnowySpringFestival: 'Fête du printemps sous la neige',
-    mascotSnowySpringFestivalHint: 'Écrivez vos vœux sous les lanternes et la neige, en compagnie d’un agneau en cape rouge.',
-    mascotSpringOfTheGoat: 'Printemps de la Chèvre',
-    mascotSpringOfTheGoatHint: 'Une chèvre en origami porte une écharpe rouge parmi les nuages dorés, les fleurs de prunier et les lanternes.',
+    mascotSnowySpringFestivalHint: 'Écrivez vos vœux sous les lanternes et la neige avec l’animal de l’année en cape rouge.',
+    mascotSpringOfTheGoat: 'Printemps · {zodiac}',
+    mascotSpringOfTheGoatHint: 'L’animal de l’année en origami porte une écharpe rouge parmi les nuages dorés, les fleurs de prunier et les lanternes.',
     journal: {
       mode: 'Style',
       rotation: 'Rotation',

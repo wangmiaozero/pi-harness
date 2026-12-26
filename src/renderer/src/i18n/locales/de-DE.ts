@@ -875,9 +875,9 @@ export const deDE: MessageTree = {
     mascotStarshipCockpit: 'Raumschiff-Cockpit · Frost-Navigatorin',
     mascotStarshipCockpitHint: 'Frost-Navigatorin an Bord eines Raumschiff-Cockpits',
     mascotSnowySpringFestival: 'Frühlingsfest im Schnee',
-    mascotSnowySpringFestivalHint: 'Schreibe Neujahrsverse im Licht der Laternen, begleitet von einem Lamm im roten Umhang.',
-    mascotSpringOfTheGoat: 'Frühling der Ziege',
-    mascotSpringOfTheGoatHint: 'Eine Papierziege mit rotem Schal zwischen goldenen Wolken, Pflaumenblüten und Laternen.',
+    mascotSnowySpringFestivalHint: 'Schreibe Neujahrsverse im Licht der Laternen, begleitet vom Tier des Jahres im roten Umhang.',
+    mascotSpringOfTheGoat: 'Frühling · {zodiac}',
+    mascotSpringOfTheGoatHint: 'Das Tier des Jahres aus Papier mit rotem Schal zwischen goldenen Wolken, Pflaumenblüten und Laternen.',
     journal: {
       mode: 'Stil',
       rotation: 'Wechsel',

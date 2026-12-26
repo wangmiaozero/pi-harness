@@ -4,9 +4,34 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createI18n } from 'vue-i18n'
 import { BRIEF_FLOW } from '@renderer/cinematic-flow-startup/config'
 import { doorCouplets, festivalMessages } from '@renderer/i18n/festival'
+import { zodiacForYear } from '@renderer/utils/spring-festival'
 import NewYearStartup from './NewYearStartup.vue'
 
 describe('New Year greetings', () => {
+  it('covers the repeating zodiac cycle in every locale', () => {
+    const signs = [
+      'rat',
+      'ox',
+      'tiger',
+      'rabbit',
+      'dragon',
+      'snake',
+      'horse',
+      'goat',
+      'monkey',
+      'rooster',
+      'dog',
+      'pig'
+    ]
+    for (const start of [2008, 2020, 2032]) {
+      expect(signs.map((_, i) => zodiacForYear(start + i))).toEqual(signs)
+    }
+    for (const { zodiac } of Object.values(festivalMessages)) {
+      expect(Object.keys(zodiac).sort()).toEqual([...signs].sort())
+      expect(new Set(Object.values(zodiac)).size).toBe(12)
+    }
+  })
+
   it('pairs every greeting with two seven-character verses in both Chinese scripts', () => {
     for (const pair of doorCouplets) {
       for (const line of [pair.upper, pair.lower, ...pair.traditional]) {
@@ -47,6 +72,20 @@ describe('New Year doors', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
     vi.useRealTimers()
+  })
+
+  it.each([
+    [2026, '马'],
+    [2027, '羊'],
+    [2028, '猴'],
+    [2039, '羊']
+  ] as const)('wishes the user a happy %i from January 1', (year, sign) => {
+    vi.setSystemTime(new Date(year, 0, 1))
+    const gate = render(true)
+    expect(gate.get('.year-blessing').text()).toBe(`${year} 年 · 祝你${sign}年大吉`)
+    expect(gate.get('.lantern').attributes('data-sign')).toBe(sign)
+    expect(gate.attributes('style')).toContain(`/${zodiacForYear(year)}.webp`)
+    gate.unmount()
   })
 
   it('keeps the greeting visible until the workspace is ready and finishes on animation end', async () => {

@@ -1,17 +1,21 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { themePackForStyle } from '@shared/market/style-packs'
 import { applyTheme } from './theme'
 import {
+  activeThemeScene,
   applyVisualSkin,
   getActiveVisualSkin,
   installedThemeImage,
   isStarshipCockpitActive,
   selectedThemePackMissing,
+  scenePreferences,
   setInstalledThemeAssets,
+  springPreview,
   themeCardPreview
 } from './visual-skin'
 import { setCustomSkinCatalog, VISUAL_SKINS } from './skin-catalog'
+import { syncSpringYear } from './spring-festival'
 
 const activeSettings = {
   mascotStyle: 'starshipCockpit' as const,
@@ -27,6 +31,74 @@ afterEach(() => {
   document.documentElement.removeAttribute('style')
   setCustomSkinCatalog([])
   setInstalledThemeAssets(null)
+})
+
+describe('spring scenes', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+    syncSpringYear()
+  })
+
+  it.each([
+    ['springOfTheGoat', 'goat'],
+    ['snowySpringFestival', 'sheep']
+  ] as const)('rotates %s without changing the saved scene preferences', (style, original) => {
+    vi.useFakeTimers()
+    const packId = themePackForStyle(style)!
+    const settings = { mascotStyle: style, mascotUnlocked: true }
+    const saved = { selected: original, size: 85, intensity: 70, visible: false, texture: false }
+    const ids = [
+      original,
+      'monkey',
+      'rooster',
+      'dog',
+      'pig',
+      'rat',
+      'ox',
+      'tiger',
+      'rabbit',
+      'dragon',
+      'snake',
+      'horse'
+    ]
+    const items = ids.map((id) => ({
+      id,
+      name: { 'en-US': id },
+      image: `assets/${id}.webp`,
+      thumbnail: `assets/${id}-thumb.webp`,
+      scale: 1,
+      anchorX: 0.5,
+      anchorY: 0.95
+    }))
+    setInstalledThemeAssets([
+      {
+        packId,
+        styles: [style],
+        variants: [
+          {
+            id: style,
+            skinId: packId,
+            name: style,
+            appearance: 'light',
+            portrait: false,
+            accent: '#c93424',
+            frameWidth: 832,
+            frameHeight: 832,
+            scene: { defaultId: original, label: { 'en-US': 'Zodiac' }, layers: {}, items }
+          }
+        ]
+      }
+    ])
+    for (const [index, id] of [...ids, original].entries()) {
+      vi.setSystemTime(new Date(2027 + index, 0, 1))
+      syncSpringYear()
+      const { scene } = activeThemeScene(settings)!
+      expect(scene.items).toHaveLength(1)
+      expect(scene.label['en-US']).toBe(id)
+      expect(scenePreferences(scene, saved)).toMatchObject({ ...saved, selected: id })
+      expect(springPreview(style)).toBe(`pi-market://theme/${packId}/assets/${id}.webp`)
+    }
+  })
 })
 
 describe('visual skin transitions', () => {

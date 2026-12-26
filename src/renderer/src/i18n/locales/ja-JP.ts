@@ -866,9 +866,9 @@ export const jaJP: MessageTree = {
     mascotStarshipCockpit: 'スターシップコックピット · フロストナビゲーター',
     mascotStarshipCockpitHint: '宇宙船コックピットに立つフロストナビゲーター',
     mascotSnowySpringFestival: '雪の春節',
-    mascotSnowySpringFestivalHint: '雪の軒先に灯る提灯。赤いマントの子羊と一緒に、春聯を書いてみましょう。',
-    mascotSpringOfTheGoat: '未年の春',
-    mascotSpringOfTheGoatHint: '金色の雲と紅梅、灯籠に囲まれた赤いマフラーの折り紙のヤギ。',
+    mascotSnowySpringFestivalHint: '雪の軒先に灯る提灯。赤いマントを着た今年の干支と一緒に、春聯を書いてみましょう。',
+    mascotSpringOfTheGoat: '{zodiac}の春',
+    mascotSpringOfTheGoatHint: '金色の雲と紅梅、灯籠に囲まれた赤いマフラーの折り紙の干支飾り。',
     journal: {
       mode: 'プリセット',
       rotation: '詩の切替',

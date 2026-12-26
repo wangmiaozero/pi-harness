@@ -845,9 +845,9 @@ export const zhCN: MessageTree = {
     mascotStarshipCockpit: '星际驾驶舱 · 霜蓝导航员',
     mascotStarshipCockpitHint: '霜蓝导航员与星际驾驶舱',
     mascotSnowySpringFestival: '瑞雪迎春',
-    mascotSnowySpringFestivalHint: '灯火映雪，红梅迎春。写一副春联，让披着红斗篷的小羊陪你写代码。',
-    mascotSpringOfTheGoat: '羊年新春',
-    mascotSpringOfTheGoatHint: '红梅映着宫灯，披红围巾的折纸羊立于祥云和远山之间。',
+    mascotSnowySpringFestivalHint: '灯火映雪，红梅迎春。写一副春联，让披红斗篷的生肖伙伴陪你写代码。',
+    mascotSpringOfTheGoat: '{zodiac}新春',
+    mascotSpringOfTheGoatHint: '红梅映着宫灯，围红围巾的折纸生肖立于祥云和远山之间。',
     journal: {
       mode: '视觉预设',
       rotation: '诗词切换',

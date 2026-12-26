@@ -5,6 +5,7 @@ import { reactive } from 'vue'
 import { i18n } from '@renderer/i18n'
 import type { SeasonalThemeOffer } from '@shared/market/types'
 import { startupAnimationVisible } from '@renderer/startup'
+import { springAnimal } from '@renderer/utils/spring-festival'
 import SeasonalOffer from './SeasonalThemeOffer.vue'
 
 const api = vi.hoisted(() => ({
@@ -53,7 +54,7 @@ beforeEach(() => {
   api.install.mockImplementation(async (name) => {
     api.installed.add(name.replace('@piharness/theme-', ''))
   })
-  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+  vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
 })
 afterEach(() => {
   wrappers.splice(0).forEach((wrapper) => wrapper.unmount())
@@ -64,6 +65,19 @@ afterEach(() => {
 })
 
 describe('seasonal theme offer', () => {
+  it('updates the zodiac on a running or resumed window outside the offer period', async () => {
+    api.offer.mockResolvedValue(null)
+    vi.setSystemTime(new Date(2027, 11, 31, 23, 59))
+    await mountOffer()
+    expect(springAnimal.value).toBe('goat')
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(springAnimal.value).toBe('monkey')
+    vi.setSystemTime(new Date(2029, 0, 1))
+    window.dispatchEvent(new Event('focus'))
+    expect(springAnimal.value).toBe('rooster')
+    expect(store.patch).not.toHaveBeenCalled()
+  })
+
   it('switches to Christmas only on confirmation and never reopens on the same launch', async () => {
     api.offer.mockResolvedValue('christmas')
     await mountOffer()

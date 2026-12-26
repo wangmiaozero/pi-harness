@@ -14,9 +14,11 @@ import ThemeSceneSettings from './ThemeSceneSettings.vue'
 import PropertyRow from '@renderer/components/ui/PropertyRow.vue'
 import { useSettingsStore } from '@renderer/stores/settings'
 import { MASCOT_IMAGES } from '@renderer/utils/mascot-images'
+import { useSpringFestival } from '@renderer/utils/spring-festival'
 import {
   activeThemeScene,
   installRevision,
+  springPreview,
   themeAssetsReady,
   themeCardPreview,
   themePackInstalled
@@ -26,6 +28,7 @@ import { SETTINGS_DRAFT_KEY } from '@renderer/components/settings/draft-key'
 const draft = inject(SETTINGS_DRAFT_KEY)!
 
 const { t } = useI18n()
+const { paperThemeName } = useSpringFestival()
 const store = useSettingsStore()
 
 const unlocking = ref(false)
@@ -43,12 +46,16 @@ watch(installRevision, () => {
 const mascotOptions = computed(() => {
   void installRevision.value
   return MASCOT_STYLES.map((style) => {
-    const image = MASCOT_IMAGES[style]
+    const animal = springPreview(style)
+    const image = animal ?? MASCOT_IMAGES[style]
     return {
       value: style,
+      zodiacPreview: animal ? style : undefined,
       image,
       preview: themeCardPreview(style, image, Boolean(failedPreviews.value[style])),
-      label: t(`settings.mascot${style[0].toUpperCase()}${style.slice(1)}`),
+      label: style === 'springOfTheGoat'
+        ? paperThemeName.value
+        : t(`settings.mascot${style[0].toUpperCase()}${style.slice(1)}`),
       description: t(`settings.mascot${style[0].toUpperCase()}${style.slice(1)}Hint`)
     }
   })
@@ -324,6 +331,7 @@ async function unlockMascot(): Promise<void> {
                 v-if="card.current.preview === 'image' || card.current.preview === 'scene'"
                 :key="`${card.current.value}:${installRevision}`"
                 :src="card.current.image || undefined"
+                :data-zodiac-preview="card.current.zodiacPreview"
                 alt=""
                 loading="lazy"
                 class="mascot-option-image"

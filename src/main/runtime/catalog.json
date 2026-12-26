@@ -1,45 +1,45 @@
 {
   "schemaVersion": 1,
   "pi": {
-    "version": "1.10.0",
+    "version": "1.12.0",
     "license": "MIT",
-    "baseUrl": "https://github.com/earendil-works/pi/releases/download/v1.10.0/",
+    "baseUrl": "https://github.com/earendil-works/pi/releases/download/v1.12.0/",
     "checksumsFile": "SHA256SUMS",
-    "checksumsSha256": "de756ac07637846601ae6e630b0723018938619d69c71ceb1de19a82378779e5",
+    "checksumsSha256": "4537756dbf96d44b870864c48ec8a1ee308ceaa2f5b7610b4e5d0688b2952921",
     "assets": {
       "darwin-arm64": {
         "file": "pi-darwin-arm64.tar.gz",
-        "sha256": "f62b267c3f5a47b5cf2c560f883b599f530be1729e5a33b4df4769e9b32b1f8f",
-        "treeSha256": "79b38bd5fd50f0b21436c58924b40c2a728208bf1b17932a1e7c9fa1b62319e1",
+        "sha256": "fbf4a8baf545d3f020c75f69bc4a4222ccad5c30a526c17d54716d7c7069f208",
+        "treeSha256": "0c1494d08165cddd55762abc9321c673aace8c59bdb49761658e923e89905490",
         "signedFileContentSha256": {
           "native/darwin/prebuilds/darwin-arm64/darwin-platform.node": "f6704c32e9c601f4c8dadc950acb7bceb76ff4a1d01b6d2ff68820fabc45c3f7",
-          "pi": "a330b4fdc4135994ad04a33c5c6045f6a20e3cf5c0273c300c4c8cbc854f6723"
+          "pi": "8b71a2c80d8dabe26c6620096be0f8966614f697076c33e3dfba189a02bfdfa9"
         }
       },
       "linux-arm64": {
         "file": "pi-linux-arm64.tar.gz",
-        "sha256": "8a481b3a167f8442813e2263b1f6025a99480ac39b1d02f841b4627a8b2aaaba",
-        "treeSha256": "e1b1cb21be0e2445c598dfe281e7d22efc7a2639248435d4271952527f1e2eac"
+        "sha256": "5c3c02ebf6df79153b7dba9642b57f42868e00bc6439f43c258b80bb6ac270b7",
+        "treeSha256": "3c7f9de5fbb6474ccdae10f6adc8e32127fe97ea56ca5870367bdca71f6f9e3f"
       },
       "linux-x64": {
         "file": "pi-linux-x64.tar.gz",
-        "sha256": "9d3ab63c88f9974b74526b206592f50b2ef6e5858a5016d174a0234b28a6bd82",
-        "treeSha256": "d00685012eb6b67966df482d5ca77f55412428506bc9959f2df4fc1291009701"
+        "sha256": "993e539ef8b49a0b90e6ea2bf343521af1f340917e4bbeef66c30b71711a0966",
+        "treeSha256": "35aa294a3c52b146144cdc0373178fb85d42754a797577ce3674beaafc19f228"
       },
       "win32-arm64": {
         "file": "pi-windows-arm64.zip",
-        "sha256": "28cd1c08118f53f643067af6f10b035cfa23138613da4356f67543400ed6f527",
-        "treeSha256": "8f796362730d4a429cc0608229f8a7e94c00f1f93683e9240e1046d4109f48a0"
+        "sha256": "db7358c9f332f7e722cc9fc5a28c399e9943cecac97562cb0a96e956890a29c1",
+        "treeSha256": "fc3c3e9048213d69a0c4af836afe77282848a2c2b637160d1747cadc65978009"
       },
       "win32-x64": {
         "file": "pi-windows-x64.zip",
-        "sha256": "ebfb395df6253aebf410f1efb27c8bc763d126b525f6a6b0adef6b952e5761cb",
-        "treeSha256": "22b425f3dac1597bd21228c999dbba96605a92eea8fa241a68ebd317f0ec8639"
+        "sha256": "e5a6085dabaeb534bf3893efab2976c56513dc14b61434e8e70c62af624950ee",
+        "treeSha256": "4c5cfeab5807ee4d1417114f32a9dd1723a3f999ffc175bbfb749dd74e93b658"
       }
     },
     "notices": {
       "LICENSE": {
-        "url": "https://raw.githubusercontent.com/earendil-works/pi/v1.10.0/LICENSE",
+        "url": "https://raw.githubusercontent.com/earendil-works/pi/v1.12.0/LICENSE",
         "sha256": "4780a6e9d4b2213784027092b8f305d49059728495fab1ddb93f3c6fb8b283c7"
       }
     }

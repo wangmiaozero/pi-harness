@@ -845,9 +845,9 @@ export const zhTW: MessageTree = {
     mascotStarshipCockpit: '星際駕駛艙 · 霜藍導航員',
     mascotStarshipCockpitHint: '霜藍導航員與星際駕駛艙',
     mascotSnowySpringFestival: '瑞雪迎春',
-    mascotSnowySpringFestivalHint: '燈火映雪，紅梅迎春。寫一副春聯，讓披著紅斗篷的小羊陪你寫程式。',
-    mascotSpringOfTheGoat: '羊年新春',
-    mascotSpringOfTheGoatHint: '紅梅映著宮燈，披紅圍巾的摺紙羊立於祥雲和遠山之間。',
+    mascotSnowySpringFestivalHint: '燈火映雪，紅梅迎春。寫一副春聯，讓披紅斗篷的生肖夥伴陪你寫程式。',
+    mascotSpringOfTheGoat: '{zodiac}新春',
+    mascotSpringOfTheGoatHint: '紅梅映著宮燈，圍紅圍巾的摺紙生肖立於祥雲和遠山之間。',
     journal: {
       mode: '視覺預設',
       rotation: '詩詞切換',
