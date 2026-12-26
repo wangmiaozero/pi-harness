@@ -3,6 +3,8 @@ import { mkdir, mkdtemp, readdir, rm, stat, utimes, writeFile } from 'node:fs/pr
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { expect, it, vi } from 'vitest'
+// Preload Pi SDK at module import so cold evaluation does not exhaust the 5s test timeout.
+import * as sdk from '@earendil-works/pi-coding-agent'
 import * as titles from '@shared/workspace/session-title'
 import { listSessionMetadata } from './session-metadata'
 
@@ -11,7 +13,6 @@ it('matches Pi metadata through the last entry while bounding title input and sk
   const summarize = vi.spyOn(titles, 'summarizeSessionTitle')
   try {
     vi.stubEnv('PI_CODING_AGENT_DIR', root)
-    const sdk = await import('@earendil-works/pi-coding-agent')
     const dir = path.join(root, 'sessions', 'project')
     await mkdir(dir, { recursive: true })
     const timestamp = '2026-10-13T00:00:00Z'
@@ -83,7 +84,6 @@ it('keeps Pi discovery order on tied timestamps and reads legacy times and heade
   const root = await mkdtemp(path.join(tmpdir(), 'pi-session-order-'))
   try {
     vi.stubEnv('PI_CODING_AGENT_DIR', root)
-    const sdk = await import('@earendil-works/pi-coding-agent')
     expect(sdk.getAgentDir()).toBe(root)
     const sessions = path.join(root, 'sessions')
     for (const folder of ['a', 'b']) await mkdir(path.join(sessions, folder), { recursive: true })
@@ -139,7 +139,6 @@ it('isolates bad parent references and matches Pi for malformed messages beyond 
   const root = await mkdtemp(path.join(tmpdir(), 'pi-session-edge-'))
   try {
     vi.stubEnv('PI_CODING_AGENT_DIR', root)
-    const sdk = await import('@earendil-works/pi-coding-agent')
     const dir = path.join(root, 'sessions', 'project')
     await mkdir(dir, { recursive: true })
     const header = { type: 'session', id: 'valid', timestamp: '2026-10-13T00:00:00Z' }
@@ -169,7 +168,6 @@ it('isolates bad parent references and matches Pi for malformed messages beyond 
 it('preserves complete first user text and keeps expanded skill instructions out of titles', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'pi-session-skill-'))
   try {
-    const sdk = await import('@earendil-works/pi-coding-agent')
     const dir = path.join(root, 'sessions', 'project')
     await mkdir(dir, { recursive: true })
     const text =

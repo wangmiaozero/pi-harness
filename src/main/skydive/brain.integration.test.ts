@@ -1,4 +1,6 @@
 import { it, expect } from 'vitest'
+// Preload Pi SDK at module import so cold evaluation does not exhaust the 5s test timeout.
+import '@earendil-works/pi-coding-agent'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { mkdtemp, rm, writeFile, readdir } from 'node:fs/promises'
