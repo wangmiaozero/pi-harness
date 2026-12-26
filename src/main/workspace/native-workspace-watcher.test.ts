@@ -5,11 +5,57 @@ import type { Stats } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
-const fixture = vi.hoisted(() => ({
-  watch: vi.fn(),
-  close: vi.fn(),
-  metadata: vi.fn<(file: string) => Promise<Stats> | undefined>()
-}))
+const fixture = vi.hoisted(() => {
+  let inFlight = 0
+  let fsOperations = 0
+  let idleWaiters: Array<() => void> = []
+  const notifyIdle = () => {
+    if (inFlight !== 0) return
+    const waiters = idleWaiters
+    idleWaiters = []
+    for (const resolve of waiters) resolve()
+  }
+  const trackFs = async <T>(operation: () => Promise<T>): Promise<T> => {
+    inFlight++
+    fsOperations++
+    try {
+      return await operation()
+    } finally {
+      inFlight--
+      notifyIdle()
+    }
+  }
+  const trackAsyncIterable = async function* <T>(iterable: AsyncIterable<T>): AsyncGenerator<T> {
+    inFlight++
+    fsOperations++
+    try {
+      for await (const item of iterable) yield item
+    } finally {
+      inFlight--
+      notifyIdle()
+    }
+  }
+  // Wait until all in-flight lstat/opendir checks and their chained microtask
+  // continuations (including directory scans and notify callbacks) settle.
+  const waitForFsIdle = async (): Promise<void> => {
+    for (;;) {
+      while (inFlight > 0) {
+        await new Promise<void>((resolve) => idleWaiters.push(resolve))
+      }
+      const before = fsOperations
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+      if (inFlight === 0 && fsOperations === before) return
+    }
+  }
+  return {
+    watch: vi.fn(),
+    close: vi.fn(),
+    metadata: vi.fn<(file: string) => Promise<Stats> | undefined>(),
+    trackFs,
+    trackAsyncIterable,
+    waitForFsIdle
+  }
+})
 vi.mock('node:fs', async (original) => ({
   ...(await original<typeof import('node:fs')>()),
   watch: fixture.watch
@@ -20,13 +66,20 @@ vi.mock('node:fs/promises', async (original) => {
     ...actual,
     // Filesystem timestamps can lag the process clock. Keep real file identity
     // and mutations, while deterministically reproducing the clock boundary.
-    lstat: async (file: string) => {
-      const simulated = fixture.metadata(file)
-      if (simulated) return simulated
-      const stat = await actual.lstat(file)
-      stat.ctimeMs -= 60_000
-      stat.mtimeMs -= 60_000
-      return stat
+    lstat: (file: string) =>
+      fixture.trackFs(async () => {
+        const simulated = fixture.metadata(file)
+        if (simulated) return simulated
+        const stat = await actual.lstat(file)
+        stat.ctimeMs -= 60_000
+        stat.mtimeMs -= 60_000
+        return stat
+      }),
+    opendir: async (directory: string) => {
+      const handle = await fixture.trackFs(() => actual.opendir(directory))
+      const iterate = handle[Symbol.asyncIterator].bind(handle)
+      handle[Symbol.asyncIterator] = () => fixture.trackAsyncIterable(iterate())
+      return handle
     }
   }
 })
@@ -37,6 +90,7 @@ let directory: string | undefined
 let watcher: ReturnType<typeof watchNativeWorkspace> | undefined
 afterEach(async () => {
   await watcher?.close()
+  await fixture.waitForFsIdle()
   vi.useRealTimers()
   if (directory) await fs.rm(directory, { recursive: true, force: true })
   watcher = undefined
@@ -71,7 +125,7 @@ it('suppresses unchanged startup replays without losing a subsequent edit or rem
   const { file, changed, emit } = await start()
   emit('main.ts')
   await vi.advanceTimersByTimeAsync(250)
-  await vi.waitFor(() => expect(fixture.watch).toHaveBeenCalledOnce())
+  await fixture.waitForFsIdle()
   expect(changed).not.toHaveBeenCalled()
   await fs.writeFile(file, 'live edit after replay\n')
   emit('main.ts')
@@ -98,6 +152,7 @@ it('delivers a child edit when macOS reports only the parent directory', async (
   vi.useFakeTimers()
   emit('src')
   await vi.advanceTimersByTimeAsync(250)
+  await fixture.waitForFsIdle()
   expect(changed).not.toHaveBeenCalled()
   await fs.writeFile(file, 'after\n')
   emit('src')
@@ -117,6 +172,7 @@ it('drops events from outside the workspace', async () => {
   const { changed, emit } = await start()
   emit(path.join(path.parse(directory!).root, 'outside.ts'))
   await vi.advanceTimersByTimeAsync(250)
+  await fixture.waitForFsIdle()
   expect(changed).not.toHaveBeenCalled()
 })
 
@@ -126,6 +182,7 @@ it('cancels queued notifications when the native subscription closes', async () 
   emit('main.ts')
   await watcher!.close()
   await vi.advanceTimersByTimeAsync(500)
+  await fixture.waitForFsIdle()
   expect(changed).not.toHaveBeenCalled()
   expect(fixture.close).toHaveBeenCalledOnce()
 })
