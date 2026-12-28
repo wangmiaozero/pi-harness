@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   Archive,
@@ -69,7 +69,9 @@ const overview = ref<GitRepositoryOverview | null>(null)
 const branchFilter = ref('')
 const selectedFolderId = ref<string | null>(null)
 const loading = ref(false)
-const actionBusy = ref(false)
+const busyRepositories = ref<Set<string>>(new Set())
+const overviewOwnerRoot = ref<string | null>(null)
+const overviewRepoRoot = ref<string | null>(null)
 const localOpen = ref(true)
 const remoteOpen = ref(true)
 const pullRequestsOpen = ref(true)
@@ -82,12 +84,26 @@ const promptOpen = ref(false)
 const promptMode = ref<'create' | 'rename' | 'create-tag'>('create')
 const promptValue = ref('')
 const promptTarget = ref<GitBranchInfo | null>(null)
-const branchContextMenu = ref<{ branch: GitBranchInfo; x: number; y: number } | null>(null)
-const tagContextMenu = ref<{ tag: GitTagInfo; x: number; y: number } | null>(null)
-const stashContextMenu = ref<{ stash: GitStashInfo; x: number; y: number } | null>(null)
+const promptOwnerRoot = ref<string | null>(null)
+const promptRepoRoot = ref<string | null>(null)
+interface RepositoryTarget {
+  ownerRoot: string
+  repoRoot: string
+}
+const branchContextMenu = ref<
+  ({ branch: GitBranchInfo; x: number; y: number } & RepositoryTarget) | null
+>(null)
+const tagContextMenu = ref<
+  ({ tag: GitTagInfo; x: number; y: number } & RepositoryTarget) | null
+>(null)
+const stashContextMenu = ref<
+  ({ stash: GitStashInfo; x: number; y: number } & RepositoryTarget) | null
+>(null)
 let refreshVersion = 0
+let unmounted = false
 
 const repository = computed(() => workspace.gitStatus?.repositoryRoot ?? null)
+const activeRepository = computed(() => activeRepositoryRoot())
 const query = computed(() => branchFilter.value.trim().toLocaleLowerCase())
 const localBranches = computed(() => filterBranches('local'))
 const remoteBranches = computed(() => filterBranches('remote'))
@@ -229,6 +245,92 @@ function selectedRoot(): string | null {
   )
 }
 
+function activeRepositoryRoot(): string | null {
+  const status = workspace.gitStatus
+  if (!status?.repositoryRoot) return null
+  if (selectedFolderId.value && status.folderId && status.folderId !== selectedFolderId.value) {
+    return null
+  }
+  return status.repositoryRoot
+}
+
+function captureActionTarget(): RepositoryTarget | null {
+  if (unmounted) return null
+  const ownerRoot = selectedRoot()
+  const repoRoot = activeRepositoryRoot()
+  if (
+    !ownerRoot ||
+    !repoRoot ||
+    overviewOwnerRoot.value !== ownerRoot ||
+    overviewRepoRoot.value !== repoRoot
+  ) {
+    return null
+  }
+  return { ownerRoot, repoRoot }
+}
+
+function matchesActionTarget(target: RepositoryTarget): boolean {
+  if (unmounted) return false
+  return (
+    selectedRoot() === target.ownerRoot &&
+    activeRepositoryRoot() === target.repoRoot &&
+    overviewOwnerRoot.value === target.ownerRoot &&
+    overviewRepoRoot.value === target.repoRoot
+  )
+}
+
+function isRepositoryBusy(repoRoot: string | null): boolean {
+  return Boolean(repoRoot && busyRepositories.value.has(repoRoot))
+}
+
+function setRepositoryBusy(repoRoot: string, busy: boolean): void {
+  const next = new Set(busyRepositories.value)
+  if (busy) next.add(repoRoot)
+  else next.delete(repoRoot)
+  busyRepositories.value = next
+}
+
+const actionBusy = computed(() => {
+  const target = captureActionTarget()
+  return !target || isRepositoryBusy(target.repoRoot)
+})
+
+function closePrompt() {
+  promptOpen.value = false
+  promptTarget.value = null
+  promptOwnerRoot.value = null
+  promptRepoRoot.value = null
+}
+
+function closeOverlays() {
+  branchContextMenu.value = null
+  tagContextMenu.value = null
+  stashContextMenu.value = null
+  closePrompt()
+  activityOpen.value = false
+}
+
+function hasRepositoryChanged(
+  nextOwnerRoot: string | null,
+  nextRepoRoot: string | null
+): boolean {
+  const ownerChanged = nextOwnerRoot !== overviewOwnerRoot.value
+  const repoChanged =
+    overviewRepoRoot.value !== null &&
+    nextRepoRoot !== null &&
+    nextRepoRoot !== overviewRepoRoot.value
+  return ownerChanged || repoChanged
+}
+
+function clearRepositoryView(nextLoading = false) {
+  overview.value = null
+  worktrees.value = []
+  overviewOwnerRoot.value = null
+  overviewRepoRoot.value = null
+  closeOverlays()
+  loading.value = nextLoading
+}
+
 function filterBranches(type: GitBranchInfo['type']): GitBranchInfo[] {
   return (overview.value?.branches ?? []).filter(
     (branch) =>
@@ -246,87 +348,140 @@ async function openExternal(url: string): Promise<void> {
 }
 
 async function refresh() {
+  if (unmounted) return
   const version = ++refreshVersion
   const cwd = selectedRoot()
   if (!cwd) {
-    worktrees.value = []
-    overview.value = null
+    clearRepositoryView(false)
     return
   }
-  loading.value = true
+  const currentRepoRoot = activeRepositoryRoot()
+  if (hasRepositoryChanged(cwd, currentRepoRoot)) {
+    clearRepositoryView(true)
+  } else {
+    loading.value = true
+  }
   try {
     const [nextWorktrees, nextOverview] = await Promise.all([
       callApi(() => getApi().worktrees.list(cwd)),
       callApi(() => getApi().git.overview(cwd))
     ])
-    if (version !== refreshVersion || selectedRoot() !== cwd) return
+    if (unmounted || version !== refreshVersion || selectedRoot() !== cwd) return
+    const resolvedRepoRoot = activeRepositoryRoot()
+    if (
+      overviewRepoRoot.value !== null &&
+      resolvedRepoRoot !== null &&
+      resolvedRepoRoot !== overviewRepoRoot.value
+    ) {
+      return
+    }
     worktrees.value = nextWorktrees
     overview.value = nextOverview
+    overviewOwnerRoot.value = cwd
+    overviewRepoRoot.value = resolvedRepoRoot
   } catch (error) {
-    if (version !== refreshVersion || selectedRoot() !== cwd) return
-    overview.value = null
+    if (unmounted || version !== refreshVersion || selectedRoot() !== cwd) return
+    clearRepositoryView(false)
     toast.error(getErrorMessage(error))
   } finally {
-    if (version === refreshVersion) loading.value = false
+    if (!unmounted && version === refreshVersion) loading.value = false
   }
 }
 
-async function runAction(input: Omit<GitActionRequest, 'cwd'>, label: string) {
-  const cwd = repository.value
-  if (!cwd || actionBusy.value) return
-  actionBusy.value = true
+async function runAction(
+  input: Omit<GitActionRequest, 'cwd'>,
+  label: string,
+  target: RepositoryTarget
+) {
+  if (!matchesActionTarget(target) || isRepositoryBusy(target.repoRoot)) return
+  setRepositoryBusy(target.repoRoot, true)
   try {
-    await callApi(() => getApi().git.action({ cwd, ...input }))
+    await callApi(() => getApi().git.action({ cwd: target.repoRoot, ...input }))
+    if (!matchesActionTarget(target)) return
     await workspace.refreshContent()
+    if (!matchesActionTarget(target)) return
     await refresh()
+    if (!matchesActionTarget(target)) return
     toast.success(t('workspace.gitActionDone', { action: label }))
   } catch (error) {
+    if (!matchesActionTarget(target)) return
     toast.error(getErrorMessage(error))
   } finally {
-    actionBusy.value = false
+    setRepositoryBusy(target.repoRoot, false)
   }
 }
 
-function openCreateBranch(branch: GitBranchInfo | null = null) {
+function openCreateBranch(
+  branch: GitBranchInfo | null = null,
+  target: RepositoryTarget | null = captureActionTarget()
+) {
+  if (!target || !matchesActionTarget(target)) return
   promptMode.value = 'create'
   promptTarget.value = branch
+  promptOwnerRoot.value = target.ownerRoot
+  promptRepoRoot.value = target.repoRoot
   promptValue.value = ''
   promptOpen.value = true
 }
 
 function openCreateTag() {
+  const target = captureActionTarget()
+  if (!target) return
   promptMode.value = 'create-tag'
   promptTarget.value = null
+  promptOwnerRoot.value = target.ownerRoot
+  promptRepoRoot.value = target.repoRoot
   promptValue.value = ''
   promptOpen.value = true
 }
 
-function openRenameBranch(branch: GitBranchInfo) {
+function openRenameBranch(
+  branch: GitBranchInfo,
+  target: RepositoryTarget | null = captureActionTarget()
+) {
+  if (!target || !matchesActionTarget(target)) return
   promptMode.value = 'rename'
   promptTarget.value = branch
+  promptOwnerRoot.value = target.ownerRoot
+  promptRepoRoot.value = target.repoRoot
   promptValue.value = branch.name
   promptOpen.value = true
 }
 
 async function submitPrompt() {
   const value = promptValue.value.trim()
-  if (!value) return
-  const target = promptTarget.value
-  promptOpen.value = false
-  if (promptMode.value === 'create-tag') {
-    await runAction({ action: 'create-tag', name: value }, t('workspace.gitCreateTag'))
+  if (!value || !promptOwnerRoot.value || !promptRepoRoot.value) return
+  const target: RepositoryTarget = {
+    ownerRoot: promptOwnerRoot.value,
+    repoRoot: promptRepoRoot.value
+  }
+  if (!matchesActionTarget(target)) {
+    closePrompt()
     return
   }
-  if (promptMode.value === 'rename' && target) {
+  const branchTarget = promptTarget.value
+  const mode = promptMode.value
+  closePrompt()
+  if (mode === 'create-tag') {
+    await runAction({ action: 'create-tag', name: value }, t('workspace.gitCreateTag'), target)
+    return
+  }
+  if (mode === 'rename' && branchTarget) {
     await runAction(
-      { action: 'rename-branch', target: target.name, name: value },
-      t('workspace.gitRenameBranch')
+      { action: 'rename-branch', target: branchTarget.name, name: value },
+      t('workspace.gitRenameBranch'),
+      target
     )
     return
   }
   await runAction(
-    { action: 'create-branch', name: value, ...(target ? { target: target.name } : {}) },
-    t('workspace.gitCreateBranch')
+    {
+      action: 'create-branch',
+      name: value,
+      ...(branchTarget ? { target: branchTarget.name } : {})
+    },
+    t('workspace.gitCreateBranch'),
+    target
   )
 }
 
@@ -340,11 +495,13 @@ function locateHead() {
 }
 
 async function runHeadAction() {
-  await runAction({ action: 'stash' }, t('workspace.gitStash'))
+  const target = captureActionTarget()
+  if (!target) return
+  await runAction({ action: 'stash' }, t('workspace.gitStash'), target)
 }
 
 const filteredWorktrees = computed(() => {
-  const repositoryRoot = workspace.gitStatus?.repositoryRoot ?? null
+  const repositoryRoot = activeRepositoryRoot()
   return worktrees.value.filter(
     (worktree) =>
       !(worktree.isMain && (!repositoryRoot || worktree.path === repositoryRoot)) &&
@@ -362,27 +519,34 @@ const hasMatches = computed(
     filteredWorktrees.value.length > 0
 )
 
-async function checkout(branch: GitBranchInfo) {
-  if (branch.current) return
+async function checkout(
+  branch: GitBranchInfo,
+  target: RepositoryTarget | null = captureActionTarget()
+) {
+  if (branch.current || !target) return
   await runAction(
     {
       action: branch.type === 'local' ? 'checkout-branch' : 'checkout-remote',
       target: branch.name
     },
-    branch.name
+    branch.name,
+    target
   )
 }
 
 async function branchMenu(branch: GitBranchInfo, event?: MouseEvent) {
   event?.preventDefault()
   event?.stopPropagation()
+  const target = captureActionTarget()
+  if (!target) return
   if (mingDynastyActive.value) {
-    const target = event?.currentTarget as HTMLElement | null
-    const rect = target?.getBoundingClientRect()
+    const element = event?.currentTarget as HTMLElement | null
+    const rect = element?.getBoundingClientRect()
     branchContextMenu.value = {
       branch,
       x: event?.clientX || rect?.left || 8,
-      y: event?.clientY || rect?.bottom || 8
+      y: event?.clientY || rect?.bottom || 8,
+      ...target
     }
     return
   }
@@ -396,20 +560,22 @@ async function branchMenu(branch: GitBranchInfo, event?: MouseEvent) {
       upstreamChoices: upstreamChoices.value
     })
   )
-  if (selection) await runBranchMenuSelection(branch, selection)
+  if (selection) await runBranchMenuSelection(branch, selection, target)
 }
 
 async function runBranchMenuSelection(
   branch: GitBranchInfo,
-  selection: GitContextMenuSelection<GitBranchContextAction>
+  selection: GitContextMenuSelection<GitBranchContextAction>,
+  target: RepositoryTarget
 ) {
-  if (selection.action === 'checkout') return checkout(branch)
+  if (!matchesActionTarget(target)) return
+  if (selection.action === 'checkout') return checkout(branch, target)
   if (selection.action === 'copy-name') {
     await navigator.clipboard.writeText(branch.name)
     return
   }
-  if (selection.action === 'create-branch') return openCreateBranch(branch)
-  if (selection.action === 'rename') return openRenameBranch(branch)
+  if (selection.action === 'create-branch') return openCreateBranch(branch, target)
+  if (selection.action === 'rename') return openRenameBranch(branch, target)
   if (selection.action === 'delete') {
     const ok = await askConfirm({
       title: t('workspace.gitDeleteBranch'),
@@ -417,12 +583,12 @@ async function runBranchMenuSelection(
       confirmLabel: t('common.delete'),
       tone: 'danger'
     })
-    if (ok) {
-      await runAction(
-        { action: 'delete-branch', target: branch.name },
-        t('workspace.gitDeleteBranch')
-      )
-    }
+    if (!ok || !matchesActionTarget(target) || isRepositoryBusy(target.repoRoot)) return
+    await runAction(
+      { action: 'delete-branch', target: branch.name },
+      t('workspace.gitDeleteBranch'),
+      target
+    )
     return
   }
   if (selection.action === 'merge' || selection.action === 'rebase') {
@@ -436,32 +602,38 @@ async function runBranchMenuSelection(
       confirmLabel: t(isMerge ? 'workspace.gitMergeBranch' : 'workspace.gitRebaseBranch'),
       tone: 'primary'
     })
-    if (ok) await runAction({ action: selection.action, target: branch.name }, branch.name)
+    if (!ok || !matchesActionTarget(target) || isRepositoryBusy(target.repoRoot)) return
+    await runAction({ action: selection.action, target: branch.name }, branch.name, target)
     return
   }
   if (selection.action === 'set-upstream' && selection.value) {
     await runAction(
       { action: 'set-upstream', target: branch.name, upstream: selection.value },
-      selection.value
+      selection.value,
+      target
     )
     return
   }
   if (selection.action === 'unset-upstream') {
-    await runAction({ action: 'unset-upstream', target: branch.name }, branch.name)
+    await runAction({ action: 'unset-upstream', target: branch.name }, branch.name, target)
     return
   }
   if (selection.action === 'push') {
-    await runAction({ action: 'push', target: branch.name }, t('workspace.gitPush'))
+    await runAction({ action: 'push', target: branch.name }, t('workspace.gitPush'), target)
   }
 }
 
 async function runCustomBranchMenuAction(action: string, value?: string) {
-  const branch = branchContextMenu.value?.branch
-  if (!branch) return
-  await runBranchMenuSelection(branch, {
-    action: action as GitBranchContextAction,
-    ...(value ? { value } : {})
-  })
+  const menu = branchContextMenu.value
+  if (!menu) return
+  await runBranchMenuSelection(
+    menu.branch,
+    {
+      action: action as GitBranchContextAction,
+      ...(value ? { value } : {})
+    },
+    { ownerRoot: menu.ownerRoot, repoRoot: menu.repoRoot }
+  )
 }
 
 // --- Tags & stashes --------------------------------------------------------
@@ -478,15 +650,25 @@ const tagMenuEntries = computed<ContextMenuEntry[]>(() => {
   ]
 })
 
+function openTagMenu(tag: GitTagInfo, event: MouseEvent) {
+  event.preventDefault()
+  const target = captureActionTarget()
+  if (!target) return
+  tagContextMenu.value = { tag, x: event.clientX, y: event.clientY, ...target }
+}
+
 async function runTagMenuAction(action: string) {
-  const tag = tagContextMenu.value?.tag
-  if (!tag) return
+  const menu = tagContextMenu.value
+  if (!menu) return
+  const target: RepositoryTarget = { ownerRoot: menu.ownerRoot, repoRoot: menu.repoRoot }
+  if (!matchesActionTarget(target)) return
+  const { tag } = menu
   if (action === 'checkout') {
-    await runAction({ action: 'checkout-tag', target: tag.name }, tag.name)
+    await runAction({ action: 'checkout-tag', target: tag.name }, tag.name, target)
     return
   }
   if (action === 'push-tag') {
-    await runAction({ action: 'push-tag', target: tag.name }, tag.name)
+    await runAction({ action: 'push-tag', target: tag.name }, tag.name, target)
     return
   }
   if (action === 'copy-name') {
@@ -500,7 +682,8 @@ async function runTagMenuAction(action: string) {
       confirmLabel: t('common.delete'),
       tone: 'danger'
     })
-    if (ok) await runAction({ action: 'delete-tag', target: tag.name }, tag.name)
+    if (!ok || !matchesActionTarget(target) || isRepositoryBusy(target.repoRoot)) return
+    await runAction({ action: 'delete-tag', target: tag.name }, tag.name, target)
   }
 }
 
@@ -514,15 +697,25 @@ const stashMenuEntries = computed<ContextMenuEntry[]>(() => {
   ]
 })
 
+function openStashMenu(stash: GitStashInfo, event: MouseEvent) {
+  event.preventDefault()
+  const target = captureActionTarget()
+  if (!target) return
+  stashContextMenu.value = { stash, x: event.clientX, y: event.clientY, ...target }
+}
+
 async function runStashMenuAction(action: string) {
-  const stash = stashContextMenu.value?.stash
-  if (!stash) return
+  const menu = stashContextMenu.value
+  if (!menu) return
+  const target: RepositoryTarget = { ownerRoot: menu.ownerRoot, repoRoot: menu.repoRoot }
+  if (!matchesActionTarget(target)) return
+  const { stash } = menu
   if (action === 'apply') {
-    await runAction({ action: 'stash-apply', target: stash.ref }, stash.ref)
+    await runAction({ action: 'stash-apply', target: stash.ref }, stash.ref, target)
     return
   }
   if (action === 'pop') {
-    await runAction({ action: 'stash-pop', target: stash.ref }, stash.ref)
+    await runAction({ action: 'stash-pop', target: stash.ref }, stash.ref, target)
     return
   }
   if (action === 'drop') {
@@ -534,7 +727,8 @@ async function runStashMenuAction(action: string) {
       confirmLabel: t('common.delete'),
       tone: 'danger'
     })
-    if (ok) await runAction({ action: 'stash-drop', target: stash.ref }, stash.ref)
+    if (!ok || !matchesActionTarget(target) || isRepositoryBusy(target.repoRoot)) return
+    await runAction({ action: 'stash-drop', target: stash.ref }, stash.ref, target)
   }
 }
 
@@ -558,22 +752,37 @@ function stashLabel(stash: GitStashInfo): string {
 }
 
 async function removeWorktree(path: string) {
-  const cwd = selectedRoot()
-  if (!cwd) return
+  const target = captureActionTarget()
+  if (!target || isRepositoryBusy(target.repoRoot)) return
   const ok = await askConfirm({
     title: t('workspace.removeWorktreeTitle'),
     description: t('workspace.removeWorktreeConfirm'),
     confirmLabel: t('common.delete'),
     tone: 'danger'
   })
-  if (!ok) return
-  await callApi(() => getApi().worktrees.remove(cwd, path, false))
-  await Promise.all([refresh(), workspace.loadGit()])
+  if (!ok || !matchesActionTarget(target) || isRepositoryBusy(target.repoRoot)) return
+  setRepositoryBusy(target.repoRoot, true)
+  try {
+    await callApi(() => getApi().worktrees.remove(target.ownerRoot, path, false))
+    if (!matchesActionTarget(target)) return
+    await Promise.all([refresh(), workspace.loadGit()])
+  } catch (error) {
+    if (matchesActionTarget(target)) toast.error(getErrorMessage(error))
+  } finally {
+    setRepositoryBusy(target.repoRoot, false)
+  }
 }
 
 function selectRepository(folderId: string) {
+  const prevRoot = selectedRoot()
   selectedFolderId.value = folderId
   workspace.selectGitRepository(folderId)
+  const nextRoot = selectedRoot()
+  const currentRepoRoot = activeRepositoryRoot()
+  if (nextRoot !== prevRoot || hasRepositoryChanged(nextRoot, currentRepoRoot)) {
+    refreshVersion += 1
+    clearRepositoryView(Boolean(nextRoot))
+  }
 }
 
 onMounted(() => {
@@ -584,6 +793,18 @@ onMounted(() => {
     null
   void workspace.loadGit()
   void refresh()
+})
+
+onBeforeUnmount(() => {
+  unmounted = true
+})
+
+watch(promptOpen, (open) => {
+  if (!open) {
+    promptTarget.value = null
+    promptOwnerRoot.value = null
+    promptRepoRoot.value = null
+  }
 })
 
 // Keep the local selection aligned with the workspace-wide repository list.
@@ -599,7 +820,9 @@ watch(
 )
 
 watch(selectedFolderId, () => {
-  if (selectedFolderId.value) workspace.selectGitRepository(selectedFolderId.value)
+  if (selectedFolderId.value && workspace.selectedGitFolderId !== selectedFolderId.value) {
+    workspace.selectGitRepository(selectedFolderId.value)
+  }
   void refresh()
 })
 
@@ -636,7 +859,7 @@ watch([repository, () => workspace.gitRevision], () => void refresh())
 
     <!-- HEAD chip: the branch you are standing on, above everything foldable. -->
     <button
-      v-if="repository"
+      v-if="overview && activeRepository"
       type="button"
       class="mx-2 mt-2 flex h-7 shrink-0 items-center gap-1.5 rounded-[var(--radius-sm)] border px-2 text-left"
       :class="
@@ -858,7 +1081,7 @@ watch([repository, () => workspace.gitRevision], () => void refresh())
               class="git-tree-row"
               :title="`${tag.name} · ${tag.hash.slice(0, 7)}`"
               @click="emit('locate-commit', tag.hash)"
-              @contextmenu.prevent="tagContextMenu = { tag, x: $event.clientX, y: $event.clientY }"
+              @contextmenu="openTagMenu(tag, $event)"
             >
               <Tag class="size-2.5 shrink-0 text-[var(--text-tertiary)]" />
               <span class="min-w-0 flex-1 truncate text-left">{{ tag.name }}</span>
@@ -900,9 +1123,7 @@ watch([repository, () => workspace.gitRevision], () => void refresh())
               class="git-tree-row"
               :title="stash.message"
               @click="stash.baseHash && emit('locate-commit', stash.baseHash)"
-              @contextmenu.prevent="
-                stashContextMenu = { stash, x: $event.clientX, y: $event.clientY }
-              "
+              @contextmenu="openStashMenu(stash, $event)"
             >
               <Archive class="size-2.5 shrink-0 text-[var(--text-tertiary)]" />
               <span class="min-w-0 flex-1 truncate text-left">
@@ -1030,7 +1251,7 @@ watch([repository, () => workspace.gitRevision], () => void refresh())
         />
       </form>
       <template #footer>
-        <Button variant="ghost" @click="promptOpen = false">{{ $t('common.cancel') }}</Button>
+        <Button variant="ghost" @click="closePrompt">{{ $t('common.cancel') }}</Button>
         <Button variant="primary" :disabled="!promptValue.trim()" @click="submitPrompt">
           {{ $t('common.confirm') }}
         </Button>
