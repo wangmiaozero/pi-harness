@@ -22,16 +22,18 @@ const props = defineProps<{ sourcePath?: string; sourceLine?: number; readonly?:
 const workspace = useWorkspaceStore()
 const preview = ref<FilePreview | null>(null)
 const loading = ref(false)
-const saving = ref(false)
+const savingPaths = ref<Set<string>>(new Set())
 const loadError = ref<string | null>(null)
 const host = ref<HTMLElement | null>(null)
 const objectUrl = ref<string | null>(null)
 const detectedLanguage = ref<string | null>(null)
 let view: EditorView | null = null
+let disposed = false
 let loadVersion = 0
 let editorVersion = 0
 
 const filePath = computed(() => props.sourcePath ?? workspace.activeFileTab?.filePath ?? null)
+const saving = computed(() => Boolean(filePath.value && savingPaths.value.has(filePath.value)))
 const editBuffer = computed(() => {
   if (props.readonly) return undefined
   const path = filePath.value
@@ -194,43 +196,73 @@ async function loadLanguage(fileName: string): Promise<{ extension: Extension; l
   }
 }
 
-async function saveFile(overwrite = false) {
-  if (props.readonly) return
+function setSavingPath(path: string, active: boolean) {
+  const next = new Set(savingPaths.value)
+  if (active) next.add(path)
+  else next.delete(path)
+  savingPaths.value = next
+}
+
+async function saveFile() {
+  if (props.readonly || disposed) return
   const path = filePath.value
   const buffer = path ? workspace.fileEditBuffers[path] : undefined
-  if (!path || !buffer || !dirty.value || saving.value) return
+  if (!path || !buffer || !workspace.isFileDirty(path) || savingPaths.value.has(path)) return
 
-  saving.value = true
+  const snapshot = { path, content: buffer.content, revision: buffer.revision }
+  setSavingPath(snapshot.path, true)
+  try {
+    await writeSnapshot(snapshot, false)
+  } finally {
+    setSavingPath(snapshot.path, false)
+  }
+}
+
+async function writeSnapshot(
+  snapshot: { path: string; content: string; revision: string },
+  overwrite: boolean
+): Promise<void> {
   try {
     const result = await callApi(() =>
-      getApi().files.write(path, buffer.content, buffer.revision, overwrite)
+      getApi().files.write(snapshot.path, snapshot.content, snapshot.revision, overwrite)
     )
-    workspace.markFileSaved(path, buffer.content, result.revision)
-    if (preview.value?.kind === 'text' && preview.value.path === path) {
+    if (workspace.fileEditBuffers[snapshot.path]?.revision === snapshot.revision) {
+      workspace.markFileSaved(snapshot.path, snapshot.content, result.revision)
+    }
+    if (!disposed && preview.value?.kind === 'text' && preview.value.path === snapshot.path) {
       preview.value.size = result.size
-      preview.value.text = buffer.content
+      preview.value.text = snapshot.content
       preview.value.revision = result.revision
     }
+    if (disposed) return
     toast.success(t('workspace.fileSaved'))
     void workspace.loadGit()
   } catch (error) {
+    if (disposed) return
     const payload = getErrorPayload(error)
     if (payload.code === 'FILE_CONFLICT' && !overwrite) {
+      if (filePath.value !== snapshot.path) {
+        toast.error(payload.message || t('workspace.fileSaveFailed'))
+        return
+      }
       const confirmed = await askConfirm({
         title: t('workspace.fileConflictTitle'),
         description: t('workspace.fileConflictConfirm'),
         confirmLabel: t('workspace.fileConflictOverwrite'),
         tone: 'danger'
       })
-      if (confirmed) {
-        saving.value = false
-        await saveFile(true)
+      if (
+        !confirmed ||
+        disposed ||
+        filePath.value !== snapshot.path ||
+        workspace.fileEditBuffers[snapshot.path]?.revision !== snapshot.revision
+      ) {
+        return
       }
+      await writeSnapshot(snapshot, true)
       return
     }
     toast.error(payload.message || t('workspace.fileSaveFailed'))
-  } finally {
-    saving.value = false
   }
 }
 
@@ -259,6 +291,7 @@ function revokeObjectUrl() {
 }
 
 onBeforeUnmount(() => {
+  disposed = true
   loadVersion++
   editorVersion++
   destroyEditor()
