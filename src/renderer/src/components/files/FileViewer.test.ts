@@ -1,0 +1,506 @@
+// @vitest-environment jsdom
+import { EditorView } from 'codemirror'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { toast } from 'vue-sonner'
+import { askConfirm } from '@renderer/composables/useConfirmDialog'
+import { i18n } from '@renderer/i18n'
+import { useSessionStore } from '@renderer/stores/sessions'
+import { useWorkspaceStore } from '@renderer/stores/workspace'
+import type { PiSwitchAPI } from '@shared/ipc/api-types'
+import type { FilePreview, FileWriteResult } from '@shared/types/workspace'
+import FileViewer from './FileViewer.vue'
+
+vi.mock('vue-sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
+vi.mock('@renderer/composables/useConfirmDialog', () => ({ askConfirm: vi.fn() }))
+
+enableAutoUnmount(afterEach)
+
+interface Deferred<T> {
+  promise: Promise<T>
+  resolve: (value: T) => void
+  reject: (reason?: unknown) => void
+}
+
+function createDeferred<T>(): Deferred<T> {
+  let resolve!: (value: T) => void
+  let reject!: (reason?: unknown) => void
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
+
+const initialLocale = i18n.global.locale.value
+const root = '/code/project'
+const fileA = `${root}/a.txt`
+const fileB = `${root}/b.txt`
+
+const readFile = vi.fn<PiSwitchAPI['files']['read']>()
+const writeFile = vi.fn<PiSwitchAPI['files']['write']>()
+const statusMany = vi.fn<PiSwitchAPI['git']['statusMany']>()
+
+const fileFixtures: Record<string, FilePreview> = {
+  [fileA]: {
+    kind: 'text',
+    path: fileA,
+    name: 'a.txt',
+    size: 9,
+    text: 'A initial',
+    truncated: false,
+    revision: 'rev-a-1'
+  },
+  [fileB]: {
+    kind: 'text',
+    path: fileB,
+    name: 'b.txt',
+    size: 9,
+    text: 'B initial',
+    truncated: false,
+    revision: 'rev-b-1'
+  }
+}
+
+beforeEach(() => {
+  setActivePinia(createPinia())
+  i18n.global.locale.value = 'zh-CN'
+  readFile.mockImplementation(async (target) => ({ ...fileFixtures[target] }))
+  writeFile.mockResolvedValue({ path: fileA, size: 10, revision: 'rev-a-2' })
+  statusMany.mockResolvedValue([])
+  window.piSwitch = {
+    files: { read: readFile, write: writeFile },
+    git: { statusMany }
+  } as unknown as PiSwitchAPI
+
+  const sessions = useSessionStore()
+  const workspace = useWorkspaceStore()
+  sessions.items = [
+    {
+      id: 'chat',
+      path: '/sessions/chat.jsonl',
+      cwd: root,
+      created: '2026-08-30T00:00:00.000Z',
+      modified: '2026-08-30T00:00:00.000Z',
+      messageCount: 1,
+      firstMessage: 'chat'
+    }
+  ]
+  sessions.selectSession('chat')
+  workspace.projectRoots = [root]
+  workspace.activeSessionWorkspaceId = 'chat'
+  workspace.ensureChatTab('chat', 'chat')
+})
+
+afterEach(() => {
+  delete window.piSwitch
+  i18n.global.locale.value = initialLocale
+  vi.resetAllMocks()
+})
+
+async function openFilesAndMount(initial: 'a' | 'b' = 'a') {
+  const workspace = useWorkspaceStore()
+  workspace.openFileTab(fileA, 'a.txt')
+  workspace.openFileTab(fileB, 'b.txt')
+  workspace.ensureFileEditBuffer(fileA, 'A initial', 'rev-a-1')
+  workspace.ensureFileEditBuffer(fileB, 'B initial', 'rev-b-1')
+  workspace.activateTab(`file:${initial === 'a' ? fileA : fileB}`)
+  const wrapper = mount(FileViewer, { global: { plugins: [i18n] } })
+  await flushPromises()
+  return { wrapper, workspace }
+}
+
+function editInCodeMirror(wrapper: ReturnType<typeof mount>, text: string) {
+  const editorEl = wrapper.get('.cm-editor').element as HTMLElement
+  const editor = EditorView.findFromDOM(editorEl)
+  if (!editor) throw new Error('Expected CodeMirror EditorView to be mounted')
+  editor.dispatch({ changes: { from: 0, to: editor.state.doc.length, insert: text } })
+  return { editorEl, editor }
+}
+
+describe('FileViewer save target guard and per-path save lock', () => {
+  it('shows a conflict error toast without confirm or writing B after switching to dirty B', async () => {
+    const { wrapper, workspace } = await openFilesAndMount('a')
+    const pendingA = createDeferred<FileWriteResult>()
+    writeFile.mockReturnValueOnce(pendingA.promise)
+
+    workspace.updateFileEditBuffer(fileA, 'A modified')
+    workspace.updateFileEditBuffer(fileB, 'B modified')
+    await flushPromises()
+
+    await wrapper.get('[data-testid="file-save"]').trigger('click')
+    expect(writeFile.mock.calls).toEqual([[fileA, 'A modified', 'rev-a-1', false]])
+
+    workspace.activateTab(`file:${fileB}`)
+    await flushPromises()
+
+    pendingA.reject({ code: 'FILE_CONFLICT', message: 'A changed on disk' })
+    await flushPromises()
+
+    expect(askConfirm).not.toHaveBeenCalled()
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith('A changed on disk')
+    expect(workspace.isFileDirty(fileA)).toBe(true)
+    expect(workspace.fileEditBuffers[fileB]?.content).toBe('B modified')
+    expect(workspace.isFileDirty(fileB)).toBe(true)
+    expect(writeFile.mock.calls).toEqual([[fileA, 'A modified', 'rev-a-1', false]])
+  })
+
+  it('falls back to the save-failed toast and keeps A dirty when A tab is closed before conflict', async () => {
+    const { wrapper, workspace } = await openFilesAndMount('a')
+    const pendingA = createDeferred<FileWriteResult>()
+    writeFile.mockReturnValueOnce(pendingA.promise)
+
+    workspace.closeTab(`file:${fileB}`)
+    workspace.updateFileEditBuffer(fileA, 'A modified')
+    await flushPromises()
+
+    await wrapper.get('[data-testid="file-save"]').trigger('click')
+    workspace.closeTab(`file:${fileA}`)
+    await flushPromises()
+
+    pendingA.reject({ code: 'FILE_CONFLICT', message: '' })
+    await flushPromises()
+
+    expect(askConfirm).not.toHaveBeenCalled()
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith('文件保存失败')
+    expect(workspace.isFileDirty(fileA)).toBe(true)
+    expect(writeFile).toHaveBeenCalledTimes(1)
+  })
+
+  it('cancels overwrite without sending a second write when staying on A', async () => {
+    const { wrapper, workspace } = await openFilesAndMount('a')
+    writeFile.mockRejectedValueOnce({ code: 'FILE_CONFLICT', message: 'A changed on disk' })
+    vi.mocked(askConfirm).mockResolvedValueOnce(false)
+
+    workspace.updateFileEditBuffer(fileA, 'A modified')
+    await flushPromises()
+
+    await wrapper.get('[data-testid="file-save"]').trigger('click')
+    await flushPromises()
+
+    expect(askConfirm).toHaveBeenCalledExactlyOnceWith({
+      title: '文件已被外部修改',
+      description: '该文件打开后磁盘内容发生了变化。是否用当前编辑内容覆盖外部修改？',
+      confirmLabel: '覆盖文件',
+      tone: 'danger'
+    })
+    expect(writeFile).toHaveBeenCalledTimes(1)
+    expect(workspace.isFileDirty(fileA)).toBe(true)
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it('overwrites with the locked A snapshot and advances revision after confirming on A', async () => {
+    const { wrapper, workspace } = await openFilesAndMount('a')
+    const pendingConfirm = createDeferred<boolean>()
+    writeFile
+      .mockRejectedValueOnce({ code: 'FILE_CONFLICT', message: 'A changed on disk' })
+      .mockResolvedValueOnce({ path: fileA, size: 10, revision: 'rev-a-2' })
+    vi.mocked(askConfirm).mockReturnValueOnce(pendingConfirm.promise)
+
+    workspace.updateFileEditBuffer(fileA, 'A modified')
+    await flushPromises()
+
+    await wrapper.get('[data-testid="file-save"]').trigger('click')
+    await flushPromises()
+
+    // Editing while the confirm dialog is open must not alter the locked overwrite snapshot.
+    workspace.updateFileEditBuffer(fileA, 'A edited during confirm')
+    pendingConfirm.resolve(true)
+    await flushPromises()
+
+    expect(writeFile.mock.calls).toEqual([
+      [fileA, 'A modified', 'rev-a-1', false],
+      [fileA, 'A modified', 'rev-a-1', true]
+    ])
+    expect(workspace.fileEditBuffers[fileA]).toEqual({
+      content: 'A edited during confirm',
+      savedContent: 'A modified',
+      revision: 'rev-a-2'
+    })
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith('文件已保存')
+  })
+
+  it('aborts overwrite if user switches to B before confirming conflict dialog', async () => {
+    const { wrapper, workspace } = await openFilesAndMount('a')
+    const pendingConfirm = createDeferred<boolean>()
+    writeFile.mockRejectedValueOnce({ code: 'FILE_CONFLICT', message: 'A changed on disk' })
+    vi.mocked(askConfirm).mockReturnValueOnce(pendingConfirm.promise)
+
+    workspace.updateFileEditBuffer(fileA, 'A modified')
+    workspace.updateFileEditBuffer(fileB, 'B modified')
+    await flushPromises()
+
+    await wrapper.get('[data-testid="file-save"]').trigger('click')
+    await flushPromises()
+    expect(askConfirm).toHaveBeenCalledTimes(1)
+
+    workspace.activateTab(`file:${fileB}`)
+    await flushPromises()
+    pendingConfirm.resolve(true)
+    await flushPromises()
+
+    expect(writeFile.mock.calls).toEqual([[fileA, 'A modified', 'rev-a-1', false]])
+    expect(workspace.isFileDirty(fileA)).toBe(true)
+    expect(workspace.fileEditBuffers[fileB]?.content).toBe('B modified')
+    expect(workspace.isFileDirty(fileB)).toBe(true)
+  })
+
+  it('aborts overwrite if component unmounts before confirming conflict dialog', async () => {
+    const { wrapper, workspace } = await openFilesAndMount('a')
+    const pendingConfirm = createDeferred<boolean>()
+    writeFile.mockRejectedValueOnce({ code: 'FILE_CONFLICT', message: 'A changed on disk' })
+    vi.mocked(askConfirm).mockReturnValueOnce(pendingConfirm.promise)
+
+    workspace.updateFileEditBuffer(fileA, 'A modified')
+    await flushPromises()
+
+    await wrapper.get('[data-testid="file-save"]').trigger('click')
+    await flushPromises()
+    expect(askConfirm).toHaveBeenCalledTimes(1)
+
+    wrapper.unmount()
+    pendingConfirm.resolve(true)
+    await flushPromises()
+
+    expect(writeFile).toHaveBeenCalledTimes(1)
+  })
+
+  it('aborts overwrite if A edit buffer is discarded before confirming conflict dialog', async () => {
+    const { wrapper, workspace } = await openFilesAndMount('a')
+    const pendingConfirm = createDeferred<boolean>()
+    writeFile.mockRejectedValueOnce({ code: 'FILE_CONFLICT', message: 'A changed on disk' })
+    vi.mocked(askConfirm).mockReturnValueOnce(pendingConfirm.promise)
+
+    workspace.updateFileEditBuffer(fileA, 'A modified')
+    await flushPromises()
+
+    await wrapper.get('[data-testid="file-save"]').trigger('click')
+    await flushPromises()
+    expect(askConfirm).toHaveBeenCalledTimes(1)
+
+    workspace.discardFileEditBuffer(fileA)
+    pendingConfirm.resolve(true)
+    await flushPromises()
+
+    expect(writeFile).toHaveBeenCalledTimes(1)
+    expect(workspace.fileEditBuffers[fileA]).toBeUndefined()
+  })
+
+  it('isolates save busy state and locking per file path', async () => {
+    const { wrapper, workspace } = await openFilesAndMount('a')
+    const pendingA = createDeferred<FileWriteResult>()
+    const pendingB = createDeferred<FileWriteResult>()
+    writeFile.mockReturnValueOnce(pendingA.promise).mockReturnValueOnce(pendingB.promise)
+
+    workspace.updateFileEditBuffer(fileA, 'A modified')
+    workspace.updateFileEditBuffer(fileB, 'B modified')
+    await flushPromises()
+
+    await wrapper.get('[data-testid="file-save"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="file-save"]').attributes('aria-busy')).toBe('true')
+
+    workspace.activateTab(`file:${fileB}`)
+    await flushPromises()
+    expect(wrapper.get('[data-testid="file-save"]').attributes('aria-busy')).toBeUndefined()
+
+    await wrapper.get('[data-testid="file-save"]').trigger('click')
+    await flushPromises()
+    expect(writeFile.mock.calls).toEqual([
+      [fileA, 'A modified', 'rev-a-1', false],
+      [fileB, 'B modified', 'rev-b-1', false]
+    ])
+    expect(wrapper.get('[data-testid="file-save"]').attributes('aria-busy')).toBe('true')
+
+    pendingA.resolve({ path: fileA, size: 10, revision: 'rev-a-2' })
+    await flushPromises()
+    expect(wrapper.get('[data-testid="file-save"]').attributes('aria-busy')).toBe('true')
+    expect(workspace.isFileDirty(fileA)).toBe(false)
+    expect(workspace.isFileDirty(fileB)).toBe(true)
+
+    pendingB.resolve({ path: fileB, size: 10, revision: 'rev-b-2' })
+    await flushPromises()
+    expect(wrapper.get('[data-testid="file-save"]').attributes('aria-busy')).toBeUndefined()
+    expect(workspace.isFileDirty(fileB)).toBe(false)
+  })
+
+  it('preserves newer edits and keeps the CodeMirror instance when an earlier snapshot save resolves', async () => {
+    const { wrapper, workspace } = await openFilesAndMount('a')
+    const pendingA = createDeferred<FileWriteResult>()
+    writeFile.mockReturnValueOnce(pendingA.promise)
+
+    const { editorEl, editor } = editInCodeMirror(wrapper, 'A modified')
+    await flushPromises()
+
+    await wrapper.get('[data-testid="file-save"]').trigger('click')
+    await flushPromises()
+
+    editInCodeMirror(wrapper, 'A modified later')
+    await flushPromises()
+
+    pendingA.resolve({ path: fileA, size: 10, revision: 'rev-a-2' })
+    await flushPromises()
+
+    expect(workspace.fileEditBuffers[fileA]).toEqual({
+      content: 'A modified later',
+      savedContent: 'A modified',
+      revision: 'rev-a-2'
+    })
+    expect(workspace.isFileDirty(fileA)).toBe(true)
+    expect(wrapper.get('.cm-editor').element).toBe(editorEl)
+    expect(editor.state.doc.toString()).toBe('A modified later')
+  })
+
+  it('does not resurrect a discarded edit buffer when an in-flight save succeeds', async () => {
+    const { wrapper, workspace } = await openFilesAndMount('a')
+    const pendingA = createDeferred<FileWriteResult>()
+    writeFile.mockReturnValueOnce(pendingA.promise)
+
+    workspace.updateFileEditBuffer(fileA, 'A modified')
+    await flushPromises()
+
+    await wrapper.get('[data-testid="file-save"]').trigger('click')
+    workspace.discardFileEditBuffer(fileA)
+
+    pendingA.resolve({ path: fileA, size: 10, revision: 'rev-a-2' })
+    await flushPromises()
+
+    expect(workspace.fileEditBuffers[fileA]).toBeUndefined()
+  })
+
+  it('suppresses toast and git refresh when a save completes after unmount', async () => {
+    const { wrapper, workspace } = await openFilesAndMount('a')
+    const pendingA = createDeferred<FileWriteResult>()
+    writeFile.mockReturnValueOnce(pendingA.promise)
+
+    workspace.updateFileEditBuffer(fileA, 'A modified')
+    await flushPromises()
+
+    await wrapper.get('[data-testid="file-save"]').trigger('click')
+    statusMany.mockClear()
+    wrapper.unmount()
+
+    pendingA.resolve({ path: fileA, size: 10, revision: 'rev-a-2' })
+    await flushPromises()
+
+    expect(toast.success).not.toHaveBeenCalled()
+    expect(statusMany).not.toHaveBeenCalled()
+  })
+
+  it('suppresses error toast and conflict confirm when a save fails after unmount', async () => {
+    const { wrapper: first, workspace: ws1 } = await openFilesAndMount('a')
+    const pendingError = createDeferred<FileWriteResult>()
+    writeFile.mockReturnValueOnce(pendingError.promise)
+
+    ws1.updateFileEditBuffer(fileA, 'A modified')
+    await flushPromises()
+    await first.get('[data-testid="file-save"]').trigger('click')
+    first.unmount()
+
+    pendingError.reject({ code: 'FILE_SYSTEM_ERROR', message: 'disk full' })
+    await flushPromises()
+    expect(toast.error).not.toHaveBeenCalled()
+
+    const { wrapper: second, workspace: ws2 } = await openFilesAndMount('a')
+    const pendingConflict = createDeferred<FileWriteResult>()
+    writeFile.mockReturnValueOnce(pendingConflict.promise)
+
+    ws2.updateFileEditBuffer(fileA, 'A modified again')
+    await flushPromises()
+    await second.get('[data-testid="file-save"]').trigger('click')
+    second.unmount()
+
+    pendingConflict.reject({ code: 'FILE_CONFLICT', message: 'A changed on disk' })
+    await flushPromises()
+    expect(askConfirm).not.toHaveBeenCalled()
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it('does not overwrite a reloaded buffer or send a stale overwrite when revision changes mid-save', async () => {
+    const { wrapper: saveWrapper, workspace: ws1 } = await openFilesAndMount('a')
+    const pendingSave = createDeferred<FileWriteResult>()
+    writeFile.mockReturnValueOnce(pendingSave.promise)
+
+    ws1.updateFileEditBuffer(fileA, 'A modified')
+    await flushPromises()
+    await saveWrapper.get('[data-testid="file-save"]').trigger('click')
+
+    ws1.discardFileEditBuffer(fileA)
+    ws1.ensureFileEditBuffer(fileA, 'disk v2', 'rev-a-disk')
+    pendingSave.resolve({ path: fileA, size: 10, revision: 'rev-a-2' })
+    await flushPromises()
+
+    expect(ws1.fileEditBuffers[fileA]).toEqual({
+      content: 'disk v2',
+      savedContent: 'disk v2',
+      revision: 'rev-a-disk'
+    })
+    expect(ws1.isFileDirty(fileA)).toBe(false)
+    saveWrapper.unmount()
+
+    const { wrapper: confirmWrapper, workspace: ws2 } = await openFilesAndMount('a')
+    const pendingConfirm = createDeferred<boolean>()
+    writeFile.mockRejectedValueOnce({ code: 'FILE_CONFLICT', message: 'A changed on disk' })
+    vi.mocked(askConfirm).mockReturnValueOnce(pendingConfirm.promise)
+
+    ws2.updateFileEditBuffer(fileA, 'A modified again')
+    await flushPromises()
+    await confirmWrapper.get('[data-testid="file-save"]').trigger('click')
+    await flushPromises()
+    expect(askConfirm).toHaveBeenCalledTimes(1)
+
+    ws2.discardFileEditBuffer(fileA)
+    ws2.ensureFileEditBuffer(fileA, 'disk v2', 'rev-a-disk')
+    pendingConfirm.resolve(true)
+    await flushPromises()
+
+    expect(writeFile).toHaveBeenCalledTimes(2)
+    expect(writeFile.mock.calls).toEqual([
+      [fileA, 'A modified', 'rev-a-1', false],
+      [fileA, 'A modified again', 'rev-a-1', false]
+    ])
+    expect(ws2.fileEditBuffers[fileA]).toEqual({
+      content: 'disk v2',
+      savedContent: 'disk v2',
+      revision: 'rev-a-disk'
+    })
+  })
+
+  it('deduplicates Mod-s pressed on A while save or conflict confirm is pending', async () => {
+    const { wrapper } = await openFilesAndMount('a')
+    const pendingA = createDeferred<FileWriteResult>()
+    const pendingConfirm = createDeferred<boolean>()
+    writeFile.mockReturnValueOnce(pendingA.promise)
+    vi.mocked(askConfirm).mockReturnValueOnce(pendingConfirm.promise)
+
+    const { editor } = editInCodeMirror(wrapper, 'A modified')
+    await flushPromises()
+
+    const dispatchModS = () => {
+      editor.contentDOM.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true, cancelable: true })
+      )
+    }
+
+    dispatchModS()
+    await flushPromises()
+    expect(writeFile.mock.calls).toEqual([[fileA, 'A modified', 'rev-a-1', false]])
+
+    dispatchModS()
+    await flushPromises()
+    expect(writeFile).toHaveBeenCalledTimes(1)
+
+    pendingA.reject({ code: 'FILE_CONFLICT', message: 'A changed on disk' })
+    await flushPromises()
+    expect(askConfirm).toHaveBeenCalledTimes(1)
+
+    dispatchModS()
+    await flushPromises()
+    expect(writeFile).toHaveBeenCalledTimes(1)
+
+    pendingConfirm.resolve(false)
+    await flushPromises()
+    expect(writeFile).toHaveBeenCalledTimes(1)
+  })
+})
