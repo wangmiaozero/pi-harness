@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, toRefs, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'
 import { Minus, Plus, Sparkles, Undo2 } from '@lucide/vue'
@@ -30,22 +30,29 @@ const { t } = useI18n()
 const workspace = useWorkspaceStore()
 const models = useModelsStore()
 const providers = useProvidersStore()
-const props = defineProps<{ drafts?: Map<string, string> }>()
-// GitView keys this panel by worktree. Keep only the text across mounts.
-const draftRoot = workspace.gitStatus?.repositoryRoot
-const message = ref((draftRoot && props.drafts?.get(draftRoot)) ?? '')
+export type CommitState = {
+  draft: { text: string } | null
+  mutating: boolean
+  committing: boolean
+}
+const props = defineProps<{ states?: Map<string, CommitState> }>()
+// GitView keys this panel by worktree. Only writes and edited drafts survive remounts.
+const root = workspace.gitStatus?.repositoryRoot
+const state = reactive<CommitState>(
+  (root && props.states?.get(root)) || { draft: null, mutating: false, committing: false }
+)
+if (root) props.states?.set(root, state)
+const { mutating, committing } = toRefs(state)
+const submittingHere = ref(false)
+const prefill = ref<string | null>(null)
+const message = computed(() => prefill.value ?? state.draft?.text ?? '')
 function markEdited(value: string) {
   inputVersion++
-  prefilled.value = false
-  message.value = value
-  if (!draftRoot) return
-  if (value) props.drafts?.set(draftRoot, value)
-  else props.drafts?.delete(draftRoot)
+  prefill.value = null
+  state.draft = value ? { text: value } : null
 }
 const amend = ref(false)
-const mutating = ref(false)
 const generating = ref(false)
-const committing = ref(false)
 const fileMenu = ref<{ file: GitFileStatus; x: number; y: number } | null>(null)
 
 const repository = computed(() => workspace.gitStatus?.repositoryRoot ?? null)
@@ -198,14 +205,12 @@ function generateFailureMessage(error: unknown): string {
 }
 
 const expectedHead = ref('')
-const prefilled = ref(false)
 let inputVersion = 0
 
 watch(amend, async (amending, _, onCleanup) => {
   inputVersion++
   expectedHead.value = ''
-  if (prefilled.value) message.value = ''
-  prefilled.value = false
+  prefill.value = null
   const cwd = repository.value
   if (!amending || !cwd) return
   let active = true
@@ -218,8 +223,7 @@ watch(amend, async (amending, _, onCleanup) => {
     if (!active || cwd !== repository.value) return
     expectedHead.value = details.hash
     if (version === inputVersion && !message.value && !generating.value) {
-      prefilled.value = true
-      message.value = details.message
+      prefill.value = details.message
     }
   } catch {
     if (active && cwd === repository.value) toast.error(t('workspace.gitAmendRetry'))
@@ -237,9 +241,9 @@ async function mutate(action: 'stage' | 'unstage', targets: GitFileStatus[]) {
         targets.map((file) => file.filePath)
       )
     )
-    await workspace.refreshContent()
+    if (!unmounted && cwd === repository.value) await workspace.refreshContent()
   } catch (error) {
-    toast.error(getErrorMessage(error))
+    if (!unmounted && cwd === repository.value) toast.error(getErrorMessage(error))
   } finally {
     mutating.value = false
   }
@@ -251,10 +255,12 @@ async function runAction(input: Omit<GitActionRequest, 'cwd'>, label: string) {
   mutating.value = true
   try {
     await callApi(() => getApi().git.action({ cwd, ...input }))
+    if (unmounted || cwd !== repository.value) return
     await workspace.refreshContent()
+    if (unmounted || cwd !== repository.value) return
     toast.success(t('workspace.gitActionDone', { action: label }))
   } catch (error) {
-    toast.error(getErrorMessage(error))
+    if (!unmounted && cwd === repository.value) toast.error(getErrorMessage(error))
   } finally {
     mutating.value = false
   }
@@ -331,7 +337,9 @@ async function commit() {
   const head = expectedHead.value
   if (amend.value && (!head || value.length > 20_000)) return
   if (generating.value) return
+  submittingHere.value = true
   committing.value = true
+  const submitted = state.draft
   const amending = amend.value
   let toastHash: string
   try {
@@ -344,9 +352,10 @@ async function commit() {
       const result = await callApi(() => getApi().git.commit(cwd, value))
       toastHash = result.hash.slice(0, 7)
     }
+    if (state.draft === submitted) state.draft = null
     if (unmounted || cwd !== repository.value) return
     amend.value = false
-    markEdited('')
+    prefill.value = null
     await workspace.refreshContent()
     if (unmounted || cwd !== repository.value) return
     toast.success(
@@ -357,6 +366,7 @@ async function commit() {
     if (amending) expectedHead.value = ''
     toast.error(amending ? t('workspace.gitAmendRetry') : getErrorMessage(error))
   } finally {
+    submittingHere.value = false
     committing.value = false
   }
 }
@@ -560,7 +570,7 @@ function statusClass(status: string, area: 'worktree' | 'index'): string {
         @update:model-value="markEdited"
         :rows="4"
         :placeholder="$t('workspace.gitCommitPlaceholder')"
-        :disabled="generating || committing"
+        :disabled="generating || submittingHere"
         class="max-h-44 min-h-20 resize-y"
       />
       <div class="mt-1 flex min-w-0 items-center gap-1.5">
