@@ -169,11 +169,13 @@ describe.each(process.platform === 'darwin' ? macBackends : [process.platform])(
       await vi.waitFor(() => expect(changed).toHaveBeenCalledWith([root]), { timeout: 3000 })
     })
 
-    it.runIf(platform === 'darwin' || platform === 'win32')(
-      'keeps watcher handles bounded for thousands of assets and delivers edits, additions, renames and removals',
-      async () => {
+    describe.runIf(platform === 'darwin' || platform === 'win32')('large asset trees', () => {
+      let assets: string
+
+      // Keep bulk fixture I/O outside the time budget for watcher startup and delivery.
+      beforeEach(async () => {
         directory = await mkdtemp(path.join(tmpdir(), 'workspace-assets-'))
-        const assets = path.join(directory, 'resources', 'petpacks')
+        assets = path.join(directory, 'resources', 'petpacks')
         await mkdir(assets, { recursive: true })
         // Exceed the macOS snapshot budget and verify real recursive delivery.
         const batches = platform === 'darwin' ? 65 : 32
@@ -183,6 +185,9 @@ describe.each(process.platform === 'darwin' ? macBackends : [process.platform])(
               writeFile(path.join(assets, `${batch * 64 + index}.webp`), 'fixture')
             )
           )
+      })
+
+      it('keeps watcher handles bounded for thousands of assets and delivers edits, additions, renames and removals', async () => {
         const nativeWatchers = () =>
           process.getActiveResourcesInfo().filter((resource) => resource === 'FSEventWrap').length
         const before = platform === 'darwin' ? (await readdir('/dev/fd')).length : nativeWatchers()
@@ -216,7 +221,7 @@ describe.each(process.platform === 'darwin' ? macBackends : [process.platform])(
         } else {
           await vi.waitFor(() => expect(nativeWatchers()).toBe(before), { timeout: 3000 })
         }
-      }
-    )
+      })
+    })
   }
 )
