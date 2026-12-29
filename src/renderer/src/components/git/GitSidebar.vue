@@ -27,7 +27,7 @@ import { useWorkspaceStore } from '@renderer/stores/workspace'
 import { useSettingsStore } from '@renderer/stores/settings'
 import { callApi, getApi, getErrorMessage } from '@renderer/composables/useApi'
 import type {
-  GitActionRequest,
+  GitActionInput,
   GitBranchContextAction,
   GitBranchInfo,
   GitContextMenuSelection,
@@ -389,7 +389,7 @@ async function refresh() {
 }
 
 async function runAction(
-  input: Omit<GitActionRequest, 'cwd'>,
+  input: GitActionInput,
   label: string,
   target: RepositoryTarget
 ) {

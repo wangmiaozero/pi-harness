@@ -281,7 +281,7 @@ export class FileAccessService {
   }
 }
 
-async function resolveWithMissingParents(target: string): Promise<string> {
+export async function resolveWithMissingParents(target: string): Promise<string> {
   let ancestor = path.resolve(target)
   const missing: string[] = []
   while (true) {

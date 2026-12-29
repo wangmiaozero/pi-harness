@@ -11,6 +11,8 @@ import GitCommitPanel from './GitCommitPanel.vue'
 
 const git = vi.hoisted(() => ({
   action: vi.fn(),
+  commitDetails: vi.fn(),
+  generateCommitMessage: vi.fn(),
   stage: vi.fn(),
   statusMany: vi.fn()
 }))
@@ -18,6 +20,7 @@ const git = vi.hoisted(() => ({
 vi.mock('@renderer/composables/useApi', () => ({
   callApi: (call: () => unknown) => call(),
   getApi: () => ({ git, files: { list: async () => [] } }),
+  getErrorPayload: (error: unknown) => error,
   getErrorMessage: String
 }))
 vi.mock('@renderer/composables/useConfirmDialog', () => ({ askConfirm: vi.fn() }))
@@ -58,11 +61,156 @@ afterEach(() => {
   confirm.mockReset()
   git.stage.mockReset()
   git.action.mockReset()
+  git.commitDetails.mockReset()
+  git.generateCommitMessage.mockReset()
   git.statusMany.mockReset()
 })
 
+describe('GitCommitPanel amend', () => {
+  const hash = 'a'.repeat(40)
+  const message = 'First\nsecond\n\nLong body\n\nFooter: yes'
+  function pendingDetails() {
+    let resolve!: (details: { hash: string; message: string }) => void
+    git.commitDetails.mockReturnValueOnce(
+      new Promise((done) => {
+        resolve = done
+      })
+    )
+    return resolve
+  }
+
+  const toggle = () => panel!.get<HTMLInputElement>('input[type="checkbox"]')
+  const box = () => panel!.get('textarea')
+  const submit = () => panel!.get('[data-testid="git-create-commit"]')
+
+  beforeEach(async () => {
+    workspace.gitStatus = status([file('M ')])
+    git.commitDetails.mockResolvedValue({ hash, message })
+    await flushPromises()
+  })
+
+  it('protects edits even if cleared during loading and blocks failed or pending reads', async () => {
+    const resolve = pendingDetails()
+    await box().setValue('draft')
+    await toggle().setValue(true)
+    expect(submit().attributes('disabled')).toBeDefined()
+    await box().setValue('')
+    resolve({ hash, message })
+    await flushPromises()
+    expect(box().element.value).toBe('')
+    await box().setValue('edited')
+    await toggle().setValue(false)
+    expect(box().element.value).toBe('edited')
+    git.commitDetails.mockRejectedValueOnce(new Error('no HEAD'))
+    await toggle().setValue(true)
+    await flushPromises()
+    expect(submit().attributes('disabled')).toBeDefined()
+    expect(box().element.value).toBe('edited')
+    await toggle().setValue(false)
+    await toggle().setValue(true)
+    await flushPromises()
+    expect(submit().attributes('disabled')).toBeUndefined()
+    expect(box().element.value).toBe('edited')
+  })
+
+  it('warns on oversized messages and retains a rejected amend for review', async () => {
+    await toggle().setValue(true)
+    await flushPromises()
+    await box().setValue('x'.repeat(20_001))
+    expect(submit().attributes('disabled')).toBeDefined()
+    expect(panel!.text()).toContain('20,000')
+    await box().setValue('my draft')
+    git.action.mockRejectedValueOnce(new Error('HEAD changed'))
+    await submit().trigger('click')
+    await flushPromises()
+    expect(box().element.value).toBe('my draft')
+    expect(toggle().element.checked).toBe(true)
+    expect(submit().attributes('disabled')).toBeDefined()
+  })
+
+  it('ignores a cancelled read after reselecting and keeps generated text on cancellation', async () => {
+    const resolve = pendingDetails()
+    await toggle().setValue(true)
+    await toggle().setValue(false)
+    await toggle().setValue(true)
+    await flushPromises()
+    expect(box().element.value).toBe(message)
+    git.generateCommitMessage.mockResolvedValue({ message: 'generated' })
+    await panel!.get('[data-testid="git-generate-message"]').trigger('click')
+    await flushPromises()
+    resolve({ hash: 'b'.repeat(40), message: 'late' })
+    await flushPromises()
+    await toggle().setValue(false)
+    expect(box().element.value).toBe('generated')
+  })
+
+  it('drops generation results after a mode change and ignores late reads after unmount', async () => {
+    let finish!: (result: { message: string }) => void
+    git.generateCommitMessage.mockReturnValueOnce(
+      new Promise((done) => {
+        finish = done
+      })
+    )
+    await box().setValue('draft')
+    await panel!.get('[data-testid="git-generate-message"]').trigger('click')
+    const resolve = pendingDetails()
+    await toggle().setValue(true)
+    finish({ message: 'stale' })
+    await flushPromises()
+    expect(box().element.value).toBe('draft')
+    const textarea = box().element
+    panel!.unmount()
+    panel = undefined
+    resolve({ hash, message })
+    await flushPromises()
+    expect(textarea.value).toBe('draft')
+  })
+
+  it('prefills HEAD, cancels untouched text and sends only one bound amend on click', async () => {
+    await toggle().setValue(true)
+    await flushPromises()
+    expect(git.commitDetails).toHaveBeenCalledWith(cwd, 'HEAD')
+    expect(box().element.value).toBe(message)
+    await toggle().setValue(false)
+    expect(box().element.value).toBe('')
+    await toggle().setValue(true)
+    await flushPromises()
+    expect(git.action).not.toHaveBeenCalled()
+    git.action.mockResolvedValue({ hash: 'b'.repeat(40) })
+    vi.spyOn(workspace, 'refreshContent').mockResolvedValue()
+    await Promise.all([submit().trigger('click'), submit().trigger('click')])
+    await flushPromises()
+    expect(git.action).toHaveBeenCalledTimes(1)
+    expect(git.action).toHaveBeenCalledWith({
+      cwd,
+      action: 'amend-commit',
+      expectedHead: hash,
+      message
+    })
+    expect(toggle().element.checked).toBe(false)
+    expect(box().element.value).toBe('')
+  })
+
+  it('prefills HEAD while an earlier ordinary commit generation is still pending', async () => {
+    let finish!: (result: { message: string }) => void
+    git.generateCommitMessage.mockReturnValueOnce(
+      new Promise((done) => {
+        finish = done
+      })
+    )
+    await panel!.get('[data-testid="git-generate-message"]').trigger('click')
+    await toggle().setValue(true)
+    await flushPromises()
+    expect(box().element.value).toBe(message)
+
+    finish({ message: 'stale' })
+    await flushPromises()
+    expect(box().element.value).toBe(message)
+  })
+})
+
 function row(path = target) {
-  const list = panel!.get('section')
+  const list = panel!
   return list.get(`button[title="${workspace.gitDisplayFilePath(path)}"]`).element.parentElement!
 }
 
@@ -70,7 +218,7 @@ function discardButton() {
   return row().querySelector<HTMLButtonElement>('button[aria-label="Discard"]')!
 }
 
-async function openMenu(path = target) {
+async function openMenu(path = target, label = 'Discard') {
   row(path)
     .querySelector('button')!
     .dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))
@@ -78,9 +226,33 @@ async function openMenu(path = target) {
   const menu = document.body.querySelector('[role="menu"]')
   expect(menu?.getAttribute('aria-label')).toBe(workspace.gitDisplayFilePath(path))
   return Array.from(menu!.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(
-    (item) => item.textContent?.trim() === 'Discard'
+    (item) => item.textContent?.trim() === label
   )
 }
+
+describe('GitCommitPanel single-file stash', () => {
+  it.each(['M ', ' M', 'MM', ' D', '??'])(
+    'stashes only the selected %s file and refreshes',
+    async (pair) => {
+      workspace.gitStatus = status([file(pair), file('??', cwd + '/other')])
+      await flushPromises()
+      const stash = await openMenu(target, 'Stash file')
+      stash!.click()
+      await flushPromises()
+      expect(git.action.mock.calls).toEqual([[{ cwd, action: 'stash-file', filePath: target }]])
+      expect(git.statusMany.mock.calls).toEqual([[[cwd]]])
+    }
+  )
+
+  it('ignores a stash menu after the selection is replaced', async () => {
+    const stash = await openMenu(target, 'Stash file')
+    workspace.gitStatus = status([file('??')])
+    await flushPromises()
+    stash!.click()
+    await flushPromises()
+    expect(git.action).not.toHaveBeenCalled()
+  })
+})
 
 describe('GitCommitPanel single-file discard', () => {
   it('keeps staging for every row and offers discard only for tracked files', async () => {

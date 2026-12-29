@@ -1,9 +1,34 @@
 import { describe, expect, it } from 'vitest'
 import {
+  gitActionSchema,
   sessionCleanupExecuteSchema,
   sessionCleanupPreviewSchema,
   startAgentSessionSchema
 } from './workspace'
+
+it('preserves literal stash paths and rejects ambiguous requests before stripping fields', () => {
+  const cwd = '/repo'
+  const file = { cwd, action: 'stash-file', filePath: '/repo/-[1] 文 ' }
+  expect(gitActionSchema.parse(file)).toEqual(file)
+  expect(gitActionSchema.parse({ cwd, action: 'stash', message: ' all ' })).toMatchObject({
+    message: 'all'
+  })
+  for (const request of [
+    { cwd, action: 'stash-file' },
+    ...['', ' ', 'relative', '/repo/../other', '/bad\0file'].map((filePath) => ({
+      ...file,
+      filePath
+    })),
+    { ...file, target: 'other' },
+    { ...file, message: 'other' },
+    { ...file, paths: [] },
+    { ...file, action: 'stash' },
+    { cwd, action: 'stash', target: 'other' },
+    { cwd, action: 'stash', target: undefined }
+  ]) {
+    expect(gitActionSchema.safeParse(request).success).toBe(false)
+  }
+})
 
 describe('startAgentSessionSchema', () => {
   it('passes the selected permission mode through to the agent runtime', () => {
