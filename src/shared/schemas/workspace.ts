@@ -3,6 +3,7 @@
  */
 
 import { z } from 'zod'
+import { isWindowsAbsolutePath } from '../workspace/paths'
 import { TOOL_PRESET_VALUES } from '../workspace/tool-presets'
 import { PERMISSION_MODES } from '../workspace/permission-mode'
 import { PI_THINKING_LEVELS } from '../constants/index'
@@ -99,7 +100,9 @@ export const projectMentionSearchSchema = z.strictObject({
   recent: z.array(projectReferenceSchema).max(MAX_PROJECT_REFERENCES).optional()
 })
 
-export const referenceSessionIdSchema = sessionIdSchema.regex(/^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$/)
+export const referenceSessionIdSchema = sessionIdSchema.regex(
+  /^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$/
+)
 
 const promptReferenceSchema = z.discriminatedUnion('kind', [
   projectReferenceSchema,
@@ -269,7 +272,24 @@ export const gitCommitDiffSchema = z.object({
     .refine((value) => !value.includes('\0'))
 })
 
-export const gitActionSchema = z.object({
+export const gitStashSchema = z.union([
+  z.strictObject({
+    cwd: cwdSchema,
+    action: z.literal('stash'),
+    message: z.string().trim().max(500).optional()
+  }),
+  z.strictObject({
+    cwd: cwdSchema,
+    action: z.literal('stash-file'),
+    filePath: workspacePathSchema.refine(
+      (value) =>
+        (value.startsWith('/') || isWindowsAbsolutePath(value)) &&
+        !value.split(/[\\/]/).includes('..')
+    )
+  })
+])
+
+const otherGitActionSchema = z.object({
   cwd: cwdSchema,
   action: z.enum([
     'fetch',
@@ -286,7 +306,6 @@ export const gitActionSchema = z.object({
     'create-tag',
     'delete-tag',
     'push-tag',
-    'stash',
     'stash-pop',
     'stash-apply',
     'stash-drop',
@@ -298,14 +317,22 @@ export const gitActionSchema = z.object({
     'set-upstream',
     'unset-upstream',
     'discard-file',
-    'discard-all',
-    'amend-commit'
+    'discard-all'
   ]),
   target: gitRefSchema.optional(),
   name: gitRefSchema.optional(),
   upstream: gitRefSchema.optional(),
   message: z.string().trim().max(500).optional()
 })
+
+export const gitActionSchema = z.union([
+  gitStashSchema,
+  otherGitActionSchema,
+  gitCommitSchema.extend({
+    action: z.literal('amend-commit'),
+    expectedHead: z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/)
+  })
+])
 
 export const gitFileHistorySchema = z.object({
   cwd: cwdSchema,

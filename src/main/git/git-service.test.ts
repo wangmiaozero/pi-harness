@@ -44,6 +44,57 @@ describe('GitService', () => {
     service = new GitService(access)
   })
 
+  integrationTest(
+    'amend keeps the full HEAD message even when another branch is newer',
+    async () => {
+      await git(directory, ['init', '-b', 'main'])
+      await git(directory, ['config', 'user.name', 'Tester'])
+      await git(directory, ['config', 'user.email', 'tester@example.com'])
+      const message =
+        'First line\nsecond line\n\n' + 'body'.repeat(150) + '\n\nSigned-off-by: Tester'
+      await git(directory, ['commit', '--allow-empty', '-m', message])
+      await git(directory, ['checkout', '-b', 'other'])
+      await git(directory, ['commit', '--allow-empty', '-m', 'Other branch'])
+      await git(directory, ['checkout', 'main'])
+      const details = await service.commitDetails(directory, 'HEAD')
+      expect(details.message).toBe(message)
+      expect(details.hash).toBe((await git(directory, ['rev-parse', 'HEAD'])).trim())
+      await writeFile(path.join(directory, 'a.txt'), 'change')
+      await git(directory, ['add', 'a.txt'])
+      await service.action({
+        cwd: directory,
+        action: 'amend-commit',
+        expectedHead: details.hash,
+        message
+      })
+      expect((await git(directory, ['log', '-1', '--format=%B'])).trim()).toBe(message)
+      const current = (await git(directory, ['rev-parse', 'HEAD'])).trim()
+      await writeFile(path.join(directory, 'a.txt'), 'change again')
+      await git(directory, ['add', 'a.txt'])
+      for (const invalid of [
+        { expectedHead: details.hash, message: 'wrong target' },
+        { expectedHead: undefined, message },
+        { expectedHead: 'bad', message },
+        { expectedHead: current, message: '    ' },
+        { expectedHead: current, message: 'a'.repeat(20_001) }
+      ]) {
+        await expect(
+          service.action({ cwd: directory, action: 'amend-commit', ...invalid })
+        ).rejects.toThrow()
+      }
+      expect((await git(directory, ['rev-parse', 'HEAD'])).trim()).toBe(current)
+      expect((await git(directory, ['diff', '--cached', '--name-only'])).trim()).toBe('a.txt')
+      const quoted = '"'.repeat(20_000)
+      await service.action({
+        cwd: directory,
+        action: 'amend-commit',
+        expectedHead: current,
+        message: quoted
+      })
+      expect((await git(directory, ['log', '-1', '--format=%B'])).trim()).toBe(quoted)
+    }
+  )
+
   afterEach(async () => {
     // A Vitest timeout does not cancel the body. Drain its Git work before removing cwd.
     // The returned test promise already reports any rejection to Vitest.
@@ -51,6 +102,17 @@ describe('GitService', () => {
     await rm(directory, { recursive: true, force: true })
     if (remoteDirectory) await rm(remoteDirectory, { recursive: true, force: true })
     if (cloneDirectory) await rm(cloneDirectory, { recursive: true, force: true })
+  })
+
+  integrationTest('rejects single-file stash before the initial commit', async () => {
+    await git(directory, ['init'])
+    const filePath = path.join(directory, 'first')
+    await writeFile(filePath, 'new')
+    await expect(
+      service.action({ cwd: directory, action: 'stash-file', filePath })
+    ).rejects.toThrow(/commit/)
+    expect(await git(directory, ['stash', 'list'])).toBe('')
+    expect(await readFile(filePath, 'utf8')).toBe('new')
   })
 
   integrationTest('returns a non-repository status instead of throwing', async () => {
@@ -173,6 +235,152 @@ describe('GitService', () => {
         patch: expect.stringContaining('export const review = true')
       })
     })
+
+    integrationTest('stashes only the literal file and restores it on a clean tree', async () => {
+      await git(directory, ['config', 'core.autocrlf', 'false'])
+      const name = '-文 件[1].md'
+      const selected = path.join(directory, name)
+      const similar = path.join(directory, '-文 件1.md')
+      const other = path.join(directory, 'other.txt')
+      await writeFile(selected, 'original\n')
+      await writeFile(similar, 'original\n')
+      await git(directory, ['add', '.'])
+      await service.commit(directory, 'add fixtures')
+      await writeFile(selected, 'edited\n')
+      await writeFile(similar, 'keep\n')
+      await writeFile(other, 'untracked\n')
+      await service.action({ cwd: directory, action: 'stash-file', filePath: selected })
+      expect(await git(directory, ['diff', '--name-only', '-z', 'stash^1', 'stash'])).toBe(
+        name + '\0'
+      )
+      expect(await git(directory, ['diff', '--cached', '--name-only'])).toBe('')
+      expect(await readFile(selected, 'utf8')).toBe('original\n')
+      expect(await readFile(similar, 'utf8')).toBe('keep\n')
+      expect(await readFile(other, 'utf8')).toBe('untracked\n')
+      await git(directory, ['restore', '.'])
+      await rm(other)
+      await service.action({ cwd: directory, action: 'stash-pop' })
+      expect(await readFile(selected, 'utf8')).toBe('edited\n')
+    })
+
+    for (const mode of ['staged', 'mixed', 'deleted', 'staged deletion', 'untracked']) {
+      integrationTest(`stashes only one ${mode} file`, async () => {
+        const name = mode === 'untracked' ? '-[x] new' : 'README.md'
+        const selected = path.join(directory, name)
+        const other = path.join(directory, 'other.txt')
+        await writeFile(other, 'keep\n')
+        if (mode.includes('delet')) await rm(selected)
+        else await writeFile(selected, 'changed\n')
+        if (mode !== 'untracked' && mode !== 'deleted') await git(directory, ['add', '--', name])
+        if (mode === 'mixed') await writeFile(selected, 'changed again\n')
+
+        await service.action({ cwd: directory, action: 'stash-file', filePath: selected })
+        const paths =
+          mode === 'untracked'
+            ? await git(directory, ['ls-tree', '-rz', '--name-only', 'stash^3'])
+            : await git(directory, ['diff', '-z', '--name-only', 'stash^1', 'stash'])
+        expect(paths).toBe(name + '\0')
+        expect(await git(directory, ['status', '--porcelain=v1', '-z'])).toBe('?? other.txt\0')
+        expect(await readFile(other, 'utf8')).toBe('keep\n')
+        await rm(other)
+        await service.action({ cwd: directory, action: 'stash-pop' })
+        if (mode.includes('delet'))
+          await expect(readFile(selected)).rejects.toMatchObject({ code: 'ENOENT' })
+        else
+          expect((await readFile(selected, 'utf8')).trim()).toBe(
+            mode === 'mixed' ? 'changed again' : 'changed'
+          )
+      })
+    }
+
+    integrationTest('rejects a deleted gitlink even when the path is absent', async () => {
+      const hash = (await git(directory, ['rev-parse', 'HEAD'])).trim()
+      await git(directory, ['update-index', '--add', '--cacheinfo', '160000', hash, 'module'])
+      await git(directory, ['commit', '-m', 'track submodule'])
+      await git(directory, ['update-index', '--force-remove', '--', 'module'])
+      const filePath = path.join(directory, 'module')
+      await expect(
+        service.action({ cwd: directory, action: 'stash-file', filePath })
+      ).rejects.toThrow()
+      expect(await git(directory, ['status', '--porcelain=v1', '-z'])).toBe('D  module\0')
+      expect(await git(directory, ['stash', 'list'])).toBe('')
+    })
+
+    integrationTest('refuses to stash while a different file is conflicted', async () => {
+      const readme = path.join(directory, 'README.md')
+      await writeFile(readme, 'first\n')
+      await git(directory, ['commit', '-am', 'first'])
+      await git(directory, ['checkout', '-b', 'second', 'HEAD^'])
+      await writeFile(readme, 'second\n')
+      await git(directory, ['commit', '-am', 'second'])
+      await expect(git(directory, ['merge', 'main'])).rejects.toThrow()
+      const filePath = path.join(directory, 'other.txt')
+      await writeFile(filePath, 'keep')
+      await expect(
+        service.action({ cwd: directory, action: 'stash-file', filePath })
+      ).rejects.toThrow()
+      expect(await git(directory, ['status', '--porcelain=v1', '-z'])).toBe(
+        'UU README.md\0?? other.txt\0'
+      )
+      expect(await git(directory, ['stash', 'list'])).toBe('')
+      expect(await readFile(filePath, 'utf8')).toBe('keep')
+    })
+
+    integrationTest('keeps a staged deletion if writing the stash fails', async () => {
+      const filePath = path.join(directory, 'README.md')
+      await git(directory, ['rm', 'README.md'])
+      await writeFile(path.join(directory, '.git', 'refs', 'stash.lock'), '')
+      await expect(
+        service.action({ cwd: directory, action: 'stash-file', filePath })
+      ).rejects.toThrow()
+      expect(await git(directory, ['status', '--porcelain=v1', '-z'])).toBe('D  README.md\0')
+      expect(await git(directory, ['stash', 'list'])).toBe('')
+    })
+
+    integrationTest('refuses stale, ambiguous and cross-repository stash selections', async () => {
+      const request = { cwd: directory, action: 'stash-file' as const }
+      const readme = path.join(directory, 'README.md')
+      const outside = path.join(path.dirname(directory), 'outside.txt')
+      for (const filePath of [
+        directory,
+        readme,
+        outside,
+        path.join(directory, 'missing'),
+        'README.md'
+      ]) {
+        await expect(service.action({ ...request, filePath })).rejects.toThrow()
+      }
+      await expect(
+        service.action({ cwd: directory, action: 'stash', target: readme })
+      ).rejects.toThrow()
+      await git(directory, ['mv', 'README.md', 'moved.md'])
+      await expect(
+        service.action({ ...request, filePath: path.join(directory, 'moved.md') })
+      ).rejects.toThrow()
+      expect(await git(directory, ['status', '--porcelain=v1', '-z'])).toBe(
+        'R  moved.md\0README.md\0'
+      )
+      expect(await git(directory, ['stash', 'list'])).toBe('')
+    })
+
+    integrationTest(
+      'rejects another staged file without changing its index, worktree or stash',
+      async () => {
+        const other = path.join(directory, 'README.md')
+        const selected = path.join(directory, 'new.txt')
+        await writeFile(other, 'staged\n')
+        await git(directory, ['add', '.'])
+        await writeFile(other, 'working\n')
+        await writeFile(selected, 'new\n')
+        await expect(
+          service.action({ cwd: directory, action: 'stash-file', filePath: selected })
+        ).rejects.toThrow(/other staged/i)
+        expect(await git(directory, ['stash', 'list'])).toBe('')
+        expect((await git(directory, ['show', ':README.md'])).trim()).toBe('staged')
+        expect(await readFile(other, 'utf8')).toBe('working\n')
+        expect(await readFile(selected, 'utf8')).toBe('new\n')
+      }
+    )
 
     for (const autocrlf of [false, true]) {
       integrationTest(

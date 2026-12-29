@@ -1,9 +1,10 @@
 import path from 'node:path'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
+import { gitActionSchema } from '@shared/schemas/workspace'
 import { gitExec, isEmptyGitHistory, isNotAGitRepository } from './git-exec'
 import { GitError } from '../services/errors'
-import type { FileAccessService } from '../files/file-access-service'
+import { resolveWithMissingParents, type FileAccessService } from '../files/file-access-service'
 import type {
   GitCommitInfo,
   GitCommitDetails,
@@ -22,8 +23,9 @@ import { GIT_ACTIVITY_DAYS, parseGitActivityLog } from '@shared/workspace/git-ac
 import { classifyGitStatus, parseGitPorcelainV1 } from '@shared/workspace/git-status'
 import { TEXT_PREVIEW_MAX_BYTES } from '@shared/workspace/file-types'
 import { isPathWithin } from '@shared/workspace/path-security'
-import { toNativePath } from '@shared/workspace/paths'
-import { readFile, realpath, stat } from 'node:fs/promises'
+import { gitStashSchema } from '@shared/schemas/workspace'
+import { samePath, toNativePath } from '@shared/workspace/paths'
+import { lstat, readFile, realpath, stat } from 'node:fs/promises'
 
 const execFileAsync = promisify(execFile)
 
@@ -447,7 +449,7 @@ export class GitService {
         'show',
         '--no-patch',
         '--decorate=short',
-        '--format=%H%x1f%P%x1f%an%x1f%ae%x1f%aI%x1f%D%x1f%s%x1f%b%x1e',
+        '--format=%H%x1f%P%x1f%an%x1f%ae%x1f%aI%x1f%D%x1f%s%x1f%b%x00%B',
         ref
       ]),
       gitExec(repositoryRoot, [
@@ -462,7 +464,7 @@ export class GitService {
         ref
       ])
     ])
-    const [record = ''] = metadata.split('\x1e')
+    const [record = '', message = ''] = metadata.split('\x00')
     const [
       resolvedHash,
       parents = '',
@@ -486,6 +488,7 @@ export class GitService {
         .filter(Boolean),
       subject,
       body: body.trim(),
+      message: message.trim(),
       files: parseCommitFiles(fileText)
     }
   }
@@ -568,11 +571,18 @@ export class GitService {
   }
 
   async action(input: GitActionRequest): Promise<GitActionResponse> {
+    if (
+      (input.action === 'stash-file' || input.action === 'stash') &&
+      !gitStashSchema.safeParse(input).success
+    ) {
+      throw new GitError('Invalid stash request.')
+    }
     const repositoryRoot = await this.mutableRepository(input.cwd)
     const target = input.target ? assertGitRef(input.target) : null
     const name = input.name ? assertGitRef(input.name) : null
     const upstream = input.upstream ? assertGitRef(input.upstream) : null
     let args: string[]
+    let stdin: string | undefined
 
     switch (input.action) {
       case 'fetch':
@@ -671,6 +681,10 @@ export class GitService {
         args = ['push', remote, 'tag', target]
         break
       }
+      case 'stash-file':
+        if (!input.filePath) throw new GitError('Invalid stash request.')
+        await this.stashFile(repositoryRoot, input.filePath)
+        return { hash: null, message: '' }
       case 'stash':
         args = [
           'stash',
@@ -755,17 +769,121 @@ export class GitService {
         args = ['clean', '-fd']
         break
       case 'amend-commit': {
-        if (!input.message?.trim()) throw new GitError('Commit message is required.')
-        args = ['commit', '--amend', '-m', input.message.trim()]
+        const parsed = gitActionSchema.safeParse(input)
+        if (!parsed.success || parsed.data.action !== 'amend-commit') {
+          throw new GitError('Invalid amend request. Recheck HEAD and the commit message.')
+        }
+        const staged = await gitExec(repositoryRoot, ['diff', '--cached', '--name-only'])
+        if (!staged.trim()) throw new GitError('Nothing is staged to commit.')
+        const head = await gitExec(repositoryRoot, ['rev-parse', '--verify', 'HEAD'])
+        if (head.trim() !== input.expectedHead)
+          throw new GitError('HEAD changed. Recheck before amending.')
+        args = ['commit', '--amend', '--cleanup=verbatim', '-F', '-']
+        stdin = parsed.data.message
         break
       }
     }
 
-    const output = await gitExec(repositoryRoot, args, { timeout: 120_000 })
+    const output = await gitExec(repositoryRoot, args, { timeout: 120_000, stdin })
     const hash = await gitExec(repositoryRoot, ['rev-parse', '--verify', 'HEAD'])
       .then((value) => value.trim() || null)
       .catch(() => null)
     return { hash, message: output.trim() }
+  }
+
+  private async stashFile(repositoryRoot: string, filePath: string): Promise<void> {
+    const invalid = () =>
+      new GitError('Select one changed regular file and try again.', { reason: 'stash-selection' })
+    if (!path.isAbsolute(filePath) || !isPathWithin(filePath, repositoryRoot)) throw invalid()
+    const relative = toGitPath(path.relative(repositoryRoot, filePath))
+    if (!relative || !samePath(filePath, path.join(repositoryRoot, relative))) throw invalid()
+    await this.access.assertWritableForGit(repositoryRoot, { mustExist: true })
+    await this.access.assertWritableForGit(filePath)
+    await gitExec(repositoryRoot, ['rev-parse', '--verify', 'HEAD^{commit}']).catch(() => {
+      throw new GitError('Create a commit before stashing a file.', { reason: 'stash-head' })
+    })
+    const entries = parseGitPorcelainV1(
+      await gitExec(repositoryRoot, [
+        '--no-optional-locks',
+        'status',
+        '--porcelain=v1',
+        '-z',
+        '--untracked-files=all',
+        '--ignore-submodules=none'
+      ])
+    )
+    const selected = entries.filter((entry) => entry.path === relative)
+    if (
+      selected.length !== 1 ||
+      entries.some((entry) => classifyGitStatus(entry).status === 'conflict')
+    )
+      throw invalid()
+    const [file] = selected
+    const pair = file.indexStatus + file.worktreeStatus
+    if (![' M', ' D', 'M ', 'MM', 'MD', 'A ', 'AM', 'D ', '??'].includes(pair)) throw invalid()
+    // Git records the whole index in the stash, even with a single pathspec.
+    if (entries.some((entry) => entry !== file && ![' ', '?'].includes(entry.indexStatus))) {
+      throw new GitError('Commit or unstage other staged changes first.', {
+        reason: 'other-staged'
+      })
+    }
+    const deleted = pair.includes('D')
+    const info = await lstat(filePath).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return null
+      throw invalid()
+    })
+    if (deleted ? info : !info?.isFile()) throw invalid()
+    const real = await resolveWithMissingParents(filePath).catch(() => null)
+    if (!real || !samePath(real, filePath) || !isPathWithin(real, repositoryRoot)) throw invalid()
+    if (deleted) {
+      const head = await gitExec(repositoryRoot, [
+        '--literal-pathspecs',
+        'ls-tree',
+        '-z',
+        'HEAD',
+        '--',
+        relative
+      ])
+      if (!/^100(644|755) blob /.test(head)) throw invalid()
+    }
+
+    const stash = [
+      '--literal-pathspecs',
+      'stash',
+      'push',
+      ...(pair === '??' ? ['-u'] : []),
+      '--',
+      relative
+    ]
+    // A staged deletion has no index entry for stash to match.
+    if (pair === 'D ')
+      await gitExec(repositoryRoot, ['--literal-pathspecs', 'restore', '--staged', '--', relative])
+    try {
+      await gitExec(repositoryRoot, stash, { timeout: 120_000 })
+    } catch (error) {
+      if (pair === 'D ') {
+        const current = await gitExec(repositoryRoot, [
+          '--literal-pathspecs',
+          'status',
+          '--porcelain=v1',
+          '-z',
+          '--',
+          relative
+        ])
+        if (current !== ' D ' + relative + '\0')
+          throw new GitError('Check the stash and index before retrying.', {
+            reason: 'stash-partial'
+          })
+        await gitExec(repositoryRoot, [
+          '--literal-pathspecs',
+          'update-index',
+          '--force-remove',
+          '--',
+          relative
+        ])
+      }
+      throw error
+    }
   }
 
   private async pushArgs(

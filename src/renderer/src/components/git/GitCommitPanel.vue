@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, toRefs, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'
 import { Minus, Plus, Sparkles, Undo2 } from '@lucide/vue'
@@ -8,7 +8,7 @@ import IconButton from '@renderer/components/ui/IconButton.vue'
 import Select from '@renderer/components/ui/Select.vue'
 import Textarea from '@renderer/components/ui/Textarea.vue'
 import ContextMenu from '@renderer/components/ui/ContextMenu.vue'
-import { callApi, getApi, getErrorMessage } from '@renderer/composables/useApi'
+import { callApi, getApi, getErrorMessage, getErrorPayload } from '@renderer/composables/useApi'
 import { useWorkspaceStore } from '@renderer/stores/workspace'
 import { useModelsStore } from '@renderer/stores/models'
 import { useProvidersStore } from '@renderer/stores/providers'
@@ -30,11 +30,29 @@ const { t } = useI18n()
 const workspace = useWorkspaceStore()
 const models = useModelsStore()
 const providers = useProvidersStore()
-const message = ref('')
+export type CommitState = {
+  draft: { text: string } | null
+  mutating: boolean
+  committing: boolean
+}
+const props = defineProps<{ states?: Map<string, CommitState> }>()
+// GitView keys this panel by worktree. Only writes and edited drafts survive remounts.
+const root = workspace.gitStatus?.repositoryRoot
+const state = reactive<CommitState>(
+  (root && props.states?.get(root)) || { draft: null, mutating: false, committing: false }
+)
+if (root) props.states?.set(root, state)
+const { mutating, committing } = toRefs(state)
+const submittingHere = ref(false)
+const prefill = ref<string | null>(null)
+const message = computed(() => prefill.value ?? state.draft?.text ?? '')
+function markEdited(value: string) {
+  inputVersion++
+  prefill.value = null
+  state.draft = value ? { text: value } : null
+}
 const amend = ref(false)
-const mutating = ref(false)
 const generating = ref(false)
-const committing = ref(false)
 const fileMenu = ref<{ file: GitFileStatus; x: number; y: number } | null>(null)
 
 const repository = computed(() => workspace.gitStatus?.repositoryRoot ?? null)
@@ -186,18 +204,29 @@ function generateFailureMessage(error: unknown): string {
   return raw
 }
 
-// Amend needs the previous commit's subject as the starting message.
-watch(amend, async (amending) => {
+const expectedHead = ref('')
+let inputVersion = 0
+
+watch(amend, async (amending, _, onCleanup) => {
+  inputVersion++
+  expectedHead.value = ''
+  prefill.value = null
   const cwd = repository.value
-  if (!amending || !cwd || message.value) {
-    if (!amending) message.value = ''
-    return
-  }
+  if (!amending || !cwd) return
+  let active = true
+  onCleanup(() => {
+    active = false
+  })
+  const version = inputVersion
   try {
-    const details = await callApi(() => getApi().git.history(cwd, 1))
-    message.value = details[0]?.subject ?? ''
+    const details = await callApi(() => getApi().git.commitDetails(cwd, 'HEAD'))
+    if (!active || cwd !== repository.value) return
+    expectedHead.value = details.hash
+    if (version === inputVersion && !message.value && !generating.value) {
+      prefill.value = details.message
+    }
   } catch {
-    // Leave the box empty; the user can type over it either way.
+    if (active && cwd === repository.value) toast.error(t('workspace.gitAmendRetry'))
   }
 })
 
@@ -212,9 +241,9 @@ async function mutate(action: 'stage' | 'unstage', targets: GitFileStatus[]) {
         targets.map((file) => file.filePath)
       )
     )
-    await workspace.refreshContent()
+    if (!unmounted && cwd === repository.value) await workspace.refreshContent()
   } catch (error) {
-    toast.error(getErrorMessage(error))
+    if (!unmounted && cwd === repository.value) toast.error(getErrorMessage(error))
   } finally {
     mutating.value = false
   }
@@ -226,10 +255,25 @@ async function runAction(input: Omit<GitActionRequest, 'cwd'>, label: string) {
   mutating.value = true
   try {
     await callApi(() => getApi().git.action({ cwd, ...input }))
+    if (unmounted || cwd !== repository.value) return
     await workspace.refreshContent()
+    if (unmounted || cwd !== repository.value) return
     toast.success(t('workspace.gitActionDone', { action: label }))
   } catch (error) {
-    toast.error(getErrorMessage(error))
+    if (unmounted || cwd !== repository.value) return
+    const details = getErrorPayload(error).details as { reason?: string } | undefined
+    switch (details?.reason) {
+      case 'other-staged':
+        return toast.error(t('workspace.gitStashOtherStaged'))
+      case 'stash-selection':
+        return toast.error(t('workspace.gitStashInvalid'))
+      case 'stash-head':
+        return toast.error(t('workspace.gitStashNoHead'))
+      case 'stash-partial':
+        return toast.error(t('workspace.gitStashPartial'))
+      default:
+        toast.error(getErrorMessage(error))
+    }
   } finally {
     mutating.value = false
   }
@@ -270,7 +314,8 @@ async function discard(file: GitFileStatus) {
 
 async function generate() {
   const cwd = repository.value
-  if (!cwd || !staged.value.length || generating.value) return
+  if (!cwd || !staged.value.length || generating.value || committing.value) return
+  const version = ++inputVersion
   generating.value = true
   try {
     const model = effectiveModel.value
@@ -282,10 +327,12 @@ async function generate() {
     const result = await callApi(() =>
       getApi().git.generateCommitMessage(cwd, message.value, model)
     )
-    message.value = result.message
+    if (unmounted || cwd !== repository.value || version !== inputVersion) return
+    markEdited(result.message)
     modelPickerTone.value = 'default'
     toast.success(t('workspace.gitMessageGenerated'))
   } catch (error) {
+    if (unmounted || cwd !== repository.value || version !== inputVersion) return
     const text = generateFailureMessage(error)
     toast.error(text)
     if (isModelSwitchError(text) || isModelSwitchError(getErrorMessage(error))) {
@@ -300,28 +347,39 @@ async function commit() {
   const cwd = repository.value
   const value = message.value.trim()
   if (!cwd || !value || !staged.value.length || conflicted.value || committing.value) return
+  const head = expectedHead.value
+  if (amend.value && (!head || value.length > 20_000)) return
+  if (generating.value) return
+  submittingHere.value = true
   committing.value = true
+  const submitted = state.draft
   const amending = amend.value
   let toastHash: string
   try {
     if (amending) {
       const result = await callApi(() =>
-        getApi().git.action({ cwd, action: 'amend-commit', message: value })
+        getApi().git.action({ cwd, action: 'amend-commit', expectedHead: head, message: value })
       )
-      amend.value = false
       toastHash = result.hash?.slice(0, 7) ?? ''
     } else {
       const result = await callApi(() => getApi().git.commit(cwd, value))
       toastHash = result.hash.slice(0, 7)
     }
-    message.value = ''
+    if (state.draft === submitted) state.draft = null
+    if (unmounted || cwd !== repository.value) return
+    amend.value = false
+    prefill.value = null
     await workspace.refreshContent()
+    if (unmounted || cwd !== repository.value) return
     toast.success(
       toastHash ? t('workspace.gitCommitted', { hash: toastHash }) : t('workspace.gitAmended')
     )
   } catch (error) {
-    toast.error(getErrorMessage(error))
+    if (unmounted || cwd !== repository.value) return
+    if (amending) expectedHead.value = ''
+    toast.error(amending ? t('workspace.gitAmendRetry') : getErrorMessage(error))
   } finally {
+    submittingHere.value = false
     committing.value = false
   }
 }
@@ -362,6 +420,14 @@ const fileMenuEntries = computed(() => {
   return entries
 })
 
+watch(
+  [repository, files],
+  () => {
+    fileMenu.value = null
+  },
+  { flush: 'sync' }
+)
+
 async function runFileMenuAction(action: string) {
   const file = fileMenu.value?.file
   if (!file) return
@@ -370,10 +436,8 @@ async function runFileMenuAction(action: string) {
   if (action === 'discard') return discard(file)
   if (action === 'file-history') return emit('file-history', file.filePath)
   if (action === 'stash-file') {
-    await runAction(
-      { action: 'stash', ...(file.indexStatus !== '?' ? { target: file.filePath } : {}) },
-      t('workspace.gitStash')
-    )
+    if (unmounted) return
+    await runAction({ action: 'stash-file', filePath: file.filePath }, t('workspace.gitStashFile'))
   }
 }
 
@@ -521,10 +585,11 @@ function statusClass(status: string, area: 'worktree' | 'index'): string {
         {{ $t('workspace.gitAmendPrevious') }}
       </label>
       <Textarea
-        v-model="message"
+        :model-value="message"
+        @update:model-value="markEdited"
         :rows="4"
         :placeholder="$t('workspace.gitCommitPlaceholder')"
-        :disabled="generating || committing"
+        :disabled="generating || submittingHere"
         class="max-h-44 min-h-20 resize-y"
       />
       <div class="mt-1 flex min-w-0 items-center gap-1.5">
@@ -544,7 +609,7 @@ function statusClass(status: string, area: 'worktree' | 'index'): string {
           size="sm"
           variant="ghost"
           :loading="generating"
-          :disabled="!staged.length || conflicted"
+          :disabled="!staged.length || conflicted || committing"
           :title="$t('workspace.gitGenerateHint')"
           data-testid="git-generate-message"
           @click="generate"
@@ -556,11 +621,23 @@ function statusClass(status: string, area: 'worktree' | 'index'): string {
       <p v-if="conflicted" class="mt-1 text-[10px] leading-snug text-[var(--error)]">
         {{ $t('workspace.gitResolveConflicts') }}
       </p>
+      <p
+        v-if="amend && message.trim().length > 20_000"
+        class="mt-1 text-[10px] text-[var(--error)]"
+      >
+        {{ $t('workspace.gitAmendLength') }}
+      </p>
       <Button
         class="mt-1.5 w-full"
         variant="primary"
         :loading="committing"
-        :disabled="!message.trim() || !staged.length || conflicted"
+        :disabled="
+          generating ||
+          !message.trim() ||
+          !staged.length ||
+          conflicted ||
+          (amend && (!expectedHead || message.trim().length > 20_000))
+        "
         data-testid="git-create-commit"
         @click="commit"
       >

@@ -5,7 +5,7 @@ import { toast } from 'vue-sonner'
 import EmptyState from '@renderer/components/ui/EmptyState.vue'
 import GitSidebar from '@renderer/components/git/GitSidebar.vue'
 import GitWorkspaceView from '@renderer/components/git/GitWorkspaceView.vue'
-import GitCommitPanel from '@renderer/components/git/GitCommitPanel.vue'
+import GitCommitPanel, { type CommitState } from '@renderer/components/git/GitCommitPanel.vue'
 import GitCommitDetailsDrawer from '@renderer/components/git/GitCommitDetailsDrawer.vue'
 import { callApi, getApi, getErrorMessage } from '@renderer/composables/useApi'
 import { useSessionStore } from '@renderer/stores/sessions'
@@ -59,6 +59,7 @@ const historyListLoading = ref(false)
 let historyListRequest = 0
 
 const repository = computed(() => workspace.gitStatus?.repositoryRoot ?? null)
+const commitStates = new Map<string, CommitState>()
 const workspaceView = ref<InstanceType<typeof GitWorkspaceView> | null>(null)
 
 // --- Pane widths: both side panes are drag-resizable -----------------------
@@ -345,7 +346,12 @@ watch(repository, () => {
         class="relative flex min-h-0 shrink-0 flex-col border-l border-[var(--border-subtle)]"
         :style="{ width: `${panelWidth}px` }"
       >
-        <GitCommitPanel @open-file="openWorkingFile" @file-history="openFileHistory" />
+        <GitCommitPanel
+          :key="repository ?? undefined"
+          :states="commitStates"
+          @open-file="openWorkingFile"
+          @file-history="openFileHistory"
+        />
         <GitCommitDetailsDrawer
           v-if="selectedDetails"
           :details="selectedDetails"

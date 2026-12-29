@@ -362,6 +362,7 @@ export interface GitCommitFileInfo {
 
 export interface GitCommitDetails extends GitCommitInfo {
   body: string
+  message: string
   files: GitCommitFileInfo[]
 }
 
@@ -386,6 +387,7 @@ export type GitAction =
   | 'delete-tag'
   | 'push-tag'
   | 'stash'
+  | 'stash-file'
   | 'stash-pop'
   | 'stash-apply'
   | 'stash-drop'
@@ -403,10 +405,12 @@ export type GitAction =
 export interface GitActionRequest {
   cwd: string
   action: GitAction
+  filePath?: string
   target?: string
   name?: string
   upstream?: string
   message?: string
+  expectedHead?: string
 }
 
 export interface GitActionResponse {
