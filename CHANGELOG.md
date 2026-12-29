@@ -2,6 +2,21 @@
 
 Release notes describe user-visible additions and fixes.
 
+## 2.5.5 — 2026-12-29
+
+### Fixed
+
+#### Git
+
+- Each worktree keeps its own commit draft. Switching repositories clears pending confirmations so an action cannot affect the wrong repository.
+- The **Stash file** command now stashes only the selected file, even if you staged its deletion. If other files are staged, the Git panel asks you to commit or unstage them first.
+- Amending a commit preserves the full message, including line breaks and quotation marks. If the latest commit changes while you edit, you can review it before trying again.
+
+#### Files
+
+- Switching tabs during a save conflict can no longer overwrite a different file. Edits made while a save is in progress stay marked as unsaved.
+- File search shows only results from the latest search in the current session and workspace.
+
 ## 2.5.4 — 2026-12-26
 
 ### Fixed
