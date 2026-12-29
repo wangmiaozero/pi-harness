@@ -59,6 +59,7 @@ const historyListLoading = ref(false)
 let historyListRequest = 0
 
 const repository = computed(() => workspace.gitStatus?.repositoryRoot ?? null)
+const commitDrafts = new Map<string, string>()
 const workspaceView = ref<InstanceType<typeof GitWorkspaceView> | null>(null)
 
 // --- Pane widths: both side panes are drag-resizable -----------------------
@@ -345,7 +346,12 @@ watch(repository, () => {
         class="relative flex min-h-0 shrink-0 flex-col border-l border-[var(--border-subtle)]"
         :style="{ width: `${panelWidth}px` }"
       >
-        <GitCommitPanel @open-file="openWorkingFile" @file-history="openFileHistory" />
+        <GitCommitPanel
+          :key="repository ?? undefined"
+          :drafts="commitDrafts"
+          @open-file="openWorkingFile"
+          @file-history="openFileHistory"
+        />
         <GitCommitDetailsDrawer
           v-if="selectedDetails"
           :details="selectedDetails"

@@ -2292,6 +2292,8 @@ export const enUS = {
     gitNoUnstaged: 'No unstaged changes — working tree is clean',
     gitAmendPrevious: 'Amend previous commit',
     gitAmendCommit: 'Amend commit',
+    gitAmendRetry: 'Cannot amend. Uncheck and reselect Amend to verify HEAD.',
+    gitAmendLength: 'Limit the commit message to 20,000 characters.',
     gitAmended: 'Commit amended',
     gitDiscard: 'Discard',
     gitDiscardFile: 'Discard changes',

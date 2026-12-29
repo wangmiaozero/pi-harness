@@ -2290,6 +2290,8 @@ export const ruRU: MessageTree = {
     gitNoUnstaged: 'Нет неподтверждённых изменений',
     gitAmendPrevious: 'Исправить предыдущий коммит',
     gitAmendCommit: 'Исправить коммит',
+    gitAmendRetry: 'Не удалось изменить коммит. Выключите и снова включите изменение, чтобы проверить HEAD.',
+    gitAmendLength: 'Ограничьте сообщение коммита 20 000 символами.',
     gitAmended: 'Коммит исправлен',
     gitDiscard: 'Отменить',
     gitDiscardFile: 'Отменить изменения',

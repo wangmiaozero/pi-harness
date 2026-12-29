@@ -44,6 +44,49 @@ describe('GitService', () => {
     service = new GitService(access)
   })
 
+  integrationTest(
+    'amend keeps the full HEAD message even when another branch is newer',
+    async () => {
+      await git(directory, ['init', '-b', 'main'])
+      await git(directory, ['config', 'user.name', 'Tester'])
+      await git(directory, ['config', 'user.email', 'tester@example.com'])
+      const message =
+        'First line\nsecond line\n\n' + 'body'.repeat(150) + '\n\nSigned-off-by: Tester'
+      await git(directory, ['commit', '--allow-empty', '-m', message])
+      await git(directory, ['checkout', '-b', 'other'])
+      await git(directory, ['commit', '--allow-empty', '-m', 'Other branch'])
+      await git(directory, ['checkout', 'main'])
+      const details = await service.commitDetails(directory, 'HEAD')
+      expect(details.message).toBe(message)
+      expect(details.hash).toBe((await git(directory, ['rev-parse', 'HEAD'])).trim())
+      await writeFile(path.join(directory, 'a.txt'), 'change')
+      await git(directory, ['add', 'a.txt'])
+      await service.action({
+        cwd: directory,
+        action: 'amend-commit',
+        expectedHead: details.hash,
+        message
+      })
+      expect((await git(directory, ['log', '-1', '--format=%B'])).trim()).toBe(message)
+      const current = (await git(directory, ['rev-parse', 'HEAD'])).trim()
+      await writeFile(path.join(directory, 'a.txt'), 'change again')
+      await git(directory, ['add', 'a.txt'])
+      for (const invalid of [
+        { expectedHead: details.hash, message: 'wrong target' },
+        { expectedHead: undefined, message },
+        { expectedHead: 'bad', message },
+        { expectedHead: current, message: '    ' },
+        { expectedHead: current, message: 'a'.repeat(20_001) }
+      ]) {
+        await expect(
+          service.action({ cwd: directory, action: 'amend-commit', ...invalid })
+        ).rejects.toThrow()
+      }
+      expect((await git(directory, ['rev-parse', 'HEAD'])).trim()).toBe(current)
+      expect((await git(directory, ['diff', '--cached', '--name-only'])).trim()).toBe('a.txt')
+    }
+  )
+
   afterEach(async () => {
     // A Vitest timeout does not cancel the body. Drain its Git work before removing cwd.
     // The returned test promise already reports any rejection to Vitest.

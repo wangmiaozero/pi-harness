@@ -2250,6 +2250,8 @@ export const zhTW: MessageTree = {
     gitNoUnstaged: '沒有未暫存變更，工作樹乾淨',
     gitAmendPrevious: '修正上一次提交',
     gitAmendCommit: '修正提交',
+    gitAmendRetry: '無法修正提交。請取消勾選後重新勾選，核對 HEAD。',
+    gitAmendLength: '提交說明最多 20,000 個字元。',
     gitAmended: '已修正提交',
     gitDiscard: '捨棄',
     gitDiscardFile: '捨棄變更',

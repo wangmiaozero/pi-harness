@@ -100,7 +100,9 @@ export const projectMentionSearchSchema = z.strictObject({
   recent: z.array(projectReferenceSchema).max(MAX_PROJECT_REFERENCES).optional()
 })
 
-export const referenceSessionIdSchema = sessionIdSchema.regex(/^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$/)
+export const referenceSessionIdSchema = sessionIdSchema.regex(
+  /^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$/
+)
 
 const promptReferenceSchema = z.discriminatedUnion('kind', [
   projectReferenceSchema,
@@ -315,8 +317,7 @@ const otherGitActionSchema = z.object({
     'set-upstream',
     'unset-upstream',
     'discard-file',
-    'discard-all',
-    'amend-commit'
+    'discard-all'
   ]),
   target: gitRefSchema.optional(),
   name: gitRefSchema.optional(),
@@ -324,7 +325,14 @@ const otherGitActionSchema = z.object({
   message: z.string().trim().max(500).optional()
 })
 
-export const gitActionSchema = z.union([gitStashSchema, otherGitActionSchema])
+export const gitActionSchema = z.union([
+  gitStashSchema,
+  otherGitActionSchema,
+  gitCommitSchema.extend({
+    action: z.literal('amend-commit'),
+    expectedHead: z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/)
+  })
+])
 
 export const gitFileHistorySchema = z.object({
   cwd: cwdSchema,

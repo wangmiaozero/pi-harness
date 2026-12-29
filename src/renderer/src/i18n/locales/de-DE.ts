@@ -2291,6 +2291,8 @@ export const deDE: MessageTree = {
     gitNoUnstaged: 'Keine ungestuften Änderungen',
     gitAmendPrevious: 'Letzten Commit nachbessern',
     gitAmendCommit: 'Commit nachbessern',
+    gitAmendRetry: 'Ändern fehlgeschlagen. Änderung abwählen und erneut wählen, um HEAD zu prüfen.',
+    gitAmendLength: 'Maximal 20.000 Zeichen für die Commit-Nachricht.',
     gitAmended: 'Commit nachgebessert',
     gitDiscard: 'Verwerfen',
     gitDiscardFile: 'Änderungen verwerfen',
