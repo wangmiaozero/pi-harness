@@ -1,8 +1,12 @@
 > **使用与转让**
 >
-> 本项目不得用于商业用途，不得篡改、伪造或冒充本项目。不得利用本项目从事任何违法犯罪活动，包括但不限于诈骗、盗取账号或数据、未经授权访问、传播恶意程序、侵犯他人权益，以及其他违反法律法规的行为。
+> 未经本项目作者书面授权，任何个人或组织不得超出 [AGPL-3.0](LICENSE) 的许可范围进行商业使用。将本项目二次开发、改名换标或重新打包后售卖，仍须按许可证要求保留版权声明、注明修改及日期，并提供对应的源代码。
 >
-> 如您看中本项目，可以花钱买走。购买事宜请联系 [wangmiao](mailto:tuziling84@gmail.com)。
+> 对违规售卖、伪造授权、冒充官方等侵权行为，**我将依法追究侵权者的法律责任**，要求停止侵权、下架侵权产品并赔偿损失。
+>
+> 不得利用本项目从事任何违法犯罪活动，包括但不限于诈骗、盗取账号或数据、未经授权访问、传播恶意程序、侵犯他人权益，以及其他违反法律法规的行为。
+>
+> 如需另行授权或洽谈项目收购，请联系 [wangmiao](mailto:tuziling84@gmail.com)。
 >
 > **免责声明**
 >
@@ -10,9 +14,13 @@
 
 > **Use and transfer**
 >
-> This project may not be used for commercial purposes, and it may not be tampered with, forged, or impersonated. It may not be used for any illegal or criminal activity, including but not limited to fraud, theft of accounts or data, unauthorized access, distribution of malware, infringement of others' rights, or any other conduct that violates applicable laws.
+> Commercial use beyond what [AGPL-3.0](LICENSE) permits requires the project author’s written permission. If you sell a modified, rebranded or repackaged version under this license, you must still retain copyright notices, identify and date your changes, and provide the corresponding source code as the license requires.
 >
-> If you are interested in this project, you may purchase it. For purchase inquiries, contact [wangmiao](mailto:tuziling84@gmail.com).
+> **I will take legal action against anyone who infringes my rights** by selling unauthorized copies, forging authorizations or falsely claiming official status. I will seek to stop the infringement, have infringing products removed from sale and recover damages.
+>
+> The project may not be used for any illegal or criminal activity, including but not limited to fraud, theft of accounts or data, unauthorized access, distribution of malware, infringement of others' rights, or any other conduct that violates applicable laws.
+>
+> For separate licensing or inquiries about purchasing the project, contact [wangmiao](mailto:tuziling84@gmail.com).
 >
 > **Disclaimer**
 >
