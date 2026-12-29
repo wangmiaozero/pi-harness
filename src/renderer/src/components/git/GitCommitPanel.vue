@@ -30,7 +30,18 @@ const { t } = useI18n()
 const workspace = useWorkspaceStore()
 const models = useModelsStore()
 const providers = useProvidersStore()
-const message = ref('')
+const props = defineProps<{ drafts?: Map<string, string> }>()
+// GitView keys this panel by worktree. Keep only the text across mounts.
+const draftRoot = workspace.gitStatus?.repositoryRoot
+const message = ref((draftRoot && props.drafts?.get(draftRoot)) ?? '')
+function markEdited(value: string) {
+  inputVersion++
+  prefilled.value = false
+  message.value = value
+  if (!draftRoot) return
+  if (value) props.drafts?.set(draftRoot, value)
+  else props.drafts?.delete(draftRoot)
+}
 const amend = ref(false)
 const mutating = ref(false)
 const generating = ref(false)
@@ -190,13 +201,8 @@ const expectedHead = ref('')
 const prefilled = ref(false)
 let inputVersion = 0
 
-function markEdited(value: string) {
-  inputVersion++
-  prefilled.value = false
-  message.value = value
-}
-
 watch(amend, async (amending, _, onCleanup) => {
+  inputVersion++
   expectedHead.value = ''
   if (prefilled.value) message.value = ''
   prefilled.value = false
@@ -289,8 +295,8 @@ async function discard(file: GitFileStatus) {
 
 async function generate() {
   const cwd = repository.value
-  if (!cwd || !staged.value.length || generating.value) return
-  inputVersion++
+  if (!cwd || !staged.value.length || generating.value || committing.value) return
+  const version = ++inputVersion
   generating.value = true
   try {
     const model = effectiveModel.value
@@ -302,11 +308,12 @@ async function generate() {
     const result = await callApi(() =>
       getApi().git.generateCommitMessage(cwd, message.value, model)
     )
-    prefilled.value = false
-    message.value = result.message
+    if (unmounted || cwd !== repository.value || version !== inputVersion) return
+    markEdited(result.message)
     modelPickerTone.value = 'default'
     toast.success(t('workspace.gitMessageGenerated'))
   } catch (error) {
+    if (unmounted || cwd !== repository.value || version !== inputVersion) return
     const text = generateFailureMessage(error)
     toast.error(text)
     if (isModelSwitchError(text) || isModelSwitchError(getErrorMessage(error))) {
@@ -323,6 +330,7 @@ async function commit() {
   if (!cwd || !value || !staged.value.length || conflicted.value || committing.value) return
   const head = expectedHead.value
   if (amend.value && (!head || value.length > 20_000)) return
+  if (generating.value) return
   committing.value = true
   const amending = amend.value
   let toastHash: string
@@ -331,18 +339,21 @@ async function commit() {
       const result = await callApi(() =>
         getApi().git.action({ cwd, action: 'amend-commit', expectedHead: head, message: value })
       )
-      amend.value = false
       toastHash = result.hash?.slice(0, 7) ?? ''
     } else {
       const result = await callApi(() => getApi().git.commit(cwd, value))
       toastHash = result.hash.slice(0, 7)
     }
-    message.value = ''
+    if (unmounted || cwd !== repository.value) return
+    amend.value = false
+    markEdited('')
     await workspace.refreshContent()
+    if (unmounted || cwd !== repository.value) return
     toast.success(
       toastHash ? t('workspace.gitCommitted', { hash: toastHash }) : t('workspace.gitAmended')
     )
   } catch (error) {
+    if (unmounted || cwd !== repository.value) return
     if (amending) expectedHead.value = ''
     toast.error(amending ? t('workspace.gitAmendRetry') : getErrorMessage(error))
   } finally {
@@ -569,7 +580,7 @@ function statusClass(status: string, area: 'worktree' | 'index'): string {
           size="sm"
           variant="ghost"
           :loading="generating"
-          :disabled="!staged.length || conflicted"
+          :disabled="!staged.length || conflicted || committing"
           :title="$t('workspace.gitGenerateHint')"
           data-testid="git-generate-message"
           @click="generate"
@@ -592,6 +603,7 @@ function statusClass(status: string, area: 'worktree' | 'index'): string {
         variant="primary"
         :loading="committing"
         :disabled="
+          generating ||
           !message.trim() ||
           !staged.length ||
           conflicted ||

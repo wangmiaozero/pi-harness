@@ -143,6 +143,28 @@ describe('GitCommitPanel amend', () => {
     expect(box().element.value).toBe('generated')
   })
 
+  it('drops generation results after a mode change and ignores late reads after unmount', async () => {
+    let finish!: (result: { message: string }) => void
+    git.generateCommitMessage.mockReturnValueOnce(
+      new Promise((done) => {
+        finish = done
+      })
+    )
+    await box().setValue('draft')
+    await panel!.get('[data-testid="git-generate-message"]').trigger('click')
+    const resolve = pendingDetails()
+    await toggle().setValue(true)
+    finish({ message: 'stale' })
+    await flushPromises()
+    expect(box().element.value).toBe('draft')
+    const textarea = box().element
+    panel!.unmount()
+    panel = undefined
+    resolve({ hash, message })
+    await flushPromises()
+    expect(textarea.value).toBe('draft')
+  })
+
   it('prefills HEAD, cancels untouched text and sends only one bound amend on click', async () => {
     await toggle().setValue(true)
     await flushPromises()
