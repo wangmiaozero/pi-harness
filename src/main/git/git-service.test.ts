@@ -84,6 +84,14 @@ describe('GitService', () => {
       }
       expect((await git(directory, ['rev-parse', 'HEAD'])).trim()).toBe(current)
       expect((await git(directory, ['diff', '--cached', '--name-only'])).trim()).toBe('a.txt')
+      const quoted = '"'.repeat(20_000)
+      await service.action({
+        cwd: directory,
+        action: 'amend-commit',
+        expectedHead: current,
+        message: quoted
+      })
+      expect((await git(directory, ['log', '-1', '--format=%B'])).trim()).toBe(quoted)
     }
   )
 

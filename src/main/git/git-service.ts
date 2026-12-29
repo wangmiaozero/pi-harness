@@ -582,6 +582,7 @@ export class GitService {
     const name = input.name ? assertGitRef(input.name) : null
     const upstream = input.upstream ? assertGitRef(input.upstream) : null
     let args: string[]
+    let stdin: string | undefined
 
     switch (input.action) {
       case 'fetch':
@@ -777,12 +778,13 @@ export class GitService {
         const head = await gitExec(repositoryRoot, ['rev-parse', '--verify', 'HEAD'])
         if (head.trim() !== input.expectedHead)
           throw new GitError('HEAD changed. Recheck before amending.')
-        args = ['commit', '--amend', '--cleanup=verbatim', '-m', parsed.data.message]
+        args = ['commit', '--amend', '--cleanup=verbatim', '-F', '-']
+        stdin = parsed.data.message
         break
       }
     }
 
-    const output = await gitExec(repositoryRoot, args, { timeout: 120_000 })
+    const output = await gitExec(repositoryRoot, args, { timeout: 120_000, stdin })
     const hash = await gitExec(repositoryRoot, ['rev-parse', '--verify', 'HEAD'])
       .then((value) => value.trim() || null)
       .catch(() => null)
