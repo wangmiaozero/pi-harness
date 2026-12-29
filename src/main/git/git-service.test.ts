@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import type { FileAccessService } from '../files/file-access-service'
@@ -39,7 +39,7 @@ describe('GitService', () => {
 
   beforeEach(async () => {
     pendingWorkflow = undefined
-    directory = await mkdtemp(path.join(tmpdir(), 'pi-harness-git-'))
+    directory = await realpath(await mkdtemp(path.join(tmpdir(), 'pi-harness-git-')))
     vi.stubEnv('GIT_CONFIG_GLOBAL', path.join(directory, 'test-global-config'))
     vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1')
     remoteDirectory = null
