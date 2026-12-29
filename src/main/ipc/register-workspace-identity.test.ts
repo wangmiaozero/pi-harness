@@ -8,6 +8,33 @@ import type { IpcHandleRegistrar } from './trusted-ipc'
 
 vi.mock('electron', () => ({ BrowserWindow: {}, Menu: {}, dialog: {} }))
 
+it('rejects ambiguous stash requests before calling Git', async () => {
+  const handlers = new Map<string, (...args: unknown[]) => Promise<unknown>>()
+  const action = vi.fn()
+  registerWorkspaceIpc(
+    {
+      handle: (channel: string, handler: (...args: unknown[]) => Promise<unknown>) =>
+        handlers.set(channel, handler)
+    } as unknown as IpcHandleRegistrar,
+    async (fn) => ({ ok: true, data: await fn() }),
+    { git: { action } } as unknown as WorkspaceServices
+  )
+  const invoke = handlers.get(IPC_INVOKE.gitAction)!
+  const request = { cwd: '/project', action: 'stash-file', filePath: '/project/-[a] b' }
+  for (const invalid of [
+    { ...request, action: 'stash' },
+    { cwd: request.cwd, action: 'stash', target: 'old' },
+    { ...request, filePath: '' },
+    { ...request, filePath: '../other' },
+    { ...request, target: 'old' }
+  ]) {
+    await expect(invoke(null, invalid)).rejects.toThrow('Invalid git action request')
+  }
+  expect(action).not.toHaveBeenCalled()
+  await invoke(null, request)
+  expect(action.mock.calls).toEqual([[request]])
+})
+
 it('loads the live leaf, including the root, and falls back to the persisted path offline', async () => {
   const handlers = new Map<string, (...args: unknown[]) => Promise<unknown>>()
   const get = vi.fn(async () => null)

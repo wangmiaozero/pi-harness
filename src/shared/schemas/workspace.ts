@@ -3,6 +3,7 @@
  */
 
 import { z } from 'zod'
+import { isWindowsAbsolutePath } from '../workspace/paths'
 import { TOOL_PRESET_VALUES } from '../workspace/tool-presets'
 import { PERMISSION_MODES } from '../workspace/permission-mode'
 import { PI_THINKING_LEVELS } from '../constants/index'
@@ -269,7 +270,24 @@ export const gitCommitDiffSchema = z.object({
     .refine((value) => !value.includes('\0'))
 })
 
-export const gitActionSchema = z.object({
+export const gitStashSchema = z.union([
+  z.strictObject({
+    cwd: cwdSchema,
+    action: z.literal('stash'),
+    message: z.string().trim().max(500).optional()
+  }),
+  z.strictObject({
+    cwd: cwdSchema,
+    action: z.literal('stash-file'),
+    filePath: workspacePathSchema.refine(
+      (value) =>
+        (value.startsWith('/') || isWindowsAbsolutePath(value)) &&
+        !value.split(/[\\/]/).includes('..')
+    )
+  })
+])
+
+const otherGitActionSchema = z.object({
   cwd: cwdSchema,
   action: z.enum([
     'fetch',
@@ -286,7 +304,6 @@ export const gitActionSchema = z.object({
     'create-tag',
     'delete-tag',
     'push-tag',
-    'stash',
     'stash-pop',
     'stash-apply',
     'stash-drop',
@@ -306,6 +323,8 @@ export const gitActionSchema = z.object({
   upstream: gitRefSchema.optional(),
   message: z.string().trim().max(500).optional()
 })
+
+export const gitActionSchema = z.union([gitStashSchema, otherGitActionSchema])
 
 export const gitFileHistorySchema = z.object({
   cwd: cwdSchema,
