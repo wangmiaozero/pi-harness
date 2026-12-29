@@ -77,7 +77,9 @@ describe('GitView commit drafts', () => {
     await amend().setValue(true)
     await view.get('section button[title]').trigger('contextmenu')
     await flushPromises()
-    const oldStash = document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')[1]
+    const oldStash = Array.from(
+      document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')
+    ).find((item) => item.textContent?.trim() === i18n.global.t('workspace.gitStashFile'))!
     expect(oldStash).toBeTruthy()
 
     workspace.gitStatus = status(b)

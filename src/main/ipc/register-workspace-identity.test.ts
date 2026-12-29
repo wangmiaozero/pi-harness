@@ -357,8 +357,7 @@ it('scopes mention search and prompt references to the runtime working directory
       { ...source, title: 'secret' },
       { ...source, sessionId: '../source' },
       { ...source, sessionId }
-    ])
-      await expect(submit([source, item])).rejects.toThrow()
+    ]) await expect(submit([source, item])).rejects.toThrow()
     await expect(submit(mixed)).rejects.toThrow()
     const full = [source, ...Array(15).fill(projectReferences.items[0])]
     await expect(submit([...full, source])).rejects.toThrow('Invalid prompt')

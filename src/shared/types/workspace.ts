@@ -402,16 +402,21 @@ export type GitAction =
   | 'discard-all'
   | 'amend-commit'
 
-export interface GitActionRequest {
-  cwd: string
-  action: GitAction
-  filePath?: string
+interface OtherGitActionInput {
+  action: Exclude<GitAction, 'stash' | 'stash-file' | 'amend-commit'>
   target?: string
   name?: string
   upstream?: string
   message?: string
-  expectedHead?: string
 }
+
+export type GitActionInput =
+  | OtherGitActionInput
+  | { action: 'stash'; message?: string; target?: never; filePath?: never }
+  | { action: 'stash-file'; filePath: string; target?: never; message?: never }
+  | { action: 'amend-commit'; expectedHead: string; message: string }
+
+export type GitActionRequest = GitActionInput & { cwd: string }
 
 export interface GitActionResponse {
   hash: string | null

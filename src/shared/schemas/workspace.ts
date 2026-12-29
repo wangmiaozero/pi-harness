@@ -13,6 +13,7 @@ import {
   MAX_ATTACHED_IMAGES
 } from '../workspace/image-attachments'
 import { TEXT_EDIT_MAX_BYTES } from '../workspace/file-types'
+import { GIT_COMMIT_MESSAGE_MAX_LENGTH } from '../workspace/git-commit'
 import { chatGptVerifySchema } from './ipc'
 import { isProjectReferencePath, MAX_PROJECT_REFERENCES } from '../workspace/project-reference'
 import { isChatSlashCommandName } from '../workspace/slash-command'
@@ -239,7 +240,7 @@ export const gitGenerateCommitMessageSchema = z.object({
 
 export const gitCommitSchema = z.object({
   cwd: cwdSchema,
-  message: z.string().trim().min(1).max(20_000)
+  message: z.string().trim().min(1).max(GIT_COMMIT_MESSAGE_MAX_LENGTH)
 })
 
 export const gitHistorySchema = z.object({

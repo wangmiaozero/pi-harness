@@ -190,6 +190,23 @@ describe('GitCommitPanel amend', () => {
     expect(toggle().element.checked).toBe(false)
     expect(box().element.value).toBe('')
   })
+
+  it('prefills HEAD while an earlier ordinary commit generation is still pending', async () => {
+    let finish!: (result: { message: string }) => void
+    git.generateCommitMessage.mockReturnValueOnce(
+      new Promise((done) => {
+        finish = done
+      })
+    )
+    await panel!.get('[data-testid="git-generate-message"]').trigger('click')
+    await toggle().setValue(true)
+    await flushPromises()
+    expect(box().element.value).toBe(message)
+
+    finish({ message: 'stale' })
+    await flushPromises()
+    expect(box().element.value).toBe(message)
+  })
 })
 
 function row(path = target) {

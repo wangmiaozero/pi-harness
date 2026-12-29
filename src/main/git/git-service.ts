@@ -1,4 +1,5 @@
 import path from 'node:path'
+import { tmpdir } from 'node:os'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { gitActionSchema } from '@shared/schemas/workspace'
@@ -25,7 +26,7 @@ import { TEXT_PREVIEW_MAX_BYTES } from '@shared/workspace/file-types'
 import { isPathWithin } from '@shared/workspace/path-security'
 import { gitStashSchema } from '@shared/schemas/workspace'
 import { samePath, toNativePath } from '@shared/workspace/paths'
-import { lstat, readFile, realpath, stat } from 'node:fs/promises'
+import { lstat, mkdtemp, readFile, realpath, rm, stat } from 'node:fs/promises'
 
 const execFileAsync = promisify(execFile)
 
@@ -578,9 +579,9 @@ export class GitService {
       throw new GitError('Invalid stash request.')
     }
     const repositoryRoot = await this.mutableRepository(input.cwd)
-    const target = input.target ? assertGitRef(input.target) : null
-    const name = input.name ? assertGitRef(input.name) : null
-    const upstream = input.upstream ? assertGitRef(input.upstream) : null
+    const target = 'target' in input && input.target ? assertGitRef(input.target) : null
+    const name = 'name' in input && input.name ? assertGitRef(input.name) : null
+    const upstream = 'upstream' in input && input.upstream ? assertGitRef(input.upstream) : null
     let args: string[]
     let stdin: string | undefined
 
@@ -799,9 +800,11 @@ export class GitService {
     if (!relative || !samePath(filePath, path.join(repositoryRoot, relative))) throw invalid()
     await this.access.assertWritableForGit(repositoryRoot, { mustExist: true })
     await this.access.assertWritableForGit(filePath)
-    await gitExec(repositoryRoot, ['rev-parse', '--verify', 'HEAD^{commit}']).catch(() => {
-      throw new GitError('Create a commit before stashing a file.', { reason: 'stash-head' })
-    })
+    const base = (
+      await gitExec(repositoryRoot, ['rev-parse', '--verify', 'HEAD^{commit}']).catch(() => {
+        throw new GitError('Create a commit before stashing a file.', { reason: 'stash-head' })
+      })
+    ).trim()
     const entries = parseGitPorcelainV1(
       await gitExec(repositoryRoot, [
         '--no-optional-locks',
@@ -840,7 +843,7 @@ export class GitService {
         '--literal-pathspecs',
         'ls-tree',
         '-z',
-        'HEAD',
+        base,
         '--',
         relative
       ])
@@ -855,34 +858,58 @@ export class GitService {
       '--',
       relative
     ]
-    // A staged deletion has no index entry for stash to match.
-    if (pair === 'D ')
-      await gitExec(repositoryRoot, ['--literal-pathspecs', 'restore', '--staged', '--', relative])
-    try {
+    if (pair !== 'D ') {
       await gitExec(repositoryRoot, stash, { timeout: 120_000 })
-    } catch (error) {
-      if (pair === 'D ') {
-        const current = await gitExec(repositoryRoot, [
+      return
+    }
+
+    // Git needs an index entry to match a staged deletion. Leave the user's index intact until saved.
+    const directory = await mkdtemp(path.join(tmpdir(), 'pi-harness-stash-'))
+    const indexFile = path.join(directory, 'index')
+    const headIsCurrent = async () =>
+      (await gitExec(repositoryRoot, ['rev-parse', '--verify', 'HEAD'])).trim() === base
+    try {
+      await gitExec(repositoryRoot, ['read-tree', base], { indexFile })
+      const current = await gitExec(repositoryRoot, [
+        '--no-optional-locks',
+        '--literal-pathspecs',
+        'status',
+        '--porcelain=v1',
+        '-z',
+        '--untracked-files=all',
+        '--',
+        relative
+      ])
+      if (current !== `D  ${relative}\0` || !(await headIsCurrent())) throw invalid()
+      const output = await gitExec(repositoryRoot, stash, { indexFile, timeout: 120_000 })
+      if (output.trim() === 'No local changes to save') throw invalid()
+
+      try {
+        const staged = await gitExec(repositoryRoot, [
           '--literal-pathspecs',
-          'status',
-          '--porcelain=v1',
+          'diff',
+          '--cached',
+          '--name-status',
+          '--no-renames',
           '-z',
+          base,
           '--',
           relative
         ])
-        if (current !== ' D ' + relative + '\0')
-          throw new GitError('Check the stash and index before retrying.', {
-            reason: 'stash-partial'
-          })
+        if (staged !== `D\0${relative}\0` || !(await headIsCurrent())) throw invalid()
         await gitExec(repositoryRoot, [
           '--literal-pathspecs',
-          'update-index',
-          '--force-remove',
+          'restore',
+          `--source=${base}`,
+          '--staged',
           '--',
           relative
         ])
+      } catch {
+        throw new GitError('Check the stash and index before retrying.', { reason: 'stash-partial' })
       }
-      throw error
+    } finally {
+      await rm(directory, { recursive: true, force: true }).catch(() => undefined)
     }
   }
 

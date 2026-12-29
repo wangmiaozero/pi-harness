@@ -10,8 +10,14 @@ import { GitService, summarizeStagedDiff } from './git-service'
 
 const execFileAsync = promisify(execFile)
 
-async function git(cwd: string, args: string[]): Promise<string> {
-  const { stdout } = await execFileAsync('git', ['-C', cwd, ...args], { encoding: 'utf8' })
+async function git(cwd: string, args: string[], commitDate?: string): Promise<string> {
+  const { stdout } = await execFileAsync('git', ['-C', cwd, ...args], {
+    encoding: 'utf8',
+    env:
+      commitDate === undefined
+        ? process.env
+        : { ...process.env, GIT_AUTHOR_DATE: commitDate, GIT_COMMITTER_DATE: commitDate }
+  })
   return stdout
 }
 
@@ -34,6 +40,8 @@ describe('GitService', () => {
   beforeEach(async () => {
     pendingWorkflow = undefined
     directory = await mkdtemp(path.join(tmpdir(), 'pi-harness-git-'))
+    vi.stubEnv('GIT_CONFIG_GLOBAL', path.join(directory, 'test-global-config'))
+    vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1')
     remoteDirectory = null
     cloneDirectory = null
     const access = {
@@ -52,13 +60,14 @@ describe('GitService', () => {
       await git(directory, ['config', 'user.email', 'tester@example.com'])
       const message =
         'First line\nsecond line\n\n' + 'body'.repeat(150) + '\n\nSigned-off-by: Tester'
-      await git(directory, ['commit', '--allow-empty', '-m', message])
+      await git(directory, ['commit', '--allow-empty', '-m', message], '2025-01-01T00:00:00Z')
       await git(directory, ['checkout', '-b', 'other'])
-      await git(directory, ['commit', '--allow-empty', '-m', 'Other branch'])
+      await git(directory, ['commit', '--allow-empty', '-m', 'Other branch'], '2025-01-02T00:00:00Z')
       await git(directory, ['checkout', 'main'])
       const details = await service.commitDetails(directory, 'HEAD')
       expect(details.message).toBe(message)
       expect(details.hash).toBe((await git(directory, ['rev-parse', 'HEAD'])).trim())
+      expect((await service.history(directory))[0]).toMatchObject({ subject: 'Other branch' })
       await writeFile(path.join(directory, 'a.txt'), 'change')
       await git(directory, ['add', 'a.txt'])
       await service.action({
@@ -73,7 +82,6 @@ describe('GitService', () => {
       await git(directory, ['add', 'a.txt'])
       for (const invalid of [
         { expectedHead: details.hash, message: 'wrong target' },
-        { expectedHead: undefined, message },
         { expectedHead: 'bad', message },
         { expectedHead: current, message: '    ' },
         { expectedHead: current, message: 'a'.repeat(20_001) }
@@ -82,6 +90,10 @@ describe('GitService', () => {
           service.action({ cwd: directory, action: 'amend-commit', ...invalid })
         ).rejects.toThrow()
       }
+      await expect(
+        // @ts-expect-error A request without a HEAD is also rejected at the service boundary.
+        service.action({ cwd: directory, action: 'amend-commit', message })
+      ).rejects.toThrow()
       expect((await git(directory, ['rev-parse', 'HEAD'])).trim()).toBe(current)
       expect((await git(directory, ['diff', '--cached', '--name-only'])).trim()).toBe('a.txt')
       const quoted = '"'.repeat(20_000)
@@ -99,6 +111,7 @@ describe('GitService', () => {
     // A Vitest timeout does not cancel the body. Drain its Git work before removing cwd.
     // The returned test promise already reports any rejection to Vitest.
     await pendingWorkflow?.catch(() => undefined)
+    vi.unstubAllEnvs()
     await rm(directory, { recursive: true, force: true })
     if (remoteDirectory) await rm(remoteDirectory, { recursive: true, force: true })
     if (cloneDirectory) await rm(cloneDirectory, { recursive: true, force: true })
@@ -180,6 +193,23 @@ describe('GitService', () => {
         await service.commit(directory, 'docs: initialize repository')
       })
     )
+
+    integrationTest('round-trips a HEAD message containing only a title', async () => {
+      const message = 'docs: initialize repository'
+      const details = await service.commitDetails(directory, 'HEAD')
+      expect(details.message).toBe(message)
+      const filePath = path.join(directory, 'README.md')
+      await writeFile(filePath, 'Updated\n')
+      await service.stage(directory, [filePath])
+      const amended = await service.action({
+        cwd: directory,
+        action: 'amend-commit',
+        expectedHead: details.hash,
+        message: details.message
+      })
+      expect((await git(directory, ['log', '-1', '--format=%B'])).trim()).toBe(message)
+      expect(amended.hash).not.toBe(details.hash)
+    })
 
     integrationTest('creates, switches and merges a branch', async () => {
       await service.action({ cwd: directory, action: 'create-branch', name: 'feature/review' })
@@ -329,12 +359,30 @@ describe('GitService', () => {
     integrationTest('keeps a staged deletion if writing the stash fails', async () => {
       const filePath = path.join(directory, 'README.md')
       await git(directory, ['rm', 'README.md'])
+      const index = path.join(directory, '.git', 'index')
+      const before = await readFile(index)
       await writeFile(path.join(directory, '.git', 'refs', 'stash.lock'), '')
       await expect(
         service.action({ cwd: directory, action: 'stash-file', filePath })
       ).rejects.toThrow()
+      expect(await readFile(index)).toEqual(before)
       expect(await git(directory, ['status', '--porcelain=v1', '-z'])).toBe('D  README.md\0')
       expect(await git(directory, ['stash', 'list'])).toBe('')
+    })
+
+    integrationTest('records a staged deletion before trying to update the index', async () => {
+      const filePath = path.join(directory, 'README.md')
+      await git(directory, ['rm', 'README.md'])
+      await writeFile(path.join(directory, '.git', 'index.lock'), '')
+
+      await expect(
+        service.action({ cwd: directory, action: 'stash-file', filePath })
+      ).rejects.toThrow('Check the stash and index before retrying.')
+
+      expect(await git(directory, ['diff', '--cached', '--name-status'])).toBe('D\tREADME.md\n')
+      expect(await git(directory, ['diff', '--name-status', 'stash^1', 'stash'])).toBe(
+        'D\tREADME.md\n'
+      )
     })
 
     integrationTest('refuses stale, ambiguous and cross-repository stash selections', async () => {
@@ -351,6 +399,7 @@ describe('GitService', () => {
         await expect(service.action({ ...request, filePath })).rejects.toThrow()
       }
       await expect(
+        // @ts-expect-error The service must still reject legacy callers passing a target.
         service.action({ cwd: directory, action: 'stash', target: readme })
       ).rejects.toThrow()
       await git(directory, ['mv', 'README.md', 'moved.md'])

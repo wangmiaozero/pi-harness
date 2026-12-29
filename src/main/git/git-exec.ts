@@ -23,13 +23,17 @@ export function isEmptyGitHistory(error: unknown): boolean {
 export async function gitExec(
   cwd: string,
   args: string[],
-  options: { timeout?: number; maxBuffer?: number; stdin?: string } = {}
+  options: { timeout?: number; maxBuffer?: number; stdin?: string; indexFile?: string } = {}
 ): Promise<string> {
   try {
     const result = execFileAsync('git', ['-C', cwd, ...args], {
       timeout: options.timeout ?? GIT_TIMEOUT_MS,
       maxBuffer: options.maxBuffer ?? GIT_MAX_BUFFER,
-      env: { ...process.env, LC_ALL: 'C' }
+      env: {
+        ...process.env,
+        LC_ALL: 'C',
+        ...(options.indexFile === undefined ? {} : { GIT_INDEX_FILE: options.indexFile })
+      }
     })
     if (options.stdin !== undefined) {
       const input = result.child.stdin
