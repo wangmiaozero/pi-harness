@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
-import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
+import {
+  enableAutoUnmount,
+  flushPromises,
+  mount,
+  type DOMWrapper,
+  type VueWrapper
+} from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { toast } from 'vue-sonner'
@@ -8,6 +14,7 @@ import { i18n } from '@renderer/i18n'
 import { useSessionStore } from '@renderer/stores/sessions'
 import { useWorkspaceStore } from '@renderer/stores/workspace'
 import type { PiSwitchAPI } from '@shared/ipc/api-types'
+import type { FileSearchHit } from '@shared/types/workspace'
 import FileExplorer from './FileExplorer.vue'
 
 vi.mock('vue-sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
@@ -208,14 +215,313 @@ describe('FileExplorer uploads', () => {
 })
 
 describe('FileExplorer search', () => {
-  it.each(failures)('shows $reason', async ({ error, expected }) => {
-    search.mockRejectedValueOnce(error)
+  const otherRoot = '/code/other'
+
+  function hit(relativePath: string): FileSearchHit {
+    return {
+      workspaceFolderId: 'project',
+      workspaceFolderName: 'project',
+      relativePath,
+      absolutePath: `${root}/${relativePath}`
+    }
+  }
+
+  function hitButton(wrapper: VueWrapper, relativePath: string) {
+    return wrapper.findAll('button').find((button) => button.text().includes(relativePath))!
+  }
+
+  // A folder row shows only its name. A hit row stacks the folder name above a path.
+  function showsFolder(wrapper: VueWrapper, name: string) {
+    return wrapper.findAll('button').some((button) => button.text() === name)
+  }
+
+  function expectBusy(button: DOMWrapper<Element>, busy: boolean) {
+    expect(button.attributes('disabled')).toBe(busy ? '' : undefined)
+    expect(button.text()).toBe(busy ? '…' : '搜索')
+  }
+
+  function mountExplorer() {
     const wrapper = mount(FileExplorer, { global: { plugins: [i18n] } })
     const input = wrapper.get('input[placeholder]')
-    await input.setValue('index')
-    await input.trigger('keydown.enter')
+    const button = wrapper.find('input[placeholder] + button')
+    const submit = async (query: string, entry: 'enter' | 'button' = 'enter') => {
+      await input.setValue(query)
+      if (entry === 'button') await button.trigger('click')
+      else await input.trigger('keydown.enter')
+    }
+    return { wrapper, button, input, submit }
+  }
+
+  // Queue pending requests that the test settles in a chosen order.
+  function pendingSearch() {
+    let resolve!: (hits: FileSearchHit[]) => void
+    let reject!: (error: unknown) => void
+    search.mockReturnValueOnce(
+      new Promise<FileSearchHit[]>((res, rej) => {
+        resolve = res
+        reject = rej
+      })
+    )
+    return { resolve, reject }
+  }
+
+  it.each(failures)('shows $reason', async ({ error, expected }) => {
+    search.mockRejectedValueOnce(error)
+    const { submit } = mountExplorer()
+    await submit('index')
     await flushPromises()
 
     expect(toast.error).toHaveBeenCalledExactlyOnceWith(expected)
+  })
+
+  it('does not search while the input changes', async () => {
+    const { input } = mountExplorer()
+    await input.setValue('alpha')
+
+    expect(search).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['Enter', 'enter'],
+    ['the button', 'button']
+  ] as const)('lists the hits of a search submitted with %s', async (_, entry) => {
+    search.mockResolvedValueOnce([hit('src/alpha.ts'), hit('docs/alpha.md')])
+    const { wrapper, button, submit } = mountExplorer()
+    await submit('alpha', entry)
+    await flushPromises()
+
+    expect(search).toHaveBeenCalledExactlyOnceWith('alpha', 'workspace', undefined)
+    expect(wrapper.text()).toContain('src/alpha.ts')
+    expect(wrapper.text()).toContain('docs/alpha.md')
+    expectBusy(button, false)
+  })
+
+  it('clears the earlier hits as soon as a new search starts', async () => {
+    search.mockResolvedValueOnce([hit('src/alpha.ts')])
+    pendingSearch()
+    const { wrapper, button, submit } = mountExplorer()
+    await submit('alpha')
+    await flushPromises()
+    expect(wrapper.text()).toContain('src/alpha.ts')
+
+    await submit('beta')
+
+    expect(wrapper.text()).not.toContain('src/alpha.ts')
+    expect(showsFolder(wrapper, 'project')).toBe(true)
+    expectBusy(button, true)
+  })
+
+  it.each([
+    ['', 'succeeds'],
+    ['', 'fails'],
+    ['   ', 'succeeds'],
+    ['   ', 'fails']
+  ] as const)(
+    'clears a pending search when the box is set to %j and stays cleared if it later %s',
+    async (blank, outcome) => {
+      const request = pendingSearch()
+      const { wrapper, button, submit } = mountExplorer()
+      await submit('alpha', 'button')
+      expectBusy(button, true)
+
+      await submit(blank)
+
+      expect(showsFolder(wrapper, 'project')).toBe(true)
+      expectBusy(button, false)
+      if (outcome === 'succeeds') request.resolve([hit('src/alpha.ts')])
+      else request.reject(failures[0].error)
+      await flushPromises()
+
+      expect(showsFolder(wrapper, 'project')).toBe(true)
+      expect(wrapper.text()).not.toContain('src/alpha.ts')
+      expectBusy(button, false)
+      expect(toast.error).not.toHaveBeenCalled()
+      expect(search).toHaveBeenCalledTimes(1)
+    }
+  )
+
+  it('keeps the latest hits when an earlier search finishes later', async () => {
+    const earlier = pendingSearch()
+    const latest = pendingSearch()
+    const { wrapper, submit } = mountExplorer()
+    await submit('alpha')
+    await submit('beta')
+    latest.resolve([hit('src/beta.ts')])
+    await flushPromises()
+    earlier.resolve([hit('src/alpha.ts')])
+    await flushPromises()
+
+    expect(wrapper.text()).not.toContain('src/alpha.ts')
+    await hitButton(wrapper, 'src/beta.ts').trigger('click')
+    expect(useWorkspaceStore().activeFileTab?.filePath).toBe(`${root}/src/beta.ts`)
+  })
+
+  it.each(
+    [
+      ['alpha', 'beta'],
+      ['alpha', 'alpha'],
+      ['alpha', 'beta', 'alpha']
+    ].map((queries) => ({ queries }))
+  )('keeps only the final search for $queries', async ({ queries }) => {
+    const requests = queries.map(() => pendingSearch())
+    const { wrapper, button, submit } = mountExplorer()
+    for (const query of queries) await submit(query)
+    const latest = requests.pop()!
+    for (const earlier of requests) earlier.resolve([hit('src/old.ts')])
+    await flushPromises()
+    expect(showsFolder(wrapper, 'project')).toBe(true)
+    expectBusy(button, true)
+
+    latest.resolve([hit('docs/latest.md')])
+    await flushPromises()
+    expect(wrapper.text()).toContain('docs/latest.md')
+    expectBusy(button, false)
+  })
+
+  it('does not report the failure of an earlier search', async () => {
+    const earlier = pendingSearch()
+    const latest = pendingSearch()
+    const { wrapper, button, submit } = mountExplorer()
+    await submit('alpha')
+    await submit('beta')
+    earlier.reject(failures[0].error)
+    await flushPromises()
+
+    expect(toast.error).not.toHaveBeenCalled()
+    expectBusy(button, true)
+
+    latest.resolve([hit('src/beta.ts')])
+    await flushPromises()
+    expect(wrapper.text()).toContain('src/beta.ts')
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it('reports the current failure once and allows a retry', async () => {
+    const earlier = pendingSearch()
+    const latest = pendingSearch()
+    const { wrapper, button, submit } = mountExplorer()
+    await submit('alpha')
+    await submit('beta')
+    earlier.reject(failures[0].error)
+    await flushPromises()
+    latest.reject(failures[0].error)
+    await flushPromises()
+
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(failures[0].expected)
+    expect(showsFolder(wrapper, 'project')).toBe(true)
+    expectBusy(button, false)
+
+    search.mockResolvedValueOnce([hit('src/beta.ts')])
+    await submit('beta')
+    await flushPromises()
+    expect(wrapper.text()).toContain('src/beta.ts')
+    expect(toast.error).toHaveBeenCalledTimes(1)
+  })
+
+  function selectSession(id: string, cwd: string) {
+    const sessions = useSessionStore()
+    sessions.items = [
+      ...sessions.items.filter((item) => item.id !== id),
+      {
+        id,
+        path: `/sessions/${id}.jsonl`,
+        cwd,
+        created: '2026-08-30T00:00:00.000Z',
+        modified: '2026-08-30T00:00:00.000Z',
+        messageCount: 1,
+        firstMessage: id
+      }
+    ]
+    sessions.selectSession(id)
+    const workspace = useWorkspaceStore()
+    workspace.projectRoots = [cwd]
+    workspace.activeSessionWorkspaceId = id
+  }
+
+  const scopeChanges: Array<[string, () => void, string]> = [
+    [
+      'the workspace roots change and revert synchronously',
+      () => {
+        const workspace = useWorkspaceStore()
+        workspace.projectRoots = [otherRoot]
+        workspace.projectRoots = [root]
+      },
+      'project'
+    ],
+    ['the working session changes', () => selectSession('other', root), 'project'],
+    [
+      'the workspace roots change',
+      () => {
+        useWorkspaceStore().projectRoots = [root, otherRoot]
+      },
+      'project'
+    ],
+    ['the session moves to another directory', () => selectSession('other', otherRoot), 'other']
+  ]
+
+  it.each(scopeChanges)('clears the hits when %s', async (_, change, folder) => {
+    search.mockResolvedValueOnce([hit('src/alpha.ts')])
+    const { wrapper, submit } = mountExplorer()
+    await submit('alpha')
+    await flushPromises()
+    expect(wrapper.text()).toContain('src/alpha.ts')
+
+    change()
+    await flushPromises()
+
+    expect(wrapper.text()).not.toContain('src/alpha.ts')
+    expect(showsFolder(wrapper, folder)).toBe(true)
+  })
+
+  it.each(scopeChanges)('drops the pending searches when %s', async (_, change, folder) => {
+    const earlier = pendingSearch()
+    const latest = pendingSearch()
+    const { wrapper, button, submit } = mountExplorer()
+    await submit('alpha')
+    await submit('beta')
+
+    change()
+    await flushPromises()
+    expect(showsFolder(wrapper, folder)).toBe(true)
+    expectBusy(button, false)
+
+    earlier.resolve([hit('src/alpha.ts')])
+    latest.reject(failures[0].error)
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('src/alpha.ts')
+    expect(toast.error).not.toHaveBeenCalled()
+    expectBusy(button, false)
+  })
+
+  it('does not report a failure that arrives after unmount', async () => {
+    const request = pendingSearch()
+    const { wrapper, submit } = mountExplorer()
+    await submit('alpha')
+
+    wrapper.unmount()
+    request.reject(failures[0].error)
+    await flushPromises()
+
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it('keeps a workspace search running when a tree node is expanded', async () => {
+    const src = `${root}/src`
+    list.mockImplementation(async (directory) =>
+      directory === root ? [{ name: 'src', path: src, isDirectory: true }] : []
+    )
+    await useWorkspaceStore().loadDirectory(root)
+    const request = pendingSearch()
+    const { wrapper, button, submit } = mountExplorer()
+    await submit('alpha')
+
+    await wrapper.get(`[data-file-path="${src}"]`).trigger('click')
+    await flushPromises()
+    expectBusy(button, true)
+
+    request.resolve([hit('src/alpha.ts')])
+    await flushPromises()
+    expect(wrapper.text()).toContain('src/alpha.ts')
+    expectBusy(button, false)
   })
 })

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, provide, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, provide, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'
 import { ChevronDown, ChevronRight, Folder, LoaderCircle, RefreshCw, Upload } from '@lucide/vue'
@@ -48,7 +48,6 @@ watch(
     ]
     if (!selectedDirectory.value || !workspace.folderForPath(selectedDirectory.value)) {
       selectedDirectory.value = next[0]?.resolvedPath ?? null
-      searchHits.value = []
     }
   },
   { immediate: true }
@@ -245,19 +244,36 @@ function isFileExistsError(error: unknown): boolean {
   return getErrorPayload(error).message.includes('File already exists')
 }
 
+let searchRevision = 0
+
+function clearSearch() {
+  searchRevision += 1
+  searchHits.value = []
+  searching.value = false
+}
+
+// A session or root change invalidates pending searches even if reverted in the same tick.
+watch(
+  () => JSON.stringify([sessions.currentId, folders.value.map((folder) => folder.resolvedPath)]),
+  clearSearch,
+  { flush: 'sync' }
+)
+onBeforeUnmount(clearSearch)
+
 async function runSearch() {
+  clearSearch()
   const query = searchQuery.value.trim()
-  if (!query) {
-    searchHits.value = []
-    return
-  }
+  if (!query) return
+  const revision = searchRevision
+  const isLatest = () => revision === searchRevision
   searching.value = true
   try {
-    searchHits.value = await workspace.searchFiles(query)
+    const hits = await workspace.searchFiles(query)
+    if (isLatest()) searchHits.value = hits
   } catch (error) {
-    toast.error(getErrorMessage(error))
+    if (isLatest()) toast.error(getErrorMessage(error))
   } finally {
-    searching.value = false
+    if (isLatest()) searching.value = false
   }
 }
 </script>
