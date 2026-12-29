@@ -20,6 +20,7 @@ const git = vi.hoisted(() => ({
 vi.mock('@renderer/composables/useApi', () => ({
   callApi: (call: () => unknown) => call(),
   getApi: () => ({ git, files: { list: async () => [] } }),
+  getErrorPayload: (error: unknown) => error,
   getErrorMessage: String
 }))
 vi.mock('@renderer/composables/useConfirmDialog', () => ({ askConfirm: vi.fn() }))
@@ -192,7 +193,7 @@ describe('GitCommitPanel amend', () => {
 })
 
 function row(path = target) {
-  const list = panel!.get('section')
+  const list = panel!
   return list.get(`button[title="${workspace.gitDisplayFilePath(path)}"]`).element.parentElement!
 }
 
@@ -200,7 +201,7 @@ function discardButton() {
   return row().querySelector<HTMLButtonElement>('button[aria-label="Discard"]')!
 }
 
-async function openMenu(path = target) {
+async function openMenu(path = target, label = 'Discard') {
   row(path)
     .querySelector('button')!
     .dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))
@@ -208,9 +209,33 @@ async function openMenu(path = target) {
   const menu = document.body.querySelector('[role="menu"]')
   expect(menu?.getAttribute('aria-label')).toBe(workspace.gitDisplayFilePath(path))
   return Array.from(menu!.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(
-    (item) => item.textContent?.trim() === 'Discard'
+    (item) => item.textContent?.trim() === label
   )
 }
+
+describe('GitCommitPanel single-file stash', () => {
+  it.each(['M ', ' M', 'MM', ' D', '??'])(
+    'stashes only the selected %s file and refreshes',
+    async (pair) => {
+      workspace.gitStatus = status([file(pair), file('??', cwd + '/other')])
+      await flushPromises()
+      const stash = await openMenu(target, 'Stash file')
+      stash!.click()
+      await flushPromises()
+      expect(git.action.mock.calls).toEqual([[{ cwd, action: 'stash-file', filePath: target }]])
+      expect(git.statusMany.mock.calls).toEqual([[[cwd]]])
+    }
+  )
+
+  it('ignores a stash menu after the selection is replaced', async () => {
+    const stash = await openMenu(target, 'Stash file')
+    workspace.gitStatus = status([file('??')])
+    await flushPromises()
+    stash!.click()
+    await flushPromises()
+    expect(git.action).not.toHaveBeenCalled()
+  })
+})
 
 describe('GitCommitPanel single-file discard', () => {
   it('keeps staging for every row and offers discard only for tracked files', async () => {

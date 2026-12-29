@@ -8,7 +8,7 @@ import IconButton from '@renderer/components/ui/IconButton.vue'
 import Select from '@renderer/components/ui/Select.vue'
 import Textarea from '@renderer/components/ui/Textarea.vue'
 import ContextMenu from '@renderer/components/ui/ContextMenu.vue'
-import { callApi, getApi, getErrorMessage } from '@renderer/composables/useApi'
+import { callApi, getApi, getErrorMessage, getErrorPayload } from '@renderer/composables/useApi'
 import { useWorkspaceStore } from '@renderer/stores/workspace'
 import { useModelsStore } from '@renderer/stores/models'
 import { useProvidersStore } from '@renderer/stores/providers'
@@ -260,7 +260,20 @@ async function runAction(input: Omit<GitActionRequest, 'cwd'>, label: string) {
     if (unmounted || cwd !== repository.value) return
     toast.success(t('workspace.gitActionDone', { action: label }))
   } catch (error) {
-    if (!unmounted && cwd === repository.value) toast.error(getErrorMessage(error))
+    if (unmounted || cwd !== repository.value) return
+    const details = getErrorPayload(error).details as { reason?: string } | undefined
+    switch (details?.reason) {
+      case 'other-staged':
+        return toast.error(t('workspace.gitStashOtherStaged'))
+      case 'stash-selection':
+        return toast.error(t('workspace.gitStashInvalid'))
+      case 'stash-head':
+        return toast.error(t('workspace.gitStashNoHead'))
+      case 'stash-partial':
+        return toast.error(t('workspace.gitStashPartial'))
+      default:
+        toast.error(getErrorMessage(error))
+    }
   } finally {
     mutating.value = false
   }
@@ -407,6 +420,14 @@ const fileMenuEntries = computed(() => {
   return entries
 })
 
+watch(
+  [repository, files],
+  () => {
+    fileMenu.value = null
+  },
+  { flush: 'sync' }
+)
+
 async function runFileMenuAction(action: string) {
   const file = fileMenu.value?.file
   if (!file) return
@@ -415,10 +436,8 @@ async function runFileMenuAction(action: string) {
   if (action === 'discard') return discard(file)
   if (action === 'file-history') return emit('file-history', file.filePath)
   if (action === 'stash-file') {
-    await runAction(
-      { action: 'stash', ...(file.indexStatus !== '?' ? { target: file.filePath } : {}) },
-      t('workspace.gitStash')
-    )
+    if (unmounted) return
+    await runAction({ action: 'stash-file', filePath: file.filePath }, t('workspace.gitStashFile'))
   }
 }
 
