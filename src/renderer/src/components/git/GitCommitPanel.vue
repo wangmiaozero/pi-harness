@@ -30,7 +30,16 @@ const { t } = useI18n()
 const workspace = useWorkspaceStore()
 const models = useModelsStore()
 const providers = useProvidersStore()
-const message = ref('')
+const props = defineProps<{ drafts?: Map<string, string> }>()
+// GitView keys this panel by worktree. Keep only the text across mounts.
+const draftRoot = workspace.gitStatus?.repositoryRoot
+const message = ref((draftRoot && props.drafts?.get(draftRoot)) ?? '')
+function markEdited(value: string) {
+  message.value = value
+  if (!draftRoot) return
+  if (value) props.drafts?.set(draftRoot, value)
+  else props.drafts?.delete(draftRoot)
+}
 const amend = ref(false)
 const mutating = ref(false)
 const generating = ref(false)
@@ -282,7 +291,7 @@ async function generate() {
     const result = await callApi(() =>
       getApi().git.generateCommitMessage(cwd, message.value, model)
     )
-    message.value = result.message
+    markEdited(result.message)
     modelPickerTone.value = 'default'
     toast.success(t('workspace.gitMessageGenerated'))
   } catch (error) {
@@ -314,7 +323,7 @@ async function commit() {
       const result = await callApi(() => getApi().git.commit(cwd, value))
       toastHash = result.hash.slice(0, 7)
     }
-    message.value = ''
+    markEdited('')
     await workspace.refreshContent()
     toast.success(
       toastHash ? t('workspace.gitCommitted', { hash: toastHash }) : t('workspace.gitAmended')
@@ -521,7 +530,8 @@ function statusClass(status: string, area: 'worktree' | 'index'): string {
         {{ $t('workspace.gitAmendPrevious') }}
       </label>
       <Textarea
-        v-model="message"
+        :model-value="message"
+        @update:model-value="markEdited"
         :rows="4"
         :placeholder="$t('workspace.gitCommitPlaceholder')"
         :disabled="generating || committing"
