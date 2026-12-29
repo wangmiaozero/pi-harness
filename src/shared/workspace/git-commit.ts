@@ -1,0 +1,1 @@
+export const GIT_COMMIT_MESSAGE_MAX_LENGTH = 20_000

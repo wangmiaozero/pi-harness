@@ -17,7 +17,7 @@ import {
 import { useWorkspaceStore } from '@renderer/stores/workspace'
 import { callApi, getApi, getErrorMessage } from '@renderer/composables/useApi'
 import type {
-  GitAction,
+  GitActionInput,
   GitCommitInfo,
   GitCommitFileInfo,
   GitFileStatus,
@@ -202,16 +202,12 @@ async function loadHistory() {
   }
 }
 
-async function runAction(
-  action: GitAction | { action: GitAction; target?: string; name?: string },
-  label: string
-) {
+async function runAction(input: GitActionInput, label: string) {
   const cwd = repository.value
   if (!cwd || actionBusy.value) return
   actionBusy.value = true
   try {
-    const request = typeof action === 'string' ? { cwd, action } : { cwd, ...action }
-    await callApi(() => getApi().git.action(request))
+    await callApi(() => getApi().git.action({ cwd, ...input }))
     await workspace.refreshContent()
     await loadHistory()
     toast.success(t('workspace.gitActionDone', { action: label }))
@@ -223,10 +219,10 @@ async function runAction(
 }
 
 async function runPullMenuAction(id: string) {
-  if (id === 'pull') return runAction('pull', t('workspace.gitPull'))
-  if (id === 'pull-rebase') return runAction('pull-rebase', t('workspace.gitPullRebase'))
-  if (id === 'fetch') return runAction('fetch', t('workspace.gitFetch'))
-  if (id === 'push') return runAction('push', t('workspace.gitPush'))
+  if (id === 'pull') return runAction({ action: id }, t('workspace.gitPull'))
+  if (id === 'pull-rebase') return runAction({ action: id }, t('workspace.gitPullRebase'))
+  if (id === 'fetch') return runAction({ action: id }, t('workspace.gitFetch'))
+  if (id === 'push') return runAction({ action: id }, t('workspace.gitPush'))
 }
 
 async function runCommitMenuAction(id: string) {
@@ -344,7 +340,7 @@ defineExpose({
         :disabled="actionBusy"
         :title="$t('workspace.gitPull')"
         data-testid="git-pull"
-        @click="runAction('pull', $t('workspace.gitPull'))"
+        @click="runAction({ action: 'pull' }, $t('workspace.gitPull'))"
       >
         <span class="git-command__icon">
           <ArrowDownToLine class="size-3.5" />
@@ -375,7 +371,7 @@ defineExpose({
         class="git-command"
         :disabled="actionBusy"
         :title="$t('workspace.gitFetch')"
-        @click="runAction('fetch', $t('workspace.gitFetch'))"
+        @click="runAction({ action: 'fetch' }, $t('workspace.gitFetch'))"
       >
         <RefreshCw class="size-3.5" />
         <span class="git-command__label">{{ $t('workspace.gitFetch') }}</span>
@@ -386,7 +382,7 @@ defineExpose({
         :disabled="actionBusy"
         :title="$t('workspace.gitPush')"
         data-testid="git-push"
-        @click="runAction('push', $t('workspace.gitPush'))"
+        @click="runAction({ action: 'push' }, $t('workspace.gitPush'))"
       >
         <span class="git-command__icon">
           <ArrowUpToLine class="size-3.5" />
@@ -410,7 +406,7 @@ defineExpose({
         class="git-command"
         :disabled="actionBusy"
         :title="$t('workspace.gitStash')"
-        @click="runAction('stash', $t('workspace.gitStash'))"
+        @click="runAction({ action: 'stash' }, $t('workspace.gitStash'))"
       >
         <Archive class="size-3.5" />
         <span class="git-command__label">{{ $t('workspace.gitStash') }}</span>
@@ -420,7 +416,7 @@ defineExpose({
         class="git-command"
         :disabled="actionBusy"
         :title="$t('workspace.gitPop')"
-        @click="runAction('stash-pop', $t('workspace.gitPop'))"
+        @click="runAction({ action: 'stash-pop' }, $t('workspace.gitPop'))"
       >
         <ArchiveRestore class="size-3.5" />
         <span class="git-command__label">{{ $t('workspace.gitPop') }}</span>

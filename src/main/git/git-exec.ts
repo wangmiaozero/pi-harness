@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process'
+import { finished } from 'node:stream/promises'
 import { promisify } from 'node:util'
 import { GitError } from '../services/errors'
 
@@ -22,15 +23,26 @@ export function isEmptyGitHistory(error: unknown): boolean {
 export async function gitExec(
   cwd: string,
   args: string[],
-  options: { timeout?: number; maxBuffer?: number } = {}
+  options: { timeout?: number; maxBuffer?: number; stdin?: string; indexFile?: string } = {}
 ): Promise<string> {
   try {
-    const { stdout } = await execFileAsync('git', ['-C', cwd, ...args], {
+    const result = execFileAsync('git', ['-C', cwd, ...args], {
       timeout: options.timeout ?? GIT_TIMEOUT_MS,
       maxBuffer: options.maxBuffer ?? GIT_MAX_BUFFER,
-      env: { ...process.env, LC_ALL: 'C' }
+      env: {
+        ...process.env,
+        LC_ALL: 'C',
+        ...(options.indexFile === undefined ? {} : { GIT_INDEX_FILE: options.indexFile })
+      }
     })
-    return stdout
+    if (options.stdin !== undefined) {
+      const input = result.child.stdin
+      if (!input) throw new GitError('Git input is unavailable.')
+      const written = finished(input)
+      input.end(options.stdin)
+      await Promise.all([result, written])
+    }
+    return (await result).stdout
   } catch (error) {
     const failure = normalizeGitFailure(error)
     throw new GitError(failure.message, failure.details, {

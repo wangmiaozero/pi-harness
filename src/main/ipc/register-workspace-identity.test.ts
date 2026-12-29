@@ -4,9 +4,59 @@ import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { IPC_INVOKE } from '@shared/ipc/channels'
 import { registerWorkspaceIpc, type WorkspaceServices } from './register-workspace'
-import type { IpcHandleRegistrar } from './trusted-ipc'
+import { createTrustedIpcMain, type IpcHandleRegistrar } from './trusted-ipc'
 
 vi.mock('electron', () => ({ BrowserWindow: {}, Menu: {}, dialog: {} }))
+
+it('validates stash and amend requests before dispatching Git actions', async () => {
+  const handlers = new Map<string, (...args: unknown[]) => Promise<unknown>>()
+  const action = vi.fn()
+  const sender = { isDestroyed: () => false, mainFrame: {} }
+  const event = { sender, senderFrame: sender.mainFrame }
+  const trusted = createTrustedIpcMain(
+    {
+      handle: (channel: string, handler: (...args: unknown[]) => Promise<unknown>) =>
+        handlers.set(channel, handler)
+    } as unknown as IpcHandleRegistrar,
+    () => ({ isDestroyed: () => false, webContents: sender }) as unknown as Electron.BrowserWindow,
+    () => 'rejected'
+  )
+  registerWorkspaceIpc(trusted, async (fn) => ({ ok: true, data: await fn() }), {
+    git: { action }
+  } as unknown as WorkspaceServices)
+  const invoke = handlers.get(IPC_INVOKE.gitAction)!
+  const file = { cwd: '/project', action: 'stash-file', filePath: '/project/-[a] b' }
+  expect(await invoke({ ...event, senderFrame: {} }, file)).toBe('rejected')
+  const amend = {
+    cwd: '/repo',
+    action: 'amend-commit',
+    expectedHead: 'a'.repeat(40),
+    message: 'ok'
+  }
+  expect(await invoke({ ...event, senderFrame: {} }, amend)).toBe('rejected')
+  for (const invalid of [
+    { ...file, action: 'stash' },
+    { cwd: file.cwd, action: 'stash', target: 'old' },
+    { ...file, filePath: '' },
+    { ...file, filePath: '../other' },
+    { ...file, target: 'old' },
+    { ...amend, expectedHead: undefined },
+    { ...amend, expectedHead: 'b'.repeat(7) },
+    { ...amend, expectedHead: 'z'.repeat(40) },
+    { ...amend, message: '   ' },
+    { ...amend, message: 'a'.repeat(20_001) },
+    { cwd: '/repo', action: 'stash', message: 'a'.repeat(501) }
+  ])
+    await expect(invoke(event, invalid)).rejects.toThrow('Invalid git action request')
+  expect(action).not.toHaveBeenCalled()
+  await invoke(event, file)
+  expect(action.mock.calls).toEqual([[file]])
+  for (const size of [501, 20_000]) {
+    const request = { ...amend, message: 'a'.repeat(size) }
+    await invoke(event, request)
+    expect(action).toHaveBeenCalledWith(request)
+  }
+})
 
 it('loads the live leaf, including the root, and falls back to the persisted path offline', async () => {
   const handlers = new Map<string, (...args: unknown[]) => Promise<unknown>>()
