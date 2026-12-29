@@ -2286,6 +2286,8 @@ export const frFR: MessageTree = {
     gitNoUnstaged: 'Aucune modification non indexée',
     gitAmendPrevious: 'Amender le commit précédent',
     gitAmendCommit: 'Amender le commit',
+    gitAmendRetry: 'Modification impossible. Décochez puis recochez la modification pour vérifier HEAD.',
+    gitAmendLength: 'Limitez le message à 20 000 caractères.',
     gitAmended: 'Commit amendé',
     gitDiscard: 'Abandonner',
     gitDiscardFile: 'Abandonner les modifications',

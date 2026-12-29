@@ -4,9 +4,50 @@ import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { IPC_INVOKE } from '@shared/ipc/channels'
 import { registerWorkspaceIpc, type WorkspaceServices } from './register-workspace'
-import type { IpcHandleRegistrar } from './trusted-ipc'
+import { createTrustedIpcMain, type IpcHandleRegistrar } from './trusted-ipc'
 
 vi.mock('electron', () => ({ BrowserWindow: {}, Menu: {}, dialog: {} }))
+
+it('validates the amend target and message before dispatching Git actions', async () => {
+  const handlers = new Map<string, (...args: unknown[]) => Promise<unknown>>()
+  const action = vi.fn()
+  const sender = { isDestroyed: () => false, mainFrame: {} }
+  const event = { sender, senderFrame: sender.mainFrame }
+  const trusted = createTrustedIpcMain(
+    {
+      handle: (channel: string, handler: (...args: unknown[]) => Promise<unknown>) =>
+        handlers.set(channel, handler)
+    } as unknown as IpcHandleRegistrar,
+    () => ({ isDestroyed: () => false, webContents: sender }) as unknown as Electron.BrowserWindow,
+    () => 'rejected'
+  )
+  registerWorkspaceIpc(trusted, async (fn) => ({ ok: true, data: await fn() }), {
+    git: { action }
+  } as unknown as WorkspaceServices)
+  const invoke = handlers.get(IPC_INVOKE.gitAction)!
+  const amend = {
+    cwd: '/repo',
+    action: 'amend-commit',
+    expectedHead: 'a'.repeat(40),
+    message: 'ok'
+  }
+  expect(await invoke({ ...event, senderFrame: {} }, amend)).toBe('rejected')
+  for (const invalid of [
+    { ...amend, expectedHead: undefined },
+    { ...amend, expectedHead: 'b'.repeat(7) },
+    { ...amend, expectedHead: 'z'.repeat(40) },
+    { ...amend, message: '   ' },
+    { ...amend, message: 'a'.repeat(20_001) },
+    { cwd: '/repo', action: 'stash', message: 'a'.repeat(501) }
+  ])
+    await expect(invoke(event, invalid)).rejects.toThrow('Invalid git action request')
+  expect(action).not.toHaveBeenCalled()
+  for (const size of [501, 20_000]) {
+    const request = { ...amend, message: 'a'.repeat(size) }
+    await invoke(event, request)
+    expect(action).toHaveBeenCalledWith(request)
+  }
+})
 
 it('loads the live leaf, including the root, and falls back to the persisted path offline', async () => {
   const handlers = new Map<string, (...args: unknown[]) => Promise<unknown>>()
@@ -307,7 +348,8 @@ it('scopes mention search and prompt references to the runtime working directory
       { ...source, title: 'secret' },
       { ...source, sessionId: '../source' },
       { ...source, sessionId }
-    ]) await expect(submit([source, item])).rejects.toThrow()
+    ])
+      await expect(submit([source, item])).rejects.toThrow()
     await expect(submit(mixed)).rejects.toThrow()
     const full = [source, ...Array(15).fill(projectReferences.items[0])]
     await expect(submit([...full, source])).rejects.toThrow('Invalid prompt')

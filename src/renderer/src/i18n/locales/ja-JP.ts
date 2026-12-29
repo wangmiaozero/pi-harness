@@ -2278,6 +2278,8 @@ export const jaJP: MessageTree = {
     gitNoUnstaged: '未ステージの変更はありません',
     gitAmendPrevious: '前のコミットを修正',
     gitAmendCommit: 'コミットを修正',
+    gitAmendRetry: '修正できません。修正をオフにして再度オンにし、HEAD を確認してください。',
+    gitAmendLength: 'コミットメッセージは 20,000 文字以内にしてください。',
     gitAmended: 'コミットを修正しました',
     gitDiscard: '破棄',
     gitDiscardFile: '変更を破棄',

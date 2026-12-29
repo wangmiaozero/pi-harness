@@ -362,6 +362,7 @@ export interface GitCommitFileInfo {
 
 export interface GitCommitDetails extends GitCommitInfo {
   body: string
+  message: string
   files: GitCommitFileInfo[]
 }
 
@@ -407,6 +408,7 @@ export interface GitActionRequest {
   name?: string
   upstream?: string
   message?: string
+  expectedHead?: string
 }
 
 export interface GitActionResponse {

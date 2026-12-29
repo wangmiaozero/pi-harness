@@ -1,6 +1,7 @@
 import path from 'node:path'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
+import { gitActionSchema } from '@shared/schemas/workspace'
 import { gitExec, isEmptyGitHistory, isNotAGitRepository } from './git-exec'
 import { GitError } from '../services/errors'
 import type { FileAccessService } from '../files/file-access-service'
@@ -447,7 +448,7 @@ export class GitService {
         'show',
         '--no-patch',
         '--decorate=short',
-        '--format=%H%x1f%P%x1f%an%x1f%ae%x1f%aI%x1f%D%x1f%s%x1f%b%x1e',
+        '--format=%H%x1f%P%x1f%an%x1f%ae%x1f%aI%x1f%D%x1f%s%x1f%b%x00%B',
         ref
       ]),
       gitExec(repositoryRoot, [
@@ -462,7 +463,7 @@ export class GitService {
         ref
       ])
     ])
-    const [record = ''] = metadata.split('\x1e')
+    const [record = '', message = ''] = metadata.split('\x00')
     const [
       resolvedHash,
       parents = '',
@@ -486,6 +487,7 @@ export class GitService {
         .filter(Boolean),
       subject,
       body: body.trim(),
+      message: message.trim(),
       files: parseCommitFiles(fileText)
     }
   }
@@ -755,8 +757,16 @@ export class GitService {
         args = ['clean', '-fd']
         break
       case 'amend-commit': {
-        if (!input.message?.trim()) throw new GitError('Commit message is required.')
-        args = ['commit', '--amend', '-m', input.message.trim()]
+        const parsed = gitActionSchema.safeParse(input)
+        if (!parsed.success || parsed.data.action !== 'amend-commit') {
+          throw new GitError('Invalid amend request. Recheck HEAD and the commit message.')
+        }
+        const staged = await gitExec(repositoryRoot, ['diff', '--cached', '--name-only'])
+        if (!staged.trim()) throw new GitError('Nothing is staged to commit.')
+        const head = await gitExec(repositoryRoot, ['rev-parse', '--verify', 'HEAD'])
+        if (head.trim() !== input.expectedHead)
+          throw new GitError('HEAD changed. Recheck before amending.')
+        args = ['commit', '--amend', '--cleanup=verbatim', '-m', parsed.data.message]
         break
       }
     }

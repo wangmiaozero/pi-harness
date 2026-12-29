@@ -186,18 +186,37 @@ function generateFailureMessage(error: unknown): string {
   return raw
 }
 
-// Amend needs the previous commit's subject as the starting message.
-watch(amend, async (amending) => {
+const expectedHead = ref('')
+const prefilled = ref(false)
+let inputVersion = 0
+
+function markEdited(value: string) {
+  inputVersion++
+  prefilled.value = false
+  message.value = value
+}
+
+watch(amend, async (amending, _, onCleanup) => {
+  expectedHead.value = ''
+  if (prefilled.value) message.value = ''
+  prefilled.value = false
   const cwd = repository.value
-  if (!amending || !cwd || message.value) {
-    if (!amending) message.value = ''
-    return
-  }
+  if (!amending || !cwd) return
+  let active = true
+  onCleanup(() => {
+    active = false
+  })
+  const version = inputVersion
   try {
-    const details = await callApi(() => getApi().git.history(cwd, 1))
-    message.value = details[0]?.subject ?? ''
+    const details = await callApi(() => getApi().git.commitDetails(cwd, 'HEAD'))
+    if (!active || cwd !== repository.value) return
+    expectedHead.value = details.hash
+    if (version === inputVersion && !message.value && !generating.value) {
+      prefilled.value = true
+      message.value = details.message
+    }
   } catch {
-    // Leave the box empty; the user can type over it either way.
+    if (active && cwd === repository.value) toast.error(t('workspace.gitAmendRetry'))
   }
 })
 
@@ -271,6 +290,7 @@ async function discard(file: GitFileStatus) {
 async function generate() {
   const cwd = repository.value
   if (!cwd || !staged.value.length || generating.value) return
+  inputVersion++
   generating.value = true
   try {
     const model = effectiveModel.value
@@ -282,6 +302,7 @@ async function generate() {
     const result = await callApi(() =>
       getApi().git.generateCommitMessage(cwd, message.value, model)
     )
+    prefilled.value = false
     message.value = result.message
     modelPickerTone.value = 'default'
     toast.success(t('workspace.gitMessageGenerated'))
@@ -300,13 +321,15 @@ async function commit() {
   const cwd = repository.value
   const value = message.value.trim()
   if (!cwd || !value || !staged.value.length || conflicted.value || committing.value) return
+  const head = expectedHead.value
+  if (amend.value && (!head || value.length > 20_000)) return
   committing.value = true
   const amending = amend.value
   let toastHash: string
   try {
     if (amending) {
       const result = await callApi(() =>
-        getApi().git.action({ cwd, action: 'amend-commit', message: value })
+        getApi().git.action({ cwd, action: 'amend-commit', expectedHead: head, message: value })
       )
       amend.value = false
       toastHash = result.hash?.slice(0, 7) ?? ''
@@ -320,7 +343,8 @@ async function commit() {
       toastHash ? t('workspace.gitCommitted', { hash: toastHash }) : t('workspace.gitAmended')
     )
   } catch (error) {
-    toast.error(getErrorMessage(error))
+    if (amending) expectedHead.value = ''
+    toast.error(amending ? t('workspace.gitAmendRetry') : getErrorMessage(error))
   } finally {
     committing.value = false
   }
@@ -521,7 +545,8 @@ function statusClass(status: string, area: 'worktree' | 'index'): string {
         {{ $t('workspace.gitAmendPrevious') }}
       </label>
       <Textarea
-        v-model="message"
+        :model-value="message"
+        @update:model-value="markEdited"
         :rows="4"
         :placeholder="$t('workspace.gitCommitPlaceholder')"
         :disabled="generating || committing"
@@ -556,11 +581,22 @@ function statusClass(status: string, area: 'worktree' | 'index'): string {
       <p v-if="conflicted" class="mt-1 text-[10px] leading-snug text-[var(--error)]">
         {{ $t('workspace.gitResolveConflicts') }}
       </p>
+      <p
+        v-if="amend && message.trim().length > 20_000"
+        class="mt-1 text-[10px] text-[var(--error)]"
+      >
+        {{ $t('workspace.gitAmendLength') }}
+      </p>
       <Button
         class="mt-1.5 w-full"
         variant="primary"
         :loading="committing"
-        :disabled="!message.trim() || !staged.length || conflicted"
+        :disabled="
+          !message.trim() ||
+          !staged.length ||
+          conflicted ||
+          (amend && (!expectedHead || message.trim().length > 20_000))
+        "
         data-testid="git-create-commit"
         @click="commit"
       >

@@ -2246,6 +2246,8 @@ export const zhCN: MessageTree = {
     gitNoUnstaged: '没有未暂存变更，工作树干净',
     gitAmendPrevious: '修正上一次提交',
     gitAmendCommit: '修正提交',
+    gitAmendRetry: '无法修正提交。请取消勾选后重新勾选，核对 HEAD。',
+    gitAmendLength: '提交说明最多 20,000 个字符。',
     gitAmended: '已修正提交',
     gitDiscard: '丢弃',
     gitDiscardFile: '丢弃更改',

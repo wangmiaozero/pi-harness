@@ -2278,6 +2278,8 @@ export const koKR: MessageTree = {
     gitNoUnstaged: '스테이지되지 않은 변경 없음',
     gitAmendPrevious: '이전 커밋 수정',
     gitAmendCommit: '커밋 수정',
+    gitAmendRetry: '수정할 수 없습니다. 수정 선택을 해제한 후 다시 선택하여 HEAD를 확인하세요.',
+    gitAmendLength: '커밋 메시지는 20,000자 이내로 작성하세요.',
     gitAmended: '커밋을 수정했습니다',
     gitDiscard: '버리기',
     gitDiscardFile: '변경 버리기',
