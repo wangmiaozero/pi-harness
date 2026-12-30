@@ -306,6 +306,8 @@ export const enUS = {
     created: 'Model created',
     activated: 'Active model updated',
     providerMissing: 'Provider not found',
+    providerRenamed: 'Provider renamed to “{key}”. Model changes are still pending.',
+    verifyChanges: 'Could not confirm the saved changes. Check the provider and reopen the model before editing again.',
     modelExists: 'Model “{id}” already exists under this provider',
     keepAtLeastOne: 'Each provider must keep at least one model',
     noActiveHint:

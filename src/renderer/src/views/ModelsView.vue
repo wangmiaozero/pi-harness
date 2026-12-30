@@ -63,7 +63,7 @@ const props = withDefaults(
     createOnOpen: false
   }
 )
-const emit = defineEmits<{ addProvider: [] }>()
+const emit = defineEmits<{ addProvider: []; providerRenamed: [key: string] }>()
 
 const { t, locale } = useI18n()
 const router = useRouter()
@@ -73,7 +73,9 @@ const providersStore = useProvidersStore()
 const dialogOpen = ref(false)
 const deleteOpen = ref(false)
 const testOpen = ref(false)
-const editingId = ref<string | null>(null)
+const editingModel = ref<ModelDefinition | null>(null)
+const renamedProvider = ref('')
+const reviewRequired = ref(false)
 const deletingModel = ref<ModelDefinition | null>(null)
 const testingModel = ref<ModelDefinition | null>(null)
 const testResult = ref<ConnectionTestResult | null>(null)
@@ -123,7 +125,7 @@ const providerKeyOptions = computed(() =>
   }))
 )
 
-const isEditing = computed(() => editingId.value !== null)
+const isEditing = computed(() => editingModel.value !== null)
 
 const selectedProvider = computed(() =>
   providersStore.items.find((p) => p.id === form.value.providerId)
@@ -140,7 +142,7 @@ const conflictingModelIds = computed(
     new Set(
       modelsStore.items
         .filter(
-          (model) => model.providerId === form.value.providerId && model.id !== editingId.value
+          (model) => model.providerId === form.value.providerId && model.id !== editingModel.value?.id
         )
         .map((model) => model.modelId)
     )
@@ -225,7 +227,7 @@ function providerToForm(p: ProviderProfile, key: string): ProviderForm {
     enabled: p.enabled,
     protocol: p.protocol,
     baseUrl: p.baseUrl,
-    apiKey: p.apiKey,
+    apiKey: p.apiKey ? { ...p.apiKey } : null,
     headers: { ...p.headers },
     authHeader: p.authHeader,
     timeout: p.timeout,
@@ -237,14 +239,15 @@ watch(
   () => form.value.providerId,
   (id) => {
     const p = providersStore.items.find((x) => x.id === id)
-    if (p && p.key !== providerKeyDraft.value.trim()) providerKeyDraft.value = p.key
+    if (!isEditing.value && p && p.key !== providerKeyDraft.value.trim()) providerKeyDraft.value = p.key
     if (p && useProviderProtocol.value) form.value.protocol = p.protocol
   }
 )
 
 watch(providerKeyDraft, (v) => {
   const match = providersStore.items.find((p) => p.key === v.trim())
-  if (match && match.id !== form.value.providerId) form.value.providerId = match.id
+  const id = match?.id ?? editingModel.value?.providerId
+  if (id) form.value.providerId = id
 })
 
 const imageLabels = computed(() => {
@@ -383,8 +386,10 @@ function buildThinkingLevels(): ModelForm['thinkingLevels'] {
 }
 
 function openCreate() {
+  renamedProvider.value = ''
+  reviewRequired.value = false
   previousDefaults = undefined
-  editingId.value = null
+  editingModel.value = null
   form.value = defaultForm()
   contextWindowStr.value = ''
   maxOutputStr.value = ''
@@ -395,11 +400,8 @@ function openCreate() {
   dialogOpen.value = true
 }
 
-function openEdit(model: ModelDefinition) {
-  editingId.value = model.id
-  const provider = providersStore.items.find((p) => p.id === model.providerId)
-  useProviderProtocol.value = !provider || provider.protocol === model.protocol
-  form.value = {
+function modelForm(model: ModelDefinition): ModelForm {
+  return {
     providerId: model.providerId,
     modelId: model.modelId,
     displayName: model.displayName,
@@ -413,6 +415,15 @@ function openEdit(model: ModelDefinition) {
     maxOutputTokens: model.maxOutputTokens,
     thinkingLevels: model.thinkingLevels as ModelForm['thinkingLevels']
   }
+}
+
+function openEdit(model: ModelDefinition) {
+  renamedProvider.value = ''
+  reviewRequired.value = false
+  editingModel.value = model
+  const provider = providersStore.items.find((p) => p.id === model.providerId)
+  useProviderProtocol.value = !provider || provider.protocol === model.protocol
+  form.value = modelForm(model)
   contextWindowStr.value = model.contextWindow != null ? String(model.contextWindow) : ''
   maxOutputStr.value = model.maxOutputTokens != null ? String(model.maxOutputTokens) : ''
   providerKeyDraft.value = provider?.key ?? model.providerId
@@ -428,58 +439,103 @@ function parseOptionalInt(value: string | number): number | null {
   return Number.isFinite(n) && n > 0 ? n : null
 }
 
-async function resolveProviderIdForSave(): Promise<string | null> {
-  const nextKey = providerKeyDraft.value.trim()
-  if (!nextKey) {
-    toast.error(t('providers.keyRequired'))
-    return null
-  }
-  const exact = providersStore.items.find((p) => p.key === nextKey)
-  if (exact) return exact.id
+function followRename(model: ModelDefinition, key: string) {
+  editingModel.value = { ...model, providerId: key, id: `${key}::${model.modelId}` }
+  form.value.providerId = key
+  if (providerFilter.value === model.providerId) providerFilter.value = key
+  if (props.scope === model.providerId) emit('providerRenamed', key)
+  renamedProvider.value = key
+}
 
-  const current = selectedProvider.value
-  if (!current) {
-    toast.error(t('models.providerMissing'))
-    return null
+// A later settings or metadata write can fail after models.json has changed.
+async function verifyEdit(source: ProviderProfile, renameKey?: string) {
+  const original = editingModel.value
+  if (!original) return
+  const draft = form.value
+  const [providers, models] = await Promise.all([providersStore.fetchList(), modelsStore.fetchList()])
+  if (form.value !== draft || !dialogOpen.value) return
+  const old = providers?.find((p) => p.id === original.providerId)
+  const renamed = providers?.find((p) => p.key === renameKey)
+  const provider = old ?? renamed
+  const matches = models?.filter((m) => m.providerId === provider?.id && m.modelId === original.modelId)
+  const model = matches?.length === 1 ? matches[0] : undefined
+  const destination = renameKey ? provider?.id : draft.providerId
+  if (
+    !model || !provider || (old && renamed) ||
+    provider.baseUrl !== source.baseUrl || provider.protocol !== source.protocol ||
+    JSON.stringify(modelForm(model)) !== JSON.stringify({ ...modelForm(original), providerId: provider.id }) ||
+    models?.some((m) =>
+      m.providerId === destination && m.modelId === draft.modelId && m.id !== model.id
+    )
+  ) {
+    reviewRequired.value = true
+    return
   }
-  const renamed = await providersStore.update(current.key, providerToForm(current, nextKey))
-  if (!renamed) return null
-  toast.success(t('providers.updated'))
-  return renamed.key
+  if (renamed) followRename(original, renamed.key)
 }
 
 async function save() {
+  if (reviewRequired.value) return
   if (modelIdConflict.value) {
     toast.error(t('models.modelExists', { id: form.value.modelId.trim() }))
     return
   }
+  const key = providerKeyDraft.value.trim()
+  if (!key) {
+    toast.error(t('providers.keyRequired'))
+    return
+  }
+  let provider = providersStore.items.find((p) => p.key === key)
+  const source = editingModel.value
+    ? providersStore.items.find((p) => p.id === editingModel.value?.providerId)
+    : provider ?? selectedProvider.value
+  if (!source) {
+    toast.error(t('models.providerMissing'))
+    return
+  }
   saving.value = true
+  const draft = form.value
+  const stillEditing = () => dialogOpen.value && form.value === draft
   try {
-    const providerId = await resolveProviderIdForSave()
-    if (!providerId) return
-    form.value.providerId = providerId
-    const provider = providersStore.items.find((p) => p.id === providerId)
-    if (useProviderProtocol.value && provider) {
-      form.value.protocol = provider.protocol
+    if (!provider) {
+      const renamed = await providersStore.update(source.key, providerToForm(source, key))
+      if (!stillEditing()) return
+      if (!renamed) {
+        await verifyEdit(source, key)
+        return
+      }
+      provider = renamed
+      if (editingModel.value) followRename(editingModel.value, renamed.key)
+      else toast.success(t('providers.updated'))
     }
+    form.value.providerId = provider.id
+    if (useProviderProtocol.value) form.value.protocol = provider.protocol
     const payload: ModelForm = {
       ...form.value,
-      providerId,
       contextWindow: parseOptionalInt(contextWindowStr.value),
       maxOutputTokens: parseOptionalInt(maxOutputStr.value),
       thinkingLevels: buildThinkingLevels()
     }
-    if (isEditing.value && editingId.value) {
-      await modelsStore.update(editingId.value, payload)
+    if (editingModel.value) {
+      const saved = await modelsStore.update(editingModel.value.id, payload)
+      if (!stillEditing()) return
+      if (!saved) {
+        await verifyEdit(source)
+        return
+      }
       toast.success(t('models.updated'))
     } else {
       await modelsStore.create(payload)
+      if (!stillEditing()) return
       toast.success(t('models.created'))
     }
     dialogOpen.value = false
     await providersStore.fetchList()
   } catch (e) {
-    toast.error((e as { message?: string }).message ?? t('common.failed'))
+    if (!stillEditing()) return
+    await verifyEdit(source, provider ? undefined : key)
+    const message = (e as { message?: string }).message
+    if (message !== 'reload-requested') toast.error(message ?? t('common.failed'))
   } finally {
     saving.value = false
   }
@@ -1001,6 +1057,12 @@ onMounted(async () => {
       wide
     >
       <div class="space-y-2.5">
+        <p v-if="reviewRequired" role="alert" class="text-xs text-[var(--error)]">
+          {{ $t('models.verifyChanges') }}
+        </p>
+        <p v-else-if="renamedProvider && !saving" role="status" class="text-xs">
+          {{ $t('models.providerRenamed', { key: renamedProvider }) }}
+        </p>
         <Combobox
           v-model="providerKeyDraft"
           :label="$t('models.fieldProvider')"
@@ -1124,7 +1186,7 @@ onMounted(async () => {
         <Button variant="ghost" @click="dialogOpen = false">
           {{ $t('common.cancel') }}
         </Button>
-        <Button variant="primary" :disabled="modelIdConflict" :loading="saving" @click="save">
+        <Button variant="primary" :disabled="modelIdConflict || reviewRequired" :loading="saving" @click="save">
           {{ $t('common.save') }}
         </Button>
       </template>

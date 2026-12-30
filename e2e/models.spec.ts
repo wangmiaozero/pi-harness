@@ -1,18 +1,73 @@
+import fs from 'node:fs'
+import path from 'node:path'
 import { test, expect } from './fixtures'
 
 test.describe('Models', () => {
-  test('manages models from their provider in the unified page', async ({ page }) => {
+  test('manages models from their provider in the unified page', async ({ page, piAgentDir }) => {
+    const file = path.join(piAgentDir, 'models.json')
+    const config = JSON.parse(fs.readFileSync(file, 'utf8'))
+    const original = config.providers['openai-compatible']
+    const limits = {
+      contextWindow: 51200,
+      maxTokens: 4096,
+      thinkingLevelMap: { low: null, high: 'custom' },
+      customField: 'preserved'
+    }
+    const sibling = { id: 'sibling', name: 'Sibling', customField: 'unchanged' }
+    Object.assign(original.models[0], limits)
+    original.models.push(sibling)
+    fs.writeFileSync(file, JSON.stringify(config))
+    await page.evaluate(() => window.piSwitch!.config.reload())
     await page.locator('a[href="#/models"]').click()
     await expect(page.getByRole('button', { name: 'OpenCode', exact: true })).toHaveCount(0)
-    const provider = page.getByTestId('provider-manage-models').first()
-    const name = await provider.locator('span').first().textContent()
-    await provider.click()
-    await expect(
-      page.locator('[aria-current="page"]').filter({ hasText: name!.trim() })
-    ).toBeVisible()
+    await page.getByTestId('provider-manage-models').filter({ hasText: /anthropic/i }).click()
+    await expect(page.locator('[aria-current="page"]').filter({ hasText: /anthropic/i })).toBeVisible()
     await expect(page.getByTestId('model-action-cell')).toHaveCount(1)
+    const dialog = page.getByRole('dialog')
+    const edit = { name: /^(编辑|Edit)$/ }
+    const provider = dialog.getByLabel(/^(提供商|Provider)$/)
+    const displayName = dialog.getByLabel(/显示名称|Display name/)
+    const save = dialog.getByRole('button', { name: /保存|Save/ })
+    await page.getByTestId('model-action-cell').getByRole('button', edit).click()
+    await provider.fill('single-renamed')
+    await displayName.fill('Renamed Sonnet')
+    await save.click()
+    await expect(dialog).toHaveCount(0)
+    await expect(page.getByText('Renamed Sonnet', { exact: true })).toBeVisible()
+    await expect(page.getByTitle('single-renamed', { exact: true })).toBeVisible()
     await page.getByTestId('provider-tab-providers').click()
     await expect(page.getByTestId('provider-row')).toHaveCount(2)
+    await page.getByTestId('provider-tab-models').click()
+    await page.getByTitle('gpt-4o', { exact: true }).locator('..').getByRole('button', edit).click()
+    await provider.fill('single-renamed')
+    await provider.fill('multi-renamed')
+    await dialog.getByLabel(/模型 ID|Model ID/).fill('new::model')
+    await displayName.fill('New model name')
+    await save.click()
+    await expect(dialog).toHaveCount(0)
+    await expect(page.getByTestId('model-action-cell')).toHaveCount(3)
+    await page.getByTestId('provider-tab-providers').click()
+    await page.getByTestId('provider-tab-models').click()
+    await expect(page.getByTitle('new::model', { exact: true })).toBeVisible()
+    const { providers } = JSON.parse(fs.readFileSync(file, 'utf8'))
+    expect(Object.keys(providers).sort()).toEqual(['multi-renamed', 'single-renamed'])
+    expect(providers['single-renamed'].models).toEqual([
+      expect.objectContaining({ id: 'claude-sonnet-4-20250514', name: 'Renamed Sonnet' })
+    ])
+    expect(providers['multi-renamed'].api).toBe('openai-completions')
+    expect(providers['multi-renamed'].models).toEqual([
+      expect.objectContaining({
+        id: 'new::model',
+        name: 'New model name',
+        ...limits,
+        thinkingLevelMap: expect.objectContaining(limits.thinkingLevelMap)
+      }),
+      sibling
+    ])
+    const active = await page.evaluate(() => window.piSwitch!.models.getActive())
+    expect(active).toMatchObject({ providerKey: 'multi-renamed', modelId: 'new::model' })
+    const defaults = await page.evaluate(() => window.piSwitch!.providers.list())
+    expect(defaults.find((p) => p.key === 'multi-renamed')?.defaultModelId).toBe('new::model')
   })
 
   test('fills current model defaults on typing and selection while preserving manual values', async ({

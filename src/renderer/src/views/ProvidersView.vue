@@ -98,6 +98,11 @@ const ProviderUsagePanel = defineAsyncComponent(
 )
 const section = ref<'providers' | 'usage'>('providers')
 const modelScope = ref<string | null>(null)
+const modelScopeLabel = computed(() => {
+  const provider = providersStore.items.find((p) => p.id === modelScope.value)
+  if (!provider || provider.displayName === provider.key) return modelScope.value
+  return `${provider.displayName} · ${provider.key}`
+})
 const modelCreate = ref(false)
 
 function openSection(value: typeof section.value) {
@@ -1287,7 +1292,7 @@ onMounted(() => {
         class="self-center text-xs text-[var(--text-secondary)]"
         aria-current="page"
       >
-        {{ providersStore.items.find((item) => item.id === modelScope)?.displayName }}
+        {{ modelScopeLabel }}
       </span>
     </nav>
     <div v-if="section === 'usage'" class="min-h-0 flex-1 overflow-y-auto">
@@ -1295,11 +1300,12 @@ onMounted(() => {
     </div>
     <ModelsView
       v-else-if="modelScope"
-      :key="modelScope"
+      :key="modelScope === 'all' ? 'all' : 'provider'"
       embedded
       :scope="modelScope"
       :create-on-open="modelCreate"
       class="min-h-0 flex-1"
+      @provider-renamed="modelScope = $event"
       @add-provider="openCatalog()"
     />
     <div v-else class="flex-1 space-y-5 overflow-y-auto px-5 pt-5 pb-6">

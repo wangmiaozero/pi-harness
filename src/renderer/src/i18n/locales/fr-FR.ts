@@ -308,6 +308,8 @@ export const frFR: MessageTree = {
     created: 'Modèle créé',
     activated: 'Modèle actif mis à jour',
     providerMissing: 'Fournisseur introuvable',
+    providerRenamed: 'Fournisseur renommé « {key} ». Les modifications du modèle restent à enregistrer.',
+    verifyChanges: 'Impossible de confirmer les modifications. Vérifiez le fournisseur et rouvrez le modèle avant de le modifier.',
     modelExists: 'Le modèle « {id} » existe déjà sous ce fournisseur',
     keepAtLeastOne: 'Chaque fournisseur doit conserver au moins un modèle',
     noActiveHint:
