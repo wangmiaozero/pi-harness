@@ -250,6 +250,31 @@ describe('GitService', () => {
       }
     )
 
+    integrationTest('preserves commas in branch and tag decorations', async () => {
+      await git(directory, ['branch', 'feature/a,b'])
+      await git(directory, ['tag', 'release,12'])
+      const [history, details, fileHistory] = await Promise.all([
+        service.history(directory),
+        service.commitDetails(directory, 'HEAD'),
+        service.fileHistory(directory, 'README.md')
+      ])
+      for (const commit of [history[0], details, fileHistory[0]]) {
+        expect.soft([...commit.refs].sort()).toEqual([
+          'HEAD -> main',
+          'feature/a,b',
+          'tag: release,12'
+        ])
+      }
+    })
+
+    integrationTest('identifies HEAD when local and remote branches share a short name', async () => {
+      await git(directory, ['checkout', '-b', 'origin/demo'])
+      await git(directory, ['update-ref', 'refs/remotes/origin/demo', 'HEAD'])
+      const overview = await service.overview(directory)
+      const current = overview.branches.filter((branch) => branch.current)
+      expect(current.map((branch) => branch.fullName)).toEqual(['refs/heads/origin/demo'])
+    })
+
     integrationTest('reviews committed file metadata and patches', async () => {
       const feature = path.join(directory, 'feature.ts')
       await writeFile(feature, 'export const review = true\n')
