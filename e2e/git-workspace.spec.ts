@@ -179,4 +179,25 @@ test('stages, commits, and renders the commit graph without horizontal overflow'
   await page.getByTestId('git-back-to-graph').click()
   await expect(page.getByTestId('git-history-graph').locator(':scope > div')).toHaveCount(5)
   expect(git(repository, ['log', '-1', '--format=%s']).trim()).toBe('feat(git): 集成提交工作流')
+
+  await graph.locator('[data-git-ref="feature/graph"]').click()
+  await expect(graph.locator(':scope > div')).toHaveCount(2)
+  const tip = git(repository, [
+    'commit-tree',
+    'feature/graph^{tree}',
+    '-p',
+    'feature/graph',
+    '-m',
+    'advance graph branch'
+  ]).trim()
+  git(repository, ['update-ref', 'refs/heads/feature/graph', tip])
+  await page
+    .getByTestId('git-workspace-view')
+    .getByRole('button', { name: /^(刷新|Refresh)$/ })
+    .click()
+  await expect(page.getByTestId('git-active-ref-filter')).toContainText('feature/graph')
+  await expect(graph.locator(':scope > div')).toHaveCount(3)
+  await expect(graph).toContainText('advance graph branch')
+  await expect(graph).toContainText('feat(git): add graph lanes')
+  await expect(graph).not.toContainText('feat: add main branch marker')
 })
