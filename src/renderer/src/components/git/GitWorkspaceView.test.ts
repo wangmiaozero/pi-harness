@@ -167,7 +167,17 @@ describe('Git history filters', () => {
     expect(view.text()).toContain(i18n.global.t('workspace.gitGraph') + '2 / 5')
   })
 
-  it.each(['tag: topic', 'HEAD', 'origin/HEAD', 'refs/stash'])(
+  it('follows a real branch even when its name looks like a non-branch ref', async () => {
+    const name = 'refs/stash'
+    snapshot([main, commit('old', [name]), base], branch(name, 'old'))
+    await refresh()
+    await view.get(`[data-git-ref="${name}"]`).trigger('click')
+    snapshot([main, commit('new', [name]), commit('old'), base], branch(name, 'new'))
+    await refresh()
+    expect(rows()).toEqual(['new'])
+  })
+
+  it.each(['tag: topic', 'HEAD', 'origin/HEAD', 'refs/stash', 'refs/pull/7/head'])(
     'keeps %s pinned to its commit',
     async (decoration) => {
       snapshot([main, commit('old', [decoration], ['base']), base])

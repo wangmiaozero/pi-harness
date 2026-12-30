@@ -184,13 +184,13 @@ function resolveBranch(fullName: string): RefSelection | null {
 }
 
 function selectGraphRef(selection: GraphRef) {
-  if (!/^(tag: |HEAD$|.+\/HEAD$|refs\/stash$|stash@\{)/.test(selection.decoration)) {
-    const matches = branchRefs.value.filter(
-      (branch) => branch.hash === selection.hash && branch.decoration === selection.decoration
-    )
+  const aliases = branchRefs.value.filter((branch) => branch.decoration === selection.decoration)
+  if (aliases.length) {
+    const matches = aliases.filter((branch) => branch.hash === selection.hash)
     if (matches.length !== 1) return clearFilter()
     return selectBranch(matches[0])
   }
+  if (!/^(tag: |HEAD$|.+\/HEAD$|refs\/|stash@\{)/.test(selection.decoration)) return clearFilter()
   const active = activeRef.value
   activeRef.value =
     active?.decoration === selection.decoration && active.hash === selection.hash ? null : selection
