@@ -51,6 +51,9 @@ test('keeps model controls and dialog keyboard focus usable across zoom and view
       await slider.press('End')
       await expect(slider).toHaveAttribute('aria-label', /.+/)
       await page.keyboard.press('Tab')
+      await expect(
+        panel.or(page.getByTestId('composer-vendor-panel')).locator(':focus')
+      ).toHaveCount(1)
       await page.keyboard.press('Escape')
       await expect(panel).toHaveCount(0)
       await expect(trigger).toBeFocused()

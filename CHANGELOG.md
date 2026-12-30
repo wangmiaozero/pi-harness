@@ -19,6 +19,7 @@ Release notes describe user-visible additions and fixes.
 
 #### Models and packages
 
+- Tab and Shift+Tab now cycle through the model picker. Pressing Escape returns focus to the model button.
 - Fixed a delay when matching complex wildcard patterns in model filters and package rules.
 
 ## 2.5.5 — 2026-12-29

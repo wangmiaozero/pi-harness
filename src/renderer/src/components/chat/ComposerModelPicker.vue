@@ -270,6 +270,23 @@ function onPointerDown(event: PointerEvent) {
   close()
 }
 
+function onPickerTab(event: KeyboardEvent) {
+  if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return
+  // Both panels share a tab order. Leaving the last teleported control can
+  // hand focus back to the window while Escape is restoring the trigger.
+  const selector = 'button:enabled, input:enabled, [tabindex="0"]'
+  const stops = [vendorPanel.value, modelPanel.value].flatMap((panel) =>
+    Array.from(panel?.querySelectorAll<HTMLElement>(selector) ?? [])
+  )
+  const first = stops[0]
+  const last = stops.at(-1)
+  const edge = event.shiftKey ? first : last
+  if (event.target !== edge && event.target !== modelPanel.value) return
+  event.preventDefault()
+  const next = event.shiftKey ? last : first
+  next?.focus()
+}
+
 function onModelKeydown(event: KeyboardEvent) {
   if (!['ArrowDown', 'ArrowUp', 'Enter'].includes(event.key)) return
   const options = [
@@ -387,6 +404,7 @@ watch(active, (visible) => {
         class="composer-model-picker ui-select-menu pointer-events-auto fixed z-[120] rounded-[var(--radius-sm)] border border-[var(--border-default)] bg-[var(--bg-surface-raised)] p-1 shadow-[var(--shadow-popover)]"
         :style="vendorStyle"
         @pointerdown.stop
+        @keydown.tab="onPickerTab"
       >
         <button
           v-for="vendor in vendors"
@@ -426,6 +444,7 @@ watch(active, (visible) => {
         class="composer-model-picker ui-select-menu pointer-events-auto fixed z-[121] flex w-80 flex-col gap-1.5 rounded-[var(--radius-sm)] border border-[var(--border-default)] bg-[var(--bg-surface-raised)] p-1 shadow-[var(--shadow-popover)]"
         :style="modelStyle"
         @pointerdown.stop
+        @keydown.tab="onPickerTab"
         @keydown="onModelKeydown"
       >
         <div class="flex shrink-0 items-center justify-between gap-2 px-2 py-1.5">
