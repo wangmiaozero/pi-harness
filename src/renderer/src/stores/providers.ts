@@ -24,6 +24,7 @@ export const useProvidersStore = defineStore('providers', () => {
     try {
       const next = await callApi(() => getApi().providers.list())
       if (requestId === listRequestId) items.value = next
+      return next
     } catch (e) {
       if (requestId === listRequestId) {
         error.value = (e as { message?: string }).message ?? String(e)

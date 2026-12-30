@@ -300,6 +300,8 @@ export const zhTW: MessageTree = {
     created: '模型已建立',
     activated: '目前模型已更新',
     providerMissing: '找不到供應商',
+    providerRenamed: '供應商已重新命名為「{key}」，模型變更尚未儲存。',
+    verifyChanges: '無法確認儲存結果。請核對供應商並重新開啟模型後再編輯。',
     modelExists: '此供應商下已有模型 “{id}”',
     keepAtLeastOne: '每個供應商至少保留 1 個模型',
     noActiveHint: '尚未設定目前模型。請在下方選取一個模型並點選「設為目前」，未單獨選擇模型的對話會使用它。',

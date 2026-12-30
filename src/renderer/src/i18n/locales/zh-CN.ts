@@ -300,6 +300,8 @@ export const zhCN: MessageTree = {
     created: '模型已创建',
     activated: '当前模型已更新',
     providerMissing: '未找到提供商',
+    providerRenamed: '提供商已改名为“{key}”，模型更改尚未保存。',
+    verifyChanges: '无法确认保存结果。请核对提供商并重新打开模型后再编辑。',
     modelExists: '该提供商下已存在模型 “{id}”',
     keepAtLeastOne: '每个提供商至少保留 1 个模型',
     noActiveHint: '尚未设置当前模型。请在下方选择一个模型并点击「设为当前」，未单独选择模型的会话会使用它。',

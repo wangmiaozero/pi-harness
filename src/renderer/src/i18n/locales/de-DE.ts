@@ -309,6 +309,8 @@ export const deDE: MessageTree = {
     created: 'Modell erstellt',
     activated: 'Aktives Modell aktualisiert',
     providerMissing: 'Anbieter nicht gefunden',
+    providerRenamed: 'Anbieter in „{key}“ umbenannt. Modelländerungen wurden noch nicht gespeichert.',
+    verifyChanges: 'Speicherstatus unklar. Prüfen Sie den Anbieter und öffnen Sie das Modell vor der Bearbeitung erneut.',
     modelExists: 'Modell „{id}“ existiert bereits unter diesem Anbieter',
     keepAtLeastOne: 'Jeder Anbieter muss mindestens ein Modell behalten',
     noActiveHint:
