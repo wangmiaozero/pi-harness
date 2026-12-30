@@ -58,7 +58,7 @@ type ContextMenuEntry =
   | { type: 'label'; id: string; label: string }
 
 const emit = defineEmits<{
-  'select-ref': [selection: { name: string; hash: string }]
+  'select-ref': [branch: GitBranchInfo]
   'locate-commit': [hash: string]
 }>()
 const { t, locale } = useI18n()
@@ -486,7 +486,7 @@ async function submitPrompt() {
 }
 
 function selectRef(branch: GitBranchInfo) {
-  emit('select-ref', { name: branch.name, hash: branch.tipHash })
+  if (captureActionTarget()) emit('select-ref', branch)
 }
 
 function locateHead() {

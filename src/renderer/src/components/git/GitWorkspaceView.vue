@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'
 import {
@@ -18,6 +18,7 @@ import { useWorkspaceStore } from '@renderer/stores/workspace'
 import { callApi, getApi, getErrorMessage } from '@renderer/composables/useApi'
 import type {
   GitActionInput,
+  GitBranchInfo,
   GitCommitInfo,
   GitCommitFileInfo,
   GitFileStatus,
@@ -29,13 +30,12 @@ import ContextMenu from '@renderer/components/ui/ContextMenu.vue'
 import Dialog from '@renderer/components/ui/Dialog.vue'
 import IconButton from '@renderer/components/ui/IconButton.vue'
 import Input from '@renderer/components/ui/Input.vue'
-import GitHistoryGraph from './GitHistoryGraph.vue'
+import GitHistoryGraph, { type GraphRef } from './GitHistoryGraph.vue'
 import GitFileDiffDrawer from './GitFileDiffDrawer.vue'
 import GitFileHistoryDrawer from './GitFileHistoryDrawer.vue'
 
-interface RefSelection {
-  name: string
-  hash: string
+interface RefSelection extends GraphRef {
+  fullName?: string
 }
 
 type ContextMenuEntry =
@@ -77,7 +77,6 @@ const emit = defineEmits<{
   'close-commit-diff': []
   'close-file-history': []
   'open-commit': [commit: GitCommitInfo]
-  'select-ref': [selection: RefSelection]
 }>()
 
 const { t } = useI18n()
@@ -163,12 +162,38 @@ function clearFilter() {
   activeRef.value = null
 }
 
-function selectRef(selection: RefSelection) {
-  if (activeRef.value?.name === selection.name && activeRef.value.hash === selection.hash) {
-    clearFilter()
-    return
+function branchRef(branch: GitBranchInfo) {
+  const name = branch.fullName.replace(/^refs\/(heads|remotes)\//, '')
+  const decoration = branch.current ? `HEAD -> ${name}` : name
+  return { fullName: branch.fullName, name: branch.name, hash: branch.tipHash, decoration }
+}
+
+const branchRefs = computed(() => overview.value?.branches.map(branchRef) ?? [])
+
+function resolveBranch(fullName: string): RefSelection | null {
+  const matches = branchRefs.value.filter((branch) => branch.fullName === fullName)
+  if (matches.length !== 1) return null
+  const [selection] = matches
+  // History and overview are separate Git reads. Confirm the tip against its decoration.
+  const decorated = commits.value.filter((commit) => commit.refs.includes(selection.decoration))
+  if (!decorated.some((commit) => commit.hash === selection.hash)) return null
+  const aliases = branchRefs.value.filter((branch) => branch.decoration === selection.decoration)
+  if (decorated.some((commit) => !aliases.some((branch) => branch.hash === commit.hash)))
+    return null
+  return selection
+}
+
+function selectGraphRef(selection: GraphRef) {
+  const aliases = branchRefs.value.filter((branch) => branch.decoration === selection.decoration)
+  if (aliases.length) {
+    const matches = aliases.filter((branch) => branch.hash === selection.hash)
+    if (matches.length !== 1) return clearFilter()
+    return selectBranch(matches[0])
   }
-  activeRef.value = selection
+  if (!/^(tag: |HEAD$|.+\/HEAD$|refs\/|stash@\{)/.test(selection.decoration)) return clearFilter()
+  const active = activeRef.value
+  activeRef.value =
+    active?.decoration === selection.decoration && active.hash === selection.hash ? null : selection
 }
 
 async function loadHistory() {
@@ -189,9 +214,9 @@ async function loadHistory() {
     if (request !== historyRequest || repository.value !== cwd) return
     commits.value = nextCommits
     overview.value = nextOverview
-    if (activeRef.value && !commits.value.some((item) => item.hash === activeRef.value?.hash)) {
-      activeRef.value = null
-    }
+    const selected = activeRef.value
+    if (selected?.fullName) activeRef.value = resolveBranch(selected.fullName)
+    else if (selected && !nextCommits.some((commit) => commit.hash === selected.hash)) clearFilter()
   } catch (error) {
     if (request !== historyRequest || repository.value !== cwd) return
     commits.value = []
@@ -291,8 +316,9 @@ function openCreateBranch() {
 }
 
 /** A ref picked in the sidebar filters the graph; a commit locates a row. */
-function applySidebarRef(selection: RefSelection) {
-  selectRef(selection)
+function selectBranch(branch: ReturnType<typeof branchRef>) {
+  if (activeRef.value?.fullName === branch.fullName) return clearFilter()
+  activeRef.value = historyLoading.value ? branch : resolveBranch(branch.fullName)
 }
 
 function locateCommit(hash: string) {
@@ -303,10 +329,14 @@ function locateCommit(hash: string) {
   })
 }
 
+watch(repository, clearFilter, { flush: 'sync' })
 watch([repository, () => workspace.gitRevision], loadHistory, { immediate: true })
+onBeforeUnmount(() => {
+  historyRequest += 1
+})
 
 defineExpose({
-  applySidebarRef,
+  applySidebarRef: (branch: GitBranchInfo) => selectBranch(branchRef(branch)),
   locateCommit,
   loadHistory
 })
@@ -481,9 +511,9 @@ defineExpose({
         :commits="visibleCommits"
         :loading="historyLoading"
         :selected-hash="selectedHash"
-        :active-ref="activeRef?.name ?? null"
+        :active-ref="activeRef"
         @select="emit('select-commit', $event.hash)"
-        @select-ref="selectRef"
+        @select-ref="selectGraphRef"
         @context-menu="commitMenu = $event"
       />
 

@@ -328,10 +328,7 @@ export class GitService {
             author,
             email,
             authoredAt,
-            refs: refs
-              .split(',')
-              .map((ref) => ref.trim())
-              .filter(Boolean),
+            refs: parseDecorations(refs),
             subject
           }
         ]
@@ -354,7 +351,7 @@ export class GitService {
         .catch(() => null),
       gitExec(repositoryRoot, [
         'for-each-ref',
-        '--format=%(refname)%00%(refname:short)%00%(objectname)%00%(upstream:short)%00%(upstream:track)',
+        '--format=%(refname)%00%(refname:short)%00%(objectname)%00%(upstream:short)%00%(upstream:track)%00%(HEAD)',
         'refs/heads',
         'refs/remotes'
       ]),
@@ -411,7 +408,7 @@ export class GitService {
       .split(/\r?\n/)
       .filter(Boolean)
       .flatMap((line) => {
-        const [fullName = '', name = '', tipHash = '', upstream = '', track = ''] = line.split('\0')
+        const [fullName, name, tipHash = '', upstream = '', track = '', head] = line.split('\0')
         if (!fullName || !name || fullName.endsWith('/HEAD')) return []
         const type = fullName.startsWith('refs/heads/') ? 'local' : 'remote'
         return [
@@ -423,7 +420,7 @@ export class GitService {
             upstream: upstream || null,
             ahead: Number(track.match(/ahead (\d+)/)?.[1] ?? 0),
             behind: Number(track.match(/behind (\d+)/)?.[1] ?? 0),
-            current: type === 'local' && name === currentBranch
+            current: type === 'local' && head === '*'
           } satisfies GitRepositoryOverview['branches'][number]
         ]
       })
@@ -483,10 +480,7 @@ export class GitService {
       author,
       email,
       authoredAt,
-      refs: refs
-        .split(',')
-        .map((value) => value.trim())
-        .filter(Boolean),
+      refs: parseDecorations(refs),
       subject,
       body: body.trim(),
       message: message.trim(),
@@ -561,10 +555,7 @@ export class GitService {
             author,
             email,
             authoredAt,
-            refs: refs
-              .split(',')
-              .map((ref) => ref.trim())
-              .filter(Boolean),
+            refs: parseDecorations(refs),
             subject
           }
         ]
@@ -996,6 +987,11 @@ function assertRepositoryRelativePath(repositoryRoot: string, value: string): st
     throw new GitError('Git path is outside the selected repository.')
   }
   return normalized
+}
+
+function parseDecorations(refs: string): string[] {
+  // Git's %D separates refs with a comma and space. A comma alone is valid in a ref.
+  return refs ? refs.split(', ') : []
 }
 
 function parseCommitFiles(output: string): GitCommitDetails['files'] {
