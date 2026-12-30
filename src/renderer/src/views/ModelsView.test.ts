@@ -14,7 +14,12 @@ vi.mock('vue-sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 let view: VueWrapper
 const dialog = () => view.get('[role="dialog"]')
-const fields = () => dialog().findAll<HTMLInputElement>('input[type="text"]')
+const field = (placeholder: string) =>
+  dialog().get<HTMLInputElement>(`input[placeholder="${i18n.global.t(placeholder)}"]`)
+const providerKey = () => field('providers.keyPlaceholder')
+const modelId = () => field('models.modelIdPlaceholder')
+const displayName = () => field('models.displayNamePlaceholder')
+const draft = () => [providerKey(), modelId(), displayName()].map((input) => input.element.value)
 const save = async () => {
   await dialog().get('button[data-variant="primary"]').trigger('click')
   await flushPromises()
@@ -32,8 +37,9 @@ async function edit(scope: 'all' | 'single' | 'filtered', sibling = false) {
   const provider = (key: string) => ({
     id: key,
     key,
-    name: key,
-    displayName: key === 'c' ? 'a' : key,
+    name: key === 'b' ? 'b' : 'a',
+    displayName: key === 'b' ? 'b' : 'a',
+    defaultModelId: key === 'b' ? 'other' : sibling ? 'sibling' : 'old::id',
     baseUrl: 'https://a.test',
     apiKey: { kind: 'env', envRef: '$MOCK_KEY' },
     enabled: true,
@@ -65,6 +71,7 @@ async function edit(scope: 'all' | 'single' | 'filtered', sibling = false) {
     model('b', 'other')
   ])
   const providers = vi.fn(async () => [provider(key), provider('b')])
+  const getActive = vi.fn(async () => ({ providerKey: key, modelId: 'old::id' }))
   const rename = vi.fn(async (_from: string, form: { key: string }) => {
     key = structuredClone(form).key
     return provider(key)
@@ -77,7 +84,7 @@ async function edit(scope: 'all' | 'single' | 'filtered', sibling = false) {
     providers: { list: providers, update: rename },
     models: {
       list,
-      getActive: async () => ({}),
+      getActive,
       update
     },
     accounts: { chatGpt: async () => [] },
@@ -107,9 +114,9 @@ async function edit(scope: 'all' | 'single' | 'filtered', sibling = false) {
   await view
     .get(`[data-testid="model-action-cell"] [aria-label="${i18n.global.t('common.edit')}"]`)
     .trigger('click')
-  await fields()[0]!.setValue('c')
-  await fields()[2]!.setValue('New')
-  return { rename, update, list, model, providers, provider }
+  await providerKey().setValue('c')
+  await displayName().setValue('New')
+  return { rename, update, list, model, providers, provider, getActive }
 }
 
 afterEach(() => {
@@ -134,11 +141,11 @@ it.each(['all', 'single'] as const)(
 
 it('checks siblings and inherits the original protocol when typing through another provider', async () => {
   const { rename, update } = await edit('all', true)
-  await fields()[0]!.setValue('b')
-  await fields()[0]!.setValue('c')
-  await fields()[1]!.setValue('sibling')
+  await providerKey().setValue('b')
+  await providerKey().setValue('c')
+  await modelId().setValue('sibling')
   expect(dialog().get('button[data-variant="primary"]').attributes('disabled')).toBeDefined()
-  await fields()[1]!.setValue('other')
+  await modelId().setValue('other')
   await save()
   expect(rename).toHaveBeenCalledWith('a', expect.objectContaining({ key: 'c' }), {
     overwrite: false
@@ -154,10 +161,18 @@ it('checks siblings and inherits the original protocol when typing through anoth
   )
 })
 
-it.each(['all', 'single', 'filtered'] as const)(
-  'keeps the draft and scope after cancelling the second write from %s',
-  async (scope) => {
+it.each([
+  ['all', 'c'],
+  ['single', 'c'],
+  ['filtered', 'c'],
+  ['all', 'all'],
+  ['single', 'all'],
+  ['filtered', 'all']
+] as const)(
+  'keeps the draft and scope after cancelling the second write from %s when renaming to %s',
+  async (scope, key) => {
     const { rename, update } = await edit(scope)
+    await providerKey().setValue(key)
     update.mockRejectedValueOnce({ code: 'CONFIG_CONFLICT' })
     await save()
     expect(useConfigConflict().state.open).toBe(true)
@@ -165,18 +180,18 @@ it.each(['all', 'single', 'filtered'] as const)(
     await flushPromises()
     expect(toast.success).not.toHaveBeenCalledWith(i18n.global.t('models.updated'))
     expect(dialog().get('[role="status"]').text()).toBe(
-      i18n.global.t('models.providerRenamed', { key: 'c' })
+      i18n.global.t('models.providerRenamed', { key })
     )
-    expect(fields().map((f) => f.element.value)).toEqual(['c', 'old::id', 'New'])
-    if (scope === 'single') expect(view.get('[aria-current="page"]').text()).toContain('c')
+    expect(draft()).toEqual([key, 'old::id', 'New'])
+    if (scope === 'single') expect(view.get('[aria-current="page"]').text()).toContain(key)
     expect(view.findAll('[data-testid="model-action-cell"]')).toHaveLength(scope === 'all' ? 2 : 1)
-    expect(view.find('[title="c"]').exists()).toBe(true)
+    expect(view.find(`[title="${key}"]`).exists()).toBe(true)
     await save()
     expect(rename).toHaveBeenCalledTimes(1)
     expect(update).toHaveBeenCalledTimes(2)
     expect(update).toHaveBeenLastCalledWith(
-      'c::old::id',
-      expect.objectContaining({ providerId: 'c', displayName: 'New' }),
+      `${key}::old::id`,
+      expect.objectContaining({ providerId: key, displayName: 'New' }),
       { overwrite: false }
     )
     expect(view.find('[role="dialog"]').exists()).toBe(false)
@@ -193,7 +208,7 @@ it('recovers a committed rename after a later error and retries only the model',
   await save()
   expect(update).not.toHaveBeenCalled()
   expect(view.get('[aria-current="page"]').text()).toContain('c')
-  expect(fields().map((field) => field.element.value)).toEqual(['c', 'old::id', 'New'])
+  expect(draft()).toEqual(['c', 'old::id', 'New'])
   await save()
   expect(rename).toHaveBeenCalledTimes(1)
   expect(update).toHaveBeenCalledWith('c::old::id', expect.objectContaining({ providerId: 'c' }), {
@@ -201,11 +216,32 @@ it('recovers a committed rename after a later error and retries only the model',
   })
 })
 
+it.each(['active provider', 'default model'] as const)(
+  'blocks a retry when the rename did not migrate the %s',
+  async (missing) => {
+    const { rename, update, providers, provider, getActive } = await edit('single', true)
+    const write = rename.getMockImplementation()!
+    rename.mockImplementationOnce(async (from, form) => {
+      await write(from, form)
+      if (missing === 'active provider')
+        getActive.mockResolvedValueOnce({ providerKey: 'a', modelId: 'old::id' })
+      else providers.mockResolvedValueOnce([{ ...provider('c'), defaultModelId: 'old::id' }])
+      throw new Error('Rename incomplete')
+    })
+    await save()
+    await save()
+    expect(update).not.toHaveBeenCalled()
+    expect(rename).toHaveBeenCalledTimes(1)
+    expect(dialog().get('[role="alert"]').text()).toBe(i18n.global.t('models.verifyChanges'))
+    expect(draft()).toEqual(['c', 'old::id', 'New'])
+  }
+)
+
 it.each(['saved', 'replaced', 'read failed', 'both ids'] as const)(
   'blocks a blind retry after a model error when the readback is %s',
   async (result) => {
     const { rename, update, list, model } = await edit('single')
-    await fields()[1]!.setValue('next')
+    await modelId().setValue('next')
     update.mockImplementationOnce(async () => {
       const saved = { ...model('c', 'next'), displayName: 'New' }
       if (result === 'read failed') list.mockRejectedValueOnce(new Error('Read failed'))
@@ -218,7 +254,7 @@ it.each(['saved', 'replaced', 'read failed', 'both ids'] as const)(
     await save()
     expect(toast.success).not.toHaveBeenCalled()
     expect(dialog().get('[role="alert"]').text()).toBe(i18n.global.t('models.verifyChanges'))
-    expect(fields().map((field) => field.element.value)).toEqual(['c', 'next', 'New'])
+    expect(draft()).toEqual(['c', 'next', 'New'])
     expect(dialog().get('button[data-variant="primary"]').attributes('disabled')).toBeDefined()
     await save()
     expect(rename).toHaveBeenCalledTimes(1)
@@ -243,7 +279,7 @@ it.each(['cancel', 'reload', 'failed'] as const)(
     expect(toast.success).not.toHaveBeenCalled()
     expect(toast.error).not.toHaveBeenCalledWith('reload-requested')
     expect(view.get('[aria-current="page"]').text()).toBe('a')
-    expect(fields()[0]!.element.value).toBe('c')
+    expect(providerKey().element.value).toBe('c')
     await save()
     expect(rename).toHaveBeenCalledTimes(2)
     expect(update).toHaveBeenCalledTimes(1)
@@ -254,7 +290,7 @@ it.each(['reload', 'failed'] as const)(
   'keeps the model edit after a second-step %s and a clean readback',
   async (result) => {
     const { rename, update } = await edit('single')
-    await fields()[1]!.setValue('new::id')
+    await modelId().setValue('new::id')
     update.mockRejectedValueOnce(
       result === 'failed' ? new Error('Write failed') : { code: 'CONFIG_CONFLICT' }
     )
@@ -266,7 +302,7 @@ it.each(['reload', 'failed'] as const)(
     }
     expect(toast.success).not.toHaveBeenCalled()
     expect(toast.error).not.toHaveBeenCalledWith('reload-requested')
-    expect(fields().map((f) => f.element.value)).toEqual(['c', 'new::id', 'New'])
+    expect(draft()).toEqual(['c', 'new::id', 'New'])
     await save()
     expect(rename).toHaveBeenCalledTimes(1)
     expect(update).toHaveBeenCalledTimes(2)
@@ -298,11 +334,11 @@ it.each(['both', 'different endpoint', 'failed read'] as const)(
 
 it('rejects an empty provider and supports editing without renaming', async () => {
   const { rename, update } = await edit('all')
-  await fields()[0]!.setValue(' ')
+  await providerKey().setValue(' ')
   await save()
   expect(toast.error).toHaveBeenCalledWith(i18n.global.t('providers.keyRequired'))
   expect(update).not.toHaveBeenCalled()
-  await fields()[0]!.setValue('a')
+  await providerKey().setValue('a')
   await save()
   expect(rename).not.toHaveBeenCalled()
   expect(update).toHaveBeenCalledWith('a::old::id', expect.objectContaining({ providerId: 'a' }), {
@@ -315,10 +351,10 @@ it.each([false, true])(
   async (sibling) => {
     const { rename, update } = await edit('all', sibling)
     if (!sibling) update.mockRejectedValueOnce(new Error('Provider must keep at least one model'))
-    await fields()[0]!.setValue('b')
-    await fields()[1]!.setValue('other')
+    await providerKey().setValue('b')
+    await modelId().setValue('other')
     expect(dialog().get('button[data-variant="primary"]').attributes('disabled')).toBeDefined()
-    await fields()[1]!.setValue('next')
+    await modelId().setValue('next')
     await save()
     expect(rename).not.toHaveBeenCalled()
     expect(update).toHaveBeenCalledWith(
@@ -330,23 +366,39 @@ it.each([false, true])(
   }
 )
 
-it('saves against the confirmed rename while another provider refresh is pending', async () => {
-  const { providers, provider, update } = await edit('single')
-  const pending = deferred<ReturnType<typeof provider>[]>()
-  providers
-    .mockImplementationOnce(async () => {
-      void useProvidersStore().fetchList()
-      return [provider('c'), provider('b')]
-    })
-    .mockReturnValueOnce(pending.promise)
-  await save()
-  pending.resolve([provider('c'), provider('b')])
-  await flushPromises()
-  expect(update).toHaveBeenCalledWith('c::old::id', expect.objectContaining({ providerId: 'c' }), {
-    overwrite: false
-  })
-  expect(view.find('[role="dialog"]').exists()).toBe(false)
-})
+it.each(['rename', 'readback'])(
+  'uses the confirmed %s while another provider refresh is pending',
+  async (step) => {
+    const { providers, provider, update } = await edit('single')
+    const pending = deferred<ReturnType<typeof provider>[]>()
+    const renamed = [provider('c'), provider('b')]
+    function overlapRefresh() {
+      providers
+        .mockImplementationOnce(async () => {
+          void useProvidersStore().fetchList()
+          return renamed
+        })
+        .mockReturnValueOnce(pending.promise)
+    }
+    if (step === 'readback') {
+      update.mockImplementationOnce(async () => {
+        overlapRefresh()
+        throw new Error('Write failed')
+      })
+    } else overlapRefresh()
+    await save()
+    pending.resolve(renamed)
+    await flushPromises()
+    if (step === 'readback') await save()
+    expect(update).toHaveBeenCalledTimes(step === 'readback' ? 2 : 1)
+    expect(update).toHaveBeenLastCalledWith(
+      'c::old::id',
+      expect.objectContaining({ providerId: 'c' }),
+      { overwrite: false }
+    )
+    expect(view.find('[role="dialog"]').exists()).toBe(false)
+  }
+)
 
 it('does not apply a pending rename to a newly opened model', async () => {
   const { rename, update, provider } = await edit('all')
@@ -359,28 +411,8 @@ it('does not apply a pending rename to a newly opened model', async () => {
     .trigger('click')
   pending.resolve(provider('c'))
   await flushPromises()
-  expect(fields()[0]!.element.value).toBe('b')
-  expect(fields()[1]!.element.value).toBe('other')
+  expect(providerKey().element.value).toBe('b')
+  expect(modelId().element.value).toBe('other')
   expect(dialog().find('[role="alert"]').exists()).toBe(false)
   expect(update).not.toHaveBeenCalled()
-})
-
-it('checks its own readback when a later provider refresh is still pending', async () => {
-  const { providers, provider, update } = await edit('single')
-  const pending = deferred<ReturnType<typeof provider>[]>()
-  update.mockImplementationOnce(async () => {
-    providers
-      .mockImplementationOnce(async () => {
-        void useProvidersStore().fetchList()
-        return [provider('c'), provider('b')]
-      })
-      .mockReturnValueOnce(pending.promise)
-    throw new Error('Write failed')
-  })
-  await save()
-  pending.resolve([provider('c'), provider('b')])
-  await flushPromises()
-  await save()
-  expect(update).toHaveBeenCalledTimes(2)
-  expect(view.find('[role="dialog"]').exists()).toBe(false)
 })

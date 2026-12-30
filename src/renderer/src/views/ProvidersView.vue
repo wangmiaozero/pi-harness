@@ -96,8 +96,8 @@ provide(flatButtonStyle, true)
 const ProviderUsagePanel = defineAsyncComponent(
   () => import('@renderer/components/providers/ProviderUsagePanel.vue')
 )
-const section = ref<'providers' | 'usage'>('providers')
-const modelScope = ref<string | null>(null)
+const section = ref<'providers' | 'models' | 'usage'>('providers')
+const modelScope = ref<string>()
 const modelScopeLabel = computed(() => {
   const provider = providersStore.items.find((p) => p.id === modelScope.value)
   if (!provider || provider.displayName === provider.key) return modelScope.value
@@ -107,11 +107,11 @@ const modelCreate = ref(false)
 
 function openSection(value: typeof section.value) {
   section.value = value
-  modelScope.value = null
+  modelScope.value = undefined
 }
 
-function openModels(provider = 'all', create = false) {
-  section.value = 'providers'
+function openModels(provider?: string, create = false) {
+  section.value = 'models'
   modelCreate.value = create
   modelScope.value = provider
 }
@@ -140,8 +140,7 @@ const configuredCatalogIds = computed(() => [
   ...(chatGptAccounts.items.length > 0 ? ['chatgpt'] : [])
 ])
 onDeactivated(() => {
-  section.value = 'providers'
-  modelScope.value = null
+  openSection('providers')
 })
 
 const dialogOpen = ref(false)
@@ -1195,7 +1194,7 @@ watch(
   () => route.query.action,
   (action) => {
     if (action === 'create-provider') openCatalog()
-    else if (action === 'create-model') openModels('all', true)
+    else if (action === 'create-model') openModels(undefined, true)
     else if (action === 'manage-models') openModels()
     else return
     const query = { ...route.query }
@@ -1228,7 +1227,7 @@ onMounted(() => {
           {{ $t('models.managementSubtitle') }}
         </p>
       </div>
-      <div v-if="section === 'providers' && !modelScope" class="flex items-center gap-2">
+      <div v-if="section === 'providers'" class="flex items-center gap-2">
         <SearchField
           v-model="query"
           :placeholder="$t('providers.filterPlaceholder')"
@@ -1263,12 +1262,8 @@ onMounted(() => {
         :key="value"
         :data-testid="'provider-tab-' + value"
         size="sm"
-        :variant="
-          (value === 'models' ? !!modelScope : section === value && !modelScope)
-            ? 'primary'
-            : 'ghost'
-        "
-        :aria-pressed="value === 'models' ? !!modelScope : section === value && !modelScope"
+        :variant="section === value ? 'primary' : 'ghost'"
+        :aria-pressed="section === value"
         @click="value === 'models' ? openModels() : openSection(value)"
       >
         <component
@@ -1288,7 +1283,7 @@ onMounted(() => {
         }}
       </Button>
       <span
-        v-if="modelScope && modelScope !== 'all'"
+        v-if="modelScope"
         class="self-center text-xs text-[var(--text-secondary)]"
         aria-current="page"
       >
@@ -1299,8 +1294,8 @@ onMounted(() => {
       <ProviderUsagePanel />
     </div>
     <ModelsView
-      v-else-if="modelScope"
-      :key="modelScope === 'all' ? 'all' : 'provider'"
+      v-else-if="section === 'models'"
+      :key="modelScope ? 'provider' : 'all'"
       embedded
       :scope="modelScope"
       :create-on-open="modelCreate"

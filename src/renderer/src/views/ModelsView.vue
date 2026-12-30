@@ -59,7 +59,6 @@ const props = withDefaults(
   defineProps<{ embedded?: boolean; scope?: string; createOnOpen?: boolean }>(),
   {
     embedded: false,
-    scope: 'all',
     createOnOpen: false
   }
 )
@@ -280,7 +279,7 @@ const query = ref('')
 const filteredModels = computed(() => {
   const q = query.value.trim().toLowerCase()
   return modelsStore.items.filter((m) => {
-    if (providerFilter.value !== 'all' && m.providerId !== providerFilter.value) return false
+    if (providerFilter.value && m.providerId !== providerFilter.value) return false
     if (!q) return true
     const pk = providerKeyFor(m)?.toLowerCase() ?? ''
     return (
@@ -315,10 +314,9 @@ async function setVisible(entry: ModelVisibilityUpdate) {
 }
 
 async function showOnlyNewestModel() {
-  const owned =
-    providerFilter.value === 'all'
-      ? modelsStore.items
-      : modelsStore.items.filter((model) => model.providerId === providerFilter.value)
+  const owned = providerFilter.value
+    ? modelsStore.items.filter((model) => model.providerId === providerFilter.value)
+    : modelsStore.items
   const keep = pickNewestModel(owned)
   if (!keep) {
     toast.info(t('models.newestUnavailable'))
@@ -337,7 +335,7 @@ async function showOnlyNewestModel() {
 
 async function showLatestModels() {
   const scoped = providersStore.items.filter(
-    (provider) => providerFilter.value === 'all' || provider.id === providerFilter.value
+    (provider) => !providerFilter.value || provider.id === providerFilter.value
   )
   const entries: { id: string; enabled: boolean }[] = []
   let shown = 0
@@ -396,7 +394,7 @@ function openCreate() {
   useProviderProtocol.value = true
   showAdvanced.value = false
   resetThinkingMap()
-  bindProvider(chooseModelCreateProvider(providersStore.items, providerFilter.value))
+  bindProvider(chooseModelCreateProvider(providersStore.items, providerFilter.value ?? 'all'))
   dialogOpen.value = true
 }
 
@@ -452,8 +450,9 @@ async function verifyEdit(source: ProviderProfile, renameKey?: string) {
   const original = editingModel.value
   if (!original) return
   const draft = form.value
-  const [providers, models] = await Promise.all([providersStore.fetchList(), modelsStore.fetchList()])
+  const [providers, snapshot] = await Promise.all([providersStore.fetchList(), modelsStore.fetchList()])
   if (form.value !== draft || !dialogOpen.value) return
+  const models = snapshot?.items
   const old = providers?.find((p) => p.id === original.providerId)
   const renamed = providers?.find((p) => p.key === renameKey)
   const provider = old ?? renamed
@@ -462,7 +461,12 @@ async function verifyEdit(source: ProviderProfile, renameKey?: string) {
   const destination = renameKey ? provider?.id : draft.providerId
   if (
     !model || !provider || (old && renamed) ||
+    (provider.key !== source.key && snapshot?.active.providerKey === source.key) ||
     provider.baseUrl !== source.baseUrl || provider.protocol !== source.protocol ||
+    provider.name !== source.name || provider.displayName !== source.displayName ||
+    provider.timeout !== source.timeout || provider.defaultModelId !== source.defaultModelId ||
+    provider.apiKeyRef !== source.apiKeyRef || provider.gateway !== source.gateway ||
+    JSON.stringify(provider.advanced) !== JSON.stringify(source.advanced) ||
     JSON.stringify(modelForm(model)) !== JSON.stringify({ ...modelForm(original), providerId: provider.id }) ||
     models?.some((m) =>
       m.providerId === destination && m.modelId === draft.modelId && m.id !== model.id
@@ -738,18 +742,18 @@ onMounted(async () => {
     <div class="flex-1 overflow-y-auto px-5 pt-4 pb-6 space-y-4">
       <!-- Provider filter chips -->
       <div
-        v-if="scope === 'all' && modelsStore.items.length > 0"
+        v-if="!scope && modelsStore.items.length > 0"
         class="flex flex-wrap items-center gap-1"
       >
         <button
           type="button"
           class="h-[26px] rounded-[8px] px-2 text-[11.5px] transition-colors"
           :class="
-            providerFilter === 'all'
+            !providerFilter
               ? 'bg-[var(--bg-hover)] text-[var(--text-primary)]'
               : 'text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]'
           "
-          @click="providerFilter = 'all'"
+          @click="providerFilter = undefined"
         >
           {{ $t('models.filterAll') }}
         </button>
@@ -788,9 +792,7 @@ onMounted(async () => {
       </EmptyState>
 
       <EmptyState
-        v-else-if="
-          modelsStore.items.every((model) => scope !== 'all' && model.providerId !== scope)
-        "
+        v-else-if="modelsStore.items.every((model) => scope && model.providerId !== scope)"
         :title="$t('models.empty')"
         :description="$t('models.emptyHint')"
         :icon="Cpu"
