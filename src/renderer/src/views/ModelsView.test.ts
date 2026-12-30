@@ -128,8 +128,9 @@ afterEach(() => {
 it.each(['all', 'single'] as const)(
   'saves the original model after renaming its provider from %s',
   async (scope) => {
-    const { update } = await edit(scope)
+    const { rename, update } = await edit(scope)
     await save()
+    expect(rename.mock.calls[0]?.[1]).not.toHaveProperty('defaultModelId')
     expect(update).toHaveBeenCalledWith(
       'c::old::id',
       expect.objectContaining({ providerId: 'c', displayName: 'New' }),
@@ -397,6 +398,28 @@ it.each(['rename', 'readback'])(
       { overwrite: false }
     )
     expect(view.find('[role="dialog"]').exists()).toBe(false)
+  }
+)
+
+it.each(['single', 'filtered'] as const)(
+  'follows a confirmed rename after closing the editor from %s',
+  async (scope) => {
+    const { rename, update } = await edit(scope)
+    const release = deferred<void>()
+    const write = rename.getMockImplementation()!
+    rename.mockImplementationOnce(async (...args) => {
+      await release.promise
+      return write(...args)
+    })
+    await save()
+    await dialog().get('button[data-variant="ghost"]').trigger('click')
+    release.resolve()
+    await flushPromises()
+    expect(update).not.toHaveBeenCalled()
+    expect(view.find('[role="dialog"]').exists()).toBe(false)
+    if (scope === 'single') expect(view.get('[aria-current="page"]').text()).toContain('c')
+    expect(view.findAll('[data-testid="model-action-cell"]')).toHaveLength(1)
+    expect(view.find('[title="c"]').exists()).toBe(true)
   }
 )
 

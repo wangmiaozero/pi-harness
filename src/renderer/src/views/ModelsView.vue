@@ -59,6 +59,7 @@ const props = withDefaults(
   defineProps<{ embedded?: boolean; scope?: string; createOnOpen?: boolean }>(),
   {
     embedded: false,
+    scope: undefined,
     createOnOpen: false
   }
 )
@@ -230,7 +231,8 @@ function providerToForm(p: ProviderProfile, key: string): ProviderForm {
     headers: { ...p.headers },
     authHeader: p.authHeader,
     timeout: p.timeout,
-    defaultModelId: p.defaultModelId
+    // Supplying a default on rename would recreate it or fill in missing model limits.
+    ...(isEditing.value ? {} : { defaultModelId: p.defaultModelId })
   }
 }
 
@@ -437,11 +439,15 @@ function parseOptionalInt(value: string | number): number | null {
   return Number.isFinite(n) && n > 0 ? n : null
 }
 
+function followRenameScope(from: string, key: string) {
+  if (providerFilter.value === from) providerFilter.value = key
+  if (props.scope === from) emit('providerRenamed', key)
+}
+
 function followRename(model: ModelDefinition, key: string) {
+  followRenameScope(model.providerId, key)
   editingModel.value = { ...model, providerId: key, id: `${key}::${model.modelId}` }
   form.value.providerId = key
-  if (providerFilter.value === model.providerId) providerFilter.value = key
-  if (props.scope === model.providerId) emit('providerRenamed', key)
   renamedProvider.value = key
 }
 
@@ -490,8 +496,9 @@ async function save() {
     return
   }
   let provider = providersStore.items.find((p) => p.key === key)
-  const source = editingModel.value
-    ? providersStore.items.find((p) => p.id === editingModel.value?.providerId)
+  const original = editingModel.value
+  const source = original
+    ? providersStore.items.find((p) => p.id === original.providerId)
     : provider ?? selectedProvider.value
   if (!source) {
     toast.error(t('models.providerMissing'))
@@ -503,7 +510,13 @@ async function save() {
   try {
     if (!provider) {
       const renamed = await providersStore.update(source.key, providerToForm(source, key))
-      if (!stillEditing()) return
+      if (!stillEditing()) {
+        if (original && renamed) {
+          followRenameScope(original.providerId, renamed.key)
+          await modelsStore.fetchList()
+        }
+        return
+      }
       if (!renamed) {
         await verifyEdit(source, key)
         return
