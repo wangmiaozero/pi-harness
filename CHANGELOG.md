@@ -2,6 +2,41 @@
 
 Release notes describe user-visible additions and fixes.
 
+## 2.5.7 — 2026-12-31
+
+### Added
+
+#### Usage and receipts
+
+- Explore token usage by date, provider and model. Switch between line and bar charts, see hourly trends for a single day and compare estimated costs with available balances or subscription quotas.
+- Open a thermal-style usage receipt from the sidebar or print the current selection from the usage dashboard. Copy the text, save a PNG or print it through the system dialog.
+- Preview five printer sounds, choose a favorite or mute playback. Pi-Harness remembers your choice for the next receipt.
+- Check Kimi API balances for both the Chinese and international services.
+
+#### Chat
+
+- Answer several questions in one panel and continue the task without leaving the conversation. Review your answers in the chat history.
+
+### Fixed
+
+#### Chat and models
+
+- Long conversations open and scroll more smoothly. Activity rows stay in place and finishing a streamed reply preserves your reading position.
+- Switching conversations keeps attachments and sending progress with the correct chat.
+- Usage reports distinguish missing token counts from zero usage and show reasoning tokens within output where available. Cache reads and writes count only once.
+- Renaming a provider preserves model edits and filters. Keyboard focus stays in the model picker until you close it.
+
+#### Files and Git
+
+- Switching tabs or reloading a file during a save preserves newer edits and undo history. Files that cannot be safely saved as UTF-8 open read-only.
+- File searches show the latest results for the active workspace. Git actions respect the selected file even when its name contains spaces or wildcard characters.
+- Each worktree keeps its own commit draft. Amending preserves the full commit message, and refreshing history keeps the selected branch or reference.
+
+#### Downloads and packages
+
+- Background downloads for themes and updates stop after three attempts per item each day. Completed downloads are reused after restarting.
+- Searching extension packages and opening their details is faster.
+
 ## 2.5.6 — 2026-12-30
 
 ### Fixed
