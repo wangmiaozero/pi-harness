@@ -201,7 +201,10 @@ const CUSTOM_TOKEN_PROPERTIES: Record<CustomSkinTokenKey, string> = {
   borderStrong: '--border-strong',
   controlBackground: '--control-bg',
   controlBorder: '--control-border',
-  controlBorderHover: '--control-border-hover'
+  controlBorderHover: '--control-border-hover',
+  askUserBackground: '--ask-user-background',
+  askUserBorder: '--ask-user-border',
+  askUserSelected: '--ask-user-selected'
 }
 
 export function getActiveVisualSkin(

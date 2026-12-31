@@ -5,7 +5,7 @@ const PACK_ID = /^[a-z0-9][a-z0-9-]*$/
 const STYLE_ID = /^[A-Za-z][A-Za-z0-9]*$/
 const SKIN_ID = /^[a-z0-9][a-z0-9-]*$/
 const ASSET = /^(?:[\w][\w.-]*)(?:\/[\w][\w.-]*)*$/
-const CSS_VAR = /^--[a-z0-9-]+$/
+const CSS_VAR = /^--(?!ask-)[a-z0-9-]+$/
 
 export interface ThemePackVariant {
   id: string

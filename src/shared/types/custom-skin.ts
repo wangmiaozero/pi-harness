@@ -19,7 +19,10 @@ export const CUSTOM_SKIN_TOKEN_KEYS = [
   'borderStrong',
   'controlBackground',
   'controlBorder',
-  'controlBorderHover'
+  'controlBorderHover',
+  'askUserBackground',
+  'askUserBorder',
+  'askUserSelected'
 ] as const
 
 export type CustomSkinTokenKey = (typeof CUSTOM_SKIN_TOKEN_KEYS)[number]
