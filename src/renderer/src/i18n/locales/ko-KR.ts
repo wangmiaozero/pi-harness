@@ -2121,6 +2121,9 @@ export const koKR: MessageTree = {
     fileSaved: '파일이 저장되었습니다',
     fileSaveFailed: '파일을 저장할 수 없습니다',
     fileReadOnlyTruncated: '큰 파일 · 읽기 전용',
+    fileReadOnlyEncoding: '비 UTF-8 인코딩 · 읽기 전용',
+    fileReadOnlyDraftPreserved:
+      '읽기 전용 디스크 내용을 표시하고 있습니다. 저장하지 않은 초안은 유지됩니다.',
     fileConflictTitle: '파일이 외부에서 변경됨',
     fileConflictConfirm:
       '연 이후 디스크에서 파일이 변경되었습니다. 현재 편집기 내용으로 외부 변경을 덮어쓸까요?',

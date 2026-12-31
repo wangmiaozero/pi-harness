@@ -2093,6 +2093,8 @@ export const zhTW: MessageTree = {
     fileSaved: '檔案已儲存',
     fileSaveFailed: '檔案儲存失敗',
     fileReadOnlyTruncated: '大型檔案 · 唯讀',
+    fileReadOnlyEncoding: '非 UTF-8 編碼 · 唯讀',
+    fileReadOnlyDraftPreserved: '目前顯示唯讀磁碟內容，原有未儲存草稿已保留。',
     fileConflictTitle: '檔案已被外部修改',
     fileConflictConfirm: '此檔案開啟後磁碟內容已變更。是否用目前的編輯內容覆寫外部修改？',
     fileConflictOverwrite: '覆寫檔案',

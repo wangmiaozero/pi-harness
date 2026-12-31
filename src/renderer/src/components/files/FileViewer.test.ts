@@ -504,3 +504,162 @@ describe('FileViewer save target guard and per-path save lock', () => {
     expect(writeFile).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('FileViewer non-UTF-8 read-only guard', () => {
+  it('renders non-UTF-8 files read-only without save button and ignores Mod-s', async () => {
+    readFile.mockResolvedValueOnce({
+      kind: 'text',
+      path: fileA,
+      name: 'a.txt',
+      size: 6,
+      text: '\uFFFD\uFFFD 1',
+      readOnlyReason: 'encoding'
+    })
+
+    const workspace = useWorkspaceStore()
+    workspace.openFileTab(fileA, 'a.txt')
+    workspace.activateTab(`file:${fileA}`)
+    const wrapper = mount(FileViewer, { global: { plugins: [i18n] } })
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="file-save"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="file-readonly-encoding"]').text()).toBe('非 UTF-8 编码 · 只读')
+    expect(wrapper.find('[data-testid="file-readonly-draft-preserved"]').exists()).toBe(false)
+
+    const editor = EditorView.findFromDOM(wrapper.get('.cm-editor').element as HTMLElement)
+    if (!editor) throw new Error('Expected CodeMirror EditorView to be mounted')
+    expect(editor.state.readOnly).toBe(true)
+    expect(editor.state.doc.toString()).toBe('\uFFFD\uFFFD 1')
+
+    editor.contentDOM.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true, cancelable: true })
+    )
+    await flushPromises()
+
+    expect(writeFile).not.toHaveBeenCalled()
+    expect(workspace.fileEditBuffers[fileA]).toBeUndefined()
+  })
+
+  it('shows current disk preview and preserves an existing dirty draft after non-UTF-8 reload', async () => {
+    const { wrapper, workspace } = await openFilesAndMount('a')
+    editInCodeMirror(wrapper, 'line 1\nline 2\nline 3\nline 4')
+    await flushPromises()
+    expect(workspace.isFileDirty(fileA)).toBe(true)
+
+    readFile.mockResolvedValueOnce({
+      kind: 'text',
+      path: fileA,
+      name: 'a.txt',
+      size: 6,
+      text: '\uFFFD\uFFFD 1',
+      readOnlyReason: 'encoding'
+    })
+    workspace.contentRevision += 1
+    await flushPromises()
+
+    const editor = EditorView.findFromDOM(wrapper.get('.cm-editor').element as HTMLElement)
+    if (!editor) throw new Error('Expected CodeMirror EditorView to be mounted')
+    expect(editor.state.readOnly).toBe(true)
+    expect(editor.state.doc.toString()).toBe('\uFFFD\uFFFD 1')
+
+    const headerText = wrapper.get('header').text()
+    expect(headerText).toContain('1 行')
+    expect(headerText).not.toContain('4 行')
+    expect(headerText).toContain('6 B')
+    expect(wrapper.find('[data-testid="file-save"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="file-readonly-encoding"]').text()).toBe('非 UTF-8 编码 · 只读')
+    expect(wrapper.get('[data-testid="file-readonly-draft-preserved"]').text()).toBe(
+      '当前显示只读磁盘内容，原有未保存草稿已保留。'
+    )
+    expect(workspace.fileEditBuffers[fileA]?.content).toBe('line 1\nline 2\nline 3\nline 4')
+    expect(workspace.isFileDirty(fileA)).toBe(true)
+
+    editor.contentDOM.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true, cancelable: true })
+    )
+    await flushPromises()
+    expect(writeFile).not.toHaveBeenCalled()
+  })
+
+  it('aborts an old FILE_CONFLICT overwrite after reloading non-UTF-8 and then valid UTF-8', async () => {
+    const { wrapper, workspace } = await openFilesAndMount('a')
+    const pendingConfirm = createDeferred<boolean>()
+    writeFile.mockRejectedValueOnce({ code: 'FILE_CONFLICT', message: 'A changed on disk' })
+    vi.mocked(askConfirm).mockReturnValueOnce(pendingConfirm.promise)
+
+    workspace.updateFileEditBuffer(fileA, 'A modified')
+    await flushPromises()
+    await wrapper.get('[data-testid="file-save"]').trigger('click')
+    await flushPromises()
+    expect(askConfirm).toHaveBeenCalledTimes(1)
+
+    readFile.mockResolvedValueOnce({
+      kind: 'text',
+      path: fileA,
+      name: 'a.txt',
+      size: 6,
+      text: '\uFFFD\uFFFD 1',
+      readOnlyReason: 'encoding'
+    })
+    workspace.contentRevision += 1
+    await flushPromises()
+
+    readFile.mockResolvedValueOnce({
+      kind: 'text',
+      path: fileA,
+      name: 'a.txt',
+      size: 7,
+      text: 'v3 utf8',
+      truncated: false,
+      revision: 'rev-a-3'
+    })
+    workspace.contentRevision += 1
+    await flushPromises()
+
+    pendingConfirm.resolve(true)
+    await flushPromises()
+
+    expect(writeFile).toHaveBeenCalledTimes(1)
+    expect(writeFile.mock.calls).toEqual([[fileA, 'A modified', 'rev-a-1', false]])
+  })
+
+  it('ignores a stale save success response after the file reloads read-only due to encoding', async () => {
+    const { wrapper, workspace } = await openFilesAndMount('a')
+    const pendingWrite = createDeferred<FileWriteResult>()
+    writeFile.mockReturnValueOnce(pendingWrite.promise)
+
+    workspace.updateFileEditBuffer(fileA, 'A modified')
+    await flushPromises()
+    await wrapper.get('[data-testid="file-save"]').trigger('click')
+    await flushPromises()
+
+    readFile.mockResolvedValueOnce({
+      kind: 'text',
+      path: fileA,
+      name: 'a.txt',
+      size: 6,
+      text: '\uFFFD\uFFFD 1',
+      readOnlyReason: 'encoding'
+    })
+    workspace.contentRevision += 1
+    await flushPromises()
+
+    pendingWrite.resolve({ path: fileA, size: 99, revision: 'rev-a-2' })
+    await flushPromises()
+
+    const editor = EditorView.findFromDOM(wrapper.get('.cm-editor').element as HTMLElement)
+    if (!editor) throw new Error('Expected CodeMirror EditorView to be mounted')
+    expect(editor.state.doc.toString()).toBe('\uFFFD\uFFFD 1')
+    expect(editor.state.readOnly).toBe(true)
+
+    const headerText = wrapper.get('header').text()
+    expect(headerText).toContain('6 B')
+    expect(headerText).not.toContain('99 B')
+    expect(wrapper.find('[data-testid="file-save"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="file-readonly-encoding"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="file-readonly-draft-preserved"]').exists()).toBe(true)
+    expect(workspace.isFileDirty(fileA)).toBe(true)
+    expect(workspace.fileEditBuffers[fileA]?.revision).toBe('rev-a-1')
+    expect(toast.success).not.toHaveBeenCalled()
+  })
+})

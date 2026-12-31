@@ -2093,6 +2093,8 @@ export const zhCN: MessageTree = {
     fileSaved: '文件已保存',
     fileSaveFailed: '文件保存失败',
     fileReadOnlyTruncated: '大文件 · 只读',
+    fileReadOnlyEncoding: '非 UTF-8 编码 · 只读',
+    fileReadOnlyDraftPreserved: '当前显示只读磁盘内容，原有未保存草稿已保留。',
     fileConflictTitle: '文件已被外部修改',
     fileConflictConfirm: '该文件打开后磁盘内容发生了变化。是否用当前编辑内容覆盖外部修改？',
     fileConflictOverwrite: '覆盖文件',
