@@ -936,4 +936,82 @@ describe('FileViewer non-UTF-8 read-only guard', () => {
     expect(workspace.fileEditBuffers[fileA]?.revision).toBe('rev-a-1')
     expect(toast.success).not.toHaveBeenCalled()
   })
+
+  it('reconciles a completed save when a pending reload returns the matching saved revision', async () => {
+    const { wrapper, workspace } = await openFilesAndMount('a')
+    const pendingWrite = createDeferred<FileWriteResult>()
+    const pendingReload = createDeferred<FilePreview>()
+    writeFile.mockReturnValueOnce(pendingWrite.promise)
+
+    workspace.updateFileEditBuffer(fileA, 'A modified')
+    await flushPromises()
+    await wrapper.get('[data-testid="file-save"]').trigger('click')
+    await flushPromises()
+
+    workspace.activateTab(`file:${fileB}`)
+    await flushPromises()
+
+    readFile.mockReturnValueOnce(pendingReload.promise)
+    workspace.activateTab(`file:${fileA}`)
+    await flushPromises()
+
+    pendingWrite.resolve({ path: fileA, size: 10, revision: 'rev-a-2' })
+    await flushPromises()
+    expect(workspace.isFileDirty(fileA)).toBe(true)
+
+    pendingReload.resolve({
+      kind: 'text',
+      path: fileA,
+      name: 'a.txt',
+      size: 10,
+      text: 'A modified',
+      truncated: false,
+      revision: 'rev-a-2'
+    })
+    await flushPromises()
+
+    expect(workspace.isFileDirty(fileA)).toBe(false)
+    expect(workspace.fileEditBuffers[fileA]).toEqual({
+      content: 'A modified',
+      savedContent: 'A modified',
+      revision: 'rev-a-2'
+    })
+  })
+
+  it('keeps A dirty when a pending reload returns a different revision after save resolves', async () => {
+    const { wrapper, workspace } = await openFilesAndMount('a')
+    const pendingWrite = createDeferred<FileWriteResult>()
+    const pendingReload = createDeferred<FilePreview>()
+    writeFile.mockReturnValueOnce(pendingWrite.promise)
+
+    workspace.updateFileEditBuffer(fileA, 'A modified')
+    await flushPromises()
+    await wrapper.get('[data-testid="file-save"]').trigger('click')
+    await flushPromises()
+
+    workspace.activateTab(`file:${fileB}`)
+    await flushPromises()
+
+    readFile.mockReturnValueOnce(pendingReload.promise)
+    workspace.activateTab(`file:${fileA}`)
+    await flushPromises()
+
+    pendingWrite.resolve({ path: fileA, size: 10, revision: 'rev-a-2' })
+    await flushPromises()
+    expect(workspace.isFileDirty(fileA)).toBe(true)
+
+    pendingReload.resolve({
+      kind: 'text',
+      path: fileA,
+      name: 'a.txt',
+      size: 12,
+      text: 'A disk newer',
+      truncated: false,
+      revision: 'rev-a-3'
+    })
+    await flushPromises()
+
+    expect(workspace.isFileDirty(fileA)).toBe(true)
+    expect(workspace.fileEditBuffers[fileA]?.revision).toBe('rev-a-1')
+  })
 })

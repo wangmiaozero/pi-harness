@@ -1,10 +1,17 @@
 <script lang="ts">
 import type { useWorkspaceStore as useWorkspaceStoreType } from '@renderer/stores/workspace'
 
+interface DeferredSavedState {
+  expectedRevision: string
+  content: string
+  resultRevision: string
+}
+
 interface FileReadState {
   readSeq: Map<string, number>
   nonEditable: Set<string>
   pendingReload: Map<string, number>
+  pendingSaved: Map<string, DeferredSavedState>
 }
 
 const fileReadStates = new WeakMap<ReturnType<typeof useWorkspaceStoreType>, FileReadState>()
@@ -15,7 +22,8 @@ function getFileReadState(store: ReturnType<typeof useWorkspaceStoreType>): File
     state = {
       readSeq: new Map(),
       nonEditable: new Set(),
-      pendingReload: new Map()
+      pendingReload: new Map(),
+      pendingSaved: new Map()
     }
     fileReadStates.set(store, state)
   }
@@ -129,6 +137,7 @@ watch(
 
     try {
       const next = await callApi(() => getApi().files.read(path))
+      let deferredSaved: DeferredSavedState | undefined
       if (seq === readState.readSeq.get(path)) {
         const nonEditable =
           next.kind !== 'text' ||
@@ -137,13 +146,32 @@ watch(
           !next.revision
         if (nonEditable) {
           readState.nonEditable.add(path)
-          if (next.path !== path) readState.nonEditable.add(next.path)
+          readState.pendingSaved.delete(path)
+          if (next.path !== path) {
+            readState.nonEditable.add(next.path)
+            readState.pendingSaved.delete(next.path)
+          }
         } else {
           readState.nonEditable.delete(path)
-          if (next.path !== path) readState.nonEditable.delete(next.path)
+          deferredSaved = readState.pendingSaved.get(path) ?? readState.pendingSaved.get(next.path)
+          readState.pendingSaved.delete(path)
+          if (next.path !== path) {
+            readState.nonEditable.delete(next.path)
+            readState.pendingSaved.delete(next.path)
+          }
         }
       }
-      if (version !== loadVersion) return
+      if (version !== loadVersion) {
+        if (
+          deferredSaved &&
+          next.kind === 'text' &&
+          next.revision === deferredSaved.resultRevision &&
+          workspace.fileEditBuffers[next.path]?.revision === deferredSaved.expectedRevision
+        ) {
+          workspace.markFileSaved(next.path, deferredSaved.content, deferredSaved.resultRevision)
+        }
+        return
+      }
       if (
         !props.readonly &&
         next.kind === 'text' &&
@@ -152,6 +180,13 @@ watch(
         !next.readOnlyReason
       ) {
         workspace.ensureFileEditBuffer(next.path, next.text ?? '', next.revision)
+        if (
+          deferredSaved &&
+          next.revision === deferredSaved.resultRevision &&
+          workspace.fileEditBuffers[next.path]?.revision === deferredSaved.expectedRevision
+        ) {
+          workspace.markFileSaved(next.path, deferredSaved.content, deferredSaved.resultRevision)
+        }
       }
       preview.value = next
     } catch (error) {
@@ -336,13 +371,24 @@ async function writeSnapshot(snapshot: SaveSnapshot, overwrite: boolean): Promis
       getApi().files.write(snapshot.path, snapshot.content, snapshot.revision, overwrite)
     )
     const readState = getFileReadState(workspace)
-    const reloadedReadOnly =
-      readState.nonEditable.has(snapshot.path) ||
-      (readState.pendingReload.get(snapshot.path) ?? 0) > 0
+    const hasPendingReload = (readState.pendingReload.get(snapshot.path) ?? 0) > 0
+    if (
+      !readState.nonEditable.has(snapshot.path) &&
+      hasPendingReload &&
+      workspace.fileEditBuffers[snapshot.path]?.revision === snapshot.revision
+    ) {
+      readState.pendingSaved.set(snapshot.path, {
+        expectedRevision: snapshot.revision,
+        content: snapshot.content,
+        resultRevision: result.revision
+      })
+    }
+    const reloadedReadOnly = readState.nonEditable.has(snapshot.path) || hasPendingReload
     if (
       !reloadedReadOnly &&
       workspace.fileEditBuffers[snapshot.path]?.revision === snapshot.revision
     ) {
+      readState.pendingSaved.delete(snapshot.path)
       workspace.markFileSaved(snapshot.path, snapshot.content, result.revision)
     }
     if (
