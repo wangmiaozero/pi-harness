@@ -997,13 +997,22 @@ function assertGitRef(value: string): string {
 }
 
 function assertRepositoryRelativePath(repositoryRoot: string, value: string): string {
-  const normalized = toGitPath(value).replace(/^\.\//, '')
-  if (!normalized || value.length > 512 || normalized.startsWith('-') || /[\0\r\n]/.test(value)) {
+  if (
+    !value ||
+    value.trim().length === 0 ||
+    value.length > 4096 ||
+    /[\0\r\n]/.test(value) ||
+    (process.platform === 'win32' && /^[a-zA-Z]:/.test(value) && !path.isAbsolute(value))
+  ) {
     throw new GitError('Invalid git file path.')
   }
-  const resolved = path.resolve(repositoryRoot, normalized)
-  if (!isPathWithin(resolved, repositoryRoot)) {
+  const resolved = path.resolve(repositoryRoot, value)
+  if (resolved === repositoryRoot || !isPathWithin(resolved, repositoryRoot)) {
     throw new GitError('Git path is outside the selected repository.')
+  }
+  const normalized = toGitPath(path.relative(repositoryRoot, resolved))
+  if (!normalized || normalized.trim().length === 0 || normalized.startsWith('-')) {
+    throw new GitError('Invalid git file path.')
   }
   return normalized
 }

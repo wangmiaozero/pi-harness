@@ -119,7 +119,7 @@ describe('GitService', () => {
 
   // Windows cannot reliably create trailing spaces or names containing *, ? or :.
   const targets = ['[ab].ts', ' [ab].ts']
-  if (process.platform !== 'win32') targets.push('a.ts ', '*.ts', '?.ts', ':(glob)*.ts')
+  if (process.platform !== 'win32') targets.push('a.ts ', '*.ts', '?.ts', ':(glob)*.ts', 'a:b.ts')
   const names = [...targets, 'a.ts', 'b.ts']
 
   async function writeFiles(files: string[], version: string): Promise<void> {
@@ -210,14 +210,53 @@ describe('GitService', () => {
 
   integrationTest('rejects invalid file paths before invoking file commands', async () => {
     await git(directory, ['init'])
-    for (const target of ['x'.repeat(513), 'a\0b', 'a\rb', 'a\nb', '-a', '../a']) {
-      const error = /Invalid git file path|outside the selected repository/
+    await git(directory, ['config', 'user.name', 'Tester'])
+    await git(directory, ['config', 'user.email', 'tester@example.com'])
+    await writeFiles(['a.ts'], 'base')
+    await git(directory, ['add', 'a.ts'])
+    await git(directory, ['commit', '-m', 'base'])
+    await writeFiles(['a.ts'], 'changed')
+    for (const target of [
+      '',
+      '   ',
+      '.',
+      './',
+      './   ',
+      'a/..',
+      '././-a',
+      'dir/../-a',
+      'x'.repeat(4097),
+      'a\0b',
+      'a\rb',
+      'a\nb',
+      '-a',
+      '../a',
+      directory
+    ]) {
+      const error = /File is required|Invalid git file path|outside the selected repository/
       await expect(service.fileHistory(directory, target)).rejects.toThrow(error)
       await expect(service.commitDiff(directory, 'HEAD', target)).rejects.toThrow(error)
       await expect(
         service.action({ cwd: directory, action: 'discard-file', target })
       ).rejects.toThrow(error)
     }
+    expect(await readFile(path.join(directory, 'a.ts'), 'utf8')).toBe('changed:a.ts\n')
+  })
+
+  integrationTest('discards a file given as an absolute path inside the repository', async () => {
+    await git(directory, ['init'])
+    await git(directory, ['config', 'user.name', 'Tester'])
+    await git(directory, ['config', 'user.email', 'tester@example.com'])
+    await writeFiles(names, 'base')
+    await git(directory, ['add', '.'])
+    await git(directory, ['commit', '-m', 'base'])
+    await writeFiles(names, 'changed')
+    await service.action({
+      cwd: directory,
+      action: 'discard-file',
+      target: path.join(directory, ' [ab].ts')
+    })
+    await expectFiles('', ' M', [' [ab].ts'])
   })
 
   integrationTest('rejects single-file stash before the initial commit', async () => {
