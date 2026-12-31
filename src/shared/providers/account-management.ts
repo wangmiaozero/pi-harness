@@ -159,7 +159,7 @@ export interface ChatGptAccount {
 
 export interface QuotaReading {
   provider: string
-  source?: 'deepseek' | 'openrouter' | 'minimax'
+  source?: 'deepseek' | 'moonshot' | 'openrouter' | 'minimax'
   kind?: 'balance' | 'keyLimit' | 'subscription'
   status:
     'ok' | 'insufficient' | 'unauthorized' | 'unsupported' | 'failed' | 'rateLimited' | 'stale'
@@ -191,7 +191,17 @@ export interface UsageTotals {
   output: number
   cacheRead: number
   cacheWrite: number
+  /** Part of the reported total not covered by the four token categories. */
+  unclassified?: number
+  /** Included in output. Absent when the provider has no reasoning breakdown. */
+  reasoning?: number
+  /** Completed requests without a usable token count. */
+  unreported?: number
   estimatedCost: number | null
+}
+
+export function usageTokens(usage: UsageTotals): number {
+  return usage.input + usage.output + usage.cacheRead + usage.cacheWrite + (usage.unclassified ?? 0)
 }
 
 export interface UsageRange {
@@ -209,6 +219,8 @@ export interface UsageReport {
   /** Local hours 00–23, returned only for a single active date. */
   hourlyTokens?: number[]
   providers: { id: string; usage: UsageTotals }[]
+  /** Includes legacy totals that cannot be assigned to a provider. */
+  unattributed?: UsageTotals
   models: { provider: string; id: string; usage: UsageTotals }[]
   retainedRuns: number
   legacyRuns: number

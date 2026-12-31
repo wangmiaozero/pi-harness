@@ -1,4 +1,4 @@
-import { emptyUsage } from './usage-report'
+import { recordAssistantUsage } from './usage-report'
 /**
  * Harness Run Registry.
  *
@@ -313,37 +313,7 @@ export class RunRegistry {
         const live = this.active.get(sessionId)
         if (!live) return
         if (live.run.status === 'queued') live.run.status = 'running'
-        if (event.usage) {
-          live.run.usage.inputTokens += event.usage.input
-          live.run.usage.outputTokens += event.usage.output
-          live.run.usage.cachedTokens += event.usage.cacheRead
-          live.run.usage.cacheWriteTokens =
-            (live.run.usage.cacheWriteTokens ?? 0) + event.usage.cacheWrite
-          live.run.usage.totalTokens +=
-            event.usage.input + event.usage.output + event.usage.cacheRead + event.usage.cacheWrite
-          if (event.usage.cost !== null && Number.isFinite(event.usage.cost)) {
-            live.run.usage.estimatedCost = (live.run.usage.estimatedCost ?? 0) + event.usage.cost
-          }
-        }
-        if (event.provider && event.model && live.run.usage.byModel) {
-          const key = JSON.stringify([event.provider, event.model])
-          const bucket = (live.run.usage.byModel[key] ??= {
-            provider: event.provider,
-            model: event.model,
-            usage: emptyUsage()
-          })
-          const usage = bucket.usage
-          usage.requests++
-          usage[event.outcome ?? 'succeeded']++
-          if (event.usage) {
-            usage.input += event.usage.input
-            usage.output += event.usage.output
-            usage.cacheRead += event.usage.cacheRead
-            usage.cacheWrite += event.usage.cacheWrite
-            if (event.usage.cost !== null && Number.isFinite(event.usage.cost))
-              usage.estimatedCost = (usage.estimatedCost ?? 0) + event.usage.cost
-          }
-        }
+        recordAssistantUsage(live.run.usage, event)
         if (event.model && !live.run.model) live.run.model = event.model
         if (event.provider && !live.run.provider) live.run.provider = event.provider
         this.checkBudget(sessionId, live)

@@ -910,6 +910,7 @@ export type HarnessEvent =
         cacheRead: number
         cacheWrite: number
         total: number
+        reasoning?: number
         cost: number | null
       }
       model?: string

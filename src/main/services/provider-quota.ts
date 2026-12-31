@@ -44,6 +44,31 @@ const openRouterKeySchema = z.object({
   })
 })
 
+const moonshotBalanceSchema = z.object({
+  code: z.literal(0),
+  status: z.literal(true),
+  data: z.object({ available_balance: z.number().finite() })
+})
+
+// Kimi API accounts and currencies are regional. Coding subscriptions use other hosts.
+// https://platform.kimi.com/docs/api/balance · https://platform.kimi.ai/docs/api/balance
+function moonshotBalance(region: 'cn' | 'ai'): QuotaAdapter {
+  const origin = 'https://api.moonshot.' + region
+  return {
+    source: 'moonshot',
+    kind: 'balance',
+    baseUrls: [origin + '/v1', origin + '/anthropic'],
+    endpoint: origin + '/v1/users/me/balance',
+    parse(value) {
+      const available = moonshotBalanceSchema.parse(value).data.available_balance
+      return {
+        status: available <= 0 ? 'insufficient' : 'ok',
+        balances: [{ currency: region === 'cn' ? 'CNY' : 'USD', available: String(available) }]
+      }
+    }
+  }
+}
+
 const miniMaxPercent = z.number().min(0).max(100).nullish()
 const miniMaxTimestamp = z.number().int().min(946_684_800_000).max(4_102_444_800_000)
 const miniMaxPlanSchema = z.object({
@@ -86,7 +111,7 @@ function miniMaxPlan(origin: string): QuotaAdapter {
   return {
     source: 'minimax',
     kind: 'subscription',
-    baseUrls: [origin + '/anthropic/v1', origin + '/v1'],
+    baseUrls: [origin + '/anthropic', origin + '/anthropic/v1', origin + '/v1'],
     endpoint: origin + '/v1/token_plan/remains',
     supportsKey: (key) => key.startsWith('sk-cp-'),
     parse(value) {
@@ -123,7 +148,11 @@ const quotaAdapters: readonly QuotaAdapter[] = [
   {
     source: 'deepseek',
     kind: 'balance',
-    baseUrls: ['https://api.deepseek.com', 'https://api.deepseek.com/v1'],
+    baseUrls: [
+      'https://api.deepseek.com',
+      'https://api.deepseek.com/v1',
+      'https://api.deepseek.com/anthropic'
+    ],
     endpoint: 'https://api.deepseek.com/user/balance',
     parse(value) {
       const balance = deepSeekBalanceSchema.parse(value)
@@ -156,6 +185,8 @@ const quotaAdapters: readonly QuotaAdapter[] = [
       }
     }
   },
+  moonshotBalance('cn'),
+  moonshotBalance('ai'),
   miniMaxPlan('https://api.minimax.io'),
   miniMaxPlan('https://api.minimaxi.com')
 ]
@@ -236,7 +267,7 @@ export class ProviderQuota {
       this.cache.delete(provider)
       return { ...initial, status: 'unsupported' }
     }
-    const identity = adapter.source + ':' + createHash('sha256').update(apiKey).digest('hex')
+    const identity = adapter.endpoint + ':' + createHash('sha256').update(apiKey).digest('hex')
     const key = provider + ':' + identity
     const existing = this.pending.get(key)
     if (existing) return existing

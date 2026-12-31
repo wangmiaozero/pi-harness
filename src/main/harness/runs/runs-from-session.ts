@@ -6,6 +6,8 @@
  * before Pi-Harness was watching are therefore first-class Run List citizens.
  */
 
+import { assistantCompletion } from '../harness-events'
+import { recordAssistantUsage } from './usage-report'
 import type { SessionEntry } from '@shared/types/workspace'
 import type { HarnessRun, HarnessRunUsage } from '@shared/types/harness'
 
@@ -23,7 +25,7 @@ const EMPTY_USAGE: HarnessRunUsage = {
   outputTokens: 0,
   cachedTokens: 0,
   totalTokens: 0,
-  estimatedCost: 0
+  estimatedCost: null
 }
 
 export function buildRunsFromEntries(entries: readonly SessionEntry[]): ReconstructedRun[] {
@@ -40,13 +42,6 @@ export function buildRunsFromEntries(entries: readonly SessionEntry[]): Reconstr
           provider?: string
           stopReason?: string
           errorMessage?: string
-          usage?: {
-            input?: number
-            output?: number
-            cacheRead?: number
-            cacheWrite?: number
-            cost?: { total?: number }
-          }
         }
       | undefined
     if (!message || typeof message.role !== 'string') continue
@@ -75,7 +70,7 @@ export function buildRunsFromEntries(entries: readonly SessionEntry[]): Reconstr
           model: null,
           provider: null,
           prompt: previewFromContent(message.content, PROMPT_PREVIEW_LENGTH),
-          usage: { ...EMPTY_USAGE },
+          usage: { ...EMPTY_USAGE, byModel: {} },
           toolCallCount: 0,
           toolFailureCount: 0,
           contextUsage: null,
@@ -101,22 +96,8 @@ export function buildRunsFromEntries(entries: readonly SessionEntry[]): Reconstr
       if (typeof message.model === 'string' && message.model) current.run.model = message.model
       if (typeof message.provider === 'string' && message.provider)
         current.run.provider = message.provider
-      const usage = message.usage
-      if (usage) {
-        const input = numberOrZero(usage.input)
-        const output = numberOrZero(usage.output)
-        const cached = numberOrZero(usage.cacheRead)
-        current.run.usage.inputTokens += input
-        current.run.usage.outputTokens += output
-        current.run.usage.cachedTokens += cached
-        const cacheWrite = numberOrZero(usage.cacheWrite)
-        current.run.usage.cacheWriteTokens = (current.run.usage.cacheWriteTokens ?? 0) + cacheWrite
-        current.run.usage.totalTokens += input + output + cached + cacheWrite
-        const cost = usage.cost?.total
-        if (typeof cost === 'number' && Number.isFinite(cost)) {
-          current.run.usage.estimatedCost = (current.run.usage.estimatedCost ?? 0) + cost
-        }
-      }
+      const completed = assistantCompletion(message, timestamp)
+      if (completed) recordAssistantUsage(current.run.usage, completed)
       const blocks = Array.isArray(message.content) ? message.content : []
       current.run.toolCallCount += blocks.filter(
         (block) =>
@@ -177,8 +158,4 @@ function textFromBlocks(blocks: unknown[]): string {
     }
   }
   return parts.join('\n').trim()
-}
-
-function numberOrZero(value: unknown): number {
-  return typeof value === 'number' && Number.isFinite(value) ? value : 0
 }
