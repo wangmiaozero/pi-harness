@@ -53,6 +53,80 @@ test('Home, Images and Models stay above More while Settings stays at the bottom
   await expect(page.getByRole('tooltip')).toHaveCount(0)
   await rail.locator('nav a').nth(2).hover()
   await expect(page.getByRole('tooltip')).toHaveText('模型')
+  const printer = rail.getByRole('button', { name: '打印用量小票' })
+  const printerBox = (await printer.boundingBox())!
+  expect(printerBox.y + printerBox.height).toBeLessThan(
+    (await rail.getByTestId('skydive-trigger').boundingBox())!.y
+  )
+  await printer.hover()
+  await expect(page.getByRole('tooltip')).toHaveText('打印用量小票')
+  await page.screenshot({
+    path: testInfo.outputPath('navigation-printer.png'),
+    clip: {
+      x: railBox.x,
+      y: printerBox.y - 16,
+      width: 210,
+      height: settingsBox.y + settingsBox.height - printerBox.y + 28
+    }
+  })
+  await printer.click()
+  const receipt = page.getByTestId('usage-receipt')
+  await expect(receipt).toContainText('全部时间')
+  await expect(receipt).toContainText('全部提供商')
+  await expect(page).toHaveURL(/#\/workspace/)
+  const sound = page.getByTestId('receipt-audio')
+  const speaker = page.getByRole('button', { name: '打印音效', exact: true })
+  await expect(speaker).toHaveAttribute('aria-pressed', 'true')
+  await expect(sound).toHaveJSProperty('ended', true)
+  const picker = page.getByTestId('receipt-sound-picker')
+  const sounds = page.getByTestId('receipt-sound-menu')
+  await expect(picker).toHaveText('柔和滚轮')
+  await picker.click()
+  await expect(sounds.getByRole('button', { name: /^试听/ })).toHaveCount(5)
+  await page.screenshot({ path: testInfo.outputPath('receipt-sounds.png'), scale: 'css' })
+  for (const name of ['轻声走纸', '复古打字机', '即拍相机', '气泡轻响']) {
+    await sounds.getByRole('button', { name: '试听' + name, exact: true }).click()
+    await expect(sound).toHaveJSProperty('readyState', 4)
+    await expect(sound).toHaveJSProperty('paused', false)
+    await expect(sounds.getByRole('button', { name: '停止试听' + name })).toBeVisible()
+  }
+  const lastPreview = await sound.getAttribute('src')
+  await page.keyboard.press('Escape')
+  await expect(sounds).toHaveCount(0)
+  await expect(sound).toHaveJSProperty('paused', true)
+  await expect(picker).toHaveText('柔和滚轮')
+  await picker.click()
+  await sounds.getByRole('button', { name: '气泡轻响', exact: true }).click()
+  await expect(picker).toHaveText('气泡轻响')
+  await page.keyboard.press('Escape')
+  await expect(receipt).toHaveCount(0)
+  await printer.click()
+  await expect(picker).toHaveText('气泡轻响')
+  await expect(sound).toHaveAttribute('src', lastPreview!)
+  await expect(sound).toHaveJSProperty('ended', true)
+  const print = page.getByRole('dialog').getByRole('button', { name: '打印', exact: true })
+  await expect(print).toBeEnabled()
+  await page.evaluate(() => {
+    const original = window.print
+    window.print = () => {
+      window.print = original
+      document.body.dataset.printRequested = 'true'
+    }
+  })
+  await print.click()
+  await expect(page.locator('body')).toHaveAttribute('data-print-requested', 'true')
+  await expect(sound).toHaveJSProperty('paused', false)
+  await speaker.click()
+  await expect(sound).toHaveJSProperty('paused', true)
+  await expect(speaker).toHaveAttribute('aria-pressed', 'false')
+  await page.emulateMedia({ media: 'print' })
+  await expect(receipt).toBeVisible()
+  await expect(rail).toBeHidden()
+  await expect(print).toBeHidden()
+  await page.emulateMedia({ media: 'screen' })
+  await page.keyboard.press('Escape')
+  await expect(receipt).toHaveCount(0)
+  await expect(printer).toBeFocused()
   await settings.hover()
   await expect(page.getByRole('tooltip')).toHaveText('设置')
   await more.hover()

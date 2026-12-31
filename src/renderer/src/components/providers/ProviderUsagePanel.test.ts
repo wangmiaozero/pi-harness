@@ -62,7 +62,17 @@ function profile(key: string, supportsQuota = true) {
 const open = (providers: ProviderProfile[] = []) => {
   const pinia = createPinia()
   useProvidersStore(pinia).items = providers
-  view = mount(ProviderUsagePanel, { global: { plugins: [pinia, i18n] } })
+  view = mount(ProviderUsagePanel, {
+    global: {
+      plugins: [pinia, i18n],
+      stubs: {
+        UsageReceiptPrinter: {
+          props: ['receipt'],
+          template: '<pre data-testid="receipt-snapshot">{{ receipt }}</pre>'
+        }
+      }
+    }
+  })
 }
 
 beforeEach(() => {
@@ -181,6 +191,42 @@ it('includes masked subscription accounts that load later without repeating prov
   expect(view.findAll('[data-testid="usage-bill"]')).toHaveLength(3)
 })
 
+it('keeps a masked, filtered receipt stable when new usage arrives without extra reads', async () => {
+  const account = { id: 'acct-1234', label: 'private account', status: 'expired', models: [] }
+  const data = report(65)
+  data.providers = [{ id: account.id, usage: data.total }]
+  usage.mockResolvedValue(data)
+  open()
+  const accounts = useChatGptAccounts()
+  accounts.maskAccounts = true
+  accounts.items = [account as ChatGptAccount]
+  const button = view.get('[data-testid="usage-receipt-open"]')
+  expect(button.attributes('disabled')).toBeDefined()
+  await flushPromises()
+  const [provider, period] = view.findAllComponents(Select)
+  provider.vm.$emit('update:modelValue', account.id)
+  period.vm.$emit('update:modelValue', '7')
+  await flushPromises()
+  const reads = usage.mock.calls.length
+  await button.trigger('click')
+  await flushPromises()
+  const snapshot = view.get('[data-testid="receipt-snapshot"]')
+  const original = snapshot.text()
+  expect(original).toContain('•••• 1234')
+  expect(original).not.toContain(account.label)
+  expect(original).not.toContain(account.id)
+  expect(original).toContain(i18n.global.t('providerAccounts.range_7'))
+  expect(original).toContain('100')
+  expect(original).toContain('—')
+  expect(usage).toHaveBeenCalledTimes(reads)
+  usage.mockResolvedValue(report(165))
+  completed()
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(total()).toBe('200')
+  expect(snapshot.text()).toBe(original)
+  expect(quota).not.toHaveBeenCalled()
+})
+
 it('batches completed replies, ignores streaming activity and does not poll usage or quota', async () => {
   open()
   await flushPromises()
@@ -275,4 +321,92 @@ it('waits for both custom dates and rejects a stale report for the previous peri
   first.resolve(report(465))
   await flushPromises()
   expect(total()).toBe('100')
+})
+
+it('prints masked model rankings and retained totals without guessing a provider', async () => {
+  const id = 'chatgpt-account-archived-7890'
+  const data = report(65)
+  data.total = { ...data.total, unclassified: 50, reasoning: 12, requests: 8 }
+  data.providers = [{ id, usage: { ...report(65).total, reasoning: 12 } }]
+  data.models = Array.from({ length: 7 }, (_, i) => ({
+    provider: id,
+    id: 'model-' + i,
+    usage: { ...report(0).total, input: i === 6 ? 40 : 10, output: 0, cacheRead: 0, cacheWrite: 0 }
+  }))
+  data.unattributed = {
+    ...report(0).total,
+    output: 0,
+    cacheRead: 0,
+    cacheWrite: 0,
+    unclassified: 50
+  }
+  usage.mockResolvedValue(data)
+  open()
+  useChatGptAccounts().maskAccounts = true
+  await flushPromises()
+  expect(total()).toBe('150')
+  expect(view.get('[data-testid="usage-unclassified"]').text()).toBe('50')
+  expect(view.get('[data-testid="usage-reasoning"]').text()).toBe('12')
+  const bills = view.findAll('[data-testid="usage-bill"]')
+  expect(bills[0].text()).toContain('•••• 7890')
+  expect(bills[1].text()).toContain(i18n.global.t('tokenUsage.unattributed'))
+  expect(view.text()).not.toContain(id)
+  await view.get('[data-testid="usage-receipt-open"]').trigger('click')
+  await flushPromises()
+  const snapshot = view.get('[data-testid="receipt-snapshot"]').text()
+  expect(snapshot).not.toContain(id)
+  const receipt = JSON.parse(snapshot)
+  expect(receipt).toMatchObject({
+    tokens: '150',
+    unclassified: '50',
+    reasoning: '12',
+    moreModels: true
+  })
+  expect(receipt.models).toHaveLength(6)
+  expect(receipt.models[0]).toEqual({ label: 'ChatGPT · •••• 7890 / model-6', tokens: '40' })
+  expect(receipt.providers[1].tokens).toBe('50')
+  expect(quota).not.toHaveBeenCalled()
+})
+
+it('shows unmetered requests on both surfaces without inventing zero token counts', async () => {
+  const data = report(0)
+  data.total = { ...data.total, output: 0, cacheRead: 0, cacheWrite: 0, unreported: 1 }
+  data.providers = [{ id: 'custom', usage: data.total }]
+  usage.mockResolvedValue(data)
+  open()
+  await flushPromises()
+  expect(total()).toBe('—')
+  expect(view.get('[data-testid="usage-unreported"]').text()).toContain('1')
+  expect(view.find('[data-testid="usage-trend"]').exists()).toBe(false)
+  expect(view.text()).not.toContain(i18n.global.t('tokenUsage.empty'))
+  await view.get('[data-testid="usage-receipt-open"]').trigger('click')
+  await flushPromises()
+  const receipt = JSON.parse(view.get('[data-testid="receipt-snapshot"]').text())
+  expect(receipt).toMatchObject({
+    tokens: '—',
+    input: '—',
+    output: '—',
+    unreported: '1',
+    requests: '1',
+    cost: '—'
+  })
+  expect(receipt.providers[0].tokens).toBe('—')
+})
+
+it('shows regional Kimi balance separately from local costs and printable figures', async () => {
+  quota.mockResolvedValue({
+    provider: 'alias',
+    source: 'moonshot',
+    kind: 'balance',
+    status: 'ok',
+    checkedAt: Date.now(),
+    balances: [{ currency: 'CNY', available: '49.58894' }]
+  })
+  open([profile('alias')])
+  await flushPromises()
+  expect(view.get('[data-testid="usage-bill"]').text()).toContain('49.58894 CNY')
+  expect(view.text()).toContain('Kimi API')
+  await view.get('[data-testid="usage-receipt-open"]').trigger('click')
+  await flushPromises()
+  expect(view.get('[data-testid="receipt-snapshot"]').text()).not.toContain('49.58894')
 })

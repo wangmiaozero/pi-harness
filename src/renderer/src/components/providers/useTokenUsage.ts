@@ -1,7 +1,17 @@
 import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
-import type { UsageReport } from '@shared/providers/account-management'
+import type { UsageRange, UsageReport } from '@shared/providers/account-management'
 import type { HarnessEventEnvelope } from '@shared/types/harness'
 import { getApi } from '@renderer/composables/useApi'
+
+// The rail requests one snapshot, without subscribing to the dashboard's live updates.
+export function readUsage(
+  range: Omit<UsageRange, 'timeZone'> = { start: 0, end: new Date().setHours(24, 0, 0, 0) }
+) {
+  return getApi().accounts.usage({
+    ...range,
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone
+  })
+}
 
 // Pi records usage even when this panel is closed. Only read the aggregate here.
 export function useTokenUsage() {
@@ -61,10 +71,9 @@ export function useTokenUsage() {
 
     loading.value = true
     try {
-      const data = await getApi().accounts.usage({
+      const data = await readUsage({
         start: from.getTime(),
         end: to.getTime(),
-        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         ...(usageProvider.value ? { provider: usageProvider.value } : {}),
         ...(usageModel.value ? { modelId: usageModel.value } : {})
       })

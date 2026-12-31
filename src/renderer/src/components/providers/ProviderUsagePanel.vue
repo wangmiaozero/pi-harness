@@ -1,5 +1,14 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import {
+  computed,
+  defineAsyncComponent,
+  inject,
+  onScopeDispose,
+  ref,
+  shallowRef,
+  watch,
+  watchEffect
+} from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   Activity,
@@ -9,72 +18,45 @@ import {
   ListFilter,
   Maximize2,
   Minimize2,
+  Printer,
   RefreshCw,
   ExternalLink
 } from '@lucide/vue'
 import { findProviderPreset } from '@shared/constants/provider-presets'
 import UsageCharts from './UsageCharts.vue'
+import type { UsageReceipt } from './UsageReceiptPrinter.vue'
 import ProviderMark from './ProviderMark.vue'
 import { useTokenUsage } from './useTokenUsage'
 import { getApi } from '@renderer/composables/useApi'
-import { useChatGptAccounts } from '@renderer/stores/chatgpt-accounts'
+import { usageReceiptAction, useUsageBilling } from './useUsageBilling'
 import { useProvidersStore } from '@renderer/stores/providers'
 import { useProviderQuotas } from './useProviderQuotas'
 import ProviderQuotaCell from './ProviderQuotaCell.vue'
-import type { UsageTotals } from '@shared/providers/account-management'
 import Button from '@renderer/components/ui/Button.vue'
 import Select from '@renderer/components/ui/Select.vue'
 import Switch from '@renderer/components/ui/Switch.vue'
 import Dialog from '@renderer/components/ui/Dialog.vue'
 
+const UsageReceiptPrinter = defineAsyncComponent(() => import('./UsageReceiptPrinter.vue'))
+const receipt = shallowRef<UsageReceipt>()
 const { t, locale } = useI18n()
 const providers = useProvidersStore()
-const accounts = useChatGptAccounts()
 const { period, start, end, usageProvider, usageModel, report, usageError, loading, loadUsage } =
   useTokenUsage()
+const { sources, bills, modelRows, tokens, formatTokens, number, cost, createReceipt } =
+  useUsageBilling(report, usageProvider)
 const detailsOpen = ref(false)
 const confirmClear = ref(false)
 const clearing = ref(false)
 const { auto, readings, reading, canRefresh, refresh } = useProviderQuotas(usageProvider)
 
-type BillingSource = 'api' | 'unsupported' | 'chatgpt' | 'expired' | 'history'
 const icons = computed(
   () => new Map(providers.items.map((item) => [item.key, findProviderPreset(item)?.id ?? item.key]))
 )
-const sources = computed(() => {
-  const rows = new Map<string, { label: string; source: BillingSource }>()
-  for (const item of providers.items) {
-    rows.set(item.key, {
-      label: item.displayName,
-      source: item.supportsQuota ? 'api' : 'unsupported'
-    })
-  }
-  for (const item of accounts.items) {
-    rows.set(item.id, {
-      label: `ChatGPT · ${accounts.displayLabel(item)}`,
-      source: item.status === 'expired' ? 'expired' : 'chatgpt'
-    })
-  }
-  // Keep usage from providers that are no longer configured, without contacting them.
-  for (const { provider: id } of report.value?.availableModels ?? []) {
-    if (!rows.has(id)) rows.set(id, { label: id, source: 'history' })
-  }
-  if (usageProvider.value && !rows.has(usageProvider.value)) {
-    rows.set(usageProvider.value, { label: usageProvider.value, source: 'history' })
-  }
-  return rows
-})
 const providerOptions = computed(() => [
   { value: '', label: t('tokenUsage.allProviders') },
   ...Array.from(sources.value, ([value, { label }]) => ({ value, label }))
 ])
-const bills = computed(() => {
-  const usageById = new Map(report.value?.providers.map(({ id, usage }) => [id, usage]))
-  return [...sources.value]
-    .filter(([id]) => !usageProvider.value || usageProvider.value === id)
-    .map(([id, item]) => ({ id, ...item, usage: usageById.get(id) }))
-    .sort((a, b) => (b.usage ? tokens(b.usage) : 0) - (a.usage ? tokens(a.usage) : 0))
-})
 const usageModelOptions = computed(() => [
   { value: '', label: t('providerAccounts.allModels') },
   ...[
@@ -85,18 +67,6 @@ const usageModelOptions = computed(() => [
     )
   ].map((id) => ({ value: id, label: id }))
 ])
-const tokens = (row: UsageTotals) => row.input + row.output + row.cacheRead + row.cacheWrite
-const numberFormat = computed(() => new Intl.NumberFormat(locale.value))
-const number = (n: number) => numberFormat.value.format(n)
-const currency = computed(
-  () =>
-    new Intl.NumberFormat(locale.value, {
-      style: 'currency',
-      currency: 'USD',
-      maximumFractionDigits: 6
-    })
-)
-const cost = (n: number | null) => (n === null ? '—' : currency.value.format(n))
 const maxTokens = computed(() =>
   Math.max(1, ...(report.value?.days.map(({ usage }) => tokens(usage)) ?? []))
 )
@@ -106,6 +76,7 @@ const maxCost = computed(() =>
 
 const totalTokens = computed(() => (report.value ? tokens(report.value.total) : 0))
 const expanded = ref(false)
+const expandButton = ref<InstanceType<typeof Button>>()
 const share = (n: number) => (totalTokens.value ? (n / totalTokens.value) * 100 : 0)
 const percent = computed(
   () => new Intl.NumberFormat(locale.value, { style: 'percent', maximumFractionDigits: 1 })
@@ -137,20 +108,49 @@ const stats = computed(() => [
   }
 ])
 
+const receiptDisabled = computed(() => !report.value || usageError.value)
+function previewReceipt() {
+  if (receiptDisabled.value) return
+  const range =
+    period.value === 'custom'
+      ? `${start.value} – ${end.value}`
+      : period.value === 'all'
+        ? t('tokenUsage.allTime')
+        : t(`providerAccounts.range_${period.value}`)
+  receipt.value = createReceipt(range, usageModel.value)
+}
+
+const railAction = inject(usageReceiptAction, null)
+if (railAction) {
+  watchEffect(() => {
+    railAction.value = { open: previewReceipt, disabled: receiptDisabled.value }
+  })
+  onScopeDispose(() => {
+    railAction.value = undefined
+  })
+}
+
 function onKey(event: KeyboardEvent) {
   if (
     event.key === 'Escape' &&
     !event.defaultPrevented &&
     !confirmClear.value &&
+    !receipt.value &&
     !document.querySelector('[role="listbox"]')
   )
     expanded.value = false
 }
-watch(expanded, (open, _, cleanup) => {
-  if (!open) return
-  document.addEventListener('keydown', onKey)
-  cleanup(() => document.removeEventListener('keydown', onKey))
-})
+watch(
+  expanded,
+  (open, _, cleanup) => {
+    // Moving the board between the page and body drops keyboard focus.
+    expandButton.value?.$el.focus({ preventScroll: true })
+    if (!open) return
+    document.addEventListener('keydown', onKey)
+    cleanup(() => document.removeEventListener('keydown', onKey))
+  },
+  { flush: 'post' }
+)
 
 function resetFilters() {
   usageProvider.value = ''
@@ -217,7 +217,12 @@ async function clearUsage() {
           >
             <ListFilter aria-hidden="true" class="size-3.5" />{{ $t('tokenUsage.details') }}
           </Button>
-          <Button size="sm" :aria-pressed="expanded" @click="expanded = !expanded">
+          <Button
+            ref="expandButton"
+            size="sm"
+            :aria-pressed="expanded"
+            @click="expanded = !expanded"
+          >
             <component :is="expanded ? Minimize2 : Maximize2" class="size-3.5" aria-hidden="true" />
             {{ $t(expanded ? 'tokenUsage.collapse' : 'tokenUsage.expand') }}
           </Button>
@@ -255,7 +260,7 @@ async function clearUsage() {
       </p>
 
       <template v-if="report">
-        <div v-if="totalTokens" class="board-stats">
+        <div v-if="totalTokens || report.total.requests" class="board-stats">
           <article
             v-for="(stat, index) in stats"
             :key="index"
@@ -275,7 +280,14 @@ async function clearUsage() {
         </div>
         <UsageCharts v-if="totalTokens" :report="report" :total="totalTokens" />
         <p
-          v-else
+          v-if="report.total.unreported"
+          class="board-panel px-5 py-3 text-xs text-[var(--text-secondary)]"
+          data-testid="usage-unreported"
+        >
+          {{ $t('tokenUsage.unreported', { count: number(report.total.unreported) }) }}
+        </p>
+        <p
+          v-else-if="!totalTokens && !report.total.requests"
           class="board-panel px-5 py-4 text-sm text-[var(--text-secondary)]"
           data-testid="usage-description"
         >
@@ -334,7 +346,7 @@ async function clearUsage() {
                   class="absolute inset-y-0 left-0 -z-10 rounded bg-[var(--accent)] opacity-20"
                   :style="{ width: (tokens(usage) / maxTokens) * 100 + '%' }"
                 />
-                {{ number(tokens(usage)) }} {{ $t('providerAccounts.metrics.tokens') }}
+                {{ formatTokens(usage) }} {{ $t('providerAccounts.metrics.tokens') }}
               </div>
               <div class="relative isolate rounded bg-[var(--bg-surface)] px-2">
                 <span
@@ -351,13 +363,15 @@ async function clearUsage() {
               {{ $t('providerAccounts.byModel') }}
             </summary>
             <dl
-              v-for="{ provider: key, id, usage } in report.models"
-              :key="key + '/' + id"
-              class="flex justify-between gap-2 py-1"
+              v-for="({ provider, id, usage }, index) in modelRows"
+              :key="index"
+              class="flex flex-wrap justify-between gap-2 py-1 [overflow-wrap:anywhere]"
             >
-              <dt>{{ sources.get(key)?.label ?? key }} / {{ id }}</dt>
+              <dt>{{ provider }} / {{ id }}</dt>
               <dd class="tabular-nums">
-                {{ number(tokens(usage)) }} · {{ cost(usage.estimatedCost) }}
+                {{ $t('tokenUsage.requests') }} {{ number(usage.requests) }} ·
+                {{ formatTokens(usage) }} {{ $t('providerAccounts.metrics.tokens') }} ·
+                {{ cost(usage.estimatedCost) }}
               </dd>
             </dl>
           </details>
@@ -374,13 +388,25 @@ async function clearUsage() {
       <section class="board-panel bill-panel">
         <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
           <h2 class="board-heading">{{ $t('tokenUsage.bills') }}</h2>
-          <div v-if="canRefresh" class="flex flex-wrap items-center gap-3">
-            <Button size="sm" :loading="reading" @click="refresh"
+          <div class="flex flex-wrap items-center gap-3">
+            <Button
+              size="sm"
+              :disabled="receiptDisabled"
+              aria-haspopup="dialog"
+              data-testid="usage-receipt-open"
+              @click="previewReceipt"
+            >
+              <Printer :size="14" aria-hidden="true" />{{ $t('tokenUsage.receiptAction') }}
+            </Button>
+            <Button v-if="canRefresh" size="sm" :loading="reading" @click="refresh"
               ><RefreshCw :size="13" aria-hidden="true" />{{
                 $t('providerAccounts.refreshQuota')
               }}</Button
             >
-            <label class="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
+            <label
+              v-if="canRefresh"
+              class="flex items-center gap-2 text-xs text-[var(--text-secondary)]"
+            >
               <Switch v-model="auto" :label="$t('providerAccounts.auto')" />{{
                 $t('providerAccounts.auto')
               }}
@@ -416,6 +442,7 @@ async function clearUsage() {
                 <th scope="row" class="py-2 pl-5 pr-2 font-medium">
                   <span class="flex items-center gap-2.5">
                     <ProviderMark
+                      v-if="bill.id"
                       :provider-id="
                         bill.source === 'chatgpt' || bill.source === 'expired'
                           ? 'chatgpt'
@@ -427,7 +454,7 @@ async function clearUsage() {
                   </span>
                 </th>
                 <td class="px-2 py-3 text-right">
-                  {{ bill.usage ? number(tokens(bill.usage)) : '—' }}
+                  {{ bill.usage ? formatTokens(bill.usage) : '—' }}
                 </td>
                 <td class="px-5 py-2">
                   <div class="flex items-center gap-3">
@@ -471,6 +498,7 @@ async function clearUsage() {
       </section>
     </section>
   </Teleport>
+  <UsageReceiptPrinter v-if="receipt" :receipt="receipt" @close="receipt = undefined" />
   <Dialog v-model:open="confirmClear" :title="$t('providerAccounts.clearUsage')">
     <p class="text-sm">{{ $t('providerAccounts.clearUsageHint') }}</p>
     <template #footer>
@@ -485,8 +513,18 @@ async function clearUsage() {
 </template>
 
 <style scoped>
+/* Keep the shell's artwork and title bar behind translucent skins, but hide the page controls.
+   The teleported board owns this state, including when navigation unmounts it. */
+:global(body:has(> .usage-board.is-expanded) .app-body > .app-navigation-rail),
+:global(body:has(> .usage-board.is-expanded) .app-shell > .desktop-bar) {
+  display: none;
+}
+:global(body:has(> .usage-board.is-expanded) .app-body > .starship-viewport-root > main) {
+  visibility: hidden;
+}
 .usage-board {
   --board-gap: clamp(12px, 1vw, 19px);
+  --board-surface: rgb(from var(--bg-surface) r g b / max(alpha, 0.8));
   color: var(--text-primary);
   container-type: inline-size;
   padding: var(--board-gap) clamp(14px, 1.35vw, 32px) 20px;
@@ -494,7 +532,7 @@ async function clearUsage() {
   background: radial-gradient(ellipse 50% 240px at 50% 0, var(--accent-tint-soft), transparent);
 }
 .usage-board.is-expanded {
-  background-color: var(--bg-workspace);
+  background-color: rgb(from var(--bg-workspace) r g b / max(alpha, 0.38));
   position: fixed;
   inset: var(--titlebar-height, 52px) 0 0;
   z-index: 80;
@@ -552,7 +590,7 @@ async function clearUsage() {
 }
 .usage-board :deep(.board-panel) {
   position: relative;
-  background: var(--bg-surface);
+  background: var(--board-surface);
   border: 1px solid var(--border-default);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-sm);
@@ -586,7 +624,7 @@ async function clearUsage() {
       color-mix(in srgb, var(--metric) 10%, transparent),
       transparent
     ),
-    var(--bg-surface);
+    var(--board-surface);
   border-color: color-mix(in srgb, var(--metric) 18%, var(--border-subtle));
 }
 .metric::before {

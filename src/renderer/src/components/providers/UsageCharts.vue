@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ChartColumn, ChartSpline } from '@lucide/vue'
 import type { EChartsType } from '@renderer/utils/echarts'
-import type { UsageReport } from '@shared/providers/account-management'
+import { usageTokens, type UsageReport } from '@shared/providers/account-management'
 
 const props = defineProps<{ report: UsageReport; total: number }>()
 const { locale, t } = useI18n()
@@ -18,14 +18,23 @@ const compact = computed(
 const percent = computed(
   () => new Intl.NumberFormat(locale.value, { style: 'percent', maximumFractionDigits: 1 })
 )
-const parts = computed(() =>
-  (['input', 'output', 'cacheRead', 'cacheWrite'] as const).map((key, i) => ({
+const parts = computed(() => {
+  const { total } = props.report
+  const rows = (['input', 'output', 'cacheRead', 'cacheWrite'] as const).map((key, i) => ({
     key,
     name: t(`providerAccounts.metrics.${key}`),
-    value: props.report.total[key],
+    value: total[key],
     color: ['--accent', '--success', '--syntax-property', '--warning'][i]
   }))
-)
+  if (!total.unclassified) return rows
+  const other = {
+    key: 'unclassified',
+    name: t('tokenUsage.unclassified'),
+    value: total.unclassified,
+    color: '--text-tertiary'
+  }
+  return total.unclassified === props.total ? [other] : [...rows, other]
+})
 const history = computed(() => {
   const { days, hourlyTokens } = props.report
   if (days.length === 1 && hourlyTokens) {
@@ -42,7 +51,7 @@ const history = computed(() => {
   }
   return days.map(({ day, usage }) => ({
     label: day,
-    value: usage.input + usage.output + usage.cacheRead + usage.cacheWrite
+    value: usageTokens(usage)
   }))
 })
 
@@ -211,7 +220,12 @@ onBeforeUnmount(dispose)
           <span class="text-xs tabular-nums text-[var(--text-secondary)]">{{
             report.days.length === 1 ? report.days[0].day : ''
           }}</span>
-          <div v-if="available" class="flex rounded-lg border border-[var(--border-default)] p-0.5">
+          <div
+            v-if="available"
+            class="chart-modes"
+            role="group"
+            :aria-label="$t('tokenUsage.trend')"
+          >
             <button
               v-for="kind in ['line', 'bar'] as const"
               :key="kind"
@@ -222,7 +236,11 @@ onBeforeUnmount(dispose)
               class="mode"
               @click="mode = kind"
             >
-              <component :is="kind === 'line' ? ChartSpline : ChartColumn" class="size-4" />
+              <component
+                :is="kind === 'line' ? ChartSpline : ChartColumn"
+                class="size-4"
+                aria-hidden="true"
+              />
             </button>
           </div>
         </div>
@@ -253,7 +271,10 @@ onBeforeUnmount(dispose)
             }}</span>
           </div>
         </div>
-        <dl class="min-w-0 flex-1 text-xs">
+        <dl
+          class="min-w-0 flex-1 text-xs"
+          :class="{ compact: parts.length > 4 || report.total.reasoning }"
+        >
           <div
             v-for="part in parts"
             :key="part.key"
@@ -272,6 +293,15 @@ onBeforeUnmount(dispose)
             </dd>
             <dd class="text-right tabular-nums text-[var(--text-secondary)]">
               {{ percent.format(part.value / total) }}
+            </dd>
+          </div>
+          <div
+            v-if="report.total.reasoning"
+            class="flex justify-between gap-2 pt-2 text-[11px] text-[var(--text-secondary)]"
+          >
+            <dt>{{ t('tokenUsage.reasoning') }}</dt>
+            <dd data-testid="usage-reasoning" class="tabular-nums">
+              {{ fmt.format(report.total.reasoning) }}
             </dd>
           </div>
         </dl>
@@ -293,16 +323,35 @@ onBeforeUnmount(dispose)
   height: clamp(238px, 28vh, 365px);
   padding: 14px 18px;
 }
+.chart-modes {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--text-primary) 4%, transparent);
+}
 .mode {
-  padding: 5px 9px;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 26px;
+  border-radius: max(0px, calc(var(--radius-sm) - 3px));
   color: var(--text-secondary);
   cursor: pointer;
-  border-radius: 5px;
 }
-.mode[aria-pressed='true'],
-.mode:hover {
-  color: var(--accent);
+.mode[aria-pressed='false']:hover {
+  color: var(--text-primary);
   background: var(--bg-hover);
+}
+.mode[aria-pressed='true'] {
+  color: color-mix(in srgb, var(--accent) 72%, var(--text-primary));
+  background: var(--accent-tint-strong);
+  box-shadow: inset 0 0 0 1px var(--accent-border);
+}
+.mode:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 .distribution {
   display: flex;
@@ -328,6 +377,9 @@ onBeforeUnmount(dispose)
 }
 .legend-row:last-child {
   border: 0;
+}
+.compact .legend-row {
+  padding: 6px 0;
 }
 .legend-row:hover {
   background: var(--bg-hover);
