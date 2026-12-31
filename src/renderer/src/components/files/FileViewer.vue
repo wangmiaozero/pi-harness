@@ -12,6 +12,7 @@ interface FileReadState {
   completedSeq: Map<string, number>
   nonEditable: Set<string>
   pendingSaved: Map<string, DeferredSavedState>
+  inFlightSaves: Set<string>
 }
 
 const fileReadStates = new WeakMap<ReturnType<typeof useWorkspaceStoreType>, FileReadState>()
@@ -23,7 +24,8 @@ function getFileReadState(store: ReturnType<typeof useWorkspaceStoreType>): File
       readSeq: new Map(),
       completedSeq: new Map(),
       nonEditable: new Set(),
-      pendingSaved: new Map()
+      pendingSaved: new Map(),
+      inFlightSaves: new Set()
     }
     fileReadStates.set(store, state)
   }
@@ -189,7 +191,8 @@ watch(
         next.kind === 'text' &&
         !next.truncated &&
         next.revision &&
-        !next.readOnlyReason
+        !next.readOnlyReason &&
+        !(readState.inFlightSaves.has(next.path) && workspace.fileEditBuffers[next.path])
       ) {
         workspace.ensureFileEditBuffer(next.path, next.text ?? '', next.revision)
       }
@@ -360,9 +363,12 @@ async function saveFile() {
     preview: currentPreview
   }
   setSavingPath(snapshot.path, true)
+  const readState = getFileReadState(workspace)
+  readState.inFlightSaves.add(snapshot.path)
   try {
     await writeSnapshot(snapshot, false)
   } finally {
+    readState.inFlightSaves.delete(snapshot.path)
     setSavingPath(snapshot.path, false)
   }
 }
