@@ -662,17 +662,76 @@ For more information on this, and how to apply and follow the GNU AGPL, see
 
 ------------------------------------------------------------------------
 
-Pi-Harness · 项目作者声明 / Author's notice
+Pi-Harness · 作者合规与维权声明 / Author's compliance and enforcement notice
 wangmiao <tuziling84@gmail.com>
 
-未经本项目作者书面授权，不得超出 AGPL-3.0-only 许可范围，将本项目二次开发、
-改名换标或重新打包后售卖。对违规售卖、伪造授权、冒充官方等侵权行为，
-我将依法追究侵权者的法律责任，要求停止侵权、下架侵权产品并赔偿损失。
-本声明不改变上述许可证授予的权利。
+Pi-Harness 采用 AGPL-3.0-only。任何个人或组织均可依约收费分发。
+改名、换标、重新打包，或以会员费、服务费等名义收费，均不免除许可义务。
+如需另行授权，请事先取得相关权利人的书面许可。
+本声明不增减上述许可证规定的权利和义务。
 
-Selling modified, rebranded or repackaged versions of Pi-Harness outside
-the scope of AGPL-3.0-only requires my written permission. I will take
-legal action against infringing sales, forged authorizations and false
-claims of official status. I will seek to stop the infringement, have
-infringing products removed from sale and recover damages.
-This notice does not change the rights granted by the license above.
+1. 分发与署名（第 4、5、6、10 条）
+   分发时须随附许可证，保留规定的版权、许可及无担保声明。分发修改版时，
+   须显著标明已作修改及修改日期，并按本许可将修改后的整个受许可作品
+   授权给接收者。不得以保密协议、购买条款等限制接收者依许可修改或再分发。
+
+2. 对应源代码（第 1、6、13 条）
+   分发安装包或可执行文件时，须按第 6 条规定的方式提供该版本的完整
+   对应源代码，包括第 1 条要求的构建、安装等脚本。只给出不含所作修改的
+   原仓库链接、残缺代码或失效链接，均不满足此项义务。
+   如果你修改了程序且该版本支持远程网络交互，须在显著位置向所有与该版本
+   远程交互的用户提供入口，供其从网络服务器免费获取该版本的对应源代码。
+
+3. 禁止冒充官方
+   本许可不授予官方代理资格，也不代表作者认可或推荐任何第三方产品。
+   严禁伪造授权文件、冒用作者身份，或将第三方版本虚称为官方发行版。
+
+4. 许可终止与追责
+   根据第 8 条，若你违反本许可传播或修改受许可作品，你在本许可下的权利
+   将自动终止。停止违规后，权利可依该条恢复。下游接收者依本许可取得的
+   授权不因你的权利终止而失效。
+   对侵害本人权益的行为，我将依法保全证据，要求停止侵权，向平台投诉并
+   要求下架侵权产品，必要时提起诉讼，主张损失赔偿及制止侵权的合理开支。
+   对故意侵权且情节严重的行为，我将在法律允许的范围内主张惩罚性赔偿。
+
+Pi-Harness is licensed under AGPL-3.0-only. Anyone may charge for copies
+under this license. Renaming, rebranding, repackaging or charging a
+membership or service fee does not waive any license obligation. For
+permissions beyond this license, obtain prior written authorization from
+the relevant rights holders. This notice does not change the rights or
+obligations under the license above.
+
+1. Distribution and attribution (sections 4, 5, 6 and 10)
+   Include the license and retain the required copyright, licensing and
+   warranty disclaimer notices. When distributing a modified version,
+   prominently state that you modified it, give the relevant date and
+   license the entire covered work to recipients under this license.
+   You may not use confidentiality agreements or terms of sale to limit
+   recipients' rights to modify or redistribute the work under the license.
+
+2. Corresponding Source (sections 1, 6 and 13)
+   When distributing installers or executables, provide the complete
+   Corresponding Source for that version by a method allowed in section 6.
+   Include the build, installation and other scripts required by section 1.
+   Providing only incomplete code, a broken link or a link to an upstream
+   repository that lacks your changes does not satisfy this obligation.
+   If you modify the program and your version supports remote network
+   interaction, prominently offer every remote user a way to obtain that
+   version's Corresponding Source from a network server free of charge.
+
+3. False claims of official status
+   This license does not make you an official representative or imply
+   that the author endorses any third-party product.
+   Do not forge authorizations, impersonate the author or falsely present
+   a third-party version as an official release.
+
+4. Termination and enforcement
+   Under section 8, your rights under this license terminate automatically
+   if you propagate or modify a covered work in violation of the license.
+   Section 8 provides for reinstatement once violations cease. Termination
+   of your rights does not terminate downstream recipients' licenses.
+   If you infringe my rights, I will preserve evidence, demand that the
+   infringement stop, seek removal of infringing listings from platforms
+   and, if necessary, sue for damages and reasonable enforcement costs.
+   For serious, intentional infringement, I will seek punitive damages
+   where permitted by law.
