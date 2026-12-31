@@ -88,6 +88,77 @@ describe('FileService', () => {
     expect(preview.truncated).toBe(true)
   })
 
+  it('keeps large non-UTF-8 files on the truncated read-only policy', async () => {
+    const gbkChunk = Buffer.from('d6d0cec42031', 'hex')
+    const repeatCount = Math.ceil((TEXT_PREVIEW_MAX_BYTES + 16) / gbkChunk.length)
+    const filePath = path.join(directory, 'large-gbk.txt')
+    await writeFile(filePath, Buffer.concat(Array.from({ length: repeatCount }, () => gbkChunk)))
+
+    const preview = await service.readPreview(filePath)
+
+    expect(preview.kind).toBe('text')
+    if (preview.kind !== 'text') return
+    expect(preview.truncated).toBe(true)
+    expect(preview.revision).toBeUndefined()
+    expect(preview.readOnlyReason).toBeUndefined()
+  })
+
+  it('downgrades non-UTF-8 text files to encoding read-only preview without a revision', async () => {
+    const gbkPath = path.join(directory, 'gbk.txt')
+    const gbkBytes = Buffer.from('d6d0cec42031', 'hex')
+    await writeFile(gbkPath, gbkBytes)
+
+    const gbkPreview = await service.readPreview(gbkPath)
+
+    expect(gbkPreview.kind).toBe('text')
+    expect(gbkPreview.readOnlyReason).toBe('encoding')
+    expect(gbkPreview.revision).toBeUndefined()
+    expect(gbkPreview.text).toBe(gbkBytes.toString('utf8'))
+
+    const truncatedUtf8Path = path.join(directory, 'truncated-mb.txt')
+    const truncatedBytes = Buffer.from([0xe4, 0xb8])
+    await writeFile(truncatedUtf8Path, truncatedBytes)
+
+    const truncatedPreview = await service.readPreview(truncatedUtf8Path)
+
+    expect(truncatedPreview.kind).toBe('text')
+    expect(truncatedPreview.readOnlyReason).toBe('encoding')
+    expect(truncatedPreview.revision).toBeUndefined()
+    expect(truncatedPreview.text).toBe(truncatedBytes.toString('utf8'))
+  })
+
+  it('keeps valid UTF-8 BOM and literal U+FFFD files editable and lossless', async () => {
+    const bomPath = path.join(directory, 'bom.txt')
+    const bomContent = '\uFEFF中文 1\n'
+    await writeFile(bomPath, bomContent, 'utf8')
+
+    const bomPreview = await service.readPreview(bomPath)
+
+    expect(bomPreview.kind).toBe('text')
+    expect(bomPreview.readOnlyReason).toBeUndefined()
+    expect(bomPreview.text).toBe(bomContent)
+    expect(bomPreview.revision).toMatch(/^[a-f0-9]{64}$/)
+
+    const nextBom = '\uFEFF中文 2\n'
+    await service.writeText(bomPath, nextBom, bomPreview.revision!)
+    await expect(readFile(bomPath, 'utf8')).resolves.toBe(nextBom)
+
+    const replacementPath = path.join(directory, 'replacement.txt')
+    const replacementContent = 'valid \uFFFD char\n'
+    await writeFile(replacementPath, replacementContent, 'utf8')
+
+    const replacementPreview = await service.readPreview(replacementPath)
+
+    expect(replacementPreview.kind).toBe('text')
+    expect(replacementPreview.readOnlyReason).toBeUndefined()
+    expect(replacementPreview.text).toBe(replacementContent)
+    expect(replacementPreview.revision).toMatch(/^[a-f0-9]{64}$/)
+
+    const nextReplacement = 'updated \uFFFD char\n'
+    await service.writeText(replacementPath, nextReplacement, replacementPreview.revision!)
+    await expect(readFile(replacementPath, 'utf8')).resolves.toBe(nextReplacement)
+  })
+
   it('returns a revision and writes text when the file is unchanged', async () => {
     const filePath = path.join(directory, 'editable.ts')
     await writeFile(filePath, 'export const value = 1\n')
@@ -140,6 +211,30 @@ describe('FileService', () => {
     await expect(service.writeText(filePath, 'text', '0'.repeat(64))).rejects.toThrow(
       'Binary files cannot be edited'
     )
+  })
+
+  it('rejects writing to non-UTF-8 files before conflict check even with overwrite', async () => {
+    const filePath = path.join(directory, 'gbk-write.txt')
+    await writeFile(filePath, 'initial utf8')
+    const preview = await service.readPreview(filePath)
+    if (preview.kind !== 'text' || !preview.revision) throw new Error('Expected text preview')
+
+    const gbkBytes = Buffer.from('d6d0cec42031', 'hex')
+    await writeFile(filePath, gbkBytes)
+
+    await expect(
+      service.writeText(filePath, 'replacement 2', preview.revision)
+    ).rejects.toMatchObject({
+      code: 'VALIDATION_ERROR'
+    })
+    expect((await readFile(filePath)).equals(gbkBytes)).toBe(true)
+
+    await expect(
+      service.writeText(filePath, 'replacement 2', preview.revision, true)
+    ).rejects.toMatchObject({
+      code: 'VALIDATION_ERROR'
+    })
+    expect((await readFile(filePath)).equals(gbkBytes)).toBe(true)
   })
 
   it.skipIf(process.platform === 'win32')('refuses to edit a symbolic link', async () => {

@@ -1,3 +1,38 @@
+<script lang="ts">
+import type { useWorkspaceStore as useWorkspaceStoreType } from '@renderer/stores/workspace'
+
+interface DeferredSavedState {
+  expectedRevision: string
+  content: string
+  resultRevision: string
+}
+
+interface FileReadState {
+  readSeq: Map<string, number>
+  completedSeq: Map<string, number>
+  nonEditable: Set<string>
+  pendingSaved: Map<string, DeferredSavedState>
+  inFlightSaves: Set<string>
+}
+
+const fileReadStates = new WeakMap<ReturnType<typeof useWorkspaceStoreType>, FileReadState>()
+
+function getFileReadState(store: ReturnType<typeof useWorkspaceStoreType>): FileReadState {
+  let state = fileReadStates.get(store)
+  if (!state) {
+    state = {
+      readSeq: new Map(),
+      completedSeq: new Map(),
+      nonEditable: new Set(),
+      pendingSaved: new Map(),
+      inFlightSaves: new Set()
+    }
+    fileReadStates.set(store, state)
+  }
+  return state
+}
+</script>
+
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -40,17 +75,26 @@ const editBuffer = computed(() => {
   return path ? workspace.fileEditBuffers[path] : undefined
 })
 const currentText = computed(() => {
-  if (editBuffer.value) return editBuffer.value.content
+  if (editable.value && editBuffer.value) return editBuffer.value.content
   return preview.value?.kind === 'text' ? (preview.value.text ?? '') : ''
 })
 const dirty = computed(() => workspace.isFileDirty(filePath.value))
-const editable = computed(
+const previewEditable = computed(
   () =>
     !props.readonly &&
     preview.value?.kind === 'text' &&
     !preview.value.truncated &&
-    Boolean(editBuffer.value) &&
+    Boolean(preview.value.revision) &&
+    !preview.value.readOnlyReason &&
     !workspace.isPathReadonly(filePath.value)
+)
+const editable = computed(() => previewEditable.value && Boolean(editBuffer.value))
+const preservedDraft = computed(
+  () =>
+    !props.readonly &&
+    preview.value?.kind === 'text' &&
+    preview.value.readOnlyReason === 'encoding' &&
+    dirty.value
 )
 const lineCount = computed(() => (currentText.value.match(/\n/g)?.length ?? 0) + 1)
 const displayPath = computed(() => {
@@ -88,10 +132,68 @@ watch(
     loading.value = Boolean(path)
     if (!path) return
 
+    const readState = getFileReadState(workspace)
+    const seq = (readState.readSeq.get(path) ?? 0) + 1
+    readState.readSeq.set(path, seq)
+
     try {
       const next = await callApi(() => getApi().files.read(path))
+      let deferredSaved: DeferredSavedState | undefined
+      if (seq === readState.readSeq.get(path)) {
+        readState.completedSeq.set(path, seq)
+        const nonEditable =
+          next.kind !== 'text' ||
+          Boolean(next.truncated) ||
+          Boolean(next.readOnlyReason) ||
+          !next.revision
+        if (nonEditable) {
+          readState.nonEditable.add(path)
+          if (next.path !== path) readState.nonEditable.add(next.path)
+          if (!props.readonly) {
+            const deferred = readState.pendingSaved.get(path) ?? readState.pendingSaved.get(next.path)
+            readState.pendingSaved.delete(path)
+            if (next.path !== path) readState.pendingSaved.delete(next.path)
+            const pendingBuffer = workspace.fileEditBuffers[next.path]
+            if (
+              deferred &&
+              pendingBuffer?.revision === deferred.expectedRevision &&
+              pendingBuffer.content !== deferred.content
+            ) {
+              // Keep the undone edit marked dirty even across a non-UTF-8 reload.
+              workspace.markFileSaved(next.path, deferred.content, deferred.resultRevision)
+            }
+          }
+        } else {
+          readState.nonEditable.delete(path)
+          if (next.path !== path) readState.nonEditable.delete(next.path)
+          if (!props.readonly) {
+            deferredSaved = readState.pendingSaved.get(path) ?? readState.pendingSaved.get(next.path)
+            readState.pendingSaved.delete(path)
+            if (next.path !== path) readState.pendingSaved.delete(next.path)
+          }
+        }
+      }
+      const pendingBuffer = workspace.fileEditBuffers[next.path]
+      if (
+        !props.readonly &&
+        deferredSaved &&
+        next.kind === 'text' &&
+        pendingBuffer?.revision === deferredSaved.expectedRevision &&
+        (next.revision === deferredSaved.resultRevision ||
+          pendingBuffer.content !== deferredSaved.content)
+      ) {
+        // Reconcile before ensureFileEditBuffer so an undo back to savedContent stays dirty even if disk moved to V3.
+        workspace.markFileSaved(next.path, deferredSaved.content, deferredSaved.resultRevision)
+      }
       if (version !== loadVersion) return
-      if (!props.readonly && next.kind === 'text' && !next.truncated && next.revision) {
+      if (
+        !props.readonly &&
+        next.kind === 'text' &&
+        !next.truncated &&
+        next.revision &&
+        !next.readOnlyReason &&
+        !(readState.inFlightSaves.has(next.path) && workspace.fileEditBuffers[next.path])
+      ) {
         workspace.ensureFileEditBuffer(next.path, next.text ?? '', next.revision)
       }
       preview.value = next
@@ -127,14 +229,18 @@ watch(
     if (version !== editorVersion || preview.value !== next || !host.value) return
 
     const canEdit =
-      !props.readonly && !next.truncated && Boolean(workspace.fileEditBuffers[next.path])
+      !props.readonly &&
+      next.kind === 'text' &&
+      !next.truncated &&
+      Boolean(next.revision) &&
+      !next.readOnlyReason &&
+      !workspace.isPathReadonly(filePath.value) &&
+      Boolean(workspace.fileEditBuffers[next.path])
     view = new EditorView({
       parent: host.value,
       state: EditorState.create({
         doc:
-          (!props.readonly ? workspace.fileEditBuffers[next.path]?.content : undefined) ??
-          next.text ??
-          '',
+          (canEdit ? workspace.fileEditBuffers[next.path]?.content : undefined) ?? next.text ?? '',
         extensions: [
           basicSetup,
           language.extension,
@@ -149,7 +255,7 @@ watch(
               key: 'Mod-s',
               preventDefault: true,
               run: () => {
-                void saveFile()
+                if (canEdit) void saveFile()
                 return true
               }
             }
@@ -203,45 +309,124 @@ function setSavingPath(path: string, active: boolean) {
   savingPaths.value = next
 }
 
-async function saveFile() {
-  if (props.readonly || disposed) return
-  const path = filePath.value
-  const buffer = path ? workspace.fileEditBuffers[path] : undefined
-  if (!path || !buffer || !workspace.isFileDirty(path) || savingPaths.value.has(path)) return
+interface SaveSnapshot {
+  path: string
+  content: string
+  revision: string
+  previewRevision: string
+  loadVersion: number
+  preview: FilePreview
+}
 
-  const snapshot = { path, content: buffer.content, revision: buffer.revision }
+function isSnapshotCurrentAndEditable(snapshot: SaveSnapshot): boolean {
+  return (
+    !disposed &&
+    !props.readonly &&
+    loadVersion === snapshot.loadVersion &&
+    filePath.value === snapshot.path &&
+    preview.value === snapshot.preview &&
+    preview.value.kind === 'text' &&
+    preview.value.path === snapshot.path &&
+    preview.value.revision === snapshot.previewRevision &&
+    !preview.value.truncated &&
+    !preview.value.readOnlyReason &&
+    !workspace.isPathReadonly(snapshot.path) &&
+    workspace.fileEditBuffers[snapshot.path]?.revision === snapshot.revision
+  )
+}
+
+async function saveFile() {
+  if (props.readonly || disposed || !editable.value) return
+  const path = filePath.value
+  const currentPreview = preview.value
+  const buffer = path ? workspace.fileEditBuffers[path] : undefined
+  if (
+    !path ||
+    !currentPreview ||
+    currentPreview.kind !== 'text' ||
+    !currentPreview.revision ||
+    currentPreview.truncated ||
+    currentPreview.readOnlyReason ||
+    !buffer ||
+    !workspace.isFileDirty(path) ||
+    savingPaths.value.has(path)
+  ) {
+    return
+  }
+
+  const snapshot: SaveSnapshot = {
+    path,
+    content: buffer.content,
+    revision: buffer.revision,
+    previewRevision: currentPreview.revision,
+    loadVersion,
+    preview: currentPreview
+  }
   setSavingPath(snapshot.path, true)
+  const readState = getFileReadState(workspace)
+  readState.inFlightSaves.add(snapshot.path)
   try {
     await writeSnapshot(snapshot, false)
   } finally {
+    readState.inFlightSaves.delete(snapshot.path)
     setSavingPath(snapshot.path, false)
   }
 }
 
-async function writeSnapshot(
-  snapshot: { path: string; content: string; revision: string },
-  overwrite: boolean
-): Promise<void> {
+async function writeSnapshot(snapshot: SaveSnapshot, overwrite: boolean): Promise<void> {
   try {
     const result = await callApi(() =>
       getApi().files.write(snapshot.path, snapshot.content, snapshot.revision, overwrite)
     )
-    if (workspace.fileEditBuffers[snapshot.path]?.revision === snapshot.revision) {
+    const readState = getFileReadState(workspace)
+    const hasPendingReload =
+      (readState.completedSeq.get(snapshot.path) ?? 0) <
+      (readState.readSeq.get(snapshot.path) ?? 0)
+    const isNonEditable = readState.nonEditable.has(snapshot.path)
+    const currentBuffer = workspace.fileEditBuffers[snapshot.path]
+    const hasUndoneEdit =
+      currentBuffer?.revision === snapshot.revision && currentBuffer.content !== snapshot.content
+    if (
+      !isNonEditable &&
+      hasPendingReload &&
+      !hasUndoneEdit &&
+      currentBuffer?.revision === snapshot.revision
+    ) {
+      readState.pendingSaved.set(snapshot.path, {
+        expectedRevision: snapshot.revision,
+        content: snapshot.content,
+        resultRevision: result.revision
+      })
+    }
+    const reloadedReadOnly = isNonEditable || hasPendingReload
+    if ((!reloadedReadOnly || hasUndoneEdit) && currentBuffer?.revision === snapshot.revision) {
+      readState.pendingSaved.delete(snapshot.path)
       workspace.markFileSaved(snapshot.path, snapshot.content, result.revision)
     }
-    if (!disposed && preview.value?.kind === 'text' && preview.value.path === snapshot.path) {
+    if (
+      !disposed &&
+      !props.readonly &&
+      loadVersion === snapshot.loadVersion &&
+      preview.value === snapshot.preview &&
+      preview.value.kind === 'text' &&
+      preview.value.path === snapshot.path &&
+      preview.value.revision === snapshot.previewRevision &&
+      !preview.value.truncated &&
+      !preview.value.readOnlyReason &&
+      !workspace.isPathReadonly(snapshot.path)
+    ) {
       preview.value.size = result.size
       preview.value.text = snapshot.content
       preview.value.revision = result.revision
     }
-    if (disposed) return
+    if (disposed || reloadedReadOnly) return
     toast.success(t('workspace.fileSaved'))
     void workspace.loadGit()
   } catch (error) {
     if (disposed) return
     const payload = getErrorPayload(error)
     if (payload.code === 'FILE_CONFLICT' && !overwrite) {
-      if (filePath.value !== snapshot.path) {
+      if (!isSnapshotCurrentAndEditable(snapshot)) {
         toast.error(payload.message || t('workspace.fileSaveFailed'))
         return
       }
@@ -251,12 +436,33 @@ async function writeSnapshot(
         confirmLabel: t('workspace.fileConflictOverwrite'),
         tone: 'danger'
       })
+      if (!confirmed || !isSnapshotCurrentAndEditable(snapshot)) {
+        return
+      }
+      const details = payload.details as { currentRevision?: unknown } | undefined
+      const conflictRevision =
+        typeof details?.currentRevision === 'string' ? details.currentRevision : null
+      let latest: FilePreview
+      try {
+        latest = await callApi(() => getApi().files.read(snapshot.path))
+      } catch (readError) {
+        if (disposed || !isSnapshotCurrentAndEditable(snapshot)) return
+        toast.error(
+          getErrorPayload(readError).message || payload.message || t('workspace.fileSaveFailed')
+        )
+        return
+      }
+      if (!isSnapshotCurrentAndEditable(snapshot)) {
+        return
+      }
       if (
-        !confirmed ||
-        disposed ||
-        filePath.value !== snapshot.path ||
-        workspace.fileEditBuffers[snapshot.path]?.revision !== snapshot.revision
+        latest.kind !== 'text' ||
+        latest.truncated ||
+        latest.readOnlyReason ||
+        !latest.revision ||
+        (conflictRevision && latest.revision !== conflictRevision)
       ) {
+        toast.error(payload.message || t('workspace.fileSaveFailed'))
         return
       }
       await writeSnapshot(snapshot, true)
@@ -328,6 +534,13 @@ onBeforeUnmount(() => {
         <span v-if="preview.truncated" class="text-[var(--warning)]">
           {{ $t('workspace.fileReadOnlyTruncated') }}
         </span>
+        <span
+          v-else-if="preview.readOnlyReason === 'encoding'"
+          data-testid="file-readonly-encoding"
+          class="text-[var(--warning)]"
+        >
+          {{ $t('workspace.fileReadOnlyEncoding') }}
+        </span>
         <Button
           v-if="editable"
           variant="secondary"
@@ -342,6 +555,15 @@ onBeforeUnmount(() => {
         </Button>
       </div>
     </header>
+
+    <div
+      v-if="preservedDraft"
+      data-testid="file-readonly-draft-preserved"
+      class="flex shrink-0 items-center gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1 text-[11px] text-[var(--warning)]"
+    >
+      <CircleAlert class="size-3.5 shrink-0" :stroke-width="1.75" />
+      <span>{{ $t('workspace.fileReadOnlyDraftPreserved') }}</span>
+    </div>
 
     <div class="min-h-0 flex-1 overflow-hidden">
       <EmptyState v-if="loading" :title="$t('common.loading')" :icon="LoaderCircle" />

@@ -2131,6 +2131,9 @@ export const enUS = {
     fileSaved: 'File saved',
     fileSaveFailed: 'Unable to save file',
     fileReadOnlyTruncated: 'Large file · read-only',
+    fileReadOnlyEncoding: 'Non-UTF-8 encoding · read-only',
+    fileReadOnlyDraftPreserved:
+      'Showing read-only disk content. Your unsaved draft is preserved.',
     fileConflictTitle: 'File changed externally',
     fileConflictConfirm:
       'The file changed on disk after it was opened. Overwrite the external changes with your current editor content?',

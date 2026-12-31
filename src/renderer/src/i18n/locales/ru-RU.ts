@@ -2129,6 +2129,9 @@ export const ruRU: MessageTree = {
     fileSaved: 'Файл сохранён',
     fileSaveFailed: 'Не удалось сохранить файл',
     fileReadOnlyTruncated: 'Большой файл · только чтение',
+    fileReadOnlyEncoding: 'Не UTF-8 кодировка · только чтение',
+    fileReadOnlyDraftPreserved:
+      'Отображается содержимое диска только для чтения. Несохранённый черновик сохранён.',
     fileConflictTitle: 'Файл изменён извне',
     fileConflictConfirm:
       'Файл на диске изменился после открытия. Перезаписать внешние изменения текущим содержимым редактора?',

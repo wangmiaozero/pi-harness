@@ -468,6 +468,7 @@ export interface FilePreview {
   mime?: string
   text?: string
   truncated?: boolean
+  readOnlyReason?: 'encoding'
   base64?: string
   revision?: string
 }

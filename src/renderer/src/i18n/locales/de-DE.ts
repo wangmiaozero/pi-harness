@@ -2130,6 +2130,9 @@ export const deDE: MessageTree = {
     fileSaved: 'Datei gespeichert',
     fileSaveFailed: 'Datei konnte nicht gespeichert werden',
     fileReadOnlyTruncated: 'Große Datei · schreibgeschützt',
+    fileReadOnlyEncoding: 'Keine UTF-8-Kodierung · schreibgeschützt',
+    fileReadOnlyDraftPreserved:
+      'Schreibgeschützter Festplatteninhalt wird angezeigt. Ihr ungespeicherter Entwurf bleibt erhalten.',
     fileConflictTitle: 'Datei extern geändert',
     fileConflictConfirm:
       'Die Datei hat sich auf der Festplatte geändert, nachdem sie geöffnet wurde. Die externen Änderungen mit dem aktuellen Editorinhalt überschreiben?',

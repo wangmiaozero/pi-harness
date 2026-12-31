@@ -2121,6 +2121,9 @@ export const jaJP: MessageTree = {
     fileSaved: 'ファイルを保存しました',
     fileSaveFailed: 'ファイルを保存できません',
     fileReadOnlyTruncated: '大きなファイル · 読み取り専用',
+    fileReadOnlyEncoding: '非 UTF-8 エンコーディング · 読み取り専用',
+    fileReadOnlyDraftPreserved:
+      'ディスク上の読み取り専用内容を表示しています。未保存の下書きは保持されています。',
     fileConflictTitle: 'ファイルが外部で変更されました',
     fileConflictConfirm:
       '開いたあとディスク上のファイルが変わりました。現在の編集内容で外部変更を上書きしますか？',
