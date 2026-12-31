@@ -28,7 +28,7 @@ const overflows = ref(false)
 const markers = new Map<string, HTMLElement>()
 let wavedMarkers: HTMLElement[] = []
 let offsets: Array<{ id: string; top: number }> = []
-let jump: { turnId: string; node: HTMLElement } | null = null
+let jump: { turnId: string; entryId: string; node: HTMLElement } | null = null
 let scrollFrame = 0
 let layoutFrame = 0
 
@@ -192,13 +192,17 @@ function scrollToAnchor(node: HTMLElement) {
   el.scrollTop += delta
 }
 
-function jumpTo(turnId: string, entryId = turnId) {
-  const node = [...(props.target?.querySelectorAll<HTMLElement>('[data-minimap-id]') ?? [])].find(
+function findEntry(entryId: string) {
+  return [...(props.target?.querySelectorAll<HTMLElement>('[data-minimap-id]') ?? [])].find(
     (element) => element.dataset.minimapId === entryId
   )
+}
+
+function jumpTo(turnId: string, entryId = turnId) {
+  const node = findEntry(entryId)
   if (!node) return
   emit('releaseFollow')
-  jump = { turnId, node }
+  jump = { turnId, entryId, node }
   scrollToAnchor(node)
   if (card.value?.contains(document.activeElement))
     markers.get(turnId)?.focus({ preventScroll: true })
@@ -224,6 +228,10 @@ function scheduleLayout() {
   cancelAnimationFrame(layoutFrame)
   layoutFrame = requestAnimationFrame(() => {
     // Revealing a skipped turn can correct its estimated height.
+    if (jump && !jump.node.isConnected) {
+      const replacement = findEntry(jump.entryId)
+      if (replacement) jump.node = replacement
+    }
     if (jump?.node.isConnected) scrollToAnchor(jump.node)
     else releaseJump()
     measureOffsets()

@@ -39,6 +39,11 @@ const persistedConversation = computed(() =>
 const conversation = computed(() =>
   withLiveConversation(persistedConversation.value, persistedPresentation.value, props.liveMessage)
 )
+// Keep the recent exchanges interactive from the first paint, including live output.
+const deferredCount = computed(() => {
+  const count = persistedConversation.value.length
+  return count > 120 ? count - 24 : 0
+})
 const durations = computed(() => {
   const durations = new Map<string, number | null>()
   for (const run of props.runs ?? []) {
@@ -235,8 +240,10 @@ const summaries = computed(() => {
 
 <template>
   <HistoryTurn
-    v-for="turn in conversation"
+    v-for="(turn, index) in conversation"
     :key="turn.key"
+    :defer="index < deferredCount"
+    :data-chat-tail="index >= persistedConversation.length - 2 ? '' : undefined"
     :turn="turn"
     :duration-ms="durations.get(turn.key)"
     :user-name="userName"
@@ -250,6 +257,7 @@ const summaries = computed(() => {
   />
   <AssistantTurn
     v-if="!lastTurn && running"
+    data-chat-tail
     :assistant-name="assistantName"
     text=""
     :streaming="!generatingImage"

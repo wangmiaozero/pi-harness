@@ -37,6 +37,83 @@ async function openDetails(element: Element, open: boolean) {
 }
 
 describe('MessageHistory activities', () => {
+  it('prioritizes visible history, keeps its anchors and cancels queued work on switch', async () => {
+    let notify!: IntersectionObserverCallback
+    const observed = new Set<Element>()
+    const cancel = vi.fn()
+    const frames: FrameRequestCallback[] = []
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(callback: IntersectionObserverCallback) {
+          notify = callback
+        }
+        observe(node: Element) {
+          observed.add(node)
+        }
+        unobserve(node: Element) {
+          observed.delete(node)
+        }
+        disconnect() {
+          observed.clear()
+        }
+      }
+    )
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) =>
+      frames.push(callback)
+    )
+    vi.stubGlobal('cancelAnimationFrame', cancel)
+    const history: HistoryItem[] = Array.from({ length: 150 }, (_, index) => ({
+      key: String(index),
+      message:
+        index % 2
+          ? {
+              role: 'assistant',
+              model: 'test',
+              provider: 'test',
+              content: [{ type: 'text', text: `**Answer ${index}**` }]
+            }
+          : { role: 'user', content: index ? `Prompt ${index}` : '/skill:demo example' }
+    }))
+    history[2].message = { role: 'user', content: [{ type: 'text', text: 'Text block' }] }
+    const wrapper = mount(MessageHistory, {
+      props: { items: history, userName: 'Me', assistantName: 'Pi' },
+      global: { ...global, stubs: { ...global.stubs, DeferredMarkdown: true } }
+    })
+    try {
+      await wrapper.vm.$nextTick()
+      expect(wrapper.findAll('.message-hud')).toHaveLength(history.length)
+      expect(wrapper.findAll('.message-hud[data-chat-tail]')).toHaveLength(2)
+      expect(wrapper.get('[data-minimap-id="0"]').text()).toContain('@demo example')
+      const userBlock = wrapper.get('[data-minimap-id="2"]')
+      expect(userBlock.text()).toContain('Text block')
+      expect(observed.has(userBlock.element)).toBe(true)
+      expect(wrapper.get('[data-minimap-id="149"]').classes()).toContain('message-part')
+      const early = wrapper.get('[data-minimap-id="101"]')
+      expect(early.text()).toContain('Answer 101')
+      expect(observed.has(early.element)).toBe(true)
+      notify(
+        [{ isIntersecting: true, target: early.element }] as IntersectionObserverEntry[],
+        {} as IntersectionObserver
+      )
+      await wrapper.vm.$nextTick()
+      expect(wrapper.get('[data-minimap-id="101"]').classes()).toContain('message-part')
+      expect(observed.has(early.element)).toBe(false)
+      expect(frames).toHaveLength(1)
+      const remaining = observed.size
+      frames.shift()!(0)
+      await wrapper.vm.$nextTick()
+      expect(observed.size).toBeLessThan(remaining)
+      expect(observed.size).toBeGreaterThan(0)
+      await wrapper.setProps({ items: [] })
+      expect(observed.size).toBe(0)
+      expect(cancel).toHaveBeenCalledOnce()
+    } finally {
+      wrapper.unmount()
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('reveals standalone thinking once and keeps it open when the reply finishes', async () => {
     const history: HistoryItem[] = [
       { key: 'user', message: { role: 'user', content: 'Explain the result' } }

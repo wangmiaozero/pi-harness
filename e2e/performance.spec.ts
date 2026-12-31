@@ -296,6 +296,12 @@ test('streams into a long transcript without losing history or blocking the comp
   await reply.click()
   await expect(page.locator('.message-hud').last()).toBeInViewport()
   await expect(last).toHaveAttribute('aria-current', 'location')
+  // Initial render measures searchable rows. Verify that every offscreen
+  // preview also graduates to its normal interactive message.
+  await expect(page.locator('.message-hud .message-role-label')).toHaveCount(expectedRows)
+  await expect(
+    page.locator('.message-hud').nth(1).locator('a[href="https://example.com"]')
+  ).toHaveCount(8)
   if (lifecycle) {
     await electronApp.evaluate(
       ({ BrowserWindow }, input) => {

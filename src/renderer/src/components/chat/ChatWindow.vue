@@ -996,15 +996,11 @@ function duration(value: number): string {
  * remembers each message's last rendered height once measured, so scrollbar
  * geometry and scroll positions stay stable (initial estimate 120px).
  *
- * The latest turn (and the optional error line after it) stay fully laid out
- * so streaming height changes are reflected in scrollHeight immediately.
+ * Mark the tail explicitly. A positional selector invalidates earlier siblings
+ * whenever a deferred history row is replaced during streaming.
  */
-.chat-scroll-content > :deep(*) {
+.chat-scroll-content > :deep(.message-hud:not([data-chat-tail])) {
   content-visibility: auto;
   contain-intrinsic-size: auto 120px;
-}
-
-.chat-scroll-content > :deep(:nth-last-child(-n + 2)) {
-  content-visibility: visible;
 }
 </style>
