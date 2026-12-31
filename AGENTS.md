@@ -88,7 +88,8 @@ Pi-Harness 是 Pi Coding Agent 的桌面控制台与工作区。本规则适用�
 
 - 仅在获准提交时暂存本次改动，保留用户原有暂存内容。检查 `git diff --cached` 和 `git diff --cached --check`。禁止提交 `.env`、私钥、证书、API Key、Token 或本地笔记和任务模板。
 - 提交前用 `git var GIT_AUTHOR_IDENT`、`git var GIT_COMMITTER_IDENT` 核对身份。推送前用 `git log origin/main..HEAD --format=fuller` 逐条核对署名、消息和自动尾注。发现已推送的问题先报告，不擅改历史。
-- 提交标题简短，以 `feat:` 或 `fix:` 开头。README、CHANGELOG、Release、提交信息和界面文案只写对应版本的用户可见变化。不写排查记录、内部实现、本机路径、未发布计划和 AI 工具信息。不新增 `CONTRIBUTING.md`。
+- 提交标题采用“英文类型＋全角冒号＋简短中文摘要”的格式。新增功能用 `feat：`，修复问题用 `fix：`，冒号后不加空格。例如 `fix：在待处理的重新加载操作之后，对已完成的存档进行核对与整合`。
+- README、CHANGELOG、Release、提交信息和界面文案只写对应版本的用户可见变化。不写排查记录、内部实现、本机路径、未发布计划和 AI 工具信息。不新增 `CONTRIBUTING.md`。
 - PR 说明问题、用户可见变化和验证结果。获准合并外部 PR 后，先审查、验证并处理冲突，再正式合并并确认状态为 `Merged`。不得复制补丁后关闭原 PR。合并后同步各语言 README 的贡献者头像、PR 链接与致谢。
 
 ## 平台与发布
