@@ -1014,4 +1014,153 @@ describe('FileViewer non-UTF-8 read-only guard', () => {
     expect(workspace.isFileDirty(fileA)).toBe(true)
     expect(workspace.fileEditBuffers[fileA]?.revision).toBe('rev-a-1')
   })
+
+  it('marks save clean when a newer reload already finished before an older dangling reload', async () => {
+    const { wrapper, workspace } = await openFilesAndMount('a')
+    const pendingWrite = createDeferred<FileWriteResult>()
+    const reload1 = createDeferred<FilePreview>()
+    const reload2 = createDeferred<FilePreview>()
+    writeFile.mockReturnValueOnce(pendingWrite.promise)
+
+    workspace.updateFileEditBuffer(fileA, 'A modified')
+    await flushPromises()
+    await wrapper.get('[data-testid="file-save"]').trigger('click')
+    await flushPromises()
+
+    workspace.activateTab(`file:${fileB}`)
+    await flushPromises()
+    readFile.mockReturnValueOnce(reload1.promise)
+    workspace.activateTab(`file:${fileA}`)
+    await flushPromises()
+
+    workspace.activateTab(`file:${fileB}`)
+    await flushPromises()
+    readFile.mockReturnValueOnce(reload2.promise)
+    workspace.activateTab(`file:${fileA}`)
+    await flushPromises()
+
+    reload2.resolve({
+      kind: 'text',
+      path: fileA,
+      name: 'a.txt',
+      size: 10,
+      text: 'A modified',
+      truncated: false,
+      revision: 'rev-a-2'
+    })
+    await flushPromises()
+
+    pendingWrite.resolve({ path: fileA, size: 10, revision: 'rev-a-2' })
+    await flushPromises()
+    expect(workspace.isFileDirty(fileA)).toBe(false)
+    expect(workspace.fileEditBuffers[fileA]?.revision).toBe('rev-a-2')
+
+    reload1.resolve({
+      kind: 'text',
+      path: fileA,
+      name: 'a.txt',
+      size: 1,
+      text: 'A',
+      truncated: false,
+      revision: 'rev-a-1'
+    })
+    await flushPromises()
+    expect(workspace.isFileDirty(fileA)).toBe(false)
+  })
+
+  it('preserves an undo back to original content when reconciling a deferred save', async () => {
+    const { wrapper, workspace } = await openFilesAndMount('a')
+    const pendingWrite = createDeferred<FileWriteResult>()
+    const pendingReload = createDeferred<FilePreview>()
+    writeFile.mockReturnValueOnce(pendingWrite.promise)
+
+    workspace.updateFileEditBuffer(fileA, 'A modified')
+    await flushPromises()
+    await wrapper.get('[data-testid="file-save"]').trigger('click')
+    await flushPromises()
+
+    workspace.updateFileEditBuffer(fileA, 'A')
+    workspace.activateTab(`file:${fileB}`)
+    await flushPromises()
+    readFile.mockReturnValueOnce(pendingReload.promise)
+    workspace.activateTab(`file:${fileA}`)
+    await flushPromises()
+
+    pendingWrite.resolve({ path: fileA, size: 10, revision: 'rev-a-2' })
+    await flushPromises()
+    pendingReload.resolve({
+      kind: 'text',
+      path: fileA,
+      name: 'a.txt',
+      size: 10,
+      text: 'A modified',
+      truncated: false,
+      revision: 'rev-a-2'
+    })
+    await flushPromises()
+
+    expect(workspace.isFileDirty(fileA)).toBe(true)
+    expect(workspace.fileEditBuffers[fileA]).toEqual({
+      content: 'A',
+      savedContent: 'A modified',
+      revision: 'rev-a-2'
+    })
+  })
+
+  it('does not let a readonly preview consume a deferred save before the editable view reloads', async () => {
+    const { wrapper, workspace } = await openFilesAndMount('a')
+    const pendingWrite = createDeferred<FileWriteResult>()
+    const failedReload = createDeferred<FilePreview>()
+    writeFile.mockReturnValueOnce(pendingWrite.promise)
+
+    workspace.updateFileEditBuffer(fileA, 'A modified')
+    await flushPromises()
+    await wrapper.get('[data-testid="file-save"]').trigger('click')
+    await flushPromises()
+
+    workspace.activateTab(`file:${fileB}`)
+    await flushPromises()
+    readFile.mockReturnValueOnce(failedReload.promise)
+    workspace.activateTab(`file:${fileA}`)
+    await flushPromises()
+
+    pendingWrite.resolve({ path: fileA, size: 10, revision: 'rev-a-2' })
+    await flushPromises()
+    failedReload.reject(new Error('temporary read failure'))
+    await flushPromises()
+
+    readFile.mockResolvedValueOnce({
+      kind: 'text',
+      path: fileA,
+      name: 'a.txt',
+      size: 10,
+      text: 'A modified',
+      truncated: false,
+      revision: 'rev-a-2'
+    })
+    const readonlyViewer = mount(FileViewer, {
+      props: { sourcePath: fileA, readonly: true },
+      global: { plugins: [i18n] }
+    })
+    await flushPromises()
+    readonlyViewer.unmount()
+
+    readFile.mockResolvedValueOnce({
+      kind: 'text',
+      path: fileA,
+      name: 'a.txt',
+      size: 10,
+      text: 'A modified',
+      truncated: false,
+      revision: 'rev-a-2'
+    })
+    wrapper.unmount()
+    const remounted = mount(FileViewer, {
+      global: { plugins: [i18n] }
+    })
+    await flushPromises()
+    expect(workspace.isFileDirty(fileA)).toBe(false)
+    expect(workspace.fileEditBuffers[fileA]?.revision).toBe('rev-a-2')
+    remounted.unmount()
+  })
 })

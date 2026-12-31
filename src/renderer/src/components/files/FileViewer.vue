@@ -9,8 +9,8 @@ interface DeferredSavedState {
 
 interface FileReadState {
   readSeq: Map<string, number>
+  completedSeq: Map<string, number>
   nonEditable: Set<string>
-  pendingReload: Map<string, number>
   pendingSaved: Map<string, DeferredSavedState>
 }
 
@@ -21,8 +21,8 @@ function getFileReadState(store: ReturnType<typeof useWorkspaceStoreType>): File
   if (!state) {
     state = {
       readSeq: new Map(),
+      completedSeq: new Map(),
       nonEditable: new Set(),
-      pendingReload: new Map(),
       pendingSaved: new Map()
     }
     fileReadStates.set(store, state)
@@ -133,12 +133,12 @@ watch(
     const readState = getFileReadState(workspace)
     const seq = (readState.readSeq.get(path) ?? 0) + 1
     readState.readSeq.set(path, seq)
-    readState.pendingReload.set(path, (readState.pendingReload.get(path) ?? 0) + 1)
 
     try {
       const next = await callApi(() => getApi().files.read(path))
       let deferredSaved: DeferredSavedState | undefined
       if (seq === readState.readSeq.get(path)) {
+        readState.completedSeq.set(path, seq)
         const nonEditable =
           next.kind !== 'text' ||
           Boolean(next.truncated) ||
@@ -153,25 +153,25 @@ watch(
           }
         } else {
           readState.nonEditable.delete(path)
-          deferredSaved = readState.pendingSaved.get(path) ?? readState.pendingSaved.get(next.path)
-          readState.pendingSaved.delete(path)
-          if (next.path !== path) {
-            readState.nonEditable.delete(next.path)
-            readState.pendingSaved.delete(next.path)
+          if (next.path !== path) readState.nonEditable.delete(next.path)
+          if (!props.readonly) {
+            deferredSaved = readState.pendingSaved.get(path) ?? readState.pendingSaved.get(next.path)
+            readState.pendingSaved.delete(path)
+            if (next.path !== path) readState.pendingSaved.delete(next.path)
           }
         }
       }
-      if (version !== loadVersion) {
-        if (
-          deferredSaved &&
-          next.kind === 'text' &&
-          next.revision === deferredSaved.resultRevision &&
-          workspace.fileEditBuffers[next.path]?.revision === deferredSaved.expectedRevision
-        ) {
-          workspace.markFileSaved(next.path, deferredSaved.content, deferredSaved.resultRevision)
-        }
-        return
+      if (
+        !props.readonly &&
+        deferredSaved &&
+        next.kind === 'text' &&
+        next.revision === deferredSaved.resultRevision &&
+        workspace.fileEditBuffers[next.path]?.revision === deferredSaved.expectedRevision
+      ) {
+        // Reconcile before ensureFileEditBuffer so an undo back to savedContent stays dirty.
+        workspace.markFileSaved(next.path, deferredSaved.content, deferredSaved.resultRevision)
       }
+      if (version !== loadVersion) return
       if (
         !props.readonly &&
         next.kind === 'text' &&
@@ -180,22 +180,12 @@ watch(
         !next.readOnlyReason
       ) {
         workspace.ensureFileEditBuffer(next.path, next.text ?? '', next.revision)
-        if (
-          deferredSaved &&
-          next.revision === deferredSaved.resultRevision &&
-          workspace.fileEditBuffers[next.path]?.revision === deferredSaved.expectedRevision
-        ) {
-          workspace.markFileSaved(next.path, deferredSaved.content, deferredSaved.resultRevision)
-        }
       }
       preview.value = next
     } catch (error) {
       if (version !== loadVersion) return
       loadError.value = getErrorMessage(error)
     } finally {
-      const remaining = (readState.pendingReload.get(path) ?? 1) - 1
-      if (remaining <= 0) readState.pendingReload.delete(path)
-      else readState.pendingReload.set(path, remaining)
       if (version === loadVersion) loading.value = false
     }
   },
@@ -371,7 +361,9 @@ async function writeSnapshot(snapshot: SaveSnapshot, overwrite: boolean): Promis
       getApi().files.write(snapshot.path, snapshot.content, snapshot.revision, overwrite)
     )
     const readState = getFileReadState(workspace)
-    const hasPendingReload = (readState.pendingReload.get(snapshot.path) ?? 0) > 0
+    const hasPendingReload =
+      (readState.completedSeq.get(snapshot.path) ?? 0) <
+      (readState.readSeq.get(snapshot.path) ?? 0)
     if (
       !readState.nonEditable.has(snapshot.path) &&
       hasPendingReload &&
