@@ -288,7 +288,7 @@ async function exportDebug(): Promise<void> {
         <div class="harness-metric min-h-14">
           <span>{{ t('workspace.harnessRunDuration') }}</span>
           <strong>{{
-            detail.run.finishedAt ? duration(detail.run.finishedAt - detail.run.startedAt) : '—'
+            detail.run.finishedAt ? duration(Math.max(0, detail.run.finishedAt - detail.run.startedAt - (detail.run.userWaitMs ?? 0))) : '—'
           }}</strong>
         </div>
       </div>

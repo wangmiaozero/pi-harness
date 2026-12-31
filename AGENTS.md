@@ -5,6 +5,7 @@ Pi-Harness 是 Pi Coding Agent 的桌面控制台与工作区。本规则适用�
 ## 硬性红线
 
 - **Pi 是唯一的 Agent Runtime**。SDK 和 RPC 都调用原生 Pi，禁止另建 Agent Loop。
+- **后台预下载**。所有主题、更新包及其他预下载均按资源独立计数，每个本地自然日最多尝试 3 次（含首次）。同一资源的并发请求合并，重启保留次数。失败 3 次后当天停止，次日仍需下载时自动继续，逐日执行。无论手动还是自动下载，完成后立即取消对应重试，跨日和重启均不得重复预下载。尊重用户卸载、取消和关闭自动下载的选择。后台失败静默处理，不得阻塞启动或干扰正常使用。手动下载、安装和重试不受该上限限制。
 - **用户只要求“提交代码”或表达同等意思时，除非用户明确要求运行 E2E，否则禁止运行任何 E2E，包括定向补测和全量测试。** 即使没有可复用的结果，也直接按“E2E 未运行”报告，不因此阻塞提交。此规则优先于下表及所有 E2E 要求。
 - **推送分支前**依次通过 `pnpm typecheck`、`pnpm lint`、`pnpm exec vitest run --maxWorkers=2`。
 - **提交署名**。外部贡献者使用自己的 Git 身份，保留其原提交与署名。仅维护者本人的新提交要求 author 和 committer 均为 `wangmiao <tuziling84@gmail.com>`。禁止在提交身份、`Co-authored-by`、`Made-with` 等尾注、README 贡献者、LICENSE、包作者或版权中加入 AI 署名。
@@ -88,7 +89,8 @@ Pi-Harness 是 Pi Coding Agent 的桌面控制台与工作区。本规则适用�
 
 - 仅在获准提交时暂存本次改动，保留用户原有暂存内容。检查 `git diff --cached` 和 `git diff --cached --check`。禁止提交 `.env`、私钥、证书、API Key、Token 或本地笔记和任务模板。
 - 提交前用 `git var GIT_AUTHOR_IDENT`、`git var GIT_COMMITTER_IDENT` 核对身份。推送前用 `git log origin/main..HEAD --format=fuller` 逐条核对署名、消息和自动尾注。发现已推送的问题先报告，不擅改历史。
-- 提交标题简短，以 `feat:` 或 `fix:` 开头。README、CHANGELOG、Release、提交信息和界面文案只写对应版本的用户可见变化。不写排查记录、内部实现、本机路径、未发布计划和 AI 工具信息。不新增 `CONTRIBUTING.md`。
+- 提交标题采用“英文类型＋全角冒号＋简短中文摘要”的格式。新增功能用 `feat：`，修复问题用 `fix：`，冒号后不加空格。例如 `fix：在待处理的重新加载操作之后，对已完成的存档进行核对与整合`。
+- README、CHANGELOG、Release、提交信息和界面文案只写对应版本的用户可见变化。不写排查记录、内部实现、本机路径、未发布计划和 AI 工具信息。不新增 `CONTRIBUTING.md`。
 - PR 说明问题、用户可见变化和验证结果。获准合并外部 PR 后，先审查、验证并处理冲突，再正式合并并确认状态为 `Merged`。不得复制补丁后关闭原 PR。合并后同步各语言 README 的贡献者头像、PR 链接与致谢。
 
 ## 平台与发布

@@ -26,7 +26,7 @@ afterEach(async () => {
 it.each(['**/../a/b', '**/../x/y/'])(
   'rejects repeated %s patterns that exceed the Pi dependency preprocessing limit',
   (segment) => {
-    expect(semver.gte(piRequire('minimatch/package.json').version, '11.0.9')).toBe(true)
+    expect(semver.gte(piRequire('minimatch/package.json').version, '11.0.25')).toBe(true)
     expect(
       () =>
         new Minimatch(Array(7).fill(segment).join('/'), {

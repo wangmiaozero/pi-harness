@@ -22,7 +22,8 @@ export class DesktopBridge {
     }
   >()
   constructor(
-    private readonly call: (method: string, params: Record<string, unknown>) => Promise<unknown>
+    private readonly call: (method: string, params: Record<string, unknown>) => Promise<unknown>,
+    private readonly onDisconnect?: () => void
   ) {}
   async start(root: string): Promise<NodeJS.ProcessEnv> {
     this.directory = await fs.mkdtemp(path.join(root, 'bridge-'))
@@ -41,6 +42,7 @@ export class DesktopBridge {
         clearTimeout(authTimeout)
         if (this.socket === socket) {
           this.socket = null
+          this.onDisconnect?.()
           for (const entry of this.pending.values()) {
             clearTimeout(entry.timer)
             entry.reject(new AgentError('Desktop extension disconnected'))

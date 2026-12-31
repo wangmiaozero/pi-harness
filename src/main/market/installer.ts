@@ -58,6 +58,7 @@ interface MarketIndex {
 
 export class MarketInstaller {
   private readonly jobs = new Map<string, AbortController>()
+  private indexWrites = Promise.resolve()
   private active = 0
   private readonly waiters: Array<() => void> = []
 
@@ -160,8 +161,9 @@ export class MarketInstaller {
       if (previous) await fs.rename(destination, backup).catch(() => undefined)
       await fs.rename(staged, destination)
       moved = true
-      index.themes[manifest.id] = record(name, selected, manifest.id, manifest.license)
-      await this.writeIndex(index)
+      await this.updateIndex((latest) => {
+        latest.themes[manifest.id] = record(name, selected, manifest.id, manifest.license)
+      })
       await fs.rm(backup, { recursive: true, force: true }).catch(() => undefined)
     } catch (error) {
       if (moved) await fs.rm(destination, { recursive: true, force: true }).catch(() => undefined)
@@ -236,12 +238,12 @@ export class MarketInstaller {
     if (installed.id !== main.packId) throw new MarketPackageError('Action pack changed the pet id')
     await fs.rm(this.addonPath(name), { recursive: true, force: true })
     await fs.cp(packageRoot, this.addonPath(name), { recursive: true, verbatimSymlinks: false })
-    const latest = await this.readIndex()
-    latest.addons[name] = {
-      ...record(name, selected, installed.id, selected.license || 'MIT'),
-      clips: Object.keys(clips)
-    }
-    await this.writeIndex(latest)
+    await this.updateIndex((latest) => {
+      latest.addons[name] = {
+        ...record(name, selected, installed.id, selected.license || 'MIT'),
+        clips: Object.keys(clips)
+      }
+    })
     return { name, version: selected.version, packId: installed.id, updated: Boolean(previous) }
   }
 
@@ -272,9 +274,9 @@ export class MarketInstaller {
     const manifest = JSON.parse(await fs.readFile(path.join(packageRoot, 'pet-pack.json'), 'utf8')) as {
       license?: string
     }
-    const index = await this.readIndex()
-    index.pets[installed.id] = record(name, selected, installed.id, manifest.license ?? selected.license)
-    await this.writeIndex(index)
+    await this.updateIndex((index) => {
+      index.pets[installed.id] = record(name, selected, installed.id, manifest.license ?? selected.license)
+    })
     return {
       name,
       version: selected.version,
@@ -297,6 +299,18 @@ export class MarketInstaller {
     }
   }
 
+  // Serialize only index changes. A background theme must not overwrite a user's
+  // concurrent install or removal using a snapshot taken before extraction.
+  private updateIndex(change: (index: MarketIndex) => void): Promise<void> {
+    const write = this.indexWrites.then(async () => {
+      const index = await this.readIndex()
+      change(index)
+      await this.writeIndex(index)
+    })
+    this.indexWrites = write.catch(() => undefined)
+    return write
+  }
+
   private async writeIndex(index: MarketIndex): Promise<void> {
     const file = this.indexPath()
     await fs.mkdir(path.dirname(file), { recursive: true })
@@ -309,9 +323,9 @@ export class MarketInstaller {
     if (!/^[a-z0-9][a-z0-9-]*$/.test(packId)) throw new MarketPackageError('Invalid theme id')
     const destination = path.join(this.options.root, 'themes', packId)
     await fs.rm(destination, { recursive: true, force: true })
-    const index = await this.readIndex()
-    delete index.themes[packId]
-    await this.writeIndex(index)
+    await this.updateIndex((index) => {
+      delete index.themes[packId]
+    })
   }
 
   async removeByPackageName(name: string): Promise<void> {
@@ -327,13 +341,16 @@ export class MarketInstaller {
     }
     const pet = Object.entries(index.pets).find(([, record]) => record.name === name)
     if (!pet) throw new MarketPackageError(`Package is not installed: ${name}`)
-    delete index.pets[pet[0]]
+    const removed: string[] = []
     for (const [addonName, addon] of Object.entries(index.addons)) {
       if (addon.packId !== pet[0]) continue
-      delete index.addons[addonName]
+      removed.push(addonName)
       await fs.rm(this.addonPath(addonName), { recursive: true, force: true })
     }
-    await this.writeIndex(index)
+    await this.updateIndex((latest) => {
+      delete latest.pets[pet[0]]
+      for (const addonName of removed) delete latest.addons[addonName]
+    })
   }
 
   async removeAddon(name: string): Promise<void> {
@@ -348,9 +365,9 @@ export class MarketInstaller {
       await fs.cp(sourcePet, work, { recursive: true, verbatimSymlinks: false })
       await removeClipDefinitions(work, addon.clips)
       await this.options.pets.install({ kind: 'directory', path: work, budget: OFFICIAL_PET_BUDGET })
-      const latest = await this.readIndex()
-      delete latest.addons[name]
-      await this.writeIndex(latest)
+      await this.updateIndex((latest) => {
+        delete latest.addons[name]
+      })
       await fs.rm(this.addonPath(name), { recursive: true, force: true })
     } finally {
       await fs.rm(staging, { recursive: true, force: true }).catch(() => undefined)

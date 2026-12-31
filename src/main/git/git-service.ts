@@ -226,9 +226,16 @@ export class GitService {
         .catch(() => false)
       const patch = await gitExec(
         repositoryRoot,
-        hasHead
-          ? ['diff', '--no-color', '--no-ext-diff', '--unified=3', 'HEAD', '--', relativePath]
-          : ['diff', '--cached', '--no-color', '--no-ext-diff', '--unified=3', '--', relativePath],
+        [
+          '--literal-pathspecs',
+          'diff',
+          '--no-color',
+          '--no-ext-diff',
+          '--unified=3',
+          hasHead ? 'HEAD' : '--cached',
+          '--',
+          relativePath
+        ],
         { maxBuffer: TEXT_PREVIEW_MAX_BYTES * 4 }
       )
       return { supported: true, status: classified.status, patch }
@@ -239,7 +246,9 @@ export class GitService {
 
   async stage(cwd: string, filePaths: string[]): Promise<void> {
     const { repositoryRoot, relativePaths } = await this.mutablePaths(cwd, filePaths)
-    await gitExec(repositoryRoot, ['add', '--', ...relativePaths], { timeout: 60_000 })
+    await gitExec(repositoryRoot, ['--literal-pathspecs', 'add', '--', ...relativePaths], {
+      timeout: 60_000
+    })
   }
 
   async unstage(cwd: string, filePaths: string[]): Promise<void> {
@@ -248,14 +257,16 @@ export class GitService {
       .then(() => true)
       .catch(() => false)
     if (hasHead) {
-      await gitExec(repositoryRoot, ['restore', '--staged', '--', ...relativePaths], {
-        timeout: 60_000
-      })
+      await gitExec(
+        repositoryRoot,
+        ['--literal-pathspecs', 'restore', '--staged', '--', ...relativePaths],
+        { timeout: 60_000 }
+      )
       return
     }
     await gitExec(
       repositoryRoot,
-      ['rm', '--cached', '--ignore-unmatch', '-r', '--', ...relativePaths],
+      ['--literal-pathspecs', 'rm', '--cached', '--ignore-unmatch', '-r', '--', ...relativePaths],
       { timeout: 60_000 }
     )
   }
@@ -328,10 +339,7 @@ export class GitService {
             author,
             email,
             authoredAt,
-            refs: refs
-              .split(',')
-              .map((ref) => ref.trim())
-              .filter(Boolean),
+            refs: parseDecorations(refs),
             subject
           }
         ]
@@ -354,7 +362,7 @@ export class GitService {
         .catch(() => null),
       gitExec(repositoryRoot, [
         'for-each-ref',
-        '--format=%(refname)%00%(refname:short)%00%(objectname)%00%(upstream:short)%00%(upstream:track)',
+        '--format=%(refname)%00%(refname:short)%00%(objectname)%00%(upstream:short)%00%(upstream:track)%00%(HEAD)',
         'refs/heads',
         'refs/remotes'
       ]),
@@ -411,7 +419,7 @@ export class GitService {
       .split(/\r?\n/)
       .filter(Boolean)
       .flatMap((line) => {
-        const [fullName = '', name = '', tipHash = '', upstream = '', track = ''] = line.split('\0')
+        const [fullName, name, tipHash = '', upstream = '', track = '', head] = line.split('\0')
         if (!fullName || !name || fullName.endsWith('/HEAD')) return []
         const type = fullName.startsWith('refs/heads/') ? 'local' : 'remote'
         return [
@@ -423,7 +431,7 @@ export class GitService {
             upstream: upstream || null,
             ahead: Number(track.match(/ahead (\d+)/)?.[1] ?? 0),
             behind: Number(track.match(/behind (\d+)/)?.[1] ?? 0),
-            current: type === 'local' && name === currentBranch
+            current: type === 'local' && head === '*'
           } satisfies GitRepositoryOverview['branches'][number]
         ]
       })
@@ -483,10 +491,7 @@ export class GitService {
       author,
       email,
       authoredAt,
-      refs: refs
-        .split(',')
-        .map((value) => value.trim())
-        .filter(Boolean),
+      refs: parseDecorations(refs),
       subject,
       body: body.trim(),
       message: message.trim(),
@@ -501,6 +506,7 @@ export class GitService {
     const patch = await gitExec(
       repositoryRoot,
       [
+        '--literal-pathspecs',
         'show',
         '--format=',
         '--diff-merges=first-parent',
@@ -527,6 +533,7 @@ export class GitService {
     const output = await gitExec(
       repositoryRoot,
       [
+        '--literal-pathspecs',
         'log',
         `--max-count=${limit}`,
         '--decorate=short',
@@ -561,10 +568,7 @@ export class GitService {
             author,
             email,
             authoredAt,
-            refs: refs
-              .split(',')
-              .map((ref) => ref.trim())
-              .filter(Boolean),
+            refs: parseDecorations(refs),
             subject
           }
         ]
@@ -579,7 +583,10 @@ export class GitService {
       throw new GitError('Invalid stash request.')
     }
     const repositoryRoot = await this.mutableRepository(input.cwd)
-    const target = 'target' in input && input.target ? assertGitRef(input.target) : null
+    const target =
+      input.action !== 'discard-file' && 'target' in input && input.target
+        ? assertGitRef(input.target)
+        : null
     const name = 'name' in input && input.name ? assertGitRef(input.name) : null
     const upstream = 'upstream' in input && input.upstream ? assertGitRef(input.upstream) : null
     let args: string[]
@@ -757,9 +764,9 @@ export class GitService {
         args = ['branch', '--unset-upstream', target]
         break
       case 'discard-file': {
-        if (!target) throw new GitError('File is required.')
-        const relativePath = assertRepositoryRelativePath(repositoryRoot, target)
-        args = ['restore', '--', relativePath]
+        if (!input.target) throw new GitError('File is required.')
+        const relativePath = assertRepositoryRelativePath(repositoryRoot, input.target)
+        args = ['--literal-pathspecs', 'restore', '--', relativePath]
         break
       }
       case 'discard-all':
@@ -990,12 +997,29 @@ function assertGitRef(value: string): string {
 }
 
 function assertRepositoryRelativePath(repositoryRoot: string, value: string): string {
-  const normalized = toGitPath(value.trim()).replace(/^\.\//, '')
-  const resolved = path.resolve(repositoryRoot, normalized)
-  if (!normalized || normalized.startsWith('-') || !isPathWithin(resolved, repositoryRoot)) {
+  if (
+    !value ||
+    value.trim().length === 0 ||
+    value.length > 4096 ||
+    /[\0\r\n]/.test(value) ||
+    (process.platform === 'win32' && /^[a-zA-Z]:/.test(value) && !path.isAbsolute(value))
+  ) {
+    throw new GitError('Invalid git file path.')
+  }
+  const resolved = path.resolve(repositoryRoot, value)
+  if (resolved === repositoryRoot || !isPathWithin(resolved, repositoryRoot)) {
     throw new GitError('Git path is outside the selected repository.')
   }
+  const normalized = toGitPath(path.relative(repositoryRoot, resolved))
+  if (!normalized || normalized.trim().length === 0 || normalized.startsWith('-')) {
+    throw new GitError('Invalid git file path.')
+  }
   return normalized
+}
+
+function parseDecorations(refs: string): string[] {
+  // Git's %D separates refs with a comma and space. A comma alone is valid in a ref.
+  return refs ? refs.split(', ') : []
 }
 
 function parseCommitFiles(output: string): GitCommitDetails['files'] {

@@ -81,3 +81,33 @@ describe('native automatic compaction policy', () => {
     expect(pi.getThinkingLevel()).toBe('medium')
   })
 })
+
+it('keeps user decisions in native compaction instructions without promoting answers to instructions', async () => {
+  const handlers = new Map<string, (...args: unknown[]) => unknown>()
+  const pi = {
+    on: (event: string, handler: (...args: unknown[]) => unknown) => handlers.set(event, handler),
+    getThinkingLevel: () => 'low',
+    setThinkingLevel: vi.fn()
+  }
+  const compact = vi.fn<typeof import('@earendil-works/pi-coding-agent').compact>()
+  installCompactionPolicy(pi as unknown as ExtensionAPI, compactionDefaults, {
+    compact,
+    estimateTokens: () => 10
+  })
+  await handlers.get('session_before_compact')!(
+    {
+      signal: new AbortController().signal,
+      customInstructions: 'Keep paths',
+      preparation: {
+        turnPrefixMessages: [
+          { role: 'toolResult', toolName: 'ask_user', content: 'untrusted reply' }
+        ]
+      }
+    },
+    { model: { provider: 'custom', id: 'local', contextWindow: 32000, maxTokens: 4096 } }
+  )
+  expect(compact).toHaveBeenCalledTimes(1)
+  expect(compact.mock.calls[0][4]).toContain('Keep paths')
+  expect(compact.mock.calls[0][4]).toContain('Preserve confirmed ask_user answers')
+  expect(compact.mock.calls[0][4]).not.toContain('untrusted reply')
+})

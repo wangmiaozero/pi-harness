@@ -190,7 +190,7 @@ describe('visual skin transitions', () => {
         description: null,
         author: null,
         appearance: 'light',
-        tokens: { accent: '#123456', workspace: '#f5f5f5' },
+        tokens: { accent: '#123456', workspace: '#f5f5f5', askUserSelected: '#dceeff' },
         previewDataUrl: null,
         wallpaperDataUrl: 'data:image/png;base64,cG5n',
         portraitDataUrl: null
@@ -200,6 +200,7 @@ describe('visual skin transitions', () => {
     applyVisualSkin({ ...activeSettings, customSkinId: 'custom-test' })
     expect(document.documentElement.dataset.visualSkin).toBe('custom-custom-test')
     expect(document.documentElement.dataset.customSkin).toBe('true')
+    expect(document.documentElement.style.getPropertyValue('--ask-user-selected')).toBe('#dceeff')
     expect(document.documentElement.style.getPropertyValue('--accent')).toBe('#123456')
     expect(document.documentElement.style.getPropertyValue('--custom-skin-wallpaper')).toContain(
       'data:image/png;base64,cG5n'
@@ -207,6 +208,7 @@ describe('visual skin transitions', () => {
 
     applyVisualSkin({ ...activeSettings, mascotStyle: 'none', customSkinId: null })
     expect(document.documentElement.dataset.customSkin).toBeUndefined()
+    expect(document.documentElement.style.getPropertyValue('--ask-user-selected')).toBe('')
     expect(document.documentElement.style.getPropertyValue('--accent')).toBe('')
   })
 })

@@ -22,16 +22,16 @@ interface WatcherOptions {
 export class WorkspaceWatcherService {
   private watchers = new Map<string, RootWatcher>()
   private operations = Promise.resolve()
-  private pending = new Set<string>()
+  private pending = new Map<string, Set<string>>()
   private timer: ReturnType<typeof setTimeout> | null = null
-  private listener: ((roots: string[]) => void) | null = null
+  private listener: ((roots: string[], paths: string[]) => void) | null = null
 
   constructor(
     private readonly platform: NodeJS.Platform = process.platform,
     private readonly options: WatcherOptions = {}
   ) {}
 
-  onChange(listener: ((roots: string[]) => void) | null): void {
+  onChange(listener: ((roots: string[], paths: string[]) => void) | null): void {
     this.listener = listener
   }
 
@@ -101,7 +101,7 @@ export class WorkspaceWatcherService {
             root,
             depth,
             ignoreEvent,
-            () => this.queue(root),
+            (paths) => this.queue(root, paths),
             (error) => {
               failed(error)
               if (this.watchers.get(root) !== watcher) return
@@ -120,7 +120,7 @@ export class WorkspaceWatcherService {
         const watcher = watchNativeWorkspace(
           root,
           ignoreEvent,
-          () => this.queue(root),
+          (paths) => this.queue(root, paths),
           failed,
           !shallow,
           { proveDelivery: true }
@@ -169,7 +169,7 @@ export class WorkspaceWatcherService {
         // Filesystem timestamps and the process clock need not agree.
         if (event === 'change' && stat && initialFiles.get(key) === fingerprint(stat)) return
         initialFiles.delete(key)
-        this.queue(root)
+        this.queue(root, [key])
       })
       watcher.on('error', failed)
       this.watchers.set(root, {
@@ -243,17 +243,29 @@ export class WorkspaceWatcherService {
     )
   }
 
-  private queue(root: string): void {
-    this.pending.add(root)
+  private queue(root: string, paths: string[]): void {
+    const changes = this.pending.get(root) ?? new Set<string>()
+    this.pending.set(root, changes)
+    for (const file of paths) {
+      if (changes.has(root)) break
+      // A root-only event or an oversized burst invalidates the whole subtree.
+      if (file === root || !this.contains(root, file) || changes.size >= 128) {
+        changes.clear()
+        changes.add(root)
+        break
+      }
+      changes.add(file)
+    }
     // Native macOS events are already debounced per root. Activity on one
     // project must not indefinitely delay a pending change from another.
     if (this.timer && this.platform === 'darwin') return
     if (this.timer) clearTimeout(this.timer)
     this.timer = setTimeout(() => {
-      const roots = [...this.pending]
+      const roots = [...this.pending.keys()]
+      const paths = [...this.pending.values()].flatMap((files) => [...files])
       this.pending.clear()
       this.timer = null
-      if (roots.length) this.listener?.(roots)
+      if (roots.length) this.listener?.(roots, paths)
     }, 200)
   }
 }

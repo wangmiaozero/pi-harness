@@ -8,7 +8,8 @@ import type { TrustedCandidate } from './update-provider'
 import { UpdateDownload } from './update-download'
 import { installCapability } from './update-capabilities'
 import { UpdateError, updateFailure } from './update-error'
-import { atomicWriteJson } from '../services/storage'
+import { atomicWriteJson, readJsonFile } from '../services/storage'
+import { reservePrefetch } from '../services/prefetch-limit'
 import { log } from '../services/logger'
 
 export interface UpdateManagerOptions {
@@ -39,8 +40,11 @@ export class UpdateManager {
   private listeners = new Set<(state: AppUpdateState) => void>()
   private loading: Promise<void> | null = null
   private stopped = true
+  private cancelledVersion: string | null = null
+  private readonly lastDownload: string
   private lastAction: 'check' | 'download' = 'check'
   constructor(private readonly options: UpdateManagerOptions) {
+    this.lastDownload = path.join(options.directory, 'last-download.json')
     this.state = {
       supported: true,
       available: false,
@@ -159,6 +163,8 @@ export class UpdateManager {
     await this.initialize()
     const preferences = updatePreferencesSchema.parse(next)
     await atomicWriteJson(path.join(this.options.directory, 'preferences.json'), preferences)
+    if (!this.state.preferences.autoDownload && preferences.autoDownload)
+      this.cancelledVersion = null
     this.set({ preferences })
     this.schedule()
     return this.snapshot()
@@ -211,15 +217,28 @@ export class UpdateManager {
         this.options.currentVersion,
         version
       )
-      this.set({
-        status: 'available',
-        signature: 'verified',
+      const details = {
         fileName: this.candidate.installer.file,
         totalBytes: this.candidate.installer.size,
         releaseNotes: this.candidate.manifest.releaseNotes ?? '',
         readiness: capability.readiness
+      }
+      const automatic = this.state.preferences.autoDownload && this.state.autoDownloadAllowed
+      if (automatic) {
+        this.lastAction = 'download'
+        const cached = await this.options.downloader.verifiedFile(this.candidate)
+        if (cached) {
+          this.file = cached
+          return this.downloadComplete(this.candidate, details)
+        }
+      }
+      const prefetch = automatic && (await this.canPrefetch(this.candidate))
+      this.set({
+        ...details,
+        status: 'available',
+        signature: 'verified'
       })
-      if (this.state.preferences.autoDownload && this.state.autoDownloadAllowed)
+      if (prefetch && !this.controller.signal.aborted && this.state.preferences.autoDownload)
         return this.performDownload()
       return this.snapshot()
     } catch (error) {
@@ -235,6 +254,20 @@ export class UpdateManager {
               : 'unchecked',
         canInstall: false
       })
+    }
+  }
+  private async canPrefetch(candidate: TrustedCandidate): Promise<boolean> {
+    if (this.cancelledVersion === candidate.version || this.controller?.signal.aborted) return false
+    try {
+      const resource = `${candidate.version}/${candidate.installer.file}`
+      // A removed installer is not consent to download it again. Only the signed
+      // payload check above can establish that a cached file is ready to use.
+      const completed = await readJsonFile<{ resource?: string }>(this.lastDownload)
+      if (completed?.resource === resource) return false
+      return (await reservePrefetch(this.options.directory, resource, new Date())) !== 'exhausted'
+    } catch (error) {
+      log.updater.warn('Skipping automatic download because retry state is unavailable', error)
+      return false
     }
   }
   download(): Promise<AppUpdateState> {
@@ -295,28 +328,10 @@ export class UpdateManager {
           }),
         () => this.set({ status: 'verifying', integrity: 'verifying', bytesPerSecond: 0 })
       )
-      const capability = installCapability(
-        this.options.platform,
-        this.options.arch,
-        this.options.variant,
-        this.options.currentVersion,
-        selected.version
-      )
-      return this.set({
-        status:
-          capability.canInstall && this.options.mode === 'automatic'
-            ? 'ready_to_install'
-            : 'manual_fallback',
-        downloaded: true,
-        signature: 'verified',
-        integrity: 'verified',
-        bytesReceived: selected.installer.size,
-        downloadProgress: 100,
-        canResume: false,
-        canInstall:
-          this.options.packaged && this.options.mode === 'automatic' && capability.canInstall,
-        readiness: capability.canInstall ? 'AUTO_INSTALL_VERIFIED' : 'DOWNLOAD_VERIFIED'
-      })
+      await atomicWriteJson(this.lastDownload, {
+        resource: `${selected.version}/${selected.installer.file}`
+      }).catch((error) => log.updater.warn('Could not remember completed update download', error))
+      return this.downloadComplete(selected)
     } catch (error) {
       const failure = updateFailure(
         this.controller.signal.aborted
@@ -345,7 +360,33 @@ export class UpdateManager {
       })
     }
   }
+  private downloadComplete(selected: TrustedCandidate, details: Partial<AppUpdateState> = {}) {
+    const capability = installCapability(
+      this.options.platform,
+      this.options.arch,
+      this.options.variant,
+      this.options.currentVersion,
+      selected.version
+    )
+    return this.set({
+      ...details,
+      status:
+        capability.canInstall && this.options.mode === 'automatic'
+          ? 'ready_to_install'
+          : 'manual_fallback',
+      downloaded: true,
+      signature: 'verified',
+      integrity: 'verified',
+      bytesReceived: selected.installer.size,
+      downloadProgress: 100,
+      canResume: false,
+      canInstall:
+        this.options.packaged && this.options.mode === 'automatic' && capability.canInstall,
+      readiness: capability.canInstall ? 'AUTO_INSTALL_VERIFIED' : 'DOWNLOAD_VERIFIED'
+    })
+  }
   async cancel() {
+    if (this.task && this.candidate) this.cancelledVersion = this.candidate.version
     this.controller?.abort()
     if (this.task) await this.task
     return this.snapshot()
@@ -465,7 +506,13 @@ export class UpdateManager {
   private schedule(delay = 6 * 60 * 60_000) {
     if (this.timer) clearTimeout(this.timer)
     this.timer = null
-    if (this.stopped || !this.options.packaged || !this.state.preferences.autoCheck) return
+    if (
+      this.stopped ||
+      !this.options.packaged ||
+      !this.state.preferences.autoCheck ||
+      this.state.downloaded
+    )
+      return
     this.timer = setTimeout(() => {
       this.timer = null
       void this.check()

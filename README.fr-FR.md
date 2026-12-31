@@ -1,8 +1,12 @@
 > **Utilisation et cession**
 >
-> Ce projet ne peut pas être utilisé à des fins commerciales, ni altéré, falsifié ou usurpé. Il ne peut servir à aucune activité illégale ou criminelle, y compris, sans s’y limiter, la fraude, le vol de comptes ou de données, l’accès non autorisé, la diffusion de logiciels malveillants, l’atteinte aux droits d’autrui, ou tout autre acte contraire à la loi.
+> Toute utilisation commerciale qui dépasse le cadre de la licence [AGPL-3.0](LICENSE) exige l’autorisation écrite de l’auteur du projet. Si vous vendez une version modifiée, renommée ou reconditionnée sous cette licence, vous devez en respecter les conditions, notamment conserver les mentions de droit d’auteur, dater et signaler vos modifications et fournir le code source correspondant.
 >
-> Si ce projet vous intéresse, vous pouvez l’acheter. Pour un achat, contactez [wangmiao](mailto:tuziling84@gmail.com).
+> **J’engagerai des poursuites contre toute personne qui porte atteinte à mes droits**, notamment par des ventes non autorisées, de fausses autorisations ou la présentation trompeuse d’une version comme officielle. Je demanderai la cessation de l’atteinte, le retrait de la vente des produits concernés et des dommages et intérêts.
+>
+> Ce projet ne peut servir à aucune activité illégale ou criminelle, y compris, sans s’y limiter, la fraude, le vol de comptes ou de données, l’accès non autorisé, la diffusion de logiciels malveillants, l’atteinte aux droits d’autrui, ou tout autre acte contraire à la loi.
+>
+> Pour obtenir une licence distincte ou discuter de l’achat du projet, contactez [wangmiao](mailto:tuziling84@gmail.com).
 >
 > **Clause de non-responsabilité**
 >

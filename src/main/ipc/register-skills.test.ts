@@ -126,8 +126,8 @@ const withIssuesChannels = [
     method: 'searchRegistry',
     schema: piPackageRegistrySearchSchema,
     base: 'Invalid package Registry search',
-    valid: { query: 'workflow' },
-    args: [{ query: 'workflow' }]
+    valid: { query: 'workflow', summaryOnly: true },
+    args: [{ query: 'workflow', summaryOnly: true }]
   },
   {
     channel: IPC_INVOKE.packagesRegistryDetail,

@@ -206,10 +206,12 @@ describe('market installer', () => {
       compatible: supportedVersions
     })
     const requests: string[] = []
+    const progress: string[] = []
     const market = new MarketService({
       userData,
       petRoot: path.join(userData, 'pets'),
       appVersion,
+      onProgress: ({ phase }) => progress.push(phase),
       fetcher: async (input: Parameters<typeof fetch>[0]) => {
         requests.push(String(input))
         if (input === OFFICIAL_CATALOG_URL) {
@@ -234,12 +236,58 @@ describe('market installer', () => {
     })
 
     await expect(seasonal.prefetch()).resolves.toBe(compatible)
+    expect(progress).toEqual(compatible ? ['done'] : [])
     expect(requests).toEqual(
       compatible ? [OFFICIAL_CATALOG_URL, entry.downloadUrl] : [OFFICIAL_CATALOG_URL]
     )
     expect((await market.installed()).themes.map((theme) => theme.packId)).toEqual(
       compatible ? ['christmas'] : []
     )
+  })
+
+  it('lets a manual install take over and cancel an in-flight prefetch', async () => {
+    const userData = await temporary()
+    const progress: string[] = []
+    const base = `${OFFICIAL_RELEASE_PREFIX}theme-christmas-v1.0.0`
+    const archive = packed([{ name: 'package.json', data: Buffer.from('{}') }])
+    const entry = catalogPackage(base, 'theme.zip', archive, {
+      name: CHRISTMAS_THEME_PACKAGE, version: '1.0.0', kind: 'theme'
+    })
+    let started!: () => void
+    const downloading = new Promise<void>((resolve) => { started = resolve })
+    let requests = 0
+    const market = new MarketService({
+      userData,
+      petRoot: path.join(userData, 'pets'),
+      appVersion: '2.5.0',
+      onProgress: ({ phase }) => progress.push(phase),
+      fetcher: async (url, init) => {
+        if (url === OFFICIAL_CATALOG_URL) return Response.json({ schemaVersion: 1, packages: [entry] })
+        if (url !== entry.downloadUrl) throw new Error('Unexpected request')
+        requests++
+        return new Promise<Response>((_resolve, reject) => {
+          init!.signal!.addEventListener('abort', () => reject(new Error('aborted')), { once: true })
+          started()
+        })
+      },
+      pets: {
+        install: async () => { throw new Error('Unexpected pet install') },
+        remove: async () => { throw new Error('Unexpected pet removal') }
+      }
+    })
+    const seasonal = new SeasonalThemeService({
+      directory: userData, market, now: () => new Date(2027, 11, 1)
+    })
+    const background = seasonal.prefetch()
+    await downloading
+    expect(progress).toEqual([])
+    const manual = market.install(CHRISTMAS_THEME_PACKAGE, '1.0.0')
+    market.cancel(CHRISTMAS_THEME_PACKAGE)
+    await expect(manual).rejects.toThrow('Download cancelled')
+    await expect(background).resolves.toBe(false)
+    await expect(seasonal.prefetch()).resolves.toBe(false)
+    expect(progress).toEqual(['cancelled'])
+    expect(requests).toBe(1)
   })
 
   it('installs a theme from the catalog and keeps an unknown directory', async () => {

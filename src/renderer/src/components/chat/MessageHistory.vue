@@ -25,6 +25,7 @@ const props = defineProps<{
   items: HistoryItem[]
   userName: string
   assistantName: string
+  waiting?: boolean
   running?: boolean
   generatingImage?: boolean
   liveMessage?: AssistantMessage | null
@@ -39,6 +40,11 @@ const persistedConversation = computed(() =>
 const conversation = computed(() =>
   withLiveConversation(persistedConversation.value, persistedPresentation.value, props.liveMessage)
 )
+// Keep the recent exchanges interactive from the first paint, including live output.
+const deferredCount = computed(() => {
+  const count = persistedConversation.value.length
+  return count > 120 ? count - 24 : 0
+})
 const durations = computed(() => {
   const durations = new Map<string, number | null>()
   for (const run of props.runs ?? []) {
@@ -48,7 +54,7 @@ const durations = computed(() => {
     durations.set(
       key,
       run.finishedAt != null && run.finishedAt >= run.startedAt
-        ? run.finishedAt - run.startedAt
+        ? Math.max(0, run.finishedAt - run.startedAt - (run.userWaitMs ?? 0))
         : null
     )
   }
@@ -235,12 +241,15 @@ const summaries = computed(() => {
 
 <template>
   <HistoryTurn
-    v-for="turn in conversation"
+    v-for="(turn, index) in conversation"
     :key="turn.key"
+    :defer="index < deferredCount"
+    :data-chat-tail="index >= persistedConversation.length - 2 ? '' : undefined"
     :turn="turn"
     :duration-ms="durations.get(turn.key)"
     :user-name="userName"
     :assistant-name="assistantName"
+    :waiting="waiting && lastTurn === turn.key"
     :running="running && !generatingImage && lastTurn === turn.key"
     :is-last="lastTurn === turn.key"
     :presentation="lastTurn === turn.key ? presentation : persistedPresentation"
@@ -250,8 +259,10 @@ const summaries = computed(() => {
   />
   <AssistantTurn
     v-if="!lastTurn && running"
+    data-chat-tail
     :assistant-name="assistantName"
     text=""
+    :waiting="waiting"
     :streaming="!generatingImage"
   >
     <div

@@ -206,6 +206,73 @@ it('requires download consent under the unchanged manual release policy', async 
   })
   expect(fetcher.mock.calls.some(([url]) => url.endsWith('.dmg'))).toBe(false)
 })
+it('limits automatic installer downloads across restarts without blocking manual download', async () => {
+  const { manager, options } = await setup('darwin', 'arm64', 'standard', 'download')
+  const run = vi.spyOn(options.downloader, 'run')
+  await manager.preferences({ autoCheck: true, autoDownload: true })
+  for (let attempt = 0; attempt < 3; attempt++) {
+    run.mockRejectedValueOnce(new Error('offline'))
+    expect(await manager.check()).toMatchObject({ downloaded: false, status: 'failed' })
+  }
+  const reopened = new UpdateManager(options)
+  expect(await reopened.check()).toMatchObject({
+    status: 'available',
+    signature: 'verified',
+    error: null
+  })
+  expect(run).toHaveBeenCalledTimes(3)
+  expect(await reopened.download()).toMatchObject({ downloaded: true, integrity: 'verified' })
+  expect(run).toHaveBeenCalledTimes(4)
+  const restored = new UpdateManager(options)
+  expect(await restored.check()).toMatchObject({ downloaded: true, integrity: 'verified' })
+  expect(run).toHaveBeenCalledTimes(4)
+  expect(options.install).not.toHaveBeenCalled()
+})
+it('recognizes a manual installer after restart before reserving an automatic attempt', async () => {
+  const { manager, options, directory } = await setup('darwin', 'arm64', 'standard', 'download')
+  await manager.check()
+  await manager.download()
+  await manager.preferences({ autoCheck: true, autoDownload: true })
+  const run = vi.spyOn(options.downloader, 'run')
+  const reopened = new UpdateManager(options)
+  expect(await reopened.check()).toMatchObject({
+    downloaded: true,
+    integrity: 'verified',
+    downloadProgress: 100
+  })
+  expect(run).not.toHaveBeenCalled()
+  expect(options.install).not.toHaveBeenCalled()
+  await reopened.reveal()
+  await fs.unlink(options.reveal.mock.calls[0][0])
+  const removed = new UpdateManager(options)
+  expect(await removed.check()).toMatchObject({ downloaded: false, status: 'available' })
+  expect(run).not.toHaveBeenCalled()
+  expect(await removed.download()).toMatchObject({ downloaded: true, integrity: 'verified' })
+  expect(run).toHaveBeenCalledOnce()
+  await expect(fs.access(path.join(directory, 'prefetch-attempts.json'))).rejects.toMatchObject({
+    code: 'ENOENT'
+  })
+})
+it('resumes automatic installer downloads on the next local day', async () => {
+  const { manager, options } = await setup('darwin', 'arm64', 'standard', 'download')
+  const run = vi.spyOn(options.downloader, 'run')
+  await manager.preferences({ autoCheck: true, autoDownload: true })
+  vi.useFakeTimers({ toFake: ['Date'] })
+  try {
+    vi.setSystemTime(new Date(2026, 11, 31, 23, 59))
+    for (let attempt = 0; attempt < 3; attempt++) {
+      run.mockRejectedValueOnce(new Error('offline'))
+      await manager.check()
+    }
+    await manager.check()
+    expect(run).toHaveBeenCalledTimes(3)
+    vi.setSystemTime(new Date(2027, 0, 1))
+    expect(await manager.check()).toMatchObject({ downloaded: true, integrity: 'verified' })
+    expect(run).toHaveBeenCalledTimes(4)
+  } finally {
+    vi.useRealTimers()
+  }
+})
 it('persists auto-check opt-out and rejects extra preference fields', async () => {
   const { manager, options, fetcher } = await setup()
   await manager.preferences({ autoCheck: false, autoDownload: false })

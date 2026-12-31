@@ -309,6 +309,8 @@ export const deDE: MessageTree = {
     created: 'Modell erstellt',
     activated: 'Aktives Modell aktualisiert',
     providerMissing: 'Anbieter nicht gefunden',
+    providerRenamed: 'Anbieter in „{key}“ umbenannt. Modelländerungen wurden noch nicht gespeichert.',
+    verifyChanges: 'Speicherstatus unklar. Prüfen Sie den Anbieter und öffnen Sie das Modell vor der Bearbeitung erneut.',
     modelExists: 'Modell „{id}“ existiert bereits unter diesem Anbieter',
     keepAtLeastOne: 'Jeder Anbieter muss mindestens ein Modell behalten',
     noActiveHint:
@@ -2128,6 +2130,9 @@ export const deDE: MessageTree = {
     fileSaved: 'Datei gespeichert',
     fileSaveFailed: 'Datei konnte nicht gespeichert werden',
     fileReadOnlyTruncated: 'Große Datei · schreibgeschützt',
+    fileReadOnlyEncoding: 'Keine UTF-8-Kodierung · schreibgeschützt',
+    fileReadOnlyDraftPreserved:
+      'Schreibgeschützter Festplatteninhalt wird angezeigt. Ihr ungespeicherter Entwurf bleibt erhalten.',
     fileConflictTitle: 'Datei extern geändert',
     fileConflictConfirm:
       'Die Datei hat sich auf der Festplatte geändert, nachdem sie geöffnet wurde. Die externen Änderungen mit dem aktuellen Editorinhalt überschreiben?',

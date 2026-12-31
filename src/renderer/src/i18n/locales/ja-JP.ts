@@ -305,6 +305,8 @@ export const jaJP: MessageTree = {
     created: 'モデルを作成しました',
     activated: '現在のモデルを更新しました',
     providerMissing: 'プロバイダーが見つかりません',
+    providerRenamed: 'プロバイダー名を「{key}」に変更しました。モデルの変更はまだ保存されていません。',
+    verifyChanges: '保存結果を確認できません。プロバイダーを確認し、モデルを開き直してから編集してください。',
     modelExists: 'このプロバイダーにはモデル「{id}」が既にあります',
     keepAtLeastOne: '各プロバイダーは少なくとも 1 つのモデルを残す必要があります',
     noActiveHint: '現在のモデルが未設定です。下からモデルを選び「現在のモデルに設定」を選択してください。モデルを個別に選んでいない会話で使われます。',
@@ -2119,6 +2121,9 @@ export const jaJP: MessageTree = {
     fileSaved: 'ファイルを保存しました',
     fileSaveFailed: 'ファイルを保存できません',
     fileReadOnlyTruncated: '大きなファイル · 読み取り専用',
+    fileReadOnlyEncoding: '非 UTF-8 エンコーディング · 読み取り専用',
+    fileReadOnlyDraftPreserved:
+      'ディスク上の読み取り専用内容を表示しています。未保存の下書きは保持されています。',
     fileConflictTitle: 'ファイルが外部で変更されました',
     fileConflictConfirm:
       '開いたあとディスク上のファイルが変わりました。現在の編集内容で外部変更を上書きしますか？',

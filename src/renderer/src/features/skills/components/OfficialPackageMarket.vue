@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   ArrowLeft,
@@ -103,6 +103,16 @@ watch(
   }
 )
 
+let disposed = false
+onBeforeUnmount(() => {
+  disposed = true
+  if (debounceTimer) clearTimeout(debounceTimer)
+})
+
+const showingSummary = computed(() =>
+  store.registryPackages.some((pkg) => pkg.detailStatus === 'pending')
+)
+
 onMounted(async () => {
   if (!store.registryPackages.length) await runSearch()
   else if (!selectedName.value && store.registryPackages[0]) {
@@ -113,6 +123,7 @@ onMounted(async () => {
 async function runSearch(input: { query?: string; page?: number; refresh?: boolean } = {}) {
   try {
     await store.searchRegistry(input)
+    if (disposed || store.registryLoading) return
     const current = store.registryPackages.find((pkg) => pkg.name === selectedName.value)
     const next = current ?? store.registryPackages[0]
     if (next) await selectPackage(next)
@@ -324,7 +335,7 @@ function resources(pkg: PiRegistryPackage | undefined) {
       >
         <div class="relative min-h-0 flex-1 overflow-y-auto p-2">
           <LoadingOverlay
-            v-if="store.registryLoading"
+            v-if="store.registryLoading && !showingSummary"
             :label="$t('common.loading')"
             test-id="registry-loading-overlay"
           />
@@ -360,7 +371,11 @@ function resources(pkg: PiRegistryPackage | undefined) {
             :description="$t('capabilities.noResultsHint')"
             :icon="PackageIcon"
           />
-          <div v-else class="space-y-2" :class="store.registryLoading ? 'opacity-70' : ''">
+          <div
+            v-else
+            class="space-y-2"
+            :class="store.registryLoading && !showingSummary ? 'opacity-70' : ''"
+          >
             <article
               v-for="pkg in store.registryPackages"
               :key="pkg.name"

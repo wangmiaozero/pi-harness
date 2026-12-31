@@ -32,7 +32,10 @@ const cssColorSchema = z
   )
 
 const tokenShape = Object.fromEntries(
-  CUSTOM_SKIN_TOKEN_KEYS.map((key) => [key, cssColorSchema.optional()])
+  CUSTOM_SKIN_TOKEN_KEYS.map((key) => [
+    key,
+    (key.startsWith('askUser') ? z.string().regex(/^#[0-9a-f]{6}$/i) : cssColorSchema).optional()
+  ])
 ) as Record<(typeof CUSTOM_SKIN_TOKEN_KEYS)[number], z.ZodOptional<typeof cssColorSchema>>
 
 export const customSkinManifestSchema = z

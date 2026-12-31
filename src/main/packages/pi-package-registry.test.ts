@@ -93,6 +93,77 @@ function installed(overrides: Partial<PiPackageInfo> = {}): PiPackageInfo {
 }
 
 describe('PiPackageRegistry', () => {
+  it('shows a cold page after one request and shares enrichment across six callers', async () => {
+    const objects = Array.from(
+      { length: 50 },
+      (_, index) => searchPayload(`pi-${index}`).objects[0]
+    )
+    let active = 0
+    let peak = 0
+    const { service, mock } = registry(
+      vi.fn<TestFetcher>(async (input) => {
+        peak = Math.max(peak, ++active)
+        await Promise.resolve()
+        active--
+        if (String(input).includes('/-/v1/search')) return json({ total: 50, objects })
+        if (String(input).includes('/downloads/')) return json({ downloads: [{ downloads: 2 }] })
+        return json(manifest)
+      })
+    )
+    const summary = await service.searchPackages({ summaryOnly: true })
+    expect(summary.items).toHaveLength(50)
+    expect(summary.items[0]).toMatchObject({ name: 'pi-0', detailStatus: 'pending', types: [] })
+    expect(mock).toHaveBeenCalledTimes(1)
+    const results = await Promise.all(
+      Array.from({ length: 6 }, () => service.searchPackages({ query: ' ', page: 1 }))
+    )
+    for (const result of results) {
+      expect(result.items).toHaveLength(50)
+      expect(result.items.every((pkg) => pkg.detailStatus === 'loaded')).toBe(true)
+    }
+    expect(await service.searchPackages({ summaryOnly: true })).toEqual(results[0])
+    expect(mock).toHaveBeenCalledTimes(101)
+    expect(peak).toBeLessThanOrEqual(8)
+  })
+
+  it('limits concurrent traffic across unrelated pages and shares detail requests', async () => {
+    let active = 0
+    let peak = 0
+    const { service, mock } = registry(
+      vi.fn<TestFetcher>(async (input) => {
+        peak = Math.max(peak, ++active)
+        await Promise.resolve()
+        active--
+        const url = new URL(input)
+        if (url.pathname.includes('/-/v1/search'))
+          return json(searchPayload('pi-' + url.searchParams.get('from')))
+        if (url.pathname.endsWith('/pi-demo'))
+          return json({ 'dist-tags': { latest: '1.4.0' }, versions: { '1.4.0': manifest } })
+        return json(manifest)
+      })
+    )
+    await Promise.all([
+      ...Array.from({ length: 12 }, (_, i) => service.searchPackages({ page: i + 1 })),
+      service.getPackageDetail('pi-demo'),
+      service.getPackageDetail('pi-demo')
+    ])
+    expect(peak).toBe(8)
+    expect(
+      mock.mock.calls.filter(([url]) => String(url) === 'https://registry.test/pi-demo')
+    ).toHaveLength(1)
+  })
+
+  it('releases failed requests and bypasses summaries on explicit refresh or filtering', async () => {
+    const { service, mock } = registry()
+    mock.mockResolvedValueOnce(json({}, 429))
+    await expect(service.searchPackages({ summaryOnly: true })).rejects.toThrow()
+    await service.searchPackages({ summaryOnly: true })
+    const result = await service.searchPackages({ refresh: true, summaryOnly: true })
+    expect(result.items[0].detailStatus).toBe('loaded')
+    expect(mock.mock.calls.filter(([url]) => String(url).includes('/-/v1/search'))).toHaveLength(3)
+    expect((await service.searchPackages({ summaryOnly: true, type: 'skill' })).items).toEqual([])
+  })
+
   it('searches the pi-package keyword plus the server-side query', async () => {
     const { service, mock } = registry()
     await service.searchPackages({ query: 'mcp', pageSize: 50 })

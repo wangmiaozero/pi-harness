@@ -141,13 +141,25 @@ export class FileService {
     if (looksBinary(buf)) {
       return { kind: 'binary', path: realPath, name, size: st.size }
     }
+    const strictText = decodeUtf8Strict(buf)
+    if (strictText === null) {
+      return {
+        kind: 'text',
+        path: realPath,
+        name,
+        size: st.size,
+        language: getLanguage(realPath),
+        text: buf.toString('utf8'),
+        readOnlyReason: 'encoding'
+      }
+    }
     return {
       kind: 'text',
       path: realPath,
       name,
       size: st.size,
       language: getLanguage(realPath),
-      text: buf.toString('utf8'),
+      text: strictText,
       revision: contentRevision(buf)
     }
   }
@@ -186,6 +198,9 @@ export class FileService {
       }
       const current = await handle.readFile()
       if (looksBinary(current)) throw new ValidationError('Binary files cannot be edited')
+      if (decodeUtf8Strict(current) === null) {
+        throw new ValidationError('Non-UTF-8 files cannot be edited', { path: realPath })
+      }
       const currentRevision = contentRevision(current)
       if (!overwrite && currentRevision !== expectedRevision) {
         throw new FileConflictError('File changed externally since it was opened', {
@@ -298,6 +313,16 @@ async function readTextPrefix(filePath: string, size: number): Promise<string> {
     return buf.subarray(0, offset).toString('utf8').slice(0, TEXT_PREVIEW_MAX_BYTES)
   } finally {
     await handle.close()
+  }
+}
+
+const STRICT_UTF8_DECODER = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
+
+function decodeUtf8Strict(buf: Buffer): string | null {
+  try {
+    return STRICT_UTF8_DECODER.decode(buf)
+  } catch {
+    return null
   }
 }
 

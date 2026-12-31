@@ -5,9 +5,10 @@ import { layoutGitGraph } from '@shared/workspace/git-graph'
 import EmptyState from '@renderer/components/ui/EmptyState.vue'
 import { GitBranch } from '@lucide/vue'
 
-interface RefSelection {
+export interface GraphRef {
   name: string
   hash: string
+  decoration: string
 }
 
 const props = withDefaults(
@@ -15,13 +16,13 @@ const props = withDefaults(
     commits: GitCommitInfo[]
     loading?: boolean
     selectedHash?: string | null
-    activeRef?: string | null
+    activeRef?: GraphRef | null
   }>(),
   { loading: false, selectedHash: null, activeRef: null }
 )
 const emit = defineEmits<{
   select: [commit: GitCommitInfo]
-  'select-ref': [selection: RefSelection]
+  'select-ref': [selection: GraphRef]
   'context-menu': [payload: { commit: GitCommitInfo; x: number; y: number }]
 }>()
 
@@ -50,6 +51,14 @@ function color(index: number): string {
 
 function shortRef(ref: string): string {
   return ref.replace(/^HEAD -> /, '').replace(/^tag: /, '')
+}
+
+function isSelected(ref: string, commit: GitCommitInfo): boolean {
+  return (
+    props.activeRef?.decoration === ref &&
+    props.activeRef.hash === commit.hash &&
+    commit.refs.indexOf(ref) === commit.refs.lastIndexOf(ref)
+  )
 }
 
 function date(value: string): string {
@@ -151,18 +160,21 @@ function date(value: string): string {
           </span>
           <span class="git-ref-column flex min-w-0 max-w-[380px] items-center justify-end gap-1">
             <button
-              v-for="ref in row.commit.refs.slice(0, 4)"
-              :key="ref"
+              v-for="(ref, index) in row.commit.refs.slice(0, 4)"
+              :key="index"
               type="button"
               class="max-w-32 shrink-0 truncate rounded-full border px-1.5 py-0.5 text-[9px] transition-colors"
               :class="
-                activeRef === shortRef(ref)
+                isSelected(ref, row.commit)
                   ? 'border-[var(--accent-solid)] bg-[var(--accent-solid)] text-white'
                   : 'border-[var(--accent-border)] bg-[var(--accent-tint)] text-[var(--accent)] hover:bg-[var(--accent-tint-strong)]'
               "
               :title="$t('workspace.gitFilterRefHint', { ref: shortRef(ref) })"
               :data-git-ref="shortRef(ref)"
-              @click.stop="emit('select-ref', { name: shortRef(ref), hash: row.commit.hash })"
+              :aria-pressed="isSelected(ref, row.commit)"
+              @click.stop="
+                emit('select-ref', { name: shortRef(ref), hash: row.commit.hash, decoration: ref })
+              "
             >
               {{ shortRef(ref) }}
             </button>

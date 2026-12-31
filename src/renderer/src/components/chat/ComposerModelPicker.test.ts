@@ -152,6 +152,25 @@ describe('ComposerModelPicker', () => {
     expect(document.activeElement).toBe(wrapper.get('button').element)
   })
 
+  it('loops Tab across providers and models, skipping disabled options without a slider', async () => {
+    const wrapper = mountPicker()
+    await wrapper.setProps({
+      showThinking: false,
+      options: [OPTIONS[0], { ...OPTIONS[1], disabled: true }, OPTIONS[2]]
+    })
+    await wrapper.get('button').trigger('click')
+    const first = document.querySelector<HTMLButtonElement>('[data-select-cascade-group]')!
+    const last = document.querySelector<HTMLButtonElement>('[role="option"]:enabled')!
+    const tab = (shiftKey = false) =>
+      new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true })
+    last.focus()
+    expect(last.dispatchEvent(tab())).toBe(false)
+    expect(document.activeElement).toBe(first)
+    expect(first.dispatchEvent(tab(true))).toBe(false)
+    expect(document.activeElement).toBe(last)
+    expect(last.dispatchEvent(tab(true))).toBe(true)
+  })
+
   it('returns focus to the trigger before Escape removes the open panels', async () => {
     const wrapper = mountPicker()
     const trigger = wrapper.get('button')

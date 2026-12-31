@@ -203,6 +203,9 @@ export interface HarnessRun {
   /** Orchestration run this run belongs to (multi-agent orchestration). */
   orchestrationId: string | null
   startedAt: number
+  /** Union of intervals spent waiting for explicit answers in this run. */
+  userWaitMs?: number
+  userWaitStartedAt?: number
   finishedAt: number | null
   model: string | null
   provider: string | null

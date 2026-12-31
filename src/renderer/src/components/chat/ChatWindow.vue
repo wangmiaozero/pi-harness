@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'
 import { useChatViewActive } from '@renderer/composables/chat-view-activity'
 import ThemeScene from '@renderer/components/layout/ThemeScene.vue'
+import { useAskUserStore } from '@renderer/stores/ask-user'
 import MessageHistory from './MessageHistory.vue'
 import MessageView from './MessageView.vue'
 import CelebrationGiftCard from './CelebrationGiftCard.vue'
@@ -62,6 +63,7 @@ const { locale, t } = useI18n()
 const active = useChatViewActive()
 const agent = useAgentStore()
 const sessions = useSessionStore()
+const askUser = useAskUserStore()
 const workspace = useWorkspaceStore()
 const settings = useSettingsStore()
 const harness = useHarnessStore()
@@ -458,8 +460,17 @@ async function sendDraft(
   const permissionSessionId = sessions.currentId
   const cwd = workspace.currentCwd
   const permissionMode = permission.modeFor(permissionSessionId)
+  const view = agent.viewGeneration
+  const workspaceView = workspace.viewGeneration
+  const revision = workspace.draftRevision
+  const unchanged = () =>
+    agent.viewGeneration === view &&
+    workspace.viewGeneration === workspaceView &&
+    workspace.draftRevision === revision &&
+    workspace.draftKey === draftKey &&
+    sessions.currentId === permissionSessionId
   await completionSound.unlock()
-  if (workspace.draftKey !== draftKey || sessions.currentId !== permissionSessionId) return
+  if (!unchanged()) return
   const sessionId = imageModel
     ? await agent.sendImage(permissionSessionId, cwd, text, effectivePreset, imageModel, images)
     : await agent.send({
@@ -473,10 +484,10 @@ async function sendDraft(
         busyBehavior: 'steer',
         projectReferences
       })
-  if (agent.error || !sessionId) return
+  if (!sessionId || !unchanged()) return
   workspace.clearDraft(draftKey)
-  if (sessionId && !permissionSessionId) permission.setMode(sessionId, permissionMode)
-  if (sessionId && sessionId !== sessions.currentId && workspace.draftKey === draftKey) {
+  if (!permissionSessionId) permission.setMode(sessionId, permissionMode)
+  if (sessionId !== sessions.currentId && workspace.draftKey === draftKey) {
     workspace.consumeDraftSession()
     // Persist the selected chat before slower workspace/runtime restoration.
     // A reload immediately after the first reply must reopen this session.
@@ -584,6 +595,7 @@ function duration(value: number): string {
             :runs="harness.runs"
             :user-name="userName"
             :assistant-name="assistantName"
+            :waiting="!!askUser.current(sessions.currentId)"
             :running="active && (submitting || agent.isBusy(sessions.currentId))"
             :generating-image="active && pendingDraft === 'image'"
             :live-message="liveMessage"
@@ -987,15 +999,11 @@ function duration(value: number): string {
  * remembers each message's last rendered height once measured, so scrollbar
  * geometry and scroll positions stay stable (initial estimate 120px).
  *
- * The latest turn (and the optional error line after it) stay fully laid out
- * so streaming height changes are reflected in scrollHeight immediately.
+ * Mark the tail explicitly. A positional selector invalidates earlier siblings
+ * whenever a deferred history row is replaced during streaming.
  */
-.chat-scroll-content > :deep(*) {
+.chat-scroll-content > :deep(.message-hud:not([data-chat-tail])) {
   content-visibility: auto;
   contain-intrinsic-size: auto 120px;
-}
-
-.chat-scroll-content > :deep(:nth-last-child(-n + 2)) {
-  content-visibility: visible;
 }
 </style>

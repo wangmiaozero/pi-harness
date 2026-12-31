@@ -1,6 +1,7 @@
 import path from 'node:path'
 import { SPRING_THEME_PACKS } from '@shared/market/style-packs'
 import type { SeasonalThemeOffer } from '@shared/market/types'
+import { nextLocalMidnight, reservePrefetch } from '../services/prefetch-limit'
 import { JsonStore } from '../services/storage'
 
 export const CHRISTMAS_THEME_PACK_ID = 'christmas'
@@ -18,7 +19,7 @@ type SeasonalThemeState = Record<PrefetchKey, boolean>
 
 export interface SeasonalThemeMarket {
   installed(): Promise<{ themes: ReadonlyArray<{ packId: string }> }>
-  install(name: string): Promise<unknown>
+  prefetch(name: string): Promise<boolean>
 }
 
 export interface SeasonalThemeOptions {
@@ -74,7 +75,9 @@ export class SeasonalThemeService {
   private readonly store: JsonStore<SeasonalThemeState>
   private pending: { season: SeasonalThemeOffer; task: Promise<boolean> } | null = null
   private timer: ReturnType<typeof setTimeout> | null = null
-  private started = false
+  private lifecycle: 'idle' | 'started' | 'stopped' = 'idle'
+  private readonly retryAt = new Map<PrefetchKey, number>()
+  private readonly completed = new Set<PrefetchKey>()
   private lastMonth: number | null = null
   private christmasReady = false
 
@@ -90,27 +93,57 @@ export class SeasonalThemeService {
   }
 
   start(): void {
-    if (this.options.prefetchEnabled === false || this.started) return
-    this.started = true
+    if (this.options.prefetchEnabled === false || this.lifecycle === 'started') return
+    this.lifecycle = 'started'
     this.schedulePrefetch(this.options.prefetchDelayMs ?? PREFETCH_DELAY_MS)
   }
 
   stop(): void {
-    this.started = false
+    this.lifecycle = 'stopped'
     if (this.timer) clearTimeout(this.timer)
     this.timer = null
   }
 
+  /** A manual install or removal is final, even outside the campaign month. */
+  async recordManualChange(name: string, installed: boolean): Promise<void> {
+    const key = (Object.keys(packs) as PrefetchKey[]).find(
+      (key) => name === `@piharness/theme-${packs[key]}`
+    )
+    if (!key) return
+    if (key === 'christmasPrefetched') this.christmasReady = installed
+    await this.markComplete(key)
+  }
+
+  private async markComplete(key: PrefetchKey): Promise<void> {
+    if (this.completed.has(key)) return
+    this.completed.add(key)
+    if (this.retryAt.delete(key) && this.timer) {
+      clearTimeout(this.timer)
+      this.timer = null
+      this.scheduleRetry()
+    }
+    try {
+      if (!(await this.store.read())[key]) await this.store.update({ [key]: true })
+    } catch (error) {
+      // A bookkeeping failure cannot turn a successful install into a failed one.
+      this.options.onError?.(error)
+    }
+  }
+
   prefetch(): Promise<boolean> {
+    if (this.lifecycle === 'stopped') return Promise.resolve(false)
     const today = this.now()
+    const current = season(today)
+    if (this.pending?.season === current) return this.pending.task
     if (this.timer) clearTimeout(this.timer)
     this.timer = null
+    this.retryAt.clear()
     this.lastMonth = monthId(today)
-    const current = season(today)
     if (!current) return Promise.resolve(false)
-    if (this.pending?.season === current) return this.pending.task
     const task = this.runPrefetch(current).finally(() => {
-      if (this.pending?.task === task) this.pending = null
+      if (this.pending?.task !== task) return
+      this.pending = null
+      this.scheduleRetry()
     })
     this.pending = { season: current, task }
     return task
@@ -123,7 +156,11 @@ export class SeasonalThemeService {
     const spring = isSpringOfferPeriod(today)
     if (!christmas && !spring) {
       // The first background check still waits for the normal startup delay.
-      if (this.started && this.lastMonth !== null && this.lastMonth !== monthId(today)) {
+      if (
+        this.lifecycle === 'started' &&
+        this.lastMonth !== null &&
+        this.lastMonth !== monthId(today)
+      ) {
         void this.prefetch()
       }
       return null
@@ -138,37 +175,62 @@ export class SeasonalThemeService {
 
   private async runPrefetch(current: SeasonalThemeOffer): Promise<boolean> {
     if (current === 'christmas') {
+      if (this.completed.has('christmasPrefetched')) return this.christmasReady
       this.christmasReady = await this.ensureInstalled('christmasPrefetched')
       return this.christmasReady
     }
     // Sequential installs both write to the market index. Failure of one must not block the other.
     const goat = await this.ensureInstalled('springOfTheGoatPrefetched')
-    if (season(this.now()) !== current) return false
+    if (this.lifecycle === 'stopped' || season(this.now()) !== current) return false
     const snow = await this.ensureInstalled('snowySpringFestivalPrefetched')
     return goat && snow
   }
 
   private async ensureInstalled(key: PrefetchKey): Promise<boolean> {
+    if (this.completed.has(key)) return true
+    const packId = packs[key]
+    let retryTomorrow = true
+    let now = this.now()
     try {
-      const packId = packs[key]
-      const { themes } = await this.options.market.installed()
+      const catalog = await this.options.market.installed().catch((error: unknown) => ({ error }))
       const prefetched = (await this.store.read())[key]
-      if (!themes.some((theme) => theme.packId === packId)) {
+      if (this.completed.has(key)) return true
+      if ('error' in catalog || !catalog.themes.some((theme) => theme.packId === packId)) {
         // Respect a user's uninstall, including one after a manual installation.
         if (prefetched || this.options.prefetchEnabled === false) return false
-        await this.options.market.install(`@piharness/theme-${packId}`)
+        // If the counter cannot be persisted, leave manual installs available.
+        now = this.now()
+        const attempt = await reservePrefetch(this.options.directory, packId, now)
+        if (this.lifecycle === 'stopped') return false
+        if (this.completed.has(key)) return true
+        if (attempt === 'exhausted') {
+          this.retryAt.set(key, nextLocalMidnight(now))
+          return false
+        }
+        retryTomorrow = attempt === 'last'
+        if ('error' in catalog) throw catalog.error
+        if (!(await this.options.market.prefetch(`@piharness/theme-${packId}`))) return false
       }
-      if (!prefetched) await this.store.update({ [key]: true })
+      await this.markComplete(key)
       return true
     } catch (error) {
+      if (this.completed.has(key)) return true
       this.options.onError?.(error)
-      this.schedulePrefetch(PREFETCH_RETRY_DELAY_MS)
+      const tomorrow = nextLocalMidnight(now)
+      const retry = retryTomorrow ? tomorrow : this.now().getTime() + PREFETCH_RETRY_DELAY_MS
+      this.retryAt.set(key, Math.min(retry, tomorrow))
       return false
     }
   }
 
+  private scheduleRetry(): void {
+    if (!this.retryAt.size) return
+    const next = Math.min(...this.retryAt.values())
+    this.schedulePrefetch(Math.max(0, next - this.now().getTime()))
+  }
+
   private schedulePrefetch(delay: number): void {
-    if (!this.started || this.timer) return
+    if (this.lifecycle !== 'started' || this.timer) return
     this.timer = setTimeout(() => {
       this.timer = null
       void this.prefetch()

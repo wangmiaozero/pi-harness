@@ -308,6 +308,8 @@ export const frFR: MessageTree = {
     created: 'Modèle créé',
     activated: 'Modèle actif mis à jour',
     providerMissing: 'Fournisseur introuvable',
+    providerRenamed: 'Fournisseur renommé « {key} ». Les modifications du modèle restent à enregistrer.',
+    verifyChanges: 'Impossible de confirmer les modifications. Vérifiez le fournisseur et rouvrez le modèle avant de le modifier.',
     modelExists: 'Le modèle « {id} » existe déjà sous ce fournisseur',
     keepAtLeastOne: 'Chaque fournisseur doit conserver au moins un modèle',
     noActiveHint:
@@ -2127,6 +2129,9 @@ export const frFR: MessageTree = {
     fileSaved: 'Fichier enregistré',
     fileSaveFailed: 'Impossible d\'enregistrer le fichier',
     fileReadOnlyTruncated: 'Fichier volumineux · lecture seule',
+    fileReadOnlyEncoding: 'Encodage non UTF-8 · lecture seule',
+    fileReadOnlyDraftPreserved:
+      'Contenu du disque affiché en lecture seule. Votre brouillon non enregistré est conservé.',
     fileConflictTitle: 'Fichier modifié à l\'extérieur',
     fileConflictConfirm:
       'Le fichier a changé sur le disque après son ouverture. Écraser les modifications externes avec le contenu actuel de l\'éditeur ?',

@@ -9,6 +9,7 @@ import type {
 import { MarketInstaller, themeManifestAt, type PetDirectoryInstaller } from './installer'
 import { installMarketProtocol } from './protocol'
 import { MarketCatalogClient } from './catalog-client'
+import { MarketPackageError } from './extract'
 
 export interface MarketServiceOptions {
   userData: string
@@ -24,6 +25,11 @@ export interface MarketServiceOptions {
 export class MarketService {
   private readonly client: MarketCatalogClient
   private readonly installer: MarketInstaller
+  private readonly cancelledPrefetches = new Set<string>()
+  private readonly installs = new Map<string, {
+    task: Promise<MarketInstallResult>
+    background: boolean
+  }>()
   readonly root: string
 
   constructor(private readonly options: MarketServiceOptions) {
@@ -42,7 +48,12 @@ export class MarketService {
       client: this.client,
       fetcher: options.fetcher,
       pets: options.pets,
-      onProgress: options.onProgress
+      onProgress: (event) => {
+        // Keep completion observable without showing background activity or errors.
+        if (event.phase === 'done' || !this.installs.get(event.name)?.background) {
+          options.onProgress?.(event)
+        }
+      }
     })
   }
 
@@ -119,7 +130,38 @@ export class MarketService {
   }
 
   install(name: string, version?: string): Promise<MarketInstallResult> {
-    return this.installer.install(name, version)
+    return this.requestInstall(name, version, false)
+  }
+
+  async prefetch(name: string): Promise<boolean> {
+    if (this.cancelledPrefetches.has(name)) return false
+    try {
+      await this.requestInstall(name, undefined, true)
+      return true
+    } catch (error) {
+      if (this.cancelledPrefetches.has(name)) return false
+      throw error
+    }
+  }
+
+  private async requestInstall(name: string, version: string | undefined, background: boolean) {
+    const pending = this.installs.get(name)
+    if (pending) {
+      // A manual request takes over progress and cancellation without a second transfer.
+      if (!background) pending.background = false
+      const result = await pending.task
+      if (version && version !== result.version) {
+        throw new MarketPackageError(`Package version is not published: ${version}`)
+      }
+      return result
+    }
+    const task = this.installer.install(name, version)
+    this.installs.set(name, { task, background })
+    try {
+      return await task
+    } finally {
+      this.installs.delete(name)
+    }
   }
 
   async uninstall(name: string): Promise<void> {
@@ -138,6 +180,7 @@ export class MarketService {
   }
 
   cancel(name: string): void {
+    if (this.installs.has(name)) this.cancelledPrefetches.add(name)
     this.installer.cancel(name)
   }
 }

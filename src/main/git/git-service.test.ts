@@ -117,6 +117,148 @@ describe('GitService', () => {
     if (cloneDirectory) await rm(cloneDirectory, { recursive: true, force: true })
   })
 
+  // Windows cannot reliably create trailing spaces or names containing *, ? or :.
+  const targets = ['[ab].ts', ' [ab].ts']
+  if (process.platform !== 'win32') targets.push('a.ts ', '*.ts', '?.ts', ':(glob)*.ts', 'a:b.ts')
+  const names = [...targets, 'a.ts', 'b.ts']
+
+  async function writeFiles(files: string[], version: string): Promise<void> {
+    for (const name of files) {
+      await writeFile(path.join(directory, name), version + ':' + name + '\n')
+    }
+  }
+
+  async function expectFiles(
+    selectedStatus: string,
+    otherStatus: string,
+    selected = targets
+  ): Promise<void> {
+    const porcelain = await git(directory, ['status', '--porcelain=v1', '-z'])
+    const expected: string[] = []
+    for (const name of names) {
+      const status = selected.includes(name) ? selectedStatus : otherStatus
+      if (status) expected.push(status + ' ' + name)
+      const version = status ? 'changed' : 'base'
+      expect(await readFile(path.join(directory, name), 'utf8')).toBe(version + ':' + name + '\n')
+    }
+    expect(porcelain.split('\0').filter(Boolean).sort()).toEqual(expected.sort())
+  }
+
+  function expectOnlyFile(patch: string | undefined, name: string, version: string): void {
+    const additions = patch
+      ?.split(/\r?\n/)
+      .filter((line) => line.startsWith('+') && !line.startsWith('+++'))
+    expect(additions).toEqual(['+' + version + ':' + name])
+  }
+
+  for (const hasHead of [false, true]) {
+    integrationTest(
+      'uses literal lists for stage, diff and unstage ' + (hasHead ? 'with HEAD' : 'without HEAD'),
+      async () => {
+        await git(directory, ['init'])
+        if (hasHead) {
+          await git(directory, ['config', 'user.name', 'Tester'])
+          await git(directory, ['config', 'user.email', 'tester@example.com'])
+          await writeFiles(names, 'base')
+          await git(directory, ['add', '.'])
+          await git(directory, ['commit', '-m', 'base'])
+        }
+        await writeFiles(names, 'changed')
+        const paths = targets.map((name) => path.join(directory, name))
+        const staged = hasHead ? 'M ' : 'A '
+        const unstaged = hasHead ? ' M' : '??'
+        await service.stage(directory, paths)
+        await expectFiles(staged, unstaged)
+        await git(directory, ['add', '.'])
+        for (const name of targets) {
+          const diff = await service.diff(directory, path.join(directory, name))
+          expectOnlyFile(diff.patch, name, 'changed')
+        }
+        await expectFiles(staged, staged)
+        await service.unstage(directory, paths)
+        await expectFiles(unstaged, staged)
+      },
+      30_000
+    )
+  }
+
+  for (const target of targets) {
+    integrationTest(
+      'limits commit diff, history and discard to ' + JSON.stringify(target),
+      async () => {
+        await git(directory, ['init'])
+        await git(directory, ['config', 'user.name', 'Tester'])
+        await git(directory, ['config', 'user.email', 'tester@example.com'])
+        await writeFiles(names, 'base')
+        await git(directory, ['add', '.'])
+        await git(directory, ['commit', '-m', 'base'])
+        const others = names.filter((name) => name !== target)
+        await writeFiles(others, 'other')
+        await git(directory, ['commit', '-am', 'other files'])
+        await writeFiles(names, 'changed')
+        const diff = await service.commitDiff(directory, 'HEAD~1', target)
+        expectOnlyFile(diff.patch, target, 'base')
+        const history = await service.fileHistory(directory, target)
+        expect(history.map((commit) => commit.subject)).toEqual(['base'])
+        await expectFiles(' M', ' M', [target])
+        await service.action({ cwd: directory, action: 'discard-file', target })
+        await expectFiles('', ' M', [target])
+      },
+      30_000
+    )
+  }
+
+  integrationTest('rejects invalid file paths before invoking file commands', async () => {
+    await git(directory, ['init'])
+    await git(directory, ['config', 'user.name', 'Tester'])
+    await git(directory, ['config', 'user.email', 'tester@example.com'])
+    await writeFiles(['a.ts'], 'base')
+    await git(directory, ['add', 'a.ts'])
+    await git(directory, ['commit', '-m', 'base'])
+    await writeFiles(['a.ts'], 'changed')
+    for (const target of [
+      '',
+      '   ',
+      '.',
+      './',
+      './   ',
+      'a/..',
+      '././-a',
+      'dir/../-a',
+      'x'.repeat(4097),
+      'a\0b',
+      'a\rb',
+      'a\nb',
+      '-a',
+      '../a',
+      directory
+    ]) {
+      const error = /File is required|Invalid git file path|outside the selected repository/
+      await expect(service.fileHistory(directory, target)).rejects.toThrow(error)
+      await expect(service.commitDiff(directory, 'HEAD', target)).rejects.toThrow(error)
+      await expect(
+        service.action({ cwd: directory, action: 'discard-file', target })
+      ).rejects.toThrow(error)
+    }
+    expect(await readFile(path.join(directory, 'a.ts'), 'utf8')).toBe('changed:a.ts\n')
+  })
+
+  integrationTest('discards a file given as an absolute path inside the repository', async () => {
+    await git(directory, ['init'])
+    await git(directory, ['config', 'user.name', 'Tester'])
+    await git(directory, ['config', 'user.email', 'tester@example.com'])
+    await writeFiles(names, 'base')
+    await git(directory, ['add', '.'])
+    await git(directory, ['commit', '-m', 'base'])
+    await writeFiles(names, 'changed')
+    await service.action({
+      cwd: directory,
+      action: 'discard-file',
+      target: path.join(directory, ' [ab].ts')
+    })
+    await expectFiles('', ' M', [' [ab].ts'])
+  })
+
   integrationTest('rejects single-file stash before the initial commit', async () => {
     await git(directory, ['init'])
     const filePath = path.join(directory, 'first')
@@ -249,6 +391,31 @@ describe('GitService', () => {
         ).toBe(true)
       }
     )
+
+    integrationTest('preserves commas in branch and tag decorations', async () => {
+      await git(directory, ['branch', 'feature/a,b'])
+      await git(directory, ['tag', 'release,12'])
+      const [history, details, fileHistory] = await Promise.all([
+        service.history(directory),
+        service.commitDetails(directory, 'HEAD'),
+        service.fileHistory(directory, 'README.md')
+      ])
+      for (const commit of [history[0], details, fileHistory[0]]) {
+        expect.soft([...commit.refs].sort()).toEqual([
+          'HEAD -> main',
+          'feature/a,b',
+          'tag: release,12'
+        ])
+      }
+    })
+
+    integrationTest('identifies HEAD when local and remote branches share a short name', async () => {
+      await git(directory, ['checkout', '-b', 'origin/demo'])
+      await git(directory, ['update-ref', 'refs/remotes/origin/demo', 'HEAD'])
+      const overview = await service.overview(directory)
+      const current = overview.branches.filter((branch) => branch.current)
+      expect(current.map((branch) => branch.fullName)).toEqual(['refs/heads/origin/demo'])
+    })
 
     integrationTest('reviews committed file metadata and patches', async () => {
       const feature = path.join(directory, 'feature.ts')

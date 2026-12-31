@@ -13,6 +13,7 @@ import { useModelsStore } from '@renderer/stores/models'
 import { useSettingsStore } from '@renderer/stores/settings'
 import { useSessionStore } from '@renderer/stores/sessions'
 import { useAgentStore } from '@renderer/stores/agent'
+import { useAskUserStore } from '@renderer/stores/ask-user'
 import { useHarnessStore } from '@renderer/stores/harness'
 import { getApi } from '@renderer/composables/useApi'
 import { toast } from 'vue-sonner'
@@ -89,6 +90,7 @@ const unsubscribers: Array<() => void> = [
   providersStore.setupListeners(),
   modelsStore.setupListeners(),
   agentStore.setupListeners(),
+  useAskUserStore().setupListeners(),
   useSessionStore().setupListeners(),
   harnessStore.setupListeners()
 ]

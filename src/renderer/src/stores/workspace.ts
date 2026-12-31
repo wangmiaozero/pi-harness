@@ -182,6 +182,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   const removedProjectKeys = ref<string[]>([])
   const listedPath = ref<string | null>(null)
   const contentRevision = ref(0)
+  const changedPaths = shallowRef<string[] | null>(null)
   const hydrated = ref(false)
   let filesLoadVersion = 0
   let fileScopeVersion = 0
@@ -488,6 +489,23 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     }
   })
   const draftImages = computed(() => draftImageMap.value[draftKey.value] ?? [])
+
+  const viewGeneration = ref(0)
+  const draftRevision = ref(0)
+  watch(
+    [draftKey, draftProjectRoots, workspaceFile, projectRoots],
+    () => {
+      viewGeneration.value += 1
+    },
+    { flush: 'sync', deep: true }
+  )
+  watch(
+    [draft, draftImages, draftSkill, draftReferences],
+    () => {
+      draftRevision.value += 1
+    },
+    { flush: 'sync', deep: true }
+  )
   const missingRoots = ref<string[]>([])
   let missingRootsCheck = 0
   const knownRoots = computed(() => [
@@ -722,7 +740,27 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     }
   }
 
-  async function loadFiles(dir?: string) {
+  function directoryAffected(directory: string, paths: string[]) {
+    if (isPathWithinProjectRoots(directory, paths)) return true
+    const key = projectIdentityKey(directory)
+    const separator = key.includes('\\') ? '\\' : '/'
+    const prefix = key.endsWith(separator) ? key : key + separator
+    return paths.some((path) => {
+      const changed = projectIdentityKey(path)
+      if (!changed.startsWith(prefix)) return false
+      const child = changed.indexOf(separator, prefix.length)
+      if (child < 0) return true
+      // A newly created ancestor may have been coalesced into a child event.
+      const branch = changed.slice(0, child)
+      return !fileChildren.value[directory]?.some(
+        (entry) => entry.isDirectory && projectIdentityKey(entry.path) === branch
+      )
+    })
+  }
+
+  async function loadFiles(dir?: string, paths?: string[]) {
+    // An overlapping request must also cover the interrupted refresh.
+    if (filesLoading.value) paths = undefined
     const version = ++filesLoadVersion
     const scopeVersion = fileScopeVersion
     const sessionId = sessions.currentId
@@ -744,6 +782,9 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       const roots = workspaceFolders.value.filter((folder) => folder.exists)
       const rootEntries = await Promise.all(
         roots.map(async (folder) => {
+          const cached = fileChildren.value[folder.resolvedPath]
+          if (paths && cached && !directoryAffected(folder.resolvedPath, paths))
+            return [folder.resolvedPath, cached] as const
           try {
             const entries = await callApi(() => getApi().files.list(folder.resolvedPath))
             return [
@@ -762,7 +803,9 @@ export const useWorkspaceStore = defineStore('workspace', () => {
         const already = roots.some(
           (folder) => projectIdentityKey(folder.resolvedPath) === projectIdentityKey(cwd)
         )
-        if (!already) {
+        if (!already && paths && fileChildren.value[cwd] && !directoryAffected(cwd, paths)) {
+          nextChildren[cwd] = fileChildren.value[cwd]
+        } else if (!already) {
           try {
             const listed = await callApi(() => getApi().files.list(cwd))
             const folder = folderForPath(cwd)
@@ -1220,12 +1263,21 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     gitRevision.value += 1
   }
 
-  async function refreshContent(directory?: string, { includeGit = true } = {}) {
+  async function refreshContent(
+    directory?: string,
+    { includeGit = true, paths }: { includeGit?: boolean; paths?: string[] } = {}
+  ) {
+    const scope = fileScopeVersion
+    const sessionId = sessions.currentId
     await Promise.all([
-      loadFiles(directory ?? listedPath.value ?? undefined),
+      loadFiles(directory ?? listedPath.value ?? undefined, paths),
       includeGit ? loadGit() : undefined,
-      refreshMissingRoots()
+      !paths || knownRoots.value.some((root) => isPathWithinProjectRoots(root, paths))
+        ? refreshMissingRoots()
+        : undefined
     ])
+    if (scope !== fileScopeVersion || sessionId !== sessions.currentId) return
+    changedPaths.value = paths ?? null
     contentRevision.value += 1
   }
 
@@ -1662,6 +1714,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   }
 
   async function resetDraftWorkspaceRoots(roots: string[]) {
+    viewGeneration.value += 1
     return queueDraftMutation(async () => {
       const uniqueRoots = uniqueProjectRoots(roots)
       draftProjectRoots.value = uniqueRoots
@@ -1678,6 +1731,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   }
 
   async function startDraftFromActiveWorkspace(): Promise<boolean> {
+    viewGeneration.value += 1
     const folders = workspaceFolders.value
     if (!folders.length) return false
     await replaceActiveWorkspace(
@@ -1744,6 +1798,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   }
 
   async function startDraftFromProject(root: string) {
+    viewGeneration.value += 1
     const roots = projectSourceRoots(root)
     for (const source of roots) await callApi(() => getApi().workspace.allowRoot(source))
     await resetDraftWorkspaceRoots(roots)
@@ -1829,6 +1884,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   }
 
   async function startDraftFromSession(sessionId: string): Promise<boolean> {
+    viewGeneration.value += 1
     await restoreSessionWorkspace(sessionId)
     return startDraftFromActiveWorkspace()
   }
@@ -1894,37 +1950,35 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     return true
   }
 
-  async function bindCurrentSession(sessionId: string) {
-    const folders = workspaceFolders.value
-    if (!folders.length) return
-    const main = mainFolder.value
+  function captureSessionBinding() {
+    return {
+      workspaceId: workspaceFile.value,
+      mainFolderId: mainFolder.value?.id,
+      folders: workspaceFolders.value.map((folder, index) => ({
+        id: folder.id,
+        path: folder.resolvedPath,
+        role: index === 0 ? ('main' as const) : ('reference' as const),
+        readonly: folder.readonly
+      }))
+    }
+  }
+
+  async function bindCurrentSession(sessionId: string, snapshot = captureSessionBinding()) {
+    if (!snapshot.folders.length) return
+    const binding: SessionWorkspaceBinding = {
+      ...snapshot,
+      workspaceId: snapshot.workspaceId ?? `session:${sessionId}`
+    }
     try {
       await callApi(() =>
         getApi().workspace.bindSession(
           sessionId,
-          workspaceFile.value ?? `session:${sessionId}`,
-          folders.map((folder, index) => ({
-            id: folder.id,
-            path: folder.resolvedPath,
-            role: index === 0 ? 'main' : 'reference',
-            readonly: folder.readonly
-          })),
-          main?.id
+          binding.workspaceId,
+          binding.folders,
+          binding.mainFolderId
         )
       )
-      sessionBindings.value = {
-        ...sessionBindings.value,
-        [sessionId]: {
-          workspaceId: workspaceFile.value ?? `session:${sessionId}`,
-          mainFolderId: main?.id,
-          folders: folders.map((folder, index) => ({
-            id: folder.id,
-            path: folder.resolvedPath,
-            role: index === 0 ? 'main' : 'reference',
-            readonly: folder.readonly
-          }))
-        }
-      }
+      sessionBindings.value = { ...sessionBindings.value, [sessionId]: binding }
     } catch {
       /* session binding is metadata; chatting must not fail if it is unavailable */
     }
@@ -1999,6 +2053,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     setReferenceDraft,
     draftImages,
     draftKey,
+    viewGeneration,
+    draftRevision,
     isRootMissing,
     refreshMissingRoots,
     fileEditBuffers,
@@ -2040,6 +2096,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     removedProjectKeys,
     listedPath,
     contentRevision,
+    changedPaths,
+    directoryAffected,
     setPickedCwd,
     addProjectRoot,
     resetDraftWorkspace,
@@ -2110,6 +2168,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     openRecentWorkspace,
     restoreSessionWorkspace,
     restoreDraftWorkspace,
+    captureSessionBinding,
     bindCurrentSession,
     sessionFolders,
     refreshSessionBindings,

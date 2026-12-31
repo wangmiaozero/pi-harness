@@ -659,3 +659,20 @@ specific requirements.
 if any, to sign a "copyright disclaimer" for the program, if necessary.
 For more information on this, and how to apply and follow the GNU AGPL, see
 <https://www.gnu.org/licenses/>.
+
+------------------------------------------------------------------------
+
+Pi-Harness · 项目作者声明 / Author's notice
+wangmiao <tuziling84@gmail.com>
+
+未经本项目作者书面授权，不得超出 AGPL-3.0-only 许可范围，将本项目二次开发、
+改名换标或重新打包后售卖。对违规售卖、伪造授权、冒充官方等侵权行为，
+我将依法追究侵权者的法律责任，要求停止侵权、下架侵权产品并赔偿损失。
+本声明不改变上述许可证授予的权利。
+
+Selling modified, rebranded or repackaged versions of Pi-Harness outside
+the scope of AGPL-3.0-only requires my written permission. I will take
+legal action against infringing sales, forged authorizations and false
+claims of official status. I will seek to stop the infringement, have
+infringing products removed from sale and recover damages.
+This notice does not change the rights granted by the license above.

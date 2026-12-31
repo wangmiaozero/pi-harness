@@ -210,9 +210,20 @@ test.describe('Capabilities', () => {
         ]) {
           ipcMain.removeHandler(channel)
         }
+        const firstDetails = new Promise<void>((resolve) => {
+          const state = globalThis as typeof globalThis & { releaseRegistryDetails?: () => void }
+          state.releaseRegistryDetails = () => {
+            delete state.releaseRegistryDetails
+            resolve()
+          }
+        })
         ipcMain.handle(
           channels.search,
-          async (_event, input: { page?: number; query?: string; type?: string }) => {
+          async (
+            _event,
+            input: { page?: number; query?: string; type?: string; summaryOnly?: boolean }
+          ) => {
+            if (!input.summaryOnly) await firstDetails
             if (input.query?.includes('mcp')) {
               await new Promise((resolve) => setTimeout(resolve, 1_000))
             }
@@ -223,8 +234,13 @@ test.describe('Capabilities', () => {
                 ? 'pi-second-page'
                 : 'pi-first-page'
             const type = input.type && input.type !== 'all' ? input.type : 'extension'
+            const pkg = registryPackage(name, type)
             return ok({
-              items: [registryPackage(name, type)],
+              items: [
+                input.summaryOnly
+                  ? { ...pkg, types: [], detailStatus: 'pending', description: 'Initial summary' }
+                  : pkg
+              ],
               total: 51,
               page: pageNumber,
               pageSize: 50,
@@ -308,6 +324,16 @@ test.describe('Capabilities', () => {
     await openOverflowPage(page, 'skills')
     await expect(page.getByTestId('official-package-market')).toBeVisible()
     await expect(page.getByTestId('registry-total')).toContainText('51')
+    const first = page.getByTestId('registry-package-pi-first-page')
+    await expect(first).toContainText('Initial summary')
+    await expect(page.getByTestId('registry-loading-overlay')).toBeHidden()
+    await first.click()
+    await expect(page.getByText('Pi Manifest')).toBeVisible()
+    await electronApp.evaluate(() => {
+      const state = globalThis as typeof globalThis & { releaseRegistryDetails: () => void }
+      state.releaseRegistryDetails()
+    })
+    await expect(first).toContainText('Mock Pi capability package')
 
     const toolbar = page.locator('.capabilities-toolbar')
     await toolbar.getByRole('button', { name: /技能|Skills/, exact: true }).click()

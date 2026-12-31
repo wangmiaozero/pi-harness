@@ -82,6 +82,14 @@ test('samples repeated native sessions, MCP and plugin lifecycles through normal
   const plugin = await page.evaluate(() => window.piSwitch.harnessPlugins.installLocal())
   expect(plugin).not.toBeNull()
   const observations: unknown[] = []
+  const lifecycle: unknown[] = []
+  page.on('crash', () => lifecycle.push({ event: 'crash', at: new Date().toISOString() }))
+  page.on('close', () => lifecycle.push({ event: 'close', at: new Date().toISOString() }))
+  electronApp
+    .process()
+    .once('exit', (code, signal) =>
+      lifecycle.push({ event: 'exit', code, signal, at: new Date().toISOString() })
+    )
   const descendants = new Set<number>()
   const sample = async (phase: string) => {
     const app = await electronApp.evaluate(async ({ app, BrowserWindow }) => {
@@ -160,6 +168,19 @@ test('samples repeated native sessions, MCP and plugin lifecycles through normal
           )
         )
         .toBe(false)
+      // The agent can stop streaming before the harness has settled the run.
+      // Don't delete the session while the final reply is still being recorded.
+      await expect
+        .poll(() =>
+          page.evaluate(
+            (id) =>
+              window.piSwitch.harness
+                .listRuns(id)
+                .then((runs) => runs.find((run) => run.source === 'live')?.status),
+            sessionId
+          )
+        )
+        .toBe('success')
       await sample(`active-${cycle}`)
       await page.evaluate((id) => window.piSwitch.sessions.delete(id), sessionId)
       await page.evaluate(
@@ -214,12 +235,14 @@ test('samples repeated native sessions, MCP and plugin lifecycles through normal
           environment: {
             platform: process.platform,
             arch: process.arch,
+            runtime: process.env.PI_HARNESS_E2E_AGENT_MODE ?? 'sdk',
             os: os.release(),
             node: process.version
           },
           cycles,
           idleMs,
           observations,
+          lifecycle,
           scope:
             'Short lifecycle sampling with forced GC; file descriptor counts and physical DPI are not measured; no long-term leak-free claim.'
         },

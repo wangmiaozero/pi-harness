@@ -2,7 +2,7 @@
 import { LoaderCircle } from '@lucide/vue'
 import MessageActions from './MessageActions.vue'
 
-defineProps<{ assistantName: string; text: string; streaming?: boolean }>()
+defineProps<{ assistantName: string; text: string; streaming?: boolean; waiting?: boolean }>()
 </script>
 
 <template>
@@ -14,11 +14,11 @@ defineProps<{ assistantName: string; text: string; streaming?: boolean }>()
     <p class="message-role-label">
       <span class="message-role-badge" :role="streaming ? 'status' : undefined"
         ><LoaderCircle
-          v-if="streaming"
+          v-if="streaming && !waiting"
           data-testid="assistant-loading"
           aria-hidden="true"
           class="size-3 shrink-0 animate-spin motion-reduce:animate-none"
-        />{{ assistantName }}<span v-if="streaming"> · {{ $t('workspace.streaming') }}</span></span
+        />{{ assistantName }}<span v-if="streaming"> · {{ $t(waiting ? 'askUser.waiting' : 'workspace.streaming') }}</span></span
       >
     </p>
     <div class="assistant-turn-content"><slot /></div>

@@ -7,6 +7,7 @@ import type {
 } from '@shared/types/workspace'
 import type { MessageFileChanges } from './message-file-changes'
 import { hasRenderableThinking } from './message-visibility'
+import { ASK_USER } from '@shared/schemas/ask-user'
 
 export interface HistoryItem {
   key: string
@@ -57,13 +58,13 @@ export function toolActivityTarget(block: ToolCallContent): string {
 }
 
 function isActivityBlock(block: AssistantContentBlock): boolean {
-  return block.type === 'toolCall' || (block.type === 'thinking' && hasRenderableThinking(block))
+  return (block.type === 'toolCall' && block.toolName !== ASK_USER) || (block.type === 'thinking' && hasRenderableThinking(block))
 }
 
 export function isActivityOnly(item: HistoryItem): boolean {
   const message = item.message
   if (message.role !== 'assistant') {
-    return message.role === 'toolResult' || message.role === 'bashExecution'
+    return (message.role === 'toolResult' && message.toolName !== ASK_USER) || message.role === 'bashExecution'
   }
   return (
     !item.fileChanges &&
@@ -72,7 +73,7 @@ export function isActivityOnly(item: HistoryItem): boolean {
     message.content.every(
       (block) =>
         block.type === 'thinking' ||
-        block.type === 'toolCall' ||
+        (block.type === 'toolCall' && block.toolName !== ASK_USER) ||
         (block.type === 'text' && !block.text.trim())
     )
   )
@@ -87,7 +88,7 @@ function splitAssistantItem(item: HistoryItem): HistoryItem[] {
   message.content.forEach((block, index) => {
     if (block.type === 'text' && !block.text.trim()) return
     if (block.type === 'thinking' && !hasRenderableThinking(block)) return
-    const activity = block.type === 'toolCall' || block.type === 'thinking'
+    const activity = isActivityBlock(block)
     const previous = segments.at(-1)
     if (previous?.activity === activity) previous.content.push(block)
     else segments.push({ activity, start: index, content: [block] })

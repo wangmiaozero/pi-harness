@@ -304,6 +304,8 @@ export const koKR: MessageTree = {
     created: '모델이 만들어졌습니다',
     activated: '현재 모델이 업데이트되었습니다',
     providerMissing: '제공자를 찾을 수 없습니다',
+    providerRenamed: '제공자 이름을 ‘{key}’(으)로 변경했습니다. 모델 변경 사항은 아직 저장되지 않았습니다.',
+    verifyChanges: '저장 결과를 확인할 수 없습니다. 제공자를 확인하고 모델을 다시 연 후 편집하세요.',
     modelExists: '이 제공자 아래에 모델 “{id}”이(가) 이미 있습니다',
     keepAtLeastOne: '각 제공자는 모델을 하나 이상 유지해야 합니다',
     noActiveHint: '현재 모델이 없습니다. 아래에서 모델을 선택하고 「현재로 설정」을 누르세요. 모델을 따로 선택하지 않은 대화에 사용됩니다.',
@@ -2119,6 +2121,9 @@ export const koKR: MessageTree = {
     fileSaved: '파일이 저장되었습니다',
     fileSaveFailed: '파일을 저장할 수 없습니다',
     fileReadOnlyTruncated: '큰 파일 · 읽기 전용',
+    fileReadOnlyEncoding: '비 UTF-8 인코딩 · 읽기 전용',
+    fileReadOnlyDraftPreserved:
+      '읽기 전용 디스크 내용을 표시하고 있습니다. 저장하지 않은 초안은 유지됩니다.',
     fileConflictTitle: '파일이 외부에서 변경됨',
     fileConflictConfirm:
       '연 이후 디스크에서 파일이 변경되었습니다. 현재 편집기 내용으로 외부 변경을 덮어쓸까요?',

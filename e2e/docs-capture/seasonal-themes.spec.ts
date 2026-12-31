@@ -1,3 +1,5 @@
+import fs from 'node:fs/promises'
+import path from 'node:path'
 import { expect, test } from '../fixtures'
 import { setupScenePack } from './scene-helpers'
 
@@ -81,6 +83,43 @@ test.describe('Spring invitation', () => {
     await expect(page.locator('html')).toHaveAttribute('data-visual-skin', spring)
     await expect(invitation).toHaveCount(0)
     expect(downloads).toEqual([springZip, snowZip])
+  })
+})
+
+test.describe('Manual spring download after the daily limit', () => {
+  test.use({ seasonalDate: '2028-01-26' })
+  const { downloads } = setupScenePack(spring, snow)
+
+  test.beforeEach(async ({ testUserData }) => {
+    await fs.writeFile(
+      path.join(testUserData, 'prefetch-attempts.json'),
+      JSON.stringify({
+        day: new Date(2028, 0, 26).toDateString(),
+        attempts: { [spring]: 3, [snow]: 3 }
+      })
+    )
+  })
+
+  test('lets the user download and apply a theme without another automatic request', async ({
+    page,
+    testUserData
+  }) => {
+    const invitation = page.getByTestId('spring-theme-offer')
+    await expect(invitation).toBeVisible()
+    expect(downloads).toEqual([])
+    await page.getByTestId('spring-theme-snowySpringFestival').check()
+    await page.getByTestId('spring-theme-accept').click()
+    await expect(page.locator('html')).toHaveAttribute('data-visual-skin', snow)
+    await expect(invitation).toHaveCount(0)
+    const state = await fs.readFile(path.join(testUserData, 'seasonal-themes.json'), 'utf8')
+    expect(JSON.parse(state)).toMatchObject({
+      springOfTheGoatPrefetched: false,
+      snowySpringFestivalPrefetched: true
+    })
+    await page.reload()
+    await expect(invitation).toBeVisible()
+    await expect(page.getByTestId('spring-theme-accept')).toBeDisabled()
+    expect(downloads).toEqual([snowZip])
   })
 })
 

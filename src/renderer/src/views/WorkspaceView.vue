@@ -23,6 +23,7 @@ import IconButton from '@renderer/components/ui/IconButton.vue'
 import GitDiffView from '@renderer/components/git/GitDiffView.vue'
 import EmptyState from '@renderer/components/ui/EmptyState.vue'
 import { FolderOpen, Network, Gauge, Bot } from '@lucide/vue'
+import { useAskUserStore } from '@renderer/stores/ask-user'
 import { useSessionStore } from '@renderer/stores/sessions'
 import { useWorkspaceStore } from '@renderer/stores/workspace'
 import { useAgentStore } from '@renderer/stores/agent'
@@ -54,6 +55,7 @@ const WORKSPACE_SIDEBAR_WIDTH_STORAGE_KEY = 'pi-harness.workspace-sidebar-width.
 
 const { t } = useI18n()
 const sessions = useSessionStore()
+const askUser = useAskUserStore()
 const workspace = useWorkspaceStore()
 const agent = useAgentStore()
 const settings = useSettingsStore()
@@ -107,6 +109,7 @@ const { collapsed: workspaceSidebarCollapsed } = useWorkspaceSidebarState()
 const workspaceSidebarWidth = ref<number | null>(readStoredSidebarWidth())
 const workspaceSidebarResizing = ref(false)
 let refreshTimer: ReturnType<typeof setTimeout> | null = null
+let pendingPaths: Set<string> | null = null
 let unsubWorkspaceChanged: (() => void) | null = null
 let workspaceRestoreQueue: Promise<void> = Promise.resolve()
 let sessionSwitchSequence = 0
@@ -390,14 +393,21 @@ function onOpenRecentEvent(event: Event) {
   if (item) openRecent(item)
 }
 
-function scheduleContentRefresh() {
+function scheduleContentRefresh(event?: Event | string[]) {
   if (!viewActive.value || document.visibilityState === 'hidden') return
+  if (!Array.isArray(event) || !event.length) pendingPaths = null
+  else {
+    if (!refreshTimer) pendingPaths = new Set()
+    for (const path of event) pendingPaths?.add(path)
+  }
   if (refreshTimer) clearTimeout(refreshTimer)
   refreshTimer = setTimeout(() => {
     refreshTimer = null
+    const paths = pendingPaths ? [...pendingPaths] : undefined
+    pendingPaths = null
     // GitView loads status for all projects on entry. A Home refresh only
     // needs the visible files, open previews and missing project roots.
-    void workspace.refreshContent(undefined, { includeGit: false })
+    void workspace.refreshContent(undefined, { includeGit: false, paths })
   }, 120)
 }
 
@@ -409,10 +419,12 @@ onMounted(() => {
   void (async () => {
     try {
       await sessions.refresh()
+      const resumeQuestion = await askUser.restoreSessions()
       await workspace.restore({
         restoreTabs: settings.settings?.restoreTabs !== false,
         autoOpenLastProject: settings.settings?.autoOpenLastProject !== false
       })
+      if (resumeQuestion && askUser.current(resumeQuestion) && !sessions.currentId) sessions.selectSession(resumeQuestion)
       if (!workspace.canChat) {
         await workspace.ensureDefaultWorkspace(t('workspace.defaultWorkspace'))
       }
@@ -437,7 +449,9 @@ function installViewListeners() {
   window.addEventListener('focus', scheduleContentRefresh)
   document.addEventListener('visibilitychange', onVisibilityChange)
   unsubWorkspaceChanged?.()
-  unsubWorkspaceChanged = getApi().on('workspace-changed', scheduleContentRefresh)
+  unsubWorkspaceChanged = getApi().on('workspace-changed', (change) =>
+    scheduleContentRefresh(change?.paths)
+  )
 }
 
 function stopViewListeners() {
@@ -447,6 +461,8 @@ function stopViewListeners() {
   offNew = null
   offClose = null
   if (refreshTimer) clearTimeout(refreshTimer)
+  refreshTimer = null
+  pendingPaths = null
   unsubWorkspaceChanged?.()
   unsubWorkspaceChanged = null
   window.removeEventListener('pi-harness:abort-agent', onAbortEvent)

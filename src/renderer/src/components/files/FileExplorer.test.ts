@@ -88,6 +88,41 @@ const failures = [
   }
 ]
 
+it('refreshes only the changed expanded directory and falls back to all branches for root events', async () => {
+  const workspace = useWorkspaceStore()
+  const children = ['docs', 'lib', 'src', 'tests', 'examples', 'packages'].map((name) => ({
+    name,
+    path: root + '/' + name,
+    isDirectory: true
+  }))
+  list.mockImplementation(async (directory) => (directory === root ? children : []))
+  await workspace.loadFiles(root)
+  const wrapper = mount(FileExplorer, { global: { plugins: [i18n] } })
+  for (const { path } of children) await wrapper.get(`[data-file-path="${path}"]`).trigger('click')
+  await flushPromises()
+  list.mockClear()
+  await workspace.refreshContent(root, { includeGit: false, paths: [root + '/src/new.ts'] })
+  await flushPromises()
+  expect(list).toHaveBeenCalledExactlyOnceWith(root + '/src')
+  list.mockClear()
+  await workspace.refreshContent(root, { includeGit: false, paths: [root] })
+  await flushPromises()
+  expect(list.mock.calls.map(([path]) => path)).toEqual([
+    root,
+    ...children.map((entry) => entry.path)
+  ])
+})
+
+it('matches Windows changes by path segment regardless of drive case or slash style', () => {
+  const workspace = useWorkspaceStore()
+  const directory = 'C:\\Project\\Src'
+  const changed = ['c:/project/src/main.ts']
+  expect(workspace.directoryAffected(directory, changed)).toBe(true)
+  expect(workspace.directoryAffected(directory + '-old', changed)).toBe(false)
+  expect(workspace.directoryAffected(directory, ['c:/PROJECT'])).toBe(true)
+  expect(workspace.directoryAffected(directory, ['C:/project/src/new-folder/file.ts'])).toBe(true)
+})
+
 describe('FileExplorer uploads', () => {
   async function selectFiles(
     readEvent: 'load' | 'error' = 'load',

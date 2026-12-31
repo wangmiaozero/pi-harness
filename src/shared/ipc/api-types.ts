@@ -498,7 +498,7 @@ export interface PiRegistryPackage {
   weeklyDownloads: number | null
   types: PiRegistryPackageType[]
   resources: PiRegistryPackageResources
-  detailStatus: 'loaded' | 'failed'
+  detailStatus: 'pending' | 'loaded' | 'failed'
   detailError: string | null
 }
 
@@ -516,6 +516,7 @@ export interface PiRegistryPackageDetail extends PiRegistryPackage {
 }
 
 export interface PiPackageSearchInput {
+  summaryOnly?: boolean
   query?: string
   page?: number
   pageSize?: number
@@ -1343,6 +1344,8 @@ export interface PiSwitchAPI {
       }
     ): Promise<{ sessionId: string; cwd: string }>
     prompt(input: PromptAgentInput): Promise<unknown>
+    pendingQuestions(): Promise<import('../schemas/ask-user').AskSnapshot>
+    submitAnswers(input: import('../schemas/ask-user').AskSubmission): Promise<boolean>
     abort(sessionId: string): Promise<void>
     state(sessionId: string): Promise<AgentStateSnapshot | null>
     running(): Promise<string[]>
@@ -1588,6 +1591,7 @@ export interface PiSwitchAPI {
   ): () => void
   on(event: 'notification', listener: IpcEventListener): () => void
   on(event: 'agent-event', listener: IpcEventListener): () => void
+  on(event: 'ask-user-changed', listener: (snapshot: import('../schemas/ask-user').AskSnapshot) => void): () => void
   on(event: 'agent-permission', listener: IpcEventListener): () => void
   on(event: 'agent-running', listener: IpcEventListener): () => void
   on(event: 'sessions-changed', listener: (payload: { sessionId: string }) => void): () => void
@@ -1598,7 +1602,10 @@ export interface PiSwitchAPI {
     listener: (payload: CapabilityMutationProgress) => void
   ): () => void
   on(event: 'market-progress', listener: (payload: MarketProgress) => void): () => void
-  on(event: 'workspace-changed', listener: IpcEventListener): () => void
+  on(
+    event: 'workspace-changed',
+    listener: (change: { roots: string[]; paths?: string[] }) => void
+  ): () => void
   on(event: 'architecture-selected', listener: IpcEventListener): () => void
   on(event: 'architecture-control', listener: IpcEventListener): () => void
 }

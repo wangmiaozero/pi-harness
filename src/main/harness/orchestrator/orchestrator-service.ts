@@ -50,6 +50,7 @@ const DEFAULT_MAX_CONCURRENT = 3
 
 /** Everything the orchestrator needs from the runtime, injectable for tests. */
 export interface OrchestratorHost {
+  waitingForUser?(sessionId: string): boolean
   startSession(input: StartAgentSessionInput): Promise<{ sessionId: string; cwd: string }>
   prompt(sessionId: string, message: string): Promise<unknown>
   abortSession(sessionId: string): Promise<void>
@@ -1749,7 +1750,7 @@ export class OrchestratorService {
       const dispatch = activeDispatches.find((item) => item.agentId === agent.id)
       const lastEventAt = dispatch?.lastEventAt ?? null
       const possiblyStuck =
-        dispatch !== undefined && Date.now() - dispatch.lastEventAt > STUCK_THRESHOLD_MS
+        dispatch !== undefined && !this.host.waitingForUser?.(dispatch.sessionId) && Date.now() - dispatch.lastEventAt > STUCK_THRESHOLD_MS
       return {
         agent,
         runCount: agentRuns.length,
@@ -1819,7 +1820,7 @@ export class OrchestratorService {
   private checkStuck(): void {
     const now = Date.now()
     for (const dispatch of this.sessionDispatches.values()) {
-      if (dispatch.notifiedStuck) continue
+      if (dispatch.notifiedStuck || this.host.waitingForUser?.(dispatch.sessionId)) continue
       if (now - dispatch.lastEventAt < STUCK_THRESHOLD_MS) continue
       dispatch.notifiedStuck = true
       this.emit(dispatch.orchestrationId, {

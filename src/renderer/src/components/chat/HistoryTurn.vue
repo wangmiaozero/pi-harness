@@ -1,14 +1,19 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { formatSkillInvocationSummary } from '@shared/skills/skill-invocation'
+import { messageTextContent } from './conversation-minimap'
+import { scheduleHistoryTurn } from './history-render'
 import { ChevronRight, Wrench } from '@lucide/vue'
 import type { ConversationItem, HistoryItem, buildMessagePresentation } from './message-activity'
 import MessageView from './MessageView.vue'
 import AssistantTurn from './AssistantTurn.vue'
 const props = defineProps<{
+  defer?: boolean
   durationMs?: number | null
   turn: ConversationItem
   userName: string
   assistantName: string
+  waiting?: boolean
   running?: boolean
   isLast: boolean
   presentation: ReturnType<typeof buildMessagePresentation>
@@ -28,6 +33,46 @@ const props = defineProps<{
     }
   >
 }>()
+const previewNode = ref<HTMLElement | null>(null)
+const ready = ref(!props.defer || typeof IntersectionObserver === 'undefined')
+const preview = computed(() => {
+  if (ready.value || !props.defer) return null
+  const turn = props.turn
+  if (turn.type === 'message') {
+    const message = turn.item.message
+    if (message.role !== 'user') return null
+    if (
+      typeof message.content !== 'string' &&
+      (message.content.length !== 1 || message.content[0].type !== 'text')
+    )
+      return null
+    return {
+      id: turn.key,
+      role: 'user',
+      text: formatSkillInvocationSummary(messageTextContent(message))
+    }
+  }
+  const reply = turn.items.find((item) => item.type === 'message')
+  if (!turn.text || !reply || reply.item.fileChanges || reply.item.streaming) return null
+  const message = reply.item.message
+  if (
+    message.role !== 'assistant' ||
+    message.errorMessage ||
+    message.content.some((block) => block.type !== 'text') ||
+    turn.items.some((item) => item.type === 'message' && item !== reply)
+  )
+    return null
+  return { id: reply.key, role: 'assistant', text: turn.text }
+})
+watch(previewNode, (node, _, onCleanup) => {
+  if (node)
+    onCleanup(
+      scheduleHistoryTurn(node, () => {
+        ready.value = true
+      })
+    )
+  else ready.value = true
+})
 const processOpen = ref(false)
 const openGroups = new Set<string>()
 const hasGroupedActivity = computed(
@@ -77,8 +122,20 @@ function activityEntryKey(entry: HistoryItem): string {
 }
 </script>
 <template>
+  <article
+    v-if="preview"
+    ref="previewNode"
+    class="message-hud mb-3 whitespace-pre-wrap break-words text-[13px] leading-relaxed"
+    :data-minimap-id="preview.id"
+    :data-message-role="preview.role"
+  >
+    <p class="text-xs text-[var(--text-tertiary)]">
+      {{ preview.role === 'user' ? userName : assistantName }}
+    </p>
+    <p>{{ preview.text }}</p>
+  </article>
   <MessageView
-    v-if="turn.type === 'message'"
+    v-else-if="turn.type === 'message'"
     :data-minimap-id="turn.key"
     :message="turn.item.message"
     :entry-id="turn.item.entryId"
@@ -89,6 +146,7 @@ function activityEntryKey(entry: HistoryItem): string {
     v-else
     :assistant-name="assistantName"
     :text="turn.text"
+    :waiting="waiting"
     :streaming="running && isLast"
   >
     <component

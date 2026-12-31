@@ -62,6 +62,7 @@ export const useModelsStore = defineStore('models', () => {
       ])
       items.value = list
       active.value = activeModel
+      return { items: list, active: activeModel }
     } catch (e) {
       error.value = (e as { message?: string }).message ?? String(e)
     } finally {

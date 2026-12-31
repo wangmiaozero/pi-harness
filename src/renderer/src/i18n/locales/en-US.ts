@@ -306,6 +306,8 @@ export const enUS = {
     created: 'Model created',
     activated: 'Active model updated',
     providerMissing: 'Provider not found',
+    providerRenamed: 'Provider renamed to “{key}”. Model changes are still pending.',
+    verifyChanges: 'Could not confirm the saved changes. Check the provider and reopen the model before editing again.',
     modelExists: 'Model “{id}” already exists under this provider',
     keepAtLeastOne: 'Each provider must keep at least one model',
     noActiveHint:
@@ -2129,6 +2131,9 @@ export const enUS = {
     fileSaved: 'File saved',
     fileSaveFailed: 'Unable to save file',
     fileReadOnlyTruncated: 'Large file · read-only',
+    fileReadOnlyEncoding: 'Non-UTF-8 encoding · read-only',
+    fileReadOnlyDraftPreserved:
+      'Showing read-only disk content. Your unsaved draft is preserved.',
     fileConflictTitle: 'File changed externally',
     fileConflictConfirm:
       'The file changed on disk after it was opened. Overwrite the external changes with your current editor content?',

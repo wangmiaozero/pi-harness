@@ -2,6 +2,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { homedir } from 'node:os'
+import { CUSTOM_SKIN_TOKEN_KEYS } from '@shared/types/custom-skin'
 import { customSkinManifestSchema } from '@shared/schemas/custom-skin'
 import type {
   CustomSkinDescriptor,
@@ -52,7 +53,10 @@ const STARTER_MANIFEST: CustomSkinManifest = {
     borderStrong: 'rgba(130, 154, 190, 0.42)',
     controlBackground: '#1b2028',
     controlBorder: 'rgba(130, 154, 190, 0.28)',
-    controlBorderHover: 'rgba(130, 154, 190, 0.5)'
+    controlBorderHover: 'rgba(130, 154, 190, 0.5)',
+    askUserBackground: '#272d38',
+    askUserBorder: '#53627a',
+    askUserSelected: '#344566'
   }
 }
 
@@ -89,6 +93,8 @@ const STARTER_README = `# Pi-Harness 自定义皮肤项目
 ## 导入与更新
 
 首次生成后直接导入本项目目录。后续修改时保持 \`pi-harness-skin.json\` 中的 \`id\` 不变，再次导入即可安全更新已安装皮肤。
+
+Ask User 面板和历史记录默认继承现有颜色。可选的 askUserBackground、askUserBorder、askUserSelected 只接受六位十六进制颜色（#RRGGBB）。
 
 外部 CSS、JavaScript、SVG、字体、HTML 和网络 URL 不会被导入或执行。
 `
@@ -128,29 +134,10 @@ const STARTER_SCHEMA = {
       type: 'object',
       additionalProperties: false,
       properties: Object.fromEntries(
-        [
-          'window',
-          'titlebar',
-          'sidebar',
-          'workspace',
-          'surface',
-          'surfaceRaised',
-          'hover',
-          'selected',
-          'textPrimary',
-          'textSecondary',
-          'textTertiary',
-          'accent',
-          'accentHover',
-          'accentActive',
-          'accentBorder',
-          'borderSubtle',
-          'borderDefault',
-          'borderStrong',
-          'controlBackground',
-          'controlBorder',
-          'controlBorderHover'
-        ].map((key) => [key, { $ref: '#/$defs/color' }])
+        CUSTOM_SKIN_TOKEN_KEYS.map((key) => [
+          key,
+          key.startsWith('askUser') ? { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' } : { $ref: '#/$defs/color' }
+        ])
       )
     }
   },
