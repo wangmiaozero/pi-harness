@@ -120,6 +120,90 @@ function editInCodeMirror(wrapper: ReturnType<typeof mount>, text: string) {
 }
 
 describe('FileViewer save target guard and per-path save lock', () => {
+  it('skips an unrelated watcher event and checks the open file on parent notifications', async () => {
+    const { wrapper, workspace } = await openFilesAndMount()
+    const { editorEl } = editInCodeMirror(wrapper, 'draft')
+    readFile.mockClear()
+    workspace.changedPaths = [fileB]
+    workspace.contentRevision++
+    await flushPromises()
+    expect(readFile).not.toHaveBeenCalled()
+    workspace.changedPaths = [root]
+    workspace.contentRevision++
+    await flushPromises()
+    expect(readFile).toHaveBeenCalledExactlyOnceWith(fileA)
+    expect(wrapper.get('.cm-editor').element).toBe(editorEl)
+  })
+
+  it('keeps the same editor and selection across unchanged reads, then reloads a clean external edit', async () => {
+    const { wrapper, workspace } = await openFilesAndMount()
+    const element = wrapper.get('.cm-editor').element as HTMLElement
+    const editor = EditorView.findFromDOM(element)!
+    editor.dispatch({ selection: { anchor: 3 } })
+    const pending = createDeferred<FilePreview>()
+    readFile.mockReturnValueOnce(pending.promise)
+    workspace.contentRevision++
+    await flushPromises()
+    expect(wrapper.get('.cm-editor').element).toBe(element)
+    pending.resolve({ ...fileFixtures[fileA] })
+    await flushPromises()
+    expect(wrapper.get('.cm-editor').element).toBe(element)
+    expect(editor.state.selection.main.anchor).toBe(3)
+
+    readFile.mockResolvedValueOnce({ ...fileFixtures[fileA], text: 'updated', revision: 'rev-a-2' })
+    workspace.contentRevision++
+    await flushPromises()
+    expect(wrapper.get('.cm-content').text()).toBe('updated')
+    expect(workspace.isFileDirty(fileA)).toBe(false)
+  })
+
+  it('accepts a confirmed conflict when the watcher reports the same disk revision during confirmation', async () => {
+    const { wrapper, workspace } = await openFilesAndMount()
+    const { editorEl } = editInCodeMirror(wrapper, 'my draft')
+    const confirm = createDeferred<boolean>()
+    vi.mocked(askConfirm).mockReturnValueOnce(confirm.promise)
+    writeFile.mockRejectedValueOnce({
+      code: 'FILE_CONFLICT',
+      message: 'A changed on disk',
+      details: { currentRevision: 'external' }
+    })
+    readFile.mockResolvedValue({
+      ...fileFixtures[fileA],
+      text: 'external change',
+      revision: 'external'
+    })
+    await flushPromises()
+    await wrapper.get('[data-testid="file-save"]').trigger('click')
+    await flushPromises()
+    expect(askConfirm).toHaveBeenCalledOnce()
+    workspace.contentRevision++
+    await flushPromises()
+    confirm.resolve(true)
+    await flushPromises()
+    expect(writeFile).toHaveBeenLastCalledWith(fileA, 'my draft', 'external', false)
+    expect(wrapper.get('.cm-editor').element).toBe(editorEl)
+    expect(workspace.isFileDirty(fileA)).toBe(false)
+  })
+
+  it('keeps the draft if the disk changes between verification and the confirmed write', async () => {
+    const { wrapper, workspace } = await openFilesAndMount()
+    editInCodeMirror(wrapper, 'draft')
+    await wrapper.vm.$nextTick()
+    vi.mocked(askConfirm).mockResolvedValueOnce(true)
+    const conflict = { code: 'FILE_CONFLICT', message: 'Disk changed' }
+    writeFile
+      .mockRejectedValueOnce({ ...conflict, details: { currentRevision: 'external' } })
+      .mockRejectedValueOnce({ ...conflict, details: { currentRevision: 'newer' } })
+    readFile.mockResolvedValueOnce({ ...fileFixtures[fileA], revision: 'external' })
+    await wrapper.get('[data-testid="file-save"]').trigger('click')
+    await flushPromises()
+    expect(writeFile).toHaveBeenCalledTimes(2)
+    expect(writeFile).toHaveBeenLastCalledWith(fileA, 'draft', 'external', false)
+    expect(askConfirm).toHaveBeenCalledOnce()
+    expect(workspace.isFileDirty(fileA)).toBe(true)
+    expect(toast.error).toHaveBeenCalledWith('Disk changed')
+  })
+
   it('shows a conflict error toast without confirm or writing B after switching to dirty B', async () => {
     const { wrapper, workspace } = await openFilesAndMount('a')
     const pendingA = createDeferred<FileWriteResult>()
@@ -211,7 +295,7 @@ describe('FileViewer save target guard and per-path save lock', () => {
 
     expect(writeFile.mock.calls).toEqual([
       [fileA, 'A modified', 'rev-a-1', false],
-      [fileA, 'A modified', 'rev-a-1', true]
+      [fileA, 'A modified', 'rev-a-1', false]
     ])
     expect(workspace.fileEditBuffers[fileA]).toEqual({
       content: 'A edited during confirm',
@@ -704,7 +788,7 @@ describe('FileViewer non-UTF-8 read-only guard', () => {
     expect(askConfirm).toHaveBeenCalledTimes(1)
     expect(writeFile.mock.calls).toEqual([
       [fileA, 'A local draft', 'rev-a-1', false],
-      [fileA, 'A local draft', 'rev-a-1', true]
+      [fileA, 'A local draft', 'rev-a-v2', false]
     ])
     expect(workspace.isFileDirty(fileA)).toBe(false)
     expect(workspace.fileEditBuffers[fileA]?.revision).toBe('rev-a-v3')

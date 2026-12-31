@@ -1598,7 +1598,10 @@ export interface PiSwitchAPI {
     listener: (payload: CapabilityMutationProgress) => void
   ): () => void
   on(event: 'market-progress', listener: (payload: MarketProgress) => void): () => void
-  on(event: 'workspace-changed', listener: IpcEventListener): () => void
+  on(
+    event: 'workspace-changed',
+    listener: (change: { roots: string[]; paths?: string[] }) => void
+  ): () => void
   on(event: 'architecture-selected', listener: IpcEventListener): () => void
   on(event: 'architecture-control', listener: IpcEventListener): () => void
 }

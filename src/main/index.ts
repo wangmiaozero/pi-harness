@@ -409,9 +409,9 @@ async function bootstrap(): Promise<void> {
     [userData()]
   )
   await workspaceState.load().catch((error) => log.app.warn('workspace load failed:', error))
-  workspaceState.onFilesChanged((roots) => {
+  workspaceState.onFilesChanged((roots, paths) => {
     if (!mainWindow || mainWindow.isDestroyed() || mainWindow.webContents.isDestroyed()) return
-    mainWindow.webContents.send(IPC_EVENT.workspaceChanged, { roots })
+    mainWindow.webContents.send(IPC_EVENT.workspaceChanged, { roots, paths })
   })
   const sessionExport = new SessionExportService(sessions)
   const sessionCleanup = new SessionCleanupService({

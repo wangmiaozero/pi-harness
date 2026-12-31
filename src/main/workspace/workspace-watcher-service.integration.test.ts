@@ -9,6 +9,11 @@ import { WorkspaceWatcherService } from './workspace-watcher-service'
 
 const macBackends = ['darwin', 'polling'] as const
 
+function waitForChange(changed: ReturnType<typeof vi.fn>, root: string) {
+  const paths = expect.arrayContaining([expect.stringContaining(root)])
+  return vi.waitFor(() => expect(changed).toHaveBeenCalledWith([root], paths), { timeout: 3000 })
+}
+
 describe.each(process.platform === 'darwin' ? macBackends : [process.platform])(
   'WorkspaceWatcherService (%s backend)',
   (backend) => {
@@ -89,7 +94,7 @@ describe.each(process.platform === 'darwin' ? macBackends : [process.platform])(
       // Establish an acknowledged live edit before measuring continuous writes;
       // native FSEvents may replay directory creation from fixture setup.
       await writeFile(source, 'watcher live')
-      await vi.waitFor(() => expect(changed).toHaveBeenCalledWith([directory]), { timeout: 3000 })
+      await waitForChange(changed, directory)
       changed.mockClear()
       for (let index = 0; index < 6; index++) {
         await writeFile(stateFile, String(index))
@@ -98,7 +103,7 @@ describe.each(process.platform === 'darwin' ? macBackends : [process.platform])(
       await new Promise((resolve) => setTimeout(resolve, 600))
       expect(changed).not.toHaveBeenCalled()
       await writeFile(source, 'source edit')
-      await vi.waitFor(() => expect(changed).toHaveBeenCalledWith([directory]), { timeout: 3000 })
+      await waitForChange(changed, directory)
     })
 
     it('keeps nested agent worktrees, build caches, and linked trees outside the live watch scope', async () => {
@@ -139,11 +144,11 @@ describe.each(process.platform === 'darwin' ? macBackends : [process.platform])(
       expect(changed).not.toHaveBeenCalled()
 
       await writeFile(file, 'after\n')
-      await vi.waitFor(() => expect(changed).toHaveBeenCalledWith([root]), { timeout: 3000 })
+      await waitForChange(changed, root)
       for (const folder of [skills, ordinaryWorktrees]) {
         changed.mockClear()
         await writeFile(path.join(folder, 'visible.ts'), 'visible')
-        await vi.waitFor(() => expect(changed).toHaveBeenCalledWith([root]), { timeout: 3000 })
+        await waitForChange(changed, root)
       }
     })
 
@@ -166,7 +171,7 @@ describe.each(process.platform === 'darwin' ? macBackends : [process.platform])(
       service!.onChange(changed)
 
       await writeFile(file, 'after\n')
-      await vi.waitFor(() => expect(changed).toHaveBeenCalledWith([root]), { timeout: 3000 })
+      await waitForChange(changed, root)
     })
 
     describe.runIf(platform === 'darwin' || platform === 'win32')('large asset trees', () => {
@@ -211,9 +216,7 @@ describe.each(process.platform === 'darwin' ? macBackends : [process.platform])(
         ]) {
           changed.mockClear()
           await operation()
-          await vi.waitFor(() => expect(changed).toHaveBeenCalledWith([directory]), {
-            timeout: 3000
-          })
+          await waitForChange(changed, directory)
         }
         await service!.sync([])
         if (platform === 'darwin') {

@@ -11,7 +11,7 @@ const MAX_PENDING_PATHS = 128
 export function watchNativeWorkspace(
   root: string,
   ignored: (file: string, directory?: boolean) => boolean,
-  changed: () => void,
+  changed: (paths: string[]) => void,
   failed: (error: NodeJS.ErrnoException) => void,
   recursive = true,
   options: { proveDelivery?: boolean; proveTimeoutMs?: number; snapshotLimit?: number } = {}
@@ -202,12 +202,12 @@ export function watchNativeWorkspace(
         rerun = false
         const batch = [...pending]
         pending.clear()
-        let live = false
+        const changes: string[] = []
         for (const [relative, renamed] of batch) {
           if (closed) return
-          if (await pathChanged(relative, renamed)) live = true
+          if (await pathChanged(relative, renamed)) changes.push(path.join(root, relative))
         }
-        if (live && !closed) changed()
+        if (changes.length && !closed) changed(changes)
       } while (rerun && !closed)
     } finally {
       checking = false

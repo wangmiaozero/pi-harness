@@ -70,11 +70,17 @@ it('suppresses unchanged Chokidar replays but delivers edits with older timestam
       mtimeMs: 0
     })
     await vi.advanceTimersByTimeAsync(200)
-    expect(changed).toHaveBeenCalledExactlyOnceWith([directory])
+    expect(changed).toHaveBeenCalledExactlyOnceWith([directory], [file])
     changed.mockClear()
     callbacks.get('all')!('unlink', file)
     await vi.advanceTimersByTimeAsync(200)
-    expect(changed).toHaveBeenCalledExactlyOnceWith([directory])
+    expect(changed).toHaveBeenCalledExactlyOnceWith([directory], [file])
+    changed.mockClear()
+    for (let index = 0; index < 130; index++) {
+      callbacks.get('all')!('add', path.join(directory, `file-${index}`))
+    }
+    await vi.advanceTimersByTimeAsync(200)
+    expect(changed).toHaveBeenCalledExactlyOnceWith([directory], [directory])
   } finally {
     await watcher.close()
   }
@@ -221,12 +227,16 @@ it('starts a single native Windows subscription without scanning project entries
     expect(changed).not.toHaveBeenCalled()
 
     emit('change', path.join('src', 'main.ts'))
+    emit('rename', 'sibling.ts')
     await vi.advanceTimersByTimeAsync(200)
-    expect(changed).toHaveBeenCalledExactlyOnceWith([root])
+    expect(changed).toHaveBeenCalledExactlyOnceWith(
+      [root],
+      [path.join(root, 'src', 'main.ts'), path.join(root, 'sibling.ts')]
+    )
     changed.mockClear()
     emit('change', null)
     await vi.advanceTimersByTimeAsync(200)
-    expect(changed).toHaveBeenCalledExactlyOnceWith([root])
+    expect(changed).toHaveBeenCalledExactlyOnceWith([root], [root])
 
     changed.mockClear()
     emit('change', null)
@@ -264,7 +274,7 @@ it('filters Windows shallow directory metadata changes while preserving top-leve
 
     emit('change', '.bashrc')
     await vi.advanceTimersByTimeAsync(200)
-    expect(changed).toHaveBeenCalledExactlyOnceWith([home])
+    expect(changed).toHaveBeenCalledExactlyOnceWith([home], [path.join(home, '.bashrc')])
 
     changed.mockClear()
     // A name change must survive later metadata events for the same directory.
@@ -272,7 +282,7 @@ it('filters Windows shallow directory metadata changes while preserving top-leve
     emit('rename', 'project')
     emit('change', 'project')
     await vi.advanceTimersByTimeAsync(200)
-    expect(changed).toHaveBeenCalledExactlyOnceWith([home])
+    expect(changed).toHaveBeenCalledExactlyOnceWith([home], [project])
   } finally {
     await watcher.close()
   }

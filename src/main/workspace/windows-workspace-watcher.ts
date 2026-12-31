@@ -9,7 +9,7 @@ export function watchWindowsWorkspace(
   root: string,
   depth: number,
   ignored: (file: string) => boolean,
-  changed: () => void,
+  changed: (paths: string[]) => void,
   failed: (error: unknown) => void
 ): { close(): Promise<void>; ready: Promise<void> } {
   let closed = false
@@ -38,8 +38,8 @@ export function watchWindowsWorkspace(
       for (const [relative, event] of pending) {
         pending.delete(relative)
         if (!(await isVisible(relative, event)) || closed) continue
-        pending.clear()
-        changed()
+        // Do not drop siblings that arrived during the asynchronous path check.
+        changed([path.join(root, relative)])
       }
     } finally {
       checking = false
@@ -53,7 +53,7 @@ export function watchWindowsWorkspace(
     if (!relative) {
       // Windows can omit the filename when its notification buffer overflows.
       pending.clear()
-      changed()
+      changed([root])
       return
     }
     if (
@@ -67,7 +67,7 @@ export function watchWindowsWorkspace(
     if (event === 'rename' || !pending.has(relative)) pending.set(relative, event)
     if (pending.size > MAX_PENDING_PATHS) {
       pending.clear()
-      changed()
+      changed([root])
     } else if (!checking) {
       void checkPending().catch(onError)
     }

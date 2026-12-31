@@ -182,6 +182,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   const removedProjectKeys = ref<string[]>([])
   const listedPath = ref<string | null>(null)
   const contentRevision = ref(0)
+  const changedPaths = shallowRef<string[] | null>(null)
   const hydrated = ref(false)
   let filesLoadVersion = 0
   let fileScopeVersion = 0
@@ -739,7 +740,27 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     }
   }
 
-  async function loadFiles(dir?: string) {
+  function directoryAffected(directory: string, paths: string[]) {
+    if (isPathWithinProjectRoots(directory, paths)) return true
+    const key = projectIdentityKey(directory)
+    const separator = key.includes('\\') ? '\\' : '/'
+    const prefix = key.endsWith(separator) ? key : key + separator
+    return paths.some((path) => {
+      const changed = projectIdentityKey(path)
+      if (!changed.startsWith(prefix)) return false
+      const child = changed.indexOf(separator, prefix.length)
+      if (child < 0) return true
+      // A newly created ancestor may have been coalesced into a child event.
+      const branch = changed.slice(0, child)
+      return !fileChildren.value[directory]?.some(
+        (entry) => entry.isDirectory && projectIdentityKey(entry.path) === branch
+      )
+    })
+  }
+
+  async function loadFiles(dir?: string, paths?: string[]) {
+    // An overlapping request must also cover the interrupted refresh.
+    if (filesLoading.value) paths = undefined
     const version = ++filesLoadVersion
     const scopeVersion = fileScopeVersion
     const sessionId = sessions.currentId
@@ -761,6 +782,9 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       const roots = workspaceFolders.value.filter((folder) => folder.exists)
       const rootEntries = await Promise.all(
         roots.map(async (folder) => {
+          const cached = fileChildren.value[folder.resolvedPath]
+          if (paths && cached && !directoryAffected(folder.resolvedPath, paths))
+            return [folder.resolvedPath, cached] as const
           try {
             const entries = await callApi(() => getApi().files.list(folder.resolvedPath))
             return [
@@ -779,7 +803,9 @@ export const useWorkspaceStore = defineStore('workspace', () => {
         const already = roots.some(
           (folder) => projectIdentityKey(folder.resolvedPath) === projectIdentityKey(cwd)
         )
-        if (!already) {
+        if (!already && paths && fileChildren.value[cwd] && !directoryAffected(cwd, paths)) {
+          nextChildren[cwd] = fileChildren.value[cwd]
+        } else if (!already) {
           try {
             const listed = await callApi(() => getApi().files.list(cwd))
             const folder = folderForPath(cwd)
@@ -1237,12 +1263,21 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     gitRevision.value += 1
   }
 
-  async function refreshContent(directory?: string, { includeGit = true } = {}) {
+  async function refreshContent(
+    directory?: string,
+    { includeGit = true, paths }: { includeGit?: boolean; paths?: string[] } = {}
+  ) {
+    const scope = fileScopeVersion
+    const sessionId = sessions.currentId
     await Promise.all([
-      loadFiles(directory ?? listedPath.value ?? undefined),
+      loadFiles(directory ?? listedPath.value ?? undefined, paths),
       includeGit ? loadGit() : undefined,
-      refreshMissingRoots()
+      !paths || knownRoots.value.some((root) => isPathWithinProjectRoots(root, paths))
+        ? refreshMissingRoots()
+        : undefined
     ])
+    if (scope !== fileScopeVersion || sessionId !== sessions.currentId) return
+    changedPaths.value = paths ?? null
     contentRevision.value += 1
   }
 
@@ -2061,6 +2096,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     removedProjectKeys,
     listedPath,
     contentRevision,
+    changedPaths,
+    directoryAffected,
     setPickedCwd,
     addProjectRoot,
     resetDraftWorkspace,

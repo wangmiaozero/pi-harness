@@ -130,7 +130,11 @@ function refreshExpanded(branches?: string[]) {
     if (!remaining.delete(directory)) return
     if (
       !workspace.fileChildren[directory] ||
-      (!roots.has(directory) && directory !== workspace.listedPath)
+      (!roots.has(directory) &&
+        directory !== workspace.listedPath &&
+        (branches ||
+          !workspace.changedPaths ||
+          workspace.directoryAffected(directory, workspace.changedPaths)))
     ) {
       void workspace.loadDirectory(directory).catch(() => [])
     }

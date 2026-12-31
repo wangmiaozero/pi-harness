@@ -49,6 +49,7 @@ import { callApi, getApi, getErrorPayload } from '@renderer/composables/useApi'
 import { askConfirm } from '@renderer/composables/useConfirmDialog'
 import { formatBytes } from '@renderer/utils/format'
 import type { FilePreview } from '@shared/types/workspace'
+import { isPathWithinProjectRoots } from '@shared/workspace/project-identity'
 import Button from '@renderer/components/ui/Button.vue'
 import EmptyState from '@renderer/components/ui/EmptyState.vue'
 
@@ -122,14 +123,21 @@ const fileEditorTheme = EditorView.theme({
 
 watch(
   [filePath, () => workspace.contentRevision],
-  async ([path]) => {
+  async ([path], [previousPath]) => {
+    if (
+      path &&
+      path === previousPath &&
+      workspace.changedPaths &&
+      !isPathWithinProjectRoots(path, workspace.changedPaths)
+    )
+      return
     const version = ++loadVersion
-    destroyEditor()
-    revokeObjectUrl()
-    preview.value = null
-    detectedLanguage.value = null
+    if (!path || path !== previousPath || !preview.value) {
+      preview.value = null
+      detectedLanguage.value = null
+      loading.value = Boolean(path)
+    }
     loadError.value = null
-    loading.value = Boolean(path)
     if (!path) return
 
     const readState = getFileReadState(workspace)
@@ -186,6 +194,38 @@ watch(
         workspace.markFileSaved(next.path, deferredSaved.content, deferredSaved.resultRevision)
       }
       if (version !== loadVersion) return
+      const current = preview.value
+      const buffer = workspace.fileEditBuffers[next.path]
+      // A watcher read is not a new editing session. Keep the selection, undo
+      // history and conflict dialog while the same editable draft owns the view.
+      if (
+        current?.kind === 'text' &&
+        current.path === next.path &&
+        next.kind === 'text' &&
+        next.revision &&
+        !next.truncated &&
+        !next.readOnlyReason
+      ) {
+        if (
+          props.readonly &&
+          current.revision === next.revision &&
+          !current.readOnlyReason &&
+          !current.truncated
+        )
+          return
+        if (
+          editable.value &&
+          buffer &&
+          (buffer.revision === next.revision || dirty.value || readState.inFlightSaves.has(path))
+        ) {
+          if (buffer.revision === next.revision) {
+            current.revision = next.revision
+            current.text = next.text
+            current.size = next.size
+          }
+          return
+        }
+      }
       if (
         !props.readonly &&
         next.kind === 'text' &&
@@ -199,6 +239,7 @@ watch(
       preview.value = next
     } catch (error) {
       if (version !== loadVersion) return
+      preview.value = null
       loadError.value = getErrorMessage(error)
     } finally {
       if (version === loadVersion) loading.value = false
@@ -314,7 +355,6 @@ interface SaveSnapshot {
   content: string
   revision: string
   previewRevision: string
-  loadVersion: number
   preview: FilePreview
 }
 
@@ -322,7 +362,6 @@ function isSnapshotCurrentAndEditable(snapshot: SaveSnapshot): boolean {
   return (
     !disposed &&
     !props.readonly &&
-    loadVersion === snapshot.loadVersion &&
     filePath.value === snapshot.path &&
     preview.value === snapshot.preview &&
     preview.value.kind === 'text' &&
@@ -359,24 +398,29 @@ async function saveFile() {
     content: buffer.content,
     revision: buffer.revision,
     previewRevision: currentPreview.revision,
-    loadVersion,
     preview: currentPreview
   }
   setSavingPath(snapshot.path, true)
   const readState = getFileReadState(workspace)
   readState.inFlightSaves.add(snapshot.path)
   try {
-    await writeSnapshot(snapshot, false)
+    await writeSnapshot(snapshot)
   } finally {
     readState.inFlightSaves.delete(snapshot.path)
     setSavingPath(snapshot.path, false)
   }
 }
 
-async function writeSnapshot(snapshot: SaveSnapshot, overwrite: boolean): Promise<void> {
+async function writeSnapshot(snapshot: SaveSnapshot, confirmedRevision?: string): Promise<void> {
   try {
+    // Main must still reject a third version arriving between confirmation and write.
     const result = await callApi(() =>
-      getApi().files.write(snapshot.path, snapshot.content, snapshot.revision, overwrite)
+      getApi().files.write(
+        snapshot.path,
+        snapshot.content,
+        confirmedRevision ?? snapshot.revision,
+        false
+      )
     )
     const readState = getFileReadState(workspace)
     const hasPendingReload =
@@ -406,7 +450,7 @@ async function writeSnapshot(snapshot: SaveSnapshot, overwrite: boolean): Promis
     if (
       !disposed &&
       !props.readonly &&
-      loadVersion === snapshot.loadVersion &&
+      !reloadedReadOnly &&
       preview.value === snapshot.preview &&
       preview.value.kind === 'text' &&
       preview.value.path === snapshot.path &&
@@ -425,7 +469,7 @@ async function writeSnapshot(snapshot: SaveSnapshot, overwrite: boolean): Promis
   } catch (error) {
     if (disposed) return
     const payload = getErrorPayload(error)
-    if (payload.code === 'FILE_CONFLICT' && !overwrite) {
+    if (payload.code === 'FILE_CONFLICT' && !confirmedRevision) {
       if (!isSnapshotCurrentAndEditable(snapshot)) {
         toast.error(payload.message || t('workspace.fileSaveFailed'))
         return
@@ -465,7 +509,7 @@ async function writeSnapshot(snapshot: SaveSnapshot, overwrite: boolean): Promis
         toast.error(payload.message || t('workspace.fileSaveFailed'))
         return
       }
-      await writeSnapshot(snapshot, true)
+      await writeSnapshot(snapshot, latest.revision)
       return
     }
     toast.error(payload.message || t('workspace.fileSaveFailed'))

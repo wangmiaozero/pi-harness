@@ -87,7 +87,7 @@ export class WorkspaceService {
     this.searcher = new WorkspaceSearchService(access)
   }
 
-  onFilesChanged(listener: ((roots: string[]) => void) | null): void {
+  onFilesChanged(listener: ((roots: string[], paths: string[]) => void) | null): void {
     this.watcher.onChange(listener)
   }
 

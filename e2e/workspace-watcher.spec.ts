@@ -1,4 +1,6 @@
 import fs from 'node:fs'
+import type { App } from 'vue'
+import type { Pinia } from 'pinia'
 import path from 'node:path'
 import { test, expect } from './fixtures'
 import { seedWorkspaceSession } from './workspace-fixtures'
@@ -72,4 +74,24 @@ test('large workspaces preserve watcher capacity and file notifications', async 
   await expect(tree.getByText('new.ts', { exact: true })).toBeVisible()
   fs.unlinkSync(addedFile)
   await expect(tree.getByText('new.ts', { exact: true })).toHaveCount(0)
+
+  // Switching the file panel to preview hides the tree. Wait for the renderer
+  // to process the sibling event before checking the original editor.
+  await tree.getByRole('button', { name: 'existing.ts', exact: true }).click()
+  const editor = page.getByTestId('file-code-view').locator('.cm-content')
+  await editor.click()
+  await expect(editor).toBeFocused()
+  const original = await editor.elementHandle()
+  const revision = () =>
+    page.evaluate(() => {
+      const root = document.getElementById('app') as HTMLElement & { __vue_app__: App }
+      const { $pinia } = root.__vue_app__.config.globalProperties as { $pinia: Pinia }
+      return $pinia.state.value.workspace.contentRevision as number
+    })
+  const previous = await revision()
+  fs.writeFileSync(addedFile, 'sibling edit')
+  await expect.poll(revision).toBeGreaterThan(previous)
+  expect(await original.evaluate((element) => element === document.activeElement)).toBe(true)
+  fs.writeFileSync(path.join(source, 'existing.ts'), 'after')
+  await expect(editor).toContainText('after')
 })

@@ -107,6 +107,7 @@ const { collapsed: workspaceSidebarCollapsed } = useWorkspaceSidebarState()
 const workspaceSidebarWidth = ref<number | null>(readStoredSidebarWidth())
 const workspaceSidebarResizing = ref(false)
 let refreshTimer: ReturnType<typeof setTimeout> | null = null
+let pendingPaths: Set<string> | null = null
 let unsubWorkspaceChanged: (() => void) | null = null
 let workspaceRestoreQueue: Promise<void> = Promise.resolve()
 let sessionSwitchSequence = 0
@@ -390,14 +391,21 @@ function onOpenRecentEvent(event: Event) {
   if (item) openRecent(item)
 }
 
-function scheduleContentRefresh() {
+function scheduleContentRefresh(event?: Event | string[]) {
   if (!viewActive.value || document.visibilityState === 'hidden') return
+  if (!Array.isArray(event) || !event.length) pendingPaths = null
+  else {
+    if (!refreshTimer) pendingPaths = new Set()
+    for (const path of event) pendingPaths?.add(path)
+  }
   if (refreshTimer) clearTimeout(refreshTimer)
   refreshTimer = setTimeout(() => {
     refreshTimer = null
+    const paths = pendingPaths ? [...pendingPaths] : undefined
+    pendingPaths = null
     // GitView loads status for all projects on entry. A Home refresh only
     // needs the visible files, open previews and missing project roots.
-    void workspace.refreshContent(undefined, { includeGit: false })
+    void workspace.refreshContent(undefined, { includeGit: false, paths })
   }, 120)
 }
 
@@ -437,7 +445,9 @@ function installViewListeners() {
   window.addEventListener('focus', scheduleContentRefresh)
   document.addEventListener('visibilitychange', onVisibilityChange)
   unsubWorkspaceChanged?.()
-  unsubWorkspaceChanged = getApi().on('workspace-changed', scheduleContentRefresh)
+  unsubWorkspaceChanged = getApi().on('workspace-changed', (change) =>
+    scheduleContentRefresh(change?.paths)
+  )
 }
 
 function stopViewListeners() {
@@ -447,6 +457,8 @@ function stopViewListeners() {
   offNew = null
   offClose = null
   if (refreshTimer) clearTimeout(refreshTimer)
+  refreshTimer = null
+  pendingPaths = null
   unsubWorkspaceChanged?.()
   unsubWorkspaceChanged = null
   window.removeEventListener('pi-harness:abort-agent', onAbortEvent)
