@@ -1,3 +1,28 @@
+<script lang="ts">
+import type { useWorkspaceStore as useWorkspaceStoreType } from '@renderer/stores/workspace'
+
+interface FileReadState {
+  readSeq: Map<string, number>
+  nonEditable: Set<string>
+  pendingReload: Map<string, number>
+}
+
+const fileReadStates = new WeakMap<ReturnType<typeof useWorkspaceStoreType>, FileReadState>()
+
+function getFileReadState(store: ReturnType<typeof useWorkspaceStoreType>): FileReadState {
+  let state = fileReadStates.get(store)
+  if (!state) {
+    state = {
+      readSeq: new Map(),
+      nonEditable: new Set(),
+      pendingReload: new Map()
+    }
+    fileReadStates.set(store, state)
+  }
+  return state
+}
+</script>
+
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -31,7 +56,6 @@ let view: EditorView | null = null
 let disposed = false
 let loadVersion = 0
 let editorVersion = 0
-const readOnlyPaths = new Set<string>()
 
 const filePath = computed(() => props.sourcePath ?? workspace.activeFileTab?.filePath ?? null)
 const saving = computed(() => Boolean(filePath.value && savingPaths.value.has(filePath.value)))
@@ -98,14 +122,28 @@ watch(
     loading.value = Boolean(path)
     if (!path) return
 
+    const readState = getFileReadState(workspace)
+    const seq = (readState.readSeq.get(path) ?? 0) + 1
+    readState.readSeq.set(path, seq)
+    readState.pendingReload.set(path, (readState.pendingReload.get(path) ?? 0) + 1)
+
     try {
       const next = await callApi(() => getApi().files.read(path))
-      if (version !== loadVersion) return
-      if (next.kind !== 'text' || next.truncated || next.readOnlyReason || !next.revision) {
-        readOnlyPaths.add(next.path)
-      } else {
-        readOnlyPaths.delete(next.path)
+      if (seq === readState.readSeq.get(path)) {
+        const nonEditable =
+          next.kind !== 'text' ||
+          Boolean(next.truncated) ||
+          Boolean(next.readOnlyReason) ||
+          !next.revision
+        if (nonEditable) {
+          readState.nonEditable.add(path)
+          if (next.path !== path) readState.nonEditable.add(next.path)
+        } else {
+          readState.nonEditable.delete(path)
+          if (next.path !== path) readState.nonEditable.delete(next.path)
+        }
       }
+      if (version !== loadVersion) return
       if (
         !props.readonly &&
         next.kind === 'text' &&
@@ -120,6 +158,9 @@ watch(
       if (version !== loadVersion) return
       loadError.value = getErrorMessage(error)
     } finally {
+      const remaining = (readState.pendingReload.get(path) ?? 1) - 1
+      if (remaining <= 0) readState.pendingReload.delete(path)
+      else readState.pendingReload.set(path, remaining)
       if (version === loadVersion) loading.value = false
     }
   },
@@ -294,9 +335,10 @@ async function writeSnapshot(snapshot: SaveSnapshot, overwrite: boolean): Promis
     const result = await callApi(() =>
       getApi().files.write(snapshot.path, snapshot.content, snapshot.revision, overwrite)
     )
+    const readState = getFileReadState(workspace)
     const reloadedReadOnly =
-      readOnlyPaths.has(snapshot.path) ||
-      (!disposed && filePath.value === snapshot.path && loadVersion !== snapshot.loadVersion)
+      readState.nonEditable.has(snapshot.path) ||
+      (readState.pendingReload.get(snapshot.path) ?? 0) > 0
     if (
       !reloadedReadOnly &&
       workspace.fileEditBuffers[snapshot.path]?.revision === snapshot.revision
