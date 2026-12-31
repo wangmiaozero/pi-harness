@@ -458,8 +458,17 @@ async function sendDraft(
   const permissionSessionId = sessions.currentId
   const cwd = workspace.currentCwd
   const permissionMode = permission.modeFor(permissionSessionId)
+  const view = agent.viewGeneration
+  const workspaceView = workspace.viewGeneration
+  const revision = workspace.draftRevision
+  const unchanged = () =>
+    agent.viewGeneration === view &&
+    workspace.viewGeneration === workspaceView &&
+    workspace.draftRevision === revision &&
+    workspace.draftKey === draftKey &&
+    sessions.currentId === permissionSessionId
   await completionSound.unlock()
-  if (workspace.draftKey !== draftKey || sessions.currentId !== permissionSessionId) return
+  if (!unchanged()) return
   const sessionId = imageModel
     ? await agent.sendImage(permissionSessionId, cwd, text, effectivePreset, imageModel, images)
     : await agent.send({
@@ -473,10 +482,10 @@ async function sendDraft(
         busyBehavior: 'steer',
         projectReferences
       })
-  if (agent.error || !sessionId) return
+  if (!sessionId || !unchanged()) return
   workspace.clearDraft(draftKey)
-  if (sessionId && !permissionSessionId) permission.setMode(sessionId, permissionMode)
-  if (sessionId && sessionId !== sessions.currentId && workspace.draftKey === draftKey) {
+  if (!permissionSessionId) permission.setMode(sessionId, permissionMode)
+  if (sessionId !== sessions.currentId && workspace.draftKey === draftKey) {
     workspace.consumeDraftSession()
     // Persist the selected chat before slower workspace/runtime restoration.
     // A reload immediately after the first reply must reopen this session.
