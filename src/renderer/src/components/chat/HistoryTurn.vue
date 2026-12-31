@@ -2,13 +2,19 @@
 import { computed, ref, watch } from 'vue'
 import { formatSkillInvocationSummary } from '@shared/skills/skill-invocation'
 import { messageTextContent } from './conversation-minimap'
-import { scheduleHistoryTurn } from './history-render'
+import { scheduleHistoryTurn, vChatTail } from './history-render'
 import { ChevronRight, Wrench } from '@lucide/vue'
-import type { ConversationItem, HistoryItem, buildMessagePresentation } from './message-activity'
+import {
+  historyRenderKey,
+  type ConversationItem,
+  type HistoryItem,
+  type buildMessagePresentation
+} from './message-activity'
 import MessageView from './MessageView.vue'
 import AssistantTurn from './AssistantTurn.vue'
 const props = defineProps<{
   defer?: boolean
+  tail: boolean
   durationMs?: number | null
   turn: ConversationItem
   userName: string
@@ -136,6 +142,7 @@ function activityEntryKey(entry: HistoryItem): string {
   </article>
   <MessageView
     v-else-if="turn.type === 'message'"
+    v-chat-tail="tail"
     :data-minimap-id="turn.key"
     :message="turn.item.message"
     :entry-id="turn.item.entryId"
@@ -144,6 +151,7 @@ function activityEntryKey(entry: HistoryItem): string {
   />
   <AssistantTurn
     v-else
+    v-chat-tail="tail"
     :assistant-name="assistantName"
     :text="turn.text"
     :waiting="waiting"
@@ -167,7 +175,7 @@ function activityEntryKey(entry: HistoryItem): string {
         :class="{ 'rotate-90': processOpen }"
       />
     </component>
-    <template v-for="item in turn.items" :key="item.key">
+    <template v-for="(item, index) in turn.items" :key="historyRenderKey(item, index)">
       <MessageView
         v-if="item.type === 'message'"
         :data-minimap-id="item.key"

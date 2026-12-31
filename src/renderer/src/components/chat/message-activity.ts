@@ -194,6 +194,18 @@ export type ConversationItem =
   | { type: 'message'; key: string; item: HistoryItem }
   | { type: 'turn'; key: string; items: PresentationItem[]; text: string }
 
+// The same reply goes from live to completed to a JSONL entry. Its Pi timestamp
+// survives those key changes. Disambiguate split segments with their position,
+// keeping entry IDs for navigation and activity keys for disclosure state.
+export function historyRenderKey(item: ConversationItem | PresentationItem, index: number): string {
+  if (item.type === 'activity') return item.key
+  const first = item.type === 'turn' ? item.items[0] : item
+  const message = first.type === 'activity' ? first.items[0].message : first.item.message
+  return message.role === 'assistant' && message.timestamp != null
+    ? `${item.type}:${index}:${message.timestamp}`
+    : item.key
+}
+
 /** One visible assistant response per user turn, retaining the order of all parts. */
 export function groupConversationTurns(
   items: readonly PresentationItem[],

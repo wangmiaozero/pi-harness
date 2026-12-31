@@ -293,8 +293,12 @@ export const useAgentStore = defineStore('agent', () => {
         break
       }
       case 'message_update': {
+        const previous = streaming.value
         const delta = event.assistantMessageEvent as ClientAssistantMessageEvent | undefined
         if (delta) streaming.value = streamReducer(streaming.value, { type: 'delta', event: delta })
+        // A text_start snapshot may already contain the next delta. Recover from
+        // a snapshot only if the reducer couldn't apply the event (e.g. after reload).
+        if (streaming.value !== previous) break
         const snapshot = event.message as AgentMessage | undefined
         if (
           snapshot?.role === 'assistant' &&

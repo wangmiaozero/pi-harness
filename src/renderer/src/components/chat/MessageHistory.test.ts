@@ -114,6 +114,60 @@ describe('MessageHistory activities', () => {
     }
   })
 
+  it('preserves the measured height when a reply moves out of the live tail', async () => {
+    const history: HistoryItem[] = [
+      { key: 'first', message: { role: 'user', content: 'Explain' } },
+      ...items(),
+      { key: 'next', message: { role: 'user', content: 'Continue' } }
+    ]
+    const wrapper = mount(MessageHistory, {
+      props: { items: history, userName: 'Me', assistantName: 'Pi', running: true },
+      global
+    })
+    const row = wrapper.get('[data-testid="assistant-turn"][data-chat-tail]').element as HTMLElement
+    const measure = vi
+      .spyOn(row, 'getBoundingClientRect')
+      .mockReturnValue(new DOMRect(0, 0, 500, 162.625))
+    const [reply] = items()
+    if (reply.message.role !== 'assistant') throw new Error('Expected assistant fixture')
+    await wrapper.setProps({ liveMessage: reply.message })
+    expect(measure).not.toHaveBeenCalled()
+    await wrapper.setProps({ items: [...history, { ...reply, key: 'new-call' }], liveMessage: null })
+    expect(row.hasAttribute('data-chat-tail')).toBe(false)
+    expect(row.style.containIntrinsicHeight).toBe('auto 162.625px')
+    expect(measure).toHaveBeenCalledOnce()
+    wrapper.unmount()
+  })
+
+  it('keeps the rendered reply when streaming ends and Pi supplies the entry IDs', async () => {
+    const question: HistoryItem = { key: 'message-0', message: { role: 'user', content: 'Rows' } }
+    const reply: AssistantMessage = {
+      role: 'assistant',
+      provider: 'fixture',
+      model: 'fixture',
+      timestamp: 42,
+      content: [{ type: 'text', text: '| Row |\n| --- |\n| 1 |' }]
+    }
+    const wrapper = mount(MessageHistory, {
+      props: { items: [question], userName: 'Me', assistantName: 'Pi', liveMessage: reply },
+      global: { ...global, stubs: { ...global.stubs, DeferredMarkdown: true } }
+    })
+    const markdown = wrapper.get('[data-minimap-id="live-message"] .markdown-content').element
+    await wrapper.setProps({
+      items: [question, { key: 'message-1', message: reply }],
+      liveMessage: null
+    })
+    expect(wrapper.get('[data-minimap-id="message-1"] .markdown-content').element).toBe(markdown)
+    await wrapper.setProps({
+      items: [
+        { ...question, key: 'question', entryId: 'question' },
+        { key: 'answer', entryId: 'answer', message: { ...reply } }
+      ]
+    })
+    expect(wrapper.get('[data-minimap-id="answer"] .markdown-content').element).toBe(markdown)
+    wrapper.unmount()
+  })
+
   it('reveals standalone thinking once and keeps it open when the reply finishes', async () => {
     const history: HistoryItem[] = [
       { key: 'user', message: { role: 'user', content: 'Explain the result' } }
