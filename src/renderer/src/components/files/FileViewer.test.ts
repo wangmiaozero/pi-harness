@@ -662,4 +662,153 @@ describe('FileViewer non-UTF-8 read-only guard', () => {
     expect(workspace.fileEditBuffers[fileA]?.revision).toBe('rev-a-1')
     expect(toast.success).not.toHaveBeenCalled()
   })
+
+  it('still opens FILE_CONFLICT confirm and overwrites when dirty V1 buffer reloads over valid UTF-8 V2', async () => {
+    const { wrapper, workspace } = await openFilesAndMount('a')
+    workspace.updateFileEditBuffer(fileA, 'A local draft')
+    await flushPromises()
+
+    readFile.mockResolvedValueOnce({
+      kind: 'text',
+      path: fileA,
+      name: 'a.txt',
+      size: 11,
+      text: 'A on disk 2',
+      truncated: false,
+      revision: 'rev-a-v2'
+    })
+    workspace.contentRevision += 1
+    await flushPromises()
+
+    writeFile
+      .mockRejectedValueOnce({
+        code: 'FILE_CONFLICT',
+        message: 'A changed on disk',
+        details: { currentRevision: 'rev-a-v2' }
+      })
+      .mockResolvedValueOnce({ path: fileA, size: 13, revision: 'rev-a-v3' })
+    readFile.mockResolvedValueOnce({
+      kind: 'text',
+      path: fileA,
+      name: 'a.txt',
+      size: 11,
+      text: 'A on disk 2',
+      truncated: false,
+      revision: 'rev-a-v2'
+    })
+    vi.mocked(askConfirm).mockResolvedValueOnce(true)
+
+    await wrapper.get('[data-testid="file-save"]').trigger('click')
+    await flushPromises()
+
+    expect(askConfirm).toHaveBeenCalledTimes(1)
+    expect(writeFile.mock.calls).toEqual([
+      [fileA, 'A local draft', 'rev-a-1', false],
+      [fileA, 'A local draft', 'rev-a-1', true]
+    ])
+    expect(workspace.isFileDirty(fileA)).toBe(false)
+    expect(workspace.fileEditBuffers[fileA]?.revision).toBe('rev-a-v3')
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith('文件已保存')
+  })
+
+  it('does not mark draft saved when a stale save resolves while a reload is in flight', async () => {
+    const { wrapper, workspace } = await openFilesAndMount('a')
+    const pendingWrite = createDeferred<FileWriteResult>()
+    const pendingReload = createDeferred<FilePreview>()
+    writeFile.mockReturnValueOnce(pendingWrite.promise)
+
+    workspace.updateFileEditBuffer(fileA, 'A modified')
+    await flushPromises()
+    await wrapper.get('[data-testid="file-save"]').trigger('click')
+    await flushPromises()
+
+    readFile.mockReturnValueOnce(pendingReload.promise)
+    workspace.contentRevision += 1
+    await flushPromises()
+
+    pendingWrite.resolve({ path: fileA, size: 99, revision: 'rev-a-2' })
+    await flushPromises()
+
+    expect(workspace.isFileDirty(fileA)).toBe(true)
+    expect(workspace.fileEditBuffers[fileA]?.revision).toBe('rev-a-1')
+    expect(toast.success).not.toHaveBeenCalled()
+
+    pendingReload.resolve({
+      kind: 'text',
+      path: fileA,
+      name: 'a.txt',
+      size: 6,
+      text: '\uFFFD\uFFFD 1',
+      readOnlyReason: 'encoding'
+    })
+    await flushPromises()
+
+    expect(workspace.isFileDirty(fileA)).toBe(true)
+    expect(wrapper.find('[data-testid="file-readonly-draft-preserved"]').exists()).toBe(true)
+  })
+
+  it('does not mark draft saved when a stale save resolves after read-only reload and tab switch to B', async () => {
+    const { wrapper, workspace } = await openFilesAndMount('a')
+    const pendingWrite = createDeferred<FileWriteResult>()
+    writeFile.mockReturnValueOnce(pendingWrite.promise)
+
+    workspace.updateFileEditBuffer(fileA, 'A modified')
+    await flushPromises()
+    await wrapper.get('[data-testid="file-save"]').trigger('click')
+    await flushPromises()
+
+    readFile.mockResolvedValueOnce({
+      kind: 'text',
+      path: fileA,
+      name: 'a.txt',
+      size: 6,
+      text: '\uFFFD\uFFFD 1',
+      readOnlyReason: 'encoding'
+    })
+    workspace.contentRevision += 1
+    await flushPromises()
+
+    workspace.activateTab(`file:${fileB}`)
+    await flushPromises()
+
+    pendingWrite.resolve({ path: fileA, size: 99, revision: 'rev-a-2' })
+    await flushPromises()
+
+    expect(workspace.isFileDirty(fileA)).toBe(true)
+    expect(workspace.fileEditBuffers[fileA]?.revision).toBe('rev-a-1')
+    expect(toast.success).not.toHaveBeenCalled()
+  })
+
+  it('aborts confirmed overwrite if disk silently changed from conflict V2 to V3', async () => {
+    const { wrapper, workspace } = await openFilesAndMount('a')
+    const pendingConfirm = createDeferred<boolean>()
+    writeFile.mockRejectedValueOnce({
+      code: 'FILE_CONFLICT',
+      message: 'A changed on disk',
+      details: { currentRevision: 'rev-a-v2' }
+    })
+    vi.mocked(askConfirm).mockReturnValueOnce(pendingConfirm.promise)
+
+    workspace.updateFileEditBuffer(fileA, 'A modified')
+    await flushPromises()
+    await wrapper.get('[data-testid="file-save"]').trigger('click')
+    await flushPromises()
+    expect(askConfirm).toHaveBeenCalledTimes(1)
+
+    readFile.mockResolvedValueOnce({
+      kind: 'text',
+      path: fileA,
+      name: 'a.txt',
+      size: 11,
+      text: 'A on disk 3',
+      truncated: false,
+      revision: 'rev-a-v3'
+    })
+    pendingConfirm.resolve(true)
+    await flushPromises()
+
+    expect(writeFile).toHaveBeenCalledTimes(1)
+    expect(workspace.isFileDirty(fileA)).toBe(true)
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith('A changed on disk')
+  })
 })

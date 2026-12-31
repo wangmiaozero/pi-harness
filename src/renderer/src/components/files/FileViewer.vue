@@ -31,6 +31,7 @@ let view: EditorView | null = null
 let disposed = false
 let loadVersion = 0
 let editorVersion = 0
+const readOnlyPaths = new Set<string>()
 
 const filePath = computed(() => props.sourcePath ?? workspace.activeFileTab?.filePath ?? null)
 const saving = computed(() => Boolean(filePath.value && savingPaths.value.has(filePath.value)))
@@ -100,6 +101,11 @@ watch(
     try {
       const next = await callApi(() => getApi().files.read(path))
       if (version !== loadVersion) return
+      if (next.kind !== 'text' || next.truncated || next.readOnlyReason || !next.revision) {
+        readOnlyPaths.add(next.path)
+      } else {
+        readOnlyPaths.delete(next.path)
+      }
       if (
         !props.readonly &&
         next.kind === 'text' &&
@@ -226,6 +232,7 @@ interface SaveSnapshot {
   path: string
   content: string
   revision: string
+  previewRevision: string
   loadVersion: number
   preview: FilePreview
 }
@@ -239,7 +246,7 @@ function isSnapshotCurrentAndEditable(snapshot: SaveSnapshot): boolean {
     preview.value === snapshot.preview &&
     preview.value.kind === 'text' &&
     preview.value.path === snapshot.path &&
-    preview.value.revision === snapshot.revision &&
+    preview.value.revision === snapshot.previewRevision &&
     !preview.value.truncated &&
     !preview.value.readOnlyReason &&
     !workspace.isPathReadonly(snapshot.path) &&
@@ -270,6 +277,7 @@ async function saveFile() {
     path,
     content: buffer.content,
     revision: buffer.revision,
+    previewRevision: currentPreview.revision,
     loadVersion,
     preview: currentPreview
   }
@@ -287,14 +295,8 @@ async function writeSnapshot(snapshot: SaveSnapshot, overwrite: boolean): Promis
       getApi().files.write(snapshot.path, snapshot.content, snapshot.revision, overwrite)
     )
     const reloadedReadOnly =
-      !disposed &&
-      filePath.value === snapshot.path &&
-      (loadVersion !== snapshot.loadVersion || preview.value !== snapshot.preview) &&
-      Boolean(
-        preview.value &&
-          preview.value.kind === 'text' &&
-          (preview.value.readOnlyReason || preview.value.truncated || !preview.value.revision)
-      )
+      readOnlyPaths.has(snapshot.path) ||
+      (!disposed && filePath.value === snapshot.path && loadVersion !== snapshot.loadVersion)
     if (
       !reloadedReadOnly &&
       workspace.fileEditBuffers[snapshot.path]?.revision === snapshot.revision
@@ -308,7 +310,7 @@ async function writeSnapshot(snapshot: SaveSnapshot, overwrite: boolean): Promis
       preview.value === snapshot.preview &&
       preview.value.kind === 'text' &&
       preview.value.path === snapshot.path &&
-      preview.value.revision === snapshot.revision &&
+      preview.value.revision === snapshot.previewRevision &&
       !preview.value.truncated &&
       !preview.value.readOnlyReason &&
       !workspace.isPathReadonly(snapshot.path)
@@ -335,6 +337,32 @@ async function writeSnapshot(snapshot: SaveSnapshot, overwrite: boolean): Promis
         tone: 'danger'
       })
       if (!confirmed || !isSnapshotCurrentAndEditable(snapshot)) {
+        return
+      }
+      const details = payload.details as { currentRevision?: unknown } | undefined
+      const conflictRevision =
+        typeof details?.currentRevision === 'string' ? details.currentRevision : null
+      let latest: FilePreview
+      try {
+        latest = await callApi(() => getApi().files.read(snapshot.path))
+      } catch (readError) {
+        if (disposed || !isSnapshotCurrentAndEditable(snapshot)) return
+        toast.error(
+          getErrorPayload(readError).message || payload.message || t('workspace.fileSaveFailed')
+        )
+        return
+      }
+      if (!isSnapshotCurrentAndEditable(snapshot)) {
+        return
+      }
+      if (
+        latest.kind !== 'text' ||
+        latest.truncated ||
+        latest.readOnlyReason ||
+        !latest.revision ||
+        (conflictRevision && latest.revision !== conflictRevision)
+      ) {
+        toast.error(payload.message || t('workspace.fileSaveFailed'))
         return
       }
       await writeSnapshot(snapshot, true)
