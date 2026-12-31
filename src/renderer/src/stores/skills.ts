@@ -224,24 +224,38 @@ export const useSkillsStore = defineStore('skills', () => {
     registryRefreshing.value = refreshRegistry
     registryError.value = null
     try {
-      const result = await callApi(() =>
-        getApi().skills.searchRegistry({
-          query: registryQuery.value,
-          page: registryPage.value,
-          pageSize: registryPageSize.value,
-          type: registryType.value,
-          sort: registrySort.value,
-          refresh: refreshRegistry
-        })
-      )
-      if (requestId === registryRequestId) {
+      const params = {
+        query: registryQuery.value,
+        page: registryPage.value,
+        pageSize: registryPageSize.value,
+        type: registryType.value,
+        sort: registrySort.value,
+        refresh: refreshRegistry
+      }
+      const preview =
+        !refreshRegistry &&
+        !registryPackages.value.length &&
+        params.type === 'all' &&
+        params.sort === 'relevance'
+      const load = async (input: PiPackageSearchInput) => {
+        const result = await callApi(() => getApi().skills.searchRegistry(input))
+        if (requestId !== registryRequestId) return result
         registryPackages.value = result.items
         registryTotal.value = result.total
         registryPage.value = result.page
         registryPageSize.value = result.pageSize
         registryLastUpdated.value = result.fetchedAt
+        return result
       }
-      return result
+      if (preview) {
+        const result = await load({ ...params, summaryOnly: true })
+        if (
+          requestId !== registryRequestId ||
+          !result.items.some((item) => item.detailStatus === 'pending')
+        )
+          return result
+      }
+      return await load(params)
     } catch (e) {
       if (requestId === registryRequestId) {
         registryError.value = (e as { message?: string }).message ?? String(e)

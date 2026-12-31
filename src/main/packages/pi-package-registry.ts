@@ -80,6 +80,13 @@ export class PiPackageRegistry {
   private readonly detailTtlMs: number
   private readonly concurrency: number
   private readonly searchCache = new Map<string, CacheEntry<PiPackageSearchResult>>()
+  private readonly searches = new Map<
+    string,
+    { refresh: boolean; promise: Promise<PiPackageSearchResult> }
+  >()
+  private readonly requests = new Map<string, Promise<unknown>>()
+  private readonly waiting: Array<() => void> = []
+  private active = 0
   private readonly manifestCache = new Map<string, CacheEntry<RegistryManifest>>()
   private readonly detailCache = new Map<string, CacheEntry<PiRegistryPackageDetail>>()
   private readonly packumentCache = new Map<string, CacheEntry<RegistryPackument>>()
@@ -110,46 +117,87 @@ export class PiPackageRegistry {
     const cached = this.readCache(this.searchCache, cacheKey)
     if (cached && !refresh) return cached
 
+    const summaryOnly =
+      input.summaryOnly === true && !refresh && type === 'all' && sort === 'relevance'
+    const summaryKey = 'summary:' + cacheKey
+    const summary = refresh ? null : this.readCache(this.searchCache, summaryKey)
+    if (summaryOnly && summary) return summary
+    const key = summaryOnly ? summaryKey : cacheKey
+    const pending = this.searches.get(key)
+    if (pending && (!refresh || pending.refresh)) return pending.promise
+    const basic = summary ? Promise.resolve(summary) : this.fetchSummary(page, pageSize, query)
+    const search = summaryOnly
+      ? basic
+      : basic.then((result) => this.enrichSearch(result, type, sort, refresh))
+    this.searches.set(key, { refresh, promise: search })
+    try {
+      const result = await search
+      if (this.searches.get(key)?.promise === search) {
+        if (!summaryOnly) this.searchCache.delete(summaryKey)
+        this.writeCache(this.searchCache, key, result, this.searchTtlMs)
+      }
+      return result
+    } finally {
+      if (this.searches.get(key)?.promise === search) this.searches.delete(key)
+    }
+  }
+
+  private async enrichSearch(
+    summary: PiPackageSearchResult,
+    type: NonNullable<PiPackageSearchInput['type']>,
+    sort: NonNullable<PiPackageSearchInput['sort']>,
+    refresh: boolean
+  ): Promise<PiPackageSearchResult> {
+    const enriched = await promisePool(
+      summary.items,
+      this.concurrency,
+      async (item): Promise<PiRegistryPackage> => {
+        try {
+          const manifest = await this.getPackageManifest(item.name, item.version, refresh)
+          const downloads = await this.getPackageDownloads(item.name, refresh).catch(() => ({
+            monthly: null,
+            weekly: null
+          }))
+          return this.mergeManifest(item, manifest, downloads)
+        } catch (error) {
+          return {
+            ...item,
+            types: ['package'],
+            detailStatus: 'failed',
+            detailError: error instanceof Error ? error.message : String(error)
+          }
+        }
+      }
+    )
+    const filtered =
+      type === 'all' ? enriched : enriched.filter((item) => item.types.includes(type))
+    return { ...summary, items: sortPackages(filtered, sort), fetchedAt: this.now() }
+  }
+
+  private async fetchSummary(
+    page: number,
+    pageSize: number,
+    query: string
+  ): Promise<PiPackageSearchResult> {
     const url = new URL(this.searchUrl)
     url.searchParams.set('text', `keywords:pi-package${query ? ` ${query}` : ''}`)
     url.searchParams.set('size', String(pageSize))
     url.searchParams.set('from', String((page - 1) * pageSize))
     const payload = await this.fetchJson<RegistrySearchResponse>(url)
     const total = typeof payload.total === 'number' && payload.total >= 0 ? payload.total : 0
-    const rawObjects = Array.isArray(payload.objects) ? payload.objects : []
+    const rawObjects = Array.isArray(payload.objects) ? payload.objects.slice(0, pageSize) : []
     const basicItems = rawObjects
       .map((entry) => this.fromSearchObject(entry))
       .filter((entry): entry is PiRegistryPackage => entry !== null)
 
-    const enriched = await promisePool(basicItems, this.concurrency, async (item) => {
-      try {
-        const manifest = await this.getPackageManifest(item.name, item.version, refresh)
-        const downloads = await this.getPackageDownloads(item.name, refresh).catch(() => ({
-          monthly: null,
-          weekly: null
-        }))
-        return this.mergeManifest(item, manifest, downloads)
-      } catch (error) {
-        return {
-          ...item,
-          detailStatus: 'failed' as const,
-          detailError: error instanceof Error ? error.message : String(error)
-        }
-      }
-    })
-    const filtered =
-      type === 'all' ? enriched : enriched.filter((item) => item.types.includes(type))
-    const items = sortPackages(filtered, sort)
-    const result: PiPackageSearchResult = {
-      items,
+    return {
+      items: basicItems.map((item) => ({ ...item, detailStatus: 'pending', types: [] })),
       total,
       page,
       pageSize,
       totalPages: Math.ceil(total / pageSize),
       fetchedAt: this.now()
     }
-    this.writeCache(this.searchCache, cacheKey, result, this.searchTtlMs)
-    return result
   }
 
   async getPackageDetail(name: string, refresh = false): Promise<PiRegistryPackageDetail> {
@@ -339,7 +387,20 @@ export class PiPackageRegistry {
     }
   }
 
-  private async fetchJson<T>(input: string | URL): Promise<T> {
+  private fetchJson<T>(input: string | URL): Promise<T> {
+    const key = String(input)
+    const pending = this.requests.get(key)
+    if (pending) return pending as Promise<T>
+    const request = this.requestJson<T>(input).finally(() => this.requests.delete(key))
+    this.requests.set(key, request)
+    return request
+  }
+
+  private async requestJson<T>(input: string | URL): Promise<T> {
+    // All searches and details draw from one pool. Start the timeout only after admission.
+    if (this.active >= this.concurrency)
+      await new Promise<void>((resolve) => this.waiting.push(resolve))
+    else this.active++
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
     try {
@@ -371,6 +432,9 @@ export class PiPackageRegistry {
       )
     } finally {
       clearTimeout(timer)
+      const next = this.waiting.shift()
+      if (next) next()
+      else this.active--
     }
   }
 

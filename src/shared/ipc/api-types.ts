@@ -498,7 +498,7 @@ export interface PiRegistryPackage {
   weeklyDownloads: number | null
   types: PiRegistryPackageType[]
   resources: PiRegistryPackageResources
-  detailStatus: 'loaded' | 'failed'
+  detailStatus: 'pending' | 'loaded' | 'failed'
   detailError: string | null
 }
 
@@ -516,6 +516,7 @@ export interface PiRegistryPackageDetail extends PiRegistryPackage {
 }
 
 export interface PiPackageSearchInput {
+  summaryOnly?: boolean
   query?: string
   page?: number
   pageSize?: number

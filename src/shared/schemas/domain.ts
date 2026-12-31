@@ -232,6 +232,7 @@ export const piPackageRegistryNameSchema = z
 
 export const piPackageRegistrySearchSchema = z
   .object({
+    summaryOnly: z.boolean().optional(),
     query: z.string().trim().max(200).optional(),
     page: z.number().int().min(1).max(100_000).optional(),
     pageSize: z.number().int().min(1).max(50).optional(),
