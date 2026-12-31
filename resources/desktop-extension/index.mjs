@@ -61,7 +61,7 @@ export default async function desktopExtension(pi) {
   const request = (method, params = {}, options = {}) =>
     new Promise((resolve, reject) => {
       const id = randomUUID()
-      const timer = setTimeout(() => {
+      const timer = options.waitForUser ? undefined : setTimeout(() => {
         pending.delete(id)
         reject(new Error('Desktop host request timed out'))
       }, options.timeoutMs ?? 30_000)
@@ -295,9 +295,16 @@ export default async function desktopExtension(pi) {
       ...tool,
       execute: async (id, params, signal) => {
         signal?.throwIfAborted()
-        const result = await request('execute', { name: tool.name, id, input: params })
-        signal?.throwIfAborted()
-        return result
+        const waitForUser = tool.name === 'ask_user'
+        const cancel = () => void request('cancel_question', { id }).catch(() => {})
+        if (waitForUser) signal?.addEventListener('abort', cancel, { once: true })
+        try {
+          const result = await request('execute', { name: tool.name, id, input: params }, { waitForUser })
+          signal?.throwIfAborted()
+          return result
+        } finally {
+          if (waitForUser) signal?.removeEventListener('abort', cancel)
+        }
       }
     })
   pi.on('session_start', async (_event, ctx) => {

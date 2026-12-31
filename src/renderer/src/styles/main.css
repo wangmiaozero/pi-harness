@@ -18,6 +18,7 @@
 @import './forged-dark.css';
 @import './spring-of-the-goat.css';
 @import './snowy-spring-festival.css';
+@import './ask-user.css';
 
 :root[data-cinematic-flow='on'] #app:empty::before {
   position: fixed;

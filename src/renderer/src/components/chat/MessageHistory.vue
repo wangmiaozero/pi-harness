@@ -25,6 +25,7 @@ const props = defineProps<{
   items: HistoryItem[]
   userName: string
   assistantName: string
+  waiting?: boolean
   running?: boolean
   generatingImage?: boolean
   liveMessage?: AssistantMessage | null
@@ -53,7 +54,7 @@ const durations = computed(() => {
     durations.set(
       key,
       run.finishedAt != null && run.finishedAt >= run.startedAt
-        ? run.finishedAt - run.startedAt
+        ? Math.max(0, run.finishedAt - run.startedAt - (run.userWaitMs ?? 0))
         : null
     )
   }
@@ -248,6 +249,7 @@ const summaries = computed(() => {
     :duration-ms="durations.get(turn.key)"
     :user-name="userName"
     :assistant-name="assistantName"
+    :waiting="waiting && lastTurn === turn.key"
     :running="running && !generatingImage && lastTurn === turn.key"
     :is-last="lastTurn === turn.key"
     :presentation="lastTurn === turn.key ? presentation : persistedPresentation"
@@ -260,6 +262,7 @@ const summaries = computed(() => {
     data-chat-tail
     :assistant-name="assistantName"
     text=""
+    :waiting="waiting"
     :streaming="!generatingImage"
   >
     <div

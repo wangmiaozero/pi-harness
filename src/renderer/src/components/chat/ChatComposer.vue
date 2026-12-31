@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import AskUserPanel from './AskUserPanel.vue'
+import { useAskUserStore } from '@renderer/stores/ask-user'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'
@@ -158,6 +160,8 @@ const workspace = useWorkspaceStore()
 const agent = useAgentStore()
 const compaction = useCompactionStore()
 const sessions = useSessionStore()
+const askUser = useAskUserStore()
+const questionDraft = computed(() => askUser.current(sessions.currentId))
 const models = useModelsStore()
 const chatGpt = useChatGptAccounts()
 const providers = useProvidersStore()
@@ -2122,6 +2126,14 @@ onBeforeUnmount(() => {
       </section>
     </Teleport>
     <div class="composer-band">
+      <Transition name="ask-panel">
+        <AskUserPanel
+          v-if="questionDraft"
+          :key="questionDraft.request.requestId"
+          :draft="questionDraft"
+          :active="active"
+        />
+      </Transition>
       <div
         class="cockpit-only command-console-label mb-1 font-[family-name:var(--font-mono)] text-[8px] font-semibold tracking-[0.2em] text-[var(--accent)]"
       >
@@ -2275,7 +2287,7 @@ onBeforeUnmount(() => {
                     : undefined
             "
             aria-autocomplete="list"
-            :data-placeholder="$t('workspace.composerPlaceholder')"
+            :data-placeholder="questionDraft ? $t('askUser.queue') : $t('workspace.composerPlaceholder')"
             :data-empty="!workspace.draft && !workspace.draftSkill ? 'true' : 'false'"
             class="composer-editor min-w-[1px] whitespace-pre-wrap break-words outline-none"
             @focus="onEditorFocus"

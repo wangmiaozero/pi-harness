@@ -54,6 +54,7 @@ import { AgentError } from '../services/errors'
 import { extractToolPath } from '../workspace/workspace-tool-guard'
 import { PiRpcClient } from './pi-rpc-client'
 import { DesktopBridge } from './desktop-bridge'
+import { ASK_USER } from '@shared/schemas/ask-user'
 import { AgentEventBatcher } from './agent-event-batcher'
 import { persistExternalImageResult, type AgentRuntimeService } from './agent-runtime-service'
 import { loadPiCodingAgent } from './pi-sdk'
@@ -114,6 +115,7 @@ interface LiveSession {
   /** Undefined keeps the legacy fail-closed containment for unspecified modes. */
   permissionMode: PermissionMode | undefined
   pendingPermissions: Map<string, (approved: boolean) => void>
+  questions: Map<string, AbortController>
 }
 
 /** Pi's own standalone process is the agent runtime; this adapter only translates desktop operations. */
@@ -428,6 +430,10 @@ export class PiRpcRuntime implements HarnessAdapter {
         )
         return null
       }
+      if (method === 'cancel_question') {
+        live.questions.get(String(params.id))?.abort()
+        return null
+      }
       if (method === 'execute') {
         const currentTools =
           live && live.id !== id
@@ -438,6 +444,21 @@ export class PiRpcRuntime implements HarnessAdapter {
           toolMap.get(String(params.name))
         if (!tool) throw new AgentError('Unknown desktop tool')
         live.controller.signal.throwIfAborted()
+        if (tool.name === ASK_USER) {
+          const callId = params.id
+          if (!live.busy || typeof callId !== 'string' || live.questions.has(callId))
+            throw new AgentError('Invalid question call')
+          const controller = new AbortController()
+          live.questions.set(callId, controller)
+          this.clearNoProgress(live)
+          try {
+            const signal = AbortSignal.any([controller.signal, live.controller.signal])
+            return await tool.execute(callId, params.input as never, signal, undefined, undefined as never)
+          } finally {
+            live.questions.delete(callId)
+            if (!live.stopping && this.live.get(live.id) === live) this.armNoProgress(live)
+          }
+        }
         return tool.execute(
           String(params.id),
           params.input as never,
@@ -479,6 +500,8 @@ export class PiRpcRuntime implements HarnessAdapter {
         })
       }
       throw new AgentError('Unsupported desktop bridge request')
+    }, () => {
+      for (const question of live?.questions.values() ?? []) question.abort('interrupted')
     })
     let env: NodeJS.ProcessEnv = {
       ...(await this.runtimes.environment('pi')),
@@ -520,6 +543,7 @@ export class PiRpcRuntime implements HarnessAdapter {
         admission: Promise.resolve(),
         controller: new AbortController(),
         references,
+        questions: new Map(),
         lastSnapshotAt: 0,
         idleTimer: null,
         noProgressTimer: null,
@@ -535,7 +559,7 @@ export class PiRpcRuntime implements HarnessAdapter {
             type: 'prompt_error',
             errorMessage: 'Pi process disconnected; resume this session to continue'
           })
-        live.controller.abort()
+        live.controller.abort('interrupted')
         live.revision++
         live.references.clear()
         if (live.idleTimer) clearTimeout(live.idleTimer)
@@ -1242,11 +1266,11 @@ export class PiRpcRuntime implements HarnessAdapter {
    */
   private armNoProgress(live: LiveSession): void {
     this.clearNoProgress(live)
-    if (!live.busy || live.pendingPermissions.size > 0) return
+    if (!live.busy || live.pendingPermissions.size > 0 || live.questions.size > 0) return
     const limitMs = this.options.noProgressTimeoutMs?.() ?? DEFAULT_NO_PROGRESS_TIMEOUT_MS
     live.noProgressTimer = setTimeout(() => {
       live.noProgressTimer = null
-      if (live.busy && !live.pendingPermissions.size && this.live.get(live.id) === live)
+      if (live.busy && !live.pendingPermissions.size && !live.questions.size && this.live.get(live.id) === live)
         void this.settleNoProgress(live)
     }, limitMs)
     live.noProgressTimer.unref()

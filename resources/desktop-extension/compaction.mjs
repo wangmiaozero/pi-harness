@@ -27,7 +27,11 @@ export function installCompactionPolicy(pi, resolveDefaults, sdk) {
     const defaults = await resolveDefaults(ctx.model)
     // Unlisted models can use their configured allowance, but never exceed it.
     const maxOutput = defaults?.maxOutputTokens ?? ctx.model.maxTokens
-    if (!maxOutput || (!defaults && maxOutput <= 16384)) return
+    const hasDecisions = [
+      event.preparation.messagesToSummarize,
+      event.preparation.turnPrefixMessages
+    ].some(messages => messages?.some(m => m.role === 'toolResult' && m.toolName === 'ask_user'))
+    if (!maxOutput || (!defaults && maxOutput <= 16384 && !hasDecisions)) return
     const model = {
       ...ctx.model,
       contextWindow: ctx.model.contextWindow ?? defaults?.contextWindow,
@@ -50,6 +54,7 @@ export function installCompactionPolicy(pi, resolveDefaults, sdk) {
       const summaryModel = { ...model, maxTokens: limit }
       const focus = [
         event.customInstructions,
+        hasDecisions && 'Preserve confirmed ask_user answers as user decisions, including custom constraints. A skip, cancellation or interruption is not consent.',
         `Write a complete concise checkpoint in at most ${attempt ? 800 : 1600} words. Preserve the user's goal, constraints, decisions, unfinished work, essential file paths and errors. Do not reproduce tool output or logs.`
       ]
         .filter(Boolean)

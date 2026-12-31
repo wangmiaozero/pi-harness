@@ -472,3 +472,45 @@ it('returns only persisted readable sessions belonging to the project, distingui
     await rm(base, { recursive: true, force: true })
   }
 })
+
+it('only accepts typed question replies from the current primary frame', async () => {
+  const handlers = new Map<string, (...args: unknown[]) => Promise<unknown>>()
+  const askUser = {
+    submit: vi.fn(() => true),
+    snapshot: vi.fn(() => ({ revision: 0, requests: [] }))
+  }
+  const sender = { isDestroyed: () => false, mainFrame: {} }
+  const event = { sender, senderFrame: sender.mainFrame }
+  const ipc = createTrustedIpcMain(
+    {
+      handle: (channel: string, handler: (...args: unknown[]) => Promise<unknown>) =>
+        handlers.set(channel, handler)
+    } as unknown as IpcHandleRegistrar,
+    () => ({ isDestroyed: () => false, webContents: sender }) as unknown as Electron.BrowserWindow,
+    () => 'rejected'
+  )
+  registerWorkspaceIpc(ipc, async (fn) => ({ ok: true, data: await fn() }), {
+    askUser
+  } as unknown as WorkspaceServices)
+  const submit = handlers.get(IPC_INVOKE.askUserSubmit)!
+  const snapshot = handlers.get(IPC_INVOKE.askUserPending)!
+  const answer = {
+    requestId: 'ccddc713-c9ba-41bc-9bb1-3241f775f928',
+    sessionId: 'session',
+    agentId: 'agent',
+    runId: 'run',
+    toolCallId: 'call',
+    answers: [{ questionId: 'q1', selectedOptionIds: ['a'], skipped: false }]
+  }
+  expect(await submit({ ...event, senderFrame: {} }, answer)).toBe('rejected')
+  expect(await snapshot({ ...event, sender: {} })).toBe('rejected')
+  await expect(submit(event, { ...answer, secret: 'never-echo' })).rejects.toThrow(
+    /^Invalid question response$/
+  )
+  await expect(submit(event, answer, {})).rejects.toThrow('Invalid question response')
+  await expect(snapshot(event, 1)).rejects.toThrow('Unexpected question arguments')
+  expect(askUser.submit).not.toHaveBeenCalled()
+  expect(askUser.snapshot).not.toHaveBeenCalled()
+  expect(await submit(event, answer)).toEqual({ ok: true, data: true })
+  expect(await snapshot(event)).toEqual({ ok: true, data: { revision: 0, requests: [] } })
+})

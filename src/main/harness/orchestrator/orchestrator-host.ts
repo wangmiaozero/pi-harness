@@ -26,9 +26,11 @@ import { OrchestratorService as Service } from './orchestrator-service'
 export function createOrchestratorHost(
   harness: HarnessRuntime,
   workspace: WorkspaceService,
-  worktrees: WorktreeService
+  worktrees: WorktreeService,
+  waitingForUser?: (sessionId: string) => boolean
 ): OrchestratorHost {
   return {
+    waitingForUser,
     async startSession(input: StartAgentSessionInput) {
       return harness.start(input)
     },
@@ -98,10 +100,11 @@ function agentIdFromSession(sessionId: string): string {
 export function createOrchestrator(
   harness: HarnessRuntime,
   workspace: WorkspaceService,
-  worktrees: WorktreeService
+  worktrees: WorktreeService,
+  waitingForUser?: (sessionId: string) => boolean
 ): OrchestratorService {
   const store = new OrchestrationStore(
     new JsonStore<OrchestrationStoreRecord>(harnessOrchestrationPath(), EMPTY_ORCHESTRATION_STORE)
   )
-  return new Service(store, createOrchestratorHost(harness, workspace, worktrees))
+  return new Service(store, createOrchestratorHost(harness, workspace, worktrees, waitingForUser))
 }

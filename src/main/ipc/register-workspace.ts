@@ -70,6 +70,8 @@ import type {
 import type { SessionCleanupService } from '../sessions/session-cleanup-service'
 import type { SessionExportService } from '../sessions/session-export-service'
 import type { AgentRuntime } from '../agent/runtime'
+import type { AskUserService } from '../agent/ask-user'
+import { askSubmissionSchema } from '@shared/schemas/ask-user'
 import type { ChatGptAccounts } from '../services/chatgpt-accounts'
 import type { WorkspaceService } from '../workspace/workspace-service'
 import type {
@@ -96,6 +98,7 @@ export interface WorkspaceServices {
   sessionCleanup: SessionCleanupService
   sessionExport: SessionExportService
   agent: AgentRuntime
+  askUser: Pick<AskUserService, 'snapshot' | 'submit'>
   workspaceState: WorkspaceService
   beforeAgentStart?: (
     cwd: string | null | undefined,
@@ -614,6 +617,19 @@ export function registerWorkspaceIpc(
         streamingBehavior: parsed.data.streamingBehavior,
         ...(ids.size ? { sessionReferenceIds: [...ids] } : {})
       })
+    })
+  )
+  ipcMain.handle(IPC_INVOKE.askUserPending, (_e, ...args: unknown[]) =>
+    wrap(async () => {
+      if (args.length) throw new ValidationError('Unexpected question arguments')
+      return services.askUser.snapshot()
+    })
+  )
+  ipcMain.handle(IPC_INVOKE.askUserSubmit, (_e, input: unknown, ...args: unknown[]) =>
+    wrap(async () => {
+      const parsed = askSubmissionSchema.safeParse(input)
+      if (!parsed.success || args.length) throw new ValidationError('Invalid question response')
+      return services.askUser.submit(parsed.data)
     })
   )
   ipcMain.handle(IPC_INVOKE.agentAbort, (_e, sessionId: unknown) =>

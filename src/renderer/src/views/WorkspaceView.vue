@@ -23,6 +23,7 @@ import IconButton from '@renderer/components/ui/IconButton.vue'
 import GitDiffView from '@renderer/components/git/GitDiffView.vue'
 import EmptyState from '@renderer/components/ui/EmptyState.vue'
 import { FolderOpen, Network, Gauge, Bot } from '@lucide/vue'
+import { useAskUserStore } from '@renderer/stores/ask-user'
 import { useSessionStore } from '@renderer/stores/sessions'
 import { useWorkspaceStore } from '@renderer/stores/workspace'
 import { useAgentStore } from '@renderer/stores/agent'
@@ -54,6 +55,7 @@ const WORKSPACE_SIDEBAR_WIDTH_STORAGE_KEY = 'pi-harness.workspace-sidebar-width.
 
 const { t } = useI18n()
 const sessions = useSessionStore()
+const askUser = useAskUserStore()
 const workspace = useWorkspaceStore()
 const agent = useAgentStore()
 const settings = useSettingsStore()
@@ -417,10 +419,12 @@ onMounted(() => {
   void (async () => {
     try {
       await sessions.refresh()
+      const resumeQuestion = await askUser.restoreSessions()
       await workspace.restore({
         restoreTabs: settings.settings?.restoreTabs !== false,
         autoOpenLastProject: settings.settings?.autoOpenLastProject !== false
       })
+      if (resumeQuestion && askUser.current(resumeQuestion) && !sessions.currentId) sessions.selectSession(resumeQuestion)
       if (!workspace.canChat) {
         await workspace.ensureDefaultWorkspace(t('workspace.defaultWorkspace'))
       }

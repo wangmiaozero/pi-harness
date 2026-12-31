@@ -442,7 +442,12 @@ export const useAgentStore = defineStore('agent', () => {
       thinkingLevel.value = 'auto'
       toolPreset.value = configuredToolPreset()
     }
-    if (transientSessionIds.has(sessionId)) {
+    // A renderer reload can restore a live question before its first JSONL index refresh.
+    const selectedSession = useSessionStore().current
+    if (
+      transientSessionIds.has(sessionId) ||
+      (selectedSession?.id === sessionId && selectedSession.transient)
+    ) {
       await reconcile(sessionId, !savedSelection, generation, !sameSession)
       if (isCurrentLoad(sessionId, generation) && !composerSelections.has(sessionId)) {
         rememberComposerSelection(sessionId)

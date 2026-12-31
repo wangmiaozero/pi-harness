@@ -1,0 +1,440 @@
+/* The live panel and the read-only transcript use the same surface contract. */
+.ask-surface {
+  --ask-paper: var(--ask-user-background, var(--composer-bg));
+  --ask-line: var(--ask-user-border, var(--composer-border));
+  --ask-selected: var(
+    --ask-user-selected,
+    color-mix(in srgb, var(--accent) 10%, var(--bg-surface-raised))
+  );
+  --ask-ink: var(--text-primary);
+  --ask-muted: color-mix(in srgb, var(--text-secondary) 72%, var(--ask-ink));
+  --ask-accent: var(--accent);
+  --ask-control: var(--control-bg);
+  --ask-outline: color-mix(in srgb, var(--ask-accent) 76%, var(--ask-ink));
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ask-ink);
+  background: var(--ask-paper);
+  border: 1px solid var(--ask-line);
+  border-radius: var(--radius-md);
+  box-shadow: var(--composer-shadow);
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  text-align: start;
+  text-shadow: none;
+  -webkit-app-region: no-drag;
+}
+.ask-panel {
+  display: flex;
+  flex-direction: column;
+  max-height: min(55dvh, 580px);
+  margin-bottom: 9px;
+  outline: none;
+}
+.ask-head,
+.ask-foot {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex: none;
+  padding: 10px 16px;
+}
+.ask-head strong {
+  font-weight: 650;
+}
+.ask-head > svg,
+.ask-head .ask-symbol {
+  flex: none;
+  color: var(--ask-accent);
+}
+.ask-head .tabular-nums {
+  white-space: nowrap;
+}
+.ask-muted {
+  color: var(--ask-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.ask-close,
+.ask-symbol,
+.ask-key,
+.ask-mark {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-xs);
+}
+.ask-close {
+  color: var(--ask-muted);
+  margin-inline-end: -5px;
+}
+.ask-symbol {
+  background: color-mix(in srgb, var(--ask-accent) 12%, transparent);
+}
+.ask-reopen {
+  width: 100%;
+}
+.ask-surface :is(button, summary) {
+  cursor: pointer;
+}
+.ask-surface :is(.ask-close, .ask-reopen, summary):hover {
+  background-color: var(--bg-hover);
+}
+.ask-body {
+  min-height: 0;
+  padding: 13px 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-block: 1px solid var(--border-subtle);
+  scroll-padding: 6px;
+}
+.ask-body h2 {
+  font-size: 16px;
+  font-weight: 650;
+}
+.ask-context {
+  margin-top: 3px;
+}
+.ask-instruction {
+  margin: 6px 0 8px;
+}
+.ask-body :is(h2, .ask-context, .ask-copy),
+.ask-history :is(dt, dd) {
+  white-space: pre-wrap;
+  user-select: text;
+}
+.ask-options {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.ask-option {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  text-align: start;
+  color: inherit;
+  padding: 8px 11px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-default);
+  background: var(--ask-control);
+  transition:
+    background-color var(--motion-fast) var(--ease-out),
+    border-color var(--motion-fast);
+}
+.ask-option:hover {
+  border-color: var(--ask-outline);
+  background: color-mix(in srgb, var(--ask-accent) 5%, var(--ask-control));
+}
+.ask-key {
+  border: 1px solid var(--border-default);
+  background: var(--bg-surface);
+  color: var(--ask-muted);
+  font: 600 12px var(--font-mono);
+}
+.ask-copy {
+  min-width: 0;
+  font-weight: 550;
+}
+.ask-copy small {
+  display: block;
+  margin-top: 1px;
+}
+.ask-mark {
+  width: 16px;
+  height: 16px;
+  margin-inline-start: auto;
+  border: 1px solid color-mix(in srgb, var(--ask-muted) 72%, transparent);
+  border-radius: calc(var(--radius-xs) * 0.65);
+}
+.ask-option[role='radio'] .ask-mark {
+  border-radius: 50%;
+}
+.ask-option[aria-checked='true'] {
+  background: var(--ask-selected);
+  border-color: var(--ask-outline);
+  box-shadow: inset 0 0 0 1px var(--ask-outline);
+}
+.ask-option[aria-checked='true'] :is(.ask-key, .ask-mark) {
+  color: var(--text-on-accent);
+  color: contrast-color(var(--accent-solid));
+  border-color: transparent;
+  background: var(--accent-solid);
+}
+.ask-option[aria-checked='true'][role='radio'] .ask-mark::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.ask-input {
+  width: 100%;
+  display: block;
+  margin-top: 9px;
+  padding: 9px 11px;
+  resize: none;
+  max-height: min(18dvh, 144px);
+  border-radius: var(--radius-sm);
+  color: inherit;
+  background: var(--ask-control);
+  border: 1px solid var(--control-border);
+  font: inherit;
+  user-select: text;
+}
+.ask-input::placeholder {
+  color: var(--ask-muted);
+}
+.ask-panel .ask-input:focus,
+.ask-surface :is(button, summary):focus-visible {
+  outline: 2px solid var(--ask-outline);
+  outline-offset: 2px;
+}
+.ask-surface :is(summary, .ask-reopen):focus-visible {
+  outline-offset: -3px;
+}
+.ask-error {
+  margin-top: 6px;
+  color: var(--error);
+  font-size: 12px;
+}
+.ask-foot .ui-button {
+  height: auto;
+  min-height: var(--height-button);
+  max-width: 100%;
+  white-space: normal;
+}
+.ask-history {
+  margin-block: 6px;
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-sm);
+}
+.ask-history summary {
+  list-style: none;
+  padding: 8px 12px;
+}
+.ask-history summary::-webkit-details-marker {
+  display: none;
+}
+.ask-history strong {
+  flex-shrink: 0;
+  max-width: 70%;
+}
+.ask-history[open] .ask-chevron {
+  transform: rotate(90deg);
+}
+.ask-history dl {
+  padding: 0 12px 12px;
+  max-height: 42dvh;
+  overflow: auto;
+}
+.ask-history dt {
+  padding-block: 9px 4px;
+  font-weight: 600;
+  border-top: 1px solid var(--border-default);
+}
+.ask-history dd {
+  color: var(--ask-muted);
+  margin-bottom: 8px;
+}
+.ask-panel-enter-active,
+.ask-panel-leave-active {
+  transition:
+    opacity var(--motion-fast),
+    transform var(--motion-fast) var(--ease-out);
+}
+.ask-panel-enter-from,
+.ask-panel-leave-to {
+  opacity: 0;
+  transform: translateY(5px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .ask-panel,
+  .ask-panel * {
+    transition: none !important;
+  }
+}
+@container (max-width: 620px) {
+  .ask-panel :is(.ask-status, .ask-hint) {
+    display: none;
+  }
+  .ask-panel :is(.ask-head, .ask-body, .ask-foot) {
+    padding: 8px 10px;
+  }
+  .ask-option {
+    gap: 7px;
+    padding: 7px;
+  }
+}
+@media (max-height: 670px) {
+  .ask-panel {
+    max-height: 45dvh;
+  }
+  .ask-panel :is(.ask-head, .ask-foot) {
+    padding-block: 5px;
+  }
+}
+
+/* Reuse the installed scene materials. A missing texture leaves the base surface intact. */
+:root[data-visual-skin='xp-classic'] .ask-surface {
+  --ask-line: var(--edge);
+  border-width: 2px;
+  & .ask-head {
+    color: var(--ink);
+    background: var(--bar);
+  }
+  & .ask-head :is(.ask-muted, .ask-symbol, .ask-close, svg) {
+    color: inherit;
+  }
+  & .ask-option[aria-checked='false'] .ask-key,
+  & .ask-foot {
+    background: var(--cream);
+    box-shadow: var(--relief);
+  }
+  & .ask-option {
+    border-color: var(--control-border);
+  }
+  & .ask-option[aria-checked='true'] {
+    background: var(--bg-selected);
+  }
+}
+:root[data-visual-skin='starship-cockpit'] .ask-surface {
+  --ask-line: var(--cockpit-border-active);
+  --ask-paper: var(--cockpit-bg-panel);
+  --ask-accent: var(--cockpit-cyan);
+  & .ask-head,
+  & .ask-hint {
+    font-family: var(--font-mono);
+  }
+  & .ask-option {
+    border-radius: var(--radius-xs);
+    border-color: var(--cockpit-border-active);
+  }
+}
+:root[data-visual-skin='forged-dark'] .ask-surface {
+  box-shadow: var(--forge-inset), var(--composer-shadow);
+  & .ask-option[aria-checked='false'] .ask-key,
+  & .ask-option {
+    box-shadow: var(--forge-inset);
+  }
+  & .ask-option[aria-checked='true'] {
+    border-color: var(--ask-outline);
+    box-shadow:
+      inset 0 0 0 1px var(--ask-outline),
+      var(--forge-inset);
+  }
+}
+:root[data-visual-skin='christmas-snowman'] .ask-surface {
+  --ask-paper: var(--xmas-glass-heavy);
+  --ask-accent: var(--xmas-gold);
+}
+:root[data-visual-skin='vice-city-sunset'] .ask-surface {
+  background: linear-gradient(120deg, var(--bg-surface), var(--composer-bg));
+  box-shadow:
+    0 2px var(--accent),
+    var(--shadow-popover);
+  & .ask-head strong {
+    font-style: italic;
+    letter-spacing: 0.03em;
+  }
+  & .ask-option[aria-checked='true'] {
+    box-shadow: inset 3px 0 var(--accent);
+  }
+}
+:root:is(
+    [data-visual-skin='wuxia-wandering-swordsman'],
+    [data-visual-skin='xu-xiake-wandering'],
+    [data-visual-skin='ming-yongle-sunset'],
+    [data-visual-skin='paper-birds']
+  )
+  .ask-surface {
+  background:
+    linear-gradient(color-mix(in srgb, var(--ask-paper) 84%, transparent), var(--ask-paper)),
+    var(--market-skin-scroll-paper, var(--market-skin-paper, none)) center / 360px;
+  & .ask-head strong,
+  & h2 {
+    font-family: var(--font-serif, serif);
+    letter-spacing: 0.045em;
+  }
+  & .ask-key {
+    border-color: var(--composer-border);
+  }
+}
+:root:is(
+    [data-visual-skin='misty-jiangnan'],
+    [data-visual-skin='rainy-retreat'],
+    [data-visual-skin='summer-konbini']
+  )
+  .ask-surface {
+  background: linear-gradient(
+    150deg,
+    var(--bg-surface-raised),
+    color-mix(in srgb, var(--composer-bg) 94%, transparent)
+  );
+  & .ask-key {
+    border-radius: 50%;
+  }
+}
+:root:is(
+    [data-visual-skin='spring-of-the-goat'],
+    [data-visual-skin='snowy-spring-festival'],
+    [data-visual-skin='communist-utopia']
+  )
+  .ask-surface {
+  & .ask-head {
+    background: linear-gradient(100deg, var(--accent-tint), transparent);
+  }
+  & .ask-key {
+    border-color: var(--accent-border);
+  }
+}
+:root[data-portrait-skin='true'] .ask-surface {
+  --ask-paper: color-mix(in srgb, var(--portrait-glass-chrome) 45%, var(--bg-surface-raised));
+  --ask-control: var(--portrait-glass-control);
+  --ask-line: var(--portrait-glass-highlight);
+  box-shadow:
+    inset 0 1px var(--portrait-glass-highlight),
+    0 4px 18px var(--portrait-glass-shadow);
+}
+
+/* Imported palettes may omit every token or use translucent text. Keep the
+   fallback local to questions, including overlays on light/dark wallpapers. */
+:root[data-custom-skin='true'] .ask-surface {
+  --ask-base: light-dark(white, #191a20);
+  --ask-type: light-dark(#17181b, #f6f7fc);
+  --ask-paper: color-mix(
+    in srgb,
+    var(--ask-base) 72%,
+    var(--ask-user-background, var(--bg-surface-raised))
+  );
+  --ask-line: color-mix(
+    in srgb,
+    var(--ask-type) 30%,
+    var(--ask-user-border, var(--border-default))
+  );
+  --ask-control: color-mix(in srgb, var(--ask-base) 75%, var(--control-bg));
+  --ask-selected: color-mix(in srgb, var(--ask-base) 68%, var(--ask-user-selected, var(--accent)));
+  --ask-ink: color-mix(in srgb, var(--ask-type) 85%, var(--text-primary));
+  --ask-muted: color-mix(in srgb, var(--ask-type) 82%, var(--text-secondary));
+  --ask-accent: color-mix(in srgb, var(--ask-type) 62%, var(--accent));
+  --accent-solid: var(--ask-accent);
+  --text-on-accent: var(--ask-base);
+  & .ask-key {
+    background: var(--ask-control);
+  }
+  & :is(.ask-input, .ask-option:not([aria-checked='true']), .ask-key) {
+    border-color: var(--ask-line);
+  }
+  & .ask-option[aria-checked='true'] :is(.ask-key, .ask-mark),
+  & .ui-button[data-variant='primary'] {
+    background: var(--ask-accent);
+    color: var(--ask-base);
+  }
+  & .ui-button[data-variant='ghost'] {
+    color: var(--ask-ink);
+  }
+}

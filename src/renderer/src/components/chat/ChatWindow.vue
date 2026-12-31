@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'
 import { useChatViewActive } from '@renderer/composables/chat-view-activity'
 import ThemeScene from '@renderer/components/layout/ThemeScene.vue'
+import { useAskUserStore } from '@renderer/stores/ask-user'
 import MessageHistory from './MessageHistory.vue'
 import MessageView from './MessageView.vue'
 import CelebrationGiftCard from './CelebrationGiftCard.vue'
@@ -62,6 +63,7 @@ const { locale, t } = useI18n()
 const active = useChatViewActive()
 const agent = useAgentStore()
 const sessions = useSessionStore()
+const askUser = useAskUserStore()
 const workspace = useWorkspaceStore()
 const settings = useSettingsStore()
 const harness = useHarnessStore()
@@ -593,6 +595,7 @@ function duration(value: number): string {
             :runs="harness.runs"
             :user-name="userName"
             :assistant-name="assistantName"
+            :waiting="!!askUser.current(sessions.currentId)"
             :running="active && (submitting || agent.isBusy(sessions.currentId))"
             :generating-image="active && pendingDraft === 'image'"
             :live-message="liveMessage"

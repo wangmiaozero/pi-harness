@@ -440,6 +440,8 @@ const api: PiSwitchAPI = {
     start: (input) => invoke(IPC_INVOKE.agentStart, input),
     prompt: (input) => invoke(IPC_INVOKE.agentPrompt, input),
     abort: (sessionId) => invoke(IPC_INVOKE.agentAbort, sessionId),
+    pendingQuestions: () => invoke(IPC_INVOKE.askUserPending),
+    submitAnswers: (input) => invoke(IPC_INVOKE.askUserSubmit, input),
     state: (sessionId) => invoke(IPC_INVOKE.agentState, sessionId),
     running: () => invoke(IPC_INVOKE.agentRunning),
     command: (sessionId, command) => invoke(IPC_INVOKE.agentCommand, { sessionId, ...command }),
@@ -622,6 +624,7 @@ const api: PiSwitchAPI = {
       return onEvent(IPC_EVENT.environmentInstallTask, ipcListener)
     if (event === 'notification') return onEvent(IPC_EVENT.notification, ipcListener)
     if (event === 'agent-event') return onEvent(IPC_EVENT.agentEvent, ipcListener)
+    if (event === 'ask-user-changed') return onEvent(IPC_EVENT.askUserChanged, ipcListener)
     if (event === 'agent-permission') return onEvent(IPC_EVENT.agentPermission, ipcListener)
     if (event === 'agent-running') return onEvent(IPC_EVENT.agentRunning, ipcListener)
     if (event === 'sessions-changed') return onEvent(IPC_EVENT.sessionsChanged, ipcListener)

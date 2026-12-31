@@ -13,6 +13,7 @@ const props = defineProps<{
   turn: ConversationItem
   userName: string
   assistantName: string
+  waiting?: boolean
   running?: boolean
   isLast: boolean
   presentation: ReturnType<typeof buildMessagePresentation>
@@ -145,6 +146,7 @@ function activityEntryKey(entry: HistoryItem): string {
     v-else
     :assistant-name="assistantName"
     :text="turn.text"
+    :waiting="waiting"
     :streaming="running && isLast"
   >
     <component

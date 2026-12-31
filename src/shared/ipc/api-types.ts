@@ -1344,6 +1344,8 @@ export interface PiSwitchAPI {
       }
     ): Promise<{ sessionId: string; cwd: string }>
     prompt(input: PromptAgentInput): Promise<unknown>
+    pendingQuestions(): Promise<import('../schemas/ask-user').AskSnapshot>
+    submitAnswers(input: import('../schemas/ask-user').AskSubmission): Promise<boolean>
     abort(sessionId: string): Promise<void>
     state(sessionId: string): Promise<AgentStateSnapshot | null>
     running(): Promise<string[]>
@@ -1589,6 +1591,7 @@ export interface PiSwitchAPI {
   ): () => void
   on(event: 'notification', listener: IpcEventListener): () => void
   on(event: 'agent-event', listener: IpcEventListener): () => void
+  on(event: 'ask-user-changed', listener: (snapshot: import('../schemas/ask-user').AskSnapshot) => void): () => void
   on(event: 'agent-permission', listener: IpcEventListener): () => void
   on(event: 'agent-running', listener: IpcEventListener): () => void
   on(event: 'sessions-changed', listener: (payload: { sessionId: string }) => void): () => void

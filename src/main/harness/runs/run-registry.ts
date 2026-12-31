@@ -619,6 +619,7 @@ export class RunRegistry {
     if (live.budgetExceeded || live.finalized) return
     const budget = this.hooks.getBudget()
     const usage = live.run.usage
+    const elapsed = (live.run.userWaitStartedAt ?? Date.now()) - live.run.startedAt - (live.run.userWaitMs ?? 0)
     let limit: string | null = null
     let value = ''
     if (budget.maxTokens !== null && usage.totalTokens > budget.maxTokens) {
@@ -632,10 +633,10 @@ export class RunRegistry {
       value = `${live.run.toolCallCount} > ${budget.maxToolCalls}`
     } else if (
       budget.maxRunDurationMs !== null &&
-      Date.now() - live.run.startedAt > budget.maxRunDurationMs
+      elapsed > budget.maxRunDurationMs
     ) {
       limit = 'maxRunDurationMs'
-      value = `${Date.now() - live.run.startedAt}ms > ${budget.maxRunDurationMs}ms`
+      value = `${elapsed}ms > ${budget.maxRunDurationMs}ms`
     }
     if (!limit) return
     live.budgetExceeded = true

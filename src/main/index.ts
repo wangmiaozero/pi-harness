@@ -88,6 +88,7 @@ import { setRuntimeProvider } from './runtime/active'
 import { PiRpcRuntime } from './agent/pi-rpc-runtime'
 import { activateMainWindow } from './window/activate-main'
 import { AgentRuntimeService } from './agent/agent-runtime-service'
+import { AskUserService } from './agent/ask-user'
 import { ChatGptResponsesBridge } from './agent/chatgpt-responses-bridge'
 import { extractToolPath, resolveWorkspaceToolPath } from './workspace/workspace-tool-guard'
 import { assertAgentFilePermission } from './workspace/agent-file-permission'
@@ -425,6 +426,13 @@ async function bootstrap(): Promise<void> {
     new JsonStore(harnessPolicyPath(), structuredClone(DEFAULT_POLICY_CONFIG))
   )
   const harnessRef: { current: HarnessRuntime | null } = { current: null }
+  const askUser = new AskUserService(
+    (sessionId) => harnessRef.current?.runs.getCurrentRun(sessionId) ?? null,
+    (snapshot) => {
+      if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed())
+        mainWindow.webContents.send(IPC_EVENT.askUserChanged, snapshot)
+    }
+  )
   const intelligenceModel = new ArchitectureModel(config, policyEngine)
   const intelligence = new ProjectIntelligenceService(
     access,
@@ -488,7 +496,8 @@ async function bootstrap(): Promise<void> {
       }
     },
     architectureHint: (cwd) => intelligence.hint(cwd),
-    customTools: async (_cwd, sessionId) => [
+    customTools: async (cwd, sessionId) => [
+      askUser.tool(sessionId, cwd),
       ...architectureTools(
         intelligence,
         () => workspaceState.getFoldersForSession(sessionId)[0]?.resolvedPath ?? null
@@ -618,7 +627,13 @@ async function bootstrap(): Promise<void> {
     }
   )
   harnessRef.current = harness
-  const orchestrator = createOrchestrator(harness, workspaceState, worktrees)
+  const stopWatchingQuestions = harness.onEvent(({ sessionId, event }) => {
+    if (event.type === 'run.aborted' || event.type === 'run.failed' || event.type === 'run.completed') {
+      askUser.endRun(sessionId, event.runId, event.type === 'run.aborted' ||
+        (event.type === 'run.completed' && event.status === 'aborted'))
+    }
+  })
+  const orchestrator = createOrchestrator(harness, workspaceState, worktrees, sessionId => askUser.waitingFor(sessionId))
   const harnessPlugins = new HarnessPluginHost({
     directory: path.join(await fs.realpath(app.getPath('userData')), 'harness-plugins'),
     harness,
@@ -838,6 +853,7 @@ async function bootstrap(): Promise<void> {
       sessionCleanup,
       sessionExport,
       agent: harness,
+      askUser,
       workspaceState,
       beforeAgentStart
     },
@@ -938,6 +954,8 @@ async function bootstrap(): Promise<void> {
     screenMotion.stop()
     stopAutomaticUpdates()
     seasonal.stop()
+    stopWatchingQuestions()
+    askUser.close()
     unsubscribeUpdateState()
     config.stopWatcher()
     localAccounts.close()

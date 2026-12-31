@@ -14,6 +14,8 @@ import {
 import type { ToolCallContent, ToolResultMessage } from '@shared/types/workspace'
 import Dialog from '@renderer/components/ui/Dialog.vue'
 import BranchNavigator from './BranchNavigator.vue'
+import AskUserHistory from './AskUserHistory.vue'
+import { ASK_USER } from '@shared/schemas/ask-user'
 import { toolActivityKind, toolActivityTarget } from './message-activity'
 import { toolExitCode, toolOutcome } from './tool-outcome'
 
@@ -97,7 +99,16 @@ function onToggle(event: Event) {
 </script>
 
 <template>
+  <AskUserHistory
+    v-if="block.toolName === ASK_USER"
+    :block="block"
+    :result="result"
+    :running="running"
+  >
+    <BranchNavigator v-if="resultEntryId" :entry-id="resultEntryId" />
+  </AskUserHistory>
   <details
+    v-else
     class="tool-call-hud activity-details"
     :data-outcome="outcome"
     :data-cancelled="cancelled || undefined"
