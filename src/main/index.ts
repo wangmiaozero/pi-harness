@@ -861,8 +861,15 @@ async function bootstrap(): Promise<void> {
     marketSearch: (query, kind, refresh) => market.search(query, kind, refresh),
     marketInstalled: () => market.installed(),
     marketRefresh: () => market.refreshLatest(),
-    marketInstall: (name, version) => market.install(name, version),
-    marketUninstall: (name) => market.uninstall(name),
+    marketInstall: async (name, version) => {
+      const result = await market.install(name, version)
+      await seasonal.recordManualChange(result.name, true)
+      return result
+    },
+    marketUninstall: async (name) => {
+      await market.uninstall(name)
+      await seasonal.recordManualChange(name, false)
+    },
     marketCancel: (name) => market.cancel(name),
     setScreenMotionActive: (payload) => {
       const restoreMainWindow = payload.active && mainWindow?.isFocused() === true

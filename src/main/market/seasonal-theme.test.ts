@@ -30,8 +30,9 @@ describe('SeasonalThemeService', () => {
     const themes = (options.installed ?? []).map((packId) => ({ packId }))
     const market = {
       installed: vi.fn(async () => ({ themes })),
-      install: vi.fn(async (name: string) => {
+      prefetch: vi.fn(async (name: string) => {
         themes.push({ packId: name.replace('@piharness/theme-', '') })
+        return true
       })
     }
     let now = options.now ?? new Date(2026, 11, 1)
@@ -58,29 +59,153 @@ describe('SeasonalThemeService', () => {
   it('downloads the Christmas theme once and never again after the user removes it', async () => {
     const first = setup()
     await expect(first.service.prefetch()).resolves.toBe(true)
-    expect(first.market.install).toHaveBeenCalledExactlyOnceWith(CHRISTMAS_THEME_PACKAGE)
+    expect(first.market.prefetch).toHaveBeenCalledExactlyOnceWith(CHRISTMAS_THEME_PACKAGE)
 
     const removed = setup()
     await expect(removed.service.prefetch()).resolves.toBe(false)
-    expect(removed.market.install).not.toHaveBeenCalled()
+    expect(removed.market.prefetch).not.toHaveBeenCalled()
   })
 
   it('shares one download between concurrent callers', async () => {
     const { service, market } = setup()
     const results = await Promise.all([service.prefetch(), service.prefetch()])
     expect(results).toEqual([true, true])
-    expect(market.install).toHaveBeenCalledOnce()
+    expect(market.prefetch).toHaveBeenCalledOnce()
   })
 
   it('retries on the next start after a failed download', async () => {
     const failed = setup()
-    failed.market.install.mockRejectedValueOnce(new Error('offline'))
+    failed.market.prefetch.mockRejectedValueOnce(new Error('offline'))
     await expect(failed.service.prefetch()).resolves.toBe(false)
     expect(failed.onError).toHaveBeenCalledOnce()
 
     const retried = setup()
     await expect(retried.service.prefetch()).resolves.toBe(true)
-    expect(retried.market.install).toHaveBeenCalledOnce()
+    expect(retried.market.prefetch).toHaveBeenCalledOnce()
+  })
+
+  it('persists three attempts across launches and still recognizes a manual install', async () => {
+    for (let launch = 1; launch <= 4; launch++) {
+      const { service, market } = setup({ now: FIRST_OFFER_DAY })
+      market.prefetch.mockRejectedValue(new Error('offline'))
+      await expect(Promise.all([service.offer(), service.prefetch()])).resolves.toEqual([
+        null,
+        false
+      ])
+      expect(market.prefetch).toHaveBeenCalledTimes(launch <= 3 ? 1 : 0)
+    }
+    const manual = setup({ now: FIRST_OFFER_DAY, installed: ['christmas'] })
+    await expect(manual.service.offer()).resolves.toBe('christmas')
+    expect(manual.market.prefetch).not.toHaveBeenCalled()
+    const removed = setup({ now: new Date(2026, 11, 19) })
+    await expect(removed.service.offer()).resolves.toBeNull()
+    expect(removed.market.prefetch).not.toHaveBeenCalled()
+  })
+
+  it('waits for each local midnight after three failures and stops retrying on success', async () => {
+    vi.useFakeTimers()
+    const { service, market, setDate } = setup()
+    market.prefetch.mockRejectedValue(new Error('offline'))
+    const halfHour = 30 * 60_000
+    try {
+      service.start()
+      for (let day = 1; day <= 2; day++) {
+        for (let attempt = 0; attempt < 3; attempt++) {
+          setDate(new Date(2026, 11, day, 0, attempt * 30))
+          const elapsed = attempt > 0 ? halfHour : day === 1 ? 0 : 1
+          await vi.advanceTimersByTimeAsync(elapsed)
+          expect(market.installed).toHaveBeenCalledTimes((day - 1) * 3 + attempt + 1)
+          await expect(service.prefetch()).resolves.toBe(false)
+        }
+        setDate(new Date(2026, 11, day, 23, 59, 59, 999))
+        await vi.advanceTimersByTimeAsync(23 * 60 * 60_000 - 1)
+        expect(market.installed).toHaveBeenCalledTimes(day * 3)
+        expect(market.prefetch).toHaveBeenCalledTimes(day * 3)
+      }
+      setDate(new Date(2026, 11, 3))
+      market.prefetch.mockResolvedValueOnce(true)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(market.installed).toHaveBeenCalledTimes(7)
+      await expect(service.prefetch()).resolves.toBe(true)
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      service.stop()
+      vi.useRealTimers()
+    }
+  })
+
+  it('cancels a pending retry immediately after a manual download, even if removed before restart', async () => {
+    vi.useFakeTimers()
+    const { service, market } = setup({ now: FIRST_OFFER_DAY })
+    market.prefetch.mockRejectedValueOnce(new Error('offline'))
+    try {
+      service.start()
+      await expect(service.prefetch()).resolves.toBe(false)
+      expect(vi.getTimerCount()).toBe(1)
+      await service.recordManualChange(CHRISTMAS_THEME_PACKAGE, true)
+      expect(vi.getTimerCount()).toBe(0)
+      await expect(service.offer()).resolves.toBe('christmas')
+      await vi.advanceTimersByTimeAsync(24 * 60 * 60_000)
+      expect(market.installed).toHaveBeenCalledOnce()
+      expect(market.prefetch).toHaveBeenCalledOnce()
+      await service.recordManualChange(CHRISTMAS_THEME_PACKAGE, false)
+      await expect(service.offer()).resolves.toBeNull()
+      const removed = setup({ now: new Date(2026, 11, 19) })
+      await expect(removed.service.offer()).resolves.toBeNull()
+      expect(removed.market.prefetch).not.toHaveBeenCalled()
+    } finally {
+      service.stop()
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps the other spring retry when one pack is downloaded manually', async () => {
+    vi.useFakeTimers()
+    const { service, market } = setup({ now: new Date(2027, 0, 1) })
+    market.prefetch.mockRejectedValue(new Error('offline'))
+    try {
+      service.start()
+      await expect(service.prefetch()).resolves.toBe(false)
+      await service.recordManualChange('@piharness/theme-spring-of-the-goat', true)
+      market.prefetch.mockClear().mockResolvedValue(true)
+      await vi.advanceTimersByTimeAsync(30 * 60_000)
+      expect(market.installed).toHaveBeenCalledTimes(3)
+      await expect(service.prefetch()).resolves.toBe(true)
+      expect(market.prefetch).toHaveBeenCalledExactlyOnceWith(
+        '@piharness/theme-snowy-spring-festival'
+      )
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      service.stop()
+      vi.useRealTimers()
+    }
+  })
+
+  it('counts spring packs independently and keeps the invitation available when offline', async () => {
+    const now = new Date(2027, 1, 1)
+    const { service, market, setDate } = setup({ now })
+    market.prefetch.mockRejectedValue(new Error('offline'))
+    for (let i = 0; i < 4; i++) await service.prefetch()
+    expect(market.prefetch.mock.calls.flat()).toEqual(
+      Array(3)
+        .fill(['@piharness/theme-spring-of-the-goat', '@piharness/theme-snowy-spring-festival'])
+        .flat()
+    )
+    await expect(service.offer()).resolves.toBe('springFestival')
+    setDate(new Date(2027, 1, 2))
+    market.prefetch.mockResolvedValue(true)
+    await expect(service.prefetch()).resolves.toBe(true)
+    expect(market.prefetch).toHaveBeenCalledTimes(8)
+  })
+
+  it('skips background traffic when the counter is unreadable and preserves the file', async () => {
+    const file = path.join(directory, 'prefetch-attempts.json')
+    await fs.writeFile(file, '{broken')
+    const { service, market, onError } = setup({ now: FIRST_OFFER_DAY })
+    await expect(service.offer()).resolves.toBeNull()
+    expect(market.prefetch).not.toHaveBeenCalled()
+    expect(onError).toHaveBeenCalledOnce()
+    expect(await fs.readFile(file, 'utf8')).toBe('{broken')
   })
 
   it('retries a failed background download while the app stays open', async () => {
@@ -90,13 +215,14 @@ describe('SeasonalThemeService', () => {
     try {
       service.start()
       await vi.advanceTimersByTimeAsync(0)
+      await expect(service.prefetch()).resolves.toBe(false)
       expect(onError).toHaveBeenCalledOnce()
-      expect(market.install).not.toHaveBeenCalled()
+      expect(market.prefetch).not.toHaveBeenCalled()
 
       await vi.advanceTimersToNextTimerAsync()
       expect(market.installed).toHaveBeenCalledTimes(2)
       await expect(service.prefetch()).resolves.toBe(true)
-      expect(market.install).toHaveBeenCalledOnce()
+      expect(market.prefetch).toHaveBeenCalledOnce()
     } finally {
       service.stop()
       vi.useRealTimers()
@@ -107,7 +233,7 @@ describe('SeasonalThemeService', () => {
     const { service, market } = setup({ prefetchEnabled: false, now: FIRST_OFFER_DAY })
     service.start()
     await expect(service.offer()).resolves.toBeNull()
-    expect(market.install).not.toHaveBeenCalled()
+    expect(market.prefetch).not.toHaveBeenCalled()
   })
 
   it('prompts every opening through December 31 regardless of old answers or the year', async () => {
@@ -117,7 +243,7 @@ describe('SeasonalThemeService', () => {
       const { service, market } = setup({ installed: ['christmas'], now: date })
       await expect(service.offer()).resolves.toBe('christmas')
       await expect(service.offer()).resolves.toBe('christmas')
-      expect(market.install).not.toHaveBeenCalled()
+      expect(market.prefetch).not.toHaveBeenCalled()
     }
     expect(JSON.parse(await fs.readFile(file, 'utf8'))).toMatchObject({
       extra: 'keep',
@@ -128,20 +254,19 @@ describe('SeasonalThemeService', () => {
   it('installs on the first Christmas offer if the user missed the early download', async () => {
     const { service, market } = setup({ now: FIRST_OFFER_DAY })
     await expect(service.offer()).resolves.toBe('christmas')
-    expect(market.install).toHaveBeenCalledExactlyOnceWith(CHRISTMAS_THEME_PACKAGE)
+    expect(market.prefetch).toHaveBeenCalledExactlyOnceWith(CHRISTMAS_THEME_PACKAGE)
   })
 
-  it.each([
-    new Date(2026, 10, 30, 23, 59),
-    new Date(2027, 2, 1),
-    new Date(2028, 2, 1)
-  ])('does no seasonal work on %s', async (now) => {
-    const { service, market } = setup({ now })
-    await expect(service.prefetch()).resolves.toBe(false)
-    await expect(service.offer()).resolves.toBeNull()
-    expect(market.installed).not.toHaveBeenCalled()
-    expect(market.install).not.toHaveBeenCalled()
-  })
+  it.each([new Date(2026, 10, 30, 23, 59), new Date(2027, 2, 1), new Date(2028, 2, 1)])(
+    'does no seasonal work on %s',
+    async (now) => {
+      const { service, market } = setup({ now })
+      await expect(service.prefetch()).resolves.toBe(false)
+      await expect(service.offer()).resolves.toBeNull()
+      expect(market.installed).not.toHaveBeenCalled()
+      expect(market.prefetch).not.toHaveBeenCalled()
+    }
+  )
 
   it('prepares each campaign across month boundaries without restarting the app', async () => {
     vi.useFakeTimers()
@@ -149,12 +274,12 @@ describe('SeasonalThemeService', () => {
     try {
       service.start()
       await vi.advanceTimersByTimeAsync(0)
-      expect(market.install).not.toHaveBeenCalled()
+      expect(market.prefetch).not.toHaveBeenCalled()
       setDate(new Date(2026, 11, 1))
       await expect(service.offer()).resolves.toBeNull()
       setDate(new Date(2026, 11, 18))
       await expect(service.offer()).resolves.toBe('christmas')
-      expect(market.install).toHaveBeenCalledExactlyOnceWith(CHRISTMAS_THEME_PACKAGE)
+      expect(market.prefetch).toHaveBeenCalledExactlyOnceWith(CHRISTMAS_THEME_PACKAGE)
       setDate(new Date(2027, 0, 1))
       await expect(service.offer()).resolves.toBeNull()
       expect(market.installed).toHaveBeenCalledTimes(2)
@@ -162,7 +287,7 @@ describe('SeasonalThemeService', () => {
       await expect(service.offer()).resolves.toBeNull()
       setDate(new Date(2027, 1, 1))
       await expect(service.offer()).resolves.toBe('springFestival')
-      expect(market.install.mock.calls.flat()).toEqual([
+      expect(market.prefetch.mock.calls.flat()).toEqual([
         CHRISTMAS_THEME_PACKAGE,
         '@piharness/theme-spring-of-the-goat',
         '@piharness/theme-snowy-spring-festival'
@@ -188,13 +313,13 @@ describe('SeasonalThemeService', () => {
         true,
         true
       ])
-      expect(market.install.mock.calls.flat()).toEqual(
+      expect(market.prefetch.mock.calls.flat()).toEqual(
         expected.map((id) => '@piharness/theme-' + id)
       )
       await expect(service.offer()).resolves.toBeNull()
       const removed = setup({ now: new Date(2027, 1, 1) })
       await expect(removed.service.offer()).resolves.toBe('springFestival')
-      expect(removed.market.install).not.toHaveBeenCalled()
+      expect(removed.market.prefetch).not.toHaveBeenCalled()
     }
   )
 
@@ -203,18 +328,18 @@ describe('SeasonalThemeService', () => {
     await expect(
       Promise.all([service.offer(), service.prefetch(), service.offer()])
     ).resolves.toEqual(['springFestival', true, 'springFestival'])
-    expect(market.install).toHaveBeenCalledTimes(2)
+    expect(market.prefetch).toHaveBeenCalledTimes(2)
   })
 
   it('still installs the second pack on failure and retries only the missing one', async () => {
     const { service, market, onError } = setup({ now: new Date(2027, 0, 2) })
-    market.install.mockRejectedValueOnce(new Error('offline'))
+    market.prefetch.mockRejectedValueOnce(new Error('offline'))
     await expect(service.prefetch()).resolves.toBe(false)
     expect(onError).toHaveBeenCalledOnce()
-    expect(market.install).toHaveBeenCalledTimes(2)
+    expect(market.prefetch).toHaveBeenCalledTimes(2)
     const next = setup({ now: new Date(2027, 1, 1), installed: ['snowy-spring-festival'] })
     await expect(next.service.offer()).resolves.toBe('springFestival')
-    expect(next.market.install).toHaveBeenCalledExactlyOnceWith(
+    expect(next.market.prefetch).toHaveBeenCalledExactlyOnceWith(
       '@piharness/theme-spring-of-the-goat'
     )
   })
