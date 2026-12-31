@@ -42,6 +42,12 @@ export function summarizeUsage(
   const byId = new Map(runs.map((run) => [run.id, run]))
   const total = emptyUsage()
   const days = new Map<string, UsageTotals>()
+  const hourlyTokens = Array<number>(24).fill(0)
+  const hour = new Intl.DateTimeFormat('en-US', {
+    timeZone: range.timeZone,
+    hour: '2-digit',
+    hourCycle: 'h23'
+  })
   const providers = new Map<string, UsageTotals>()
   const models = new Map<string, UsageReport['models'][number]>()
   const format = new Intl.DateTimeFormat('en-CA', {
@@ -108,6 +114,10 @@ export function summarizeUsage(
     const day = format.format(run.startedAt)
     const daily = days.get(day) ?? emptyUsage()
     days.set(day, daily)
+    if (days.size === 1) {
+      hourlyTokens[Number(hour.format(run.startedAt))] +=
+        runUsage.input + runUsage.output + runUsage.cacheRead + runUsage.cacheWrite
+    }
     add(total, runUsage)
     add(daily, runUsage)
   }
@@ -115,6 +125,7 @@ export function summarizeUsage(
     total,
     retainedRuns,
     legacyRuns,
+    ...(days.size === 1 ? { hourlyTokens } : {}),
     availableModels: [...availableModels.values()],
     days: [...days].sort(([a], [b]) => a.localeCompare(b)).map(([day, usage]) => ({ day, usage })),
     providers: [...providers].map(([id, usage]) => ({ id, usage })),

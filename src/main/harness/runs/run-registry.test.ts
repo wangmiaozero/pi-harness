@@ -323,6 +323,14 @@ it('counts confirmed request outcomes per account and includes cache writes in t
   const runs = registry.listAllLiveRuns()
   expect(runs[0].budgetExceeded).toBeTruthy()
   const report = summarizeUsage([runs[0], ...runs], { start: 1, end: 2000, timeZone: 'UTC' })
+  expect(report.hourlyTokens?.[0]).toBe(16)
+  expect(
+    summarizeUsage(runs, { start: 1, end: 2000, timeZone: 'Asia/Shanghai' }).hourlyTokens?.[8]
+  ).toBe(16)
+  const nextDay = { ...runs[0], id: 'tomorrow', startedAt: 86_400_000 }
+  expect(
+    summarizeUsage([...runs, nextDay], { start: 1, end: 86_401_000, timeZone: 'UTC' }).hourlyTokens
+  ).toBeUndefined()
   expect(report.total).toMatchObject({
     requests: 3,
     succeeded: 1,

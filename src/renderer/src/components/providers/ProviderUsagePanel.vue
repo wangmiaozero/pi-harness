@@ -1,56 +1,80 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import {
+  Activity,
+  Boxes,
+  Coins,
+  Layers3,
+  ListFilter,
+  Maximize2,
+  Minimize2,
+  RefreshCw,
+  ExternalLink
+} from '@lucide/vue'
+import { findProviderPreset } from '@shared/constants/provider-presets'
+import UsageCharts from './UsageCharts.vue'
+import ProviderMark from './ProviderMark.vue'
+import { useTokenUsage } from './useTokenUsage'
 import { getApi } from '@renderer/composables/useApi'
 import { useChatGptAccounts } from '@renderer/stores/chatgpt-accounts'
 import { useProvidersStore } from '@renderer/stores/providers'
-import { formatDateTime } from '@renderer/utils/format'
-import type { QuotaReading, UsageReport, UsageTotals } from '@shared/providers/account-management'
+import { useProviderQuotas } from './useProviderQuotas'
+import ProviderQuotaCell from './ProviderQuotaCell.vue'
+import type { UsageTotals } from '@shared/providers/account-management'
 import Button from '@renderer/components/ui/Button.vue'
 import Select from '@renderer/components/ui/Select.vue'
-import Badge from '@renderer/components/ui/Badge.vue'
 import Switch from '@renderer/components/ui/Switch.vue'
 import Dialog from '@renderer/components/ui/Dialog.vue'
 
 const { t, locale } = useI18n()
 const providers = useProvidersStore()
 const accounts = useChatGptAccounts()
-const quota = shallowRef<QuotaReading | null>(null)
-const report = shallowRef<UsageReport | null>(null)
-const provider = ref('')
-const period = ref('7')
-const usageProvider = ref('')
-const usageModel = ref('')
-const start = ref('')
-const end = ref('')
-const loading = ref(false)
-const reading = ref(false)
-const auto = ref(false)
-const usageError = ref(false)
-const quotaError = ref(false)
+const { period, start, end, usageProvider, usageModel, report, usageError, loading, loadUsage } =
+  useTokenUsage()
+const detailsOpen = ref(false)
 const confirmClear = ref(false)
 const clearing = ref(false)
-let usageRevision = 0
-let quotaRevision = 0
+const { auto, readings, reading, canRefresh, refresh } = useProviderQuotas(usageProvider)
 
-const providerOptions = computed(() =>
-  providers.items.map((item) => ({
-    value: item.key,
-    label: item.displayName
-  }))
+type BillingSource = 'api' | 'unsupported' | 'chatgpt' | 'expired' | 'history'
+const icons = computed(
+  () => new Map(providers.items.map((item) => [item.key, findProviderPreset(item)?.id ?? item.key]))
 )
-const usageProviderOptions = computed(() => [
-  { value: '', label: t('providerAccounts.allProviders') },
-  ...[...new Set(report.value?.availableModels.map((model) => model.provider) ?? [])].map((id) => {
-    const account = accounts.items.find((item) => item.id === id)
-    return {
-      value: id,
-      label: account
-        ? `ChatGPT · ${accounts.displayLabel(account)}`
-        : (providers.items.find((item) => item.key === id)?.displayName ?? id)
-    }
-  })
+const sources = computed(() => {
+  const rows = new Map<string, { label: string; source: BillingSource }>()
+  for (const item of providers.items) {
+    rows.set(item.key, {
+      label: item.displayName,
+      source: item.supportsQuota ? 'api' : 'unsupported'
+    })
+  }
+  for (const item of accounts.items) {
+    rows.set(item.id, {
+      label: `ChatGPT · ${accounts.displayLabel(item)}`,
+      source: item.status === 'expired' ? 'expired' : 'chatgpt'
+    })
+  }
+  // Keep usage from providers that are no longer configured, without contacting them.
+  for (const { provider: id } of report.value?.availableModels ?? []) {
+    if (!rows.has(id)) rows.set(id, { label: id, source: 'history' })
+  }
+  if (usageProvider.value && !rows.has(usageProvider.value)) {
+    rows.set(usageProvider.value, { label: usageProvider.value, source: 'history' })
+  }
+  return rows
+})
+const providerOptions = computed(() => [
+  { value: '', label: t('tokenUsage.allProviders') },
+  ...Array.from(sources.value, ([value, { label }]) => ({ value, label }))
 ])
+const bills = computed(() => {
+  const usageById = new Map(report.value?.providers.map(({ id, usage }) => [id, usage]))
+  return [...sources.value]
+    .filter(([id]) => !usageProvider.value || usageProvider.value === id)
+    .map(([id, item]) => ({ id, ...item, usage: usageById.get(id) }))
+    .sort((a, b) => (b.usage ? tokens(b.usage) : 0) - (a.usage ? tokens(a.usage) : 0))
+})
 const usageModelOptions = computed(() => [
   { value: '', label: t('providerAccounts.allModels') },
   ...[
@@ -62,19 +86,17 @@ const usageModelOptions = computed(() => [
   ].map((id) => ({ value: id, label: id }))
 ])
 const tokens = (row: UsageTotals) => row.input + row.output + row.cacheRead + row.cacheWrite
-const number = (n: number) => n.toLocaleString(locale.value)
-const percent = (n: number) =>
-  new Intl.NumberFormat(locale.value, { style: 'percent', maximumFractionDigits: 2 }).format(
-    n / 100
-  )
-const cost = (n: number | null) =>
-  n === null
-    ? '—'
-    : new Intl.NumberFormat(locale.value, {
-        style: 'currency',
-        currency: 'USD',
-        maximumFractionDigits: 6
-      }).format(n)
+const numberFormat = computed(() => new Intl.NumberFormat(locale.value))
+const number = (n: number) => numberFormat.value.format(n)
+const currency = computed(
+  () =>
+    new Intl.NumberFormat(locale.value, {
+      style: 'currency',
+      currency: 'USD',
+      maximumFractionDigits: 6
+    })
+)
+const cost = (n: number | null) => (n === null ? '—' : currency.value.format(n))
 const maxTokens = computed(() =>
   Math.max(1, ...(report.value?.days.map(({ usage }) => tokens(usage)) ?? []))
 )
@@ -82,55 +104,57 @@ const maxCost = computed(() =>
   Math.max(0.000001, ...(report.value?.days.map(({ usage }) => usage.estimatedCost ?? 0) ?? []))
 )
 
-async function loadUsage() {
-  const revision = ++usageRevision
-  const now = new Date()
-  const to = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
-  const from = new Date(now.getFullYear(), now.getMonth(), now.getDate() - Number(period.value) + 1)
-  if (period.value === 'custom') {
-    const a = new Date(start.value + 'T00:00:00')
-    const b = new Date(end.value + 'T00:00:00')
-    from.setTime(a.getTime())
-    to.setTime(b.setDate(b.getDate() + 1))
+const totalTokens = computed(() => (report.value ? tokens(report.value.total) : 0))
+const expanded = ref(false)
+const share = (n: number) => (totalTokens.value ? (n / totalTokens.value) * 100 : 0)
+const percent = computed(
+  () => new Intl.NumberFormat(locale.value, { style: 'percent', maximumFractionDigits: 1 })
+)
+const stats = computed(() => [
+  {
+    icon: Layers3,
+    label: t('tokenUsage.title'),
+    value: totalTokens.value ? number(totalTokens.value) : '—',
+    color: 'var(--accent)'
+  },
+  {
+    icon: Activity,
+    label: t('tokenUsage.requests'),
+    value: report.value?.total.requests ? number(report.value.total.requests) : '—',
+    color: 'var(--success)'
+  },
+  {
+    icon: Boxes,
+    label: t('tokenUsage.models'),
+    value: report.value?.models.length ? number(report.value.models.length) : '—',
+    color: 'var(--syntax-property)'
+  },
+  {
+    icon: Coins,
+    label: t('providerAccounts.metrics.cost'),
+    value: cost(report.value?.total.estimatedCost ?? null),
+    color: 'var(--warning)'
   }
-  if (!(from < to)) {
-    usageError.value = true
-    report.value = null
-    loading.value = false
-    return
-  }
-  loading.value = true
-  usageError.value = false
-  try {
-    const data = await getApi().accounts.usage({
-      start: from.getTime(),
-      end: to.getTime(),
-      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-      ...(usageProvider.value ? { provider: usageProvider.value } : {}),
-      ...(usageModel.value ? { modelId: usageModel.value } : {})
-    })
-    if (revision === usageRevision) report.value = data
-  } catch {
-    if (revision === usageRevision) usageError.value = true
-  } finally {
-    if (revision === usageRevision) loading.value = false
-  }
-}
+])
 
-async function readQuota() {
-  const revision = ++quotaRevision
-  const key = provider.value
-  if (!key) return
-  reading.value = true
-  quotaError.value = false
-  try {
-    const value = await getApi().accounts.quota(key)
-    if (revision === quotaRevision) quota.value = value
-  } catch {
-    if (revision === quotaRevision) quotaError.value = true
-  } finally {
-    if (revision === quotaRevision) reading.value = false
-  }
+function onKey(event: KeyboardEvent) {
+  if (
+    event.key === 'Escape' &&
+    !event.defaultPrevented &&
+    !confirmClear.value &&
+    !document.querySelector('[role="listbox"]')
+  )
+    expanded.value = false
+}
+watch(expanded, (open, _, cleanup) => {
+  if (!open) return
+  document.addEventListener('keydown', onKey)
+  cleanup(() => document.removeEventListener('keydown', onKey))
+})
+
+function resetFilters() {
+  usageProvider.value = ''
+  usageModel.value = ''
 }
 
 async function clearUsage() {
@@ -138,7 +162,10 @@ async function clearUsage() {
   try {
     await getApi().accounts.clearUsage()
     confirmClear.value = false
-    await loadUsage()
+    detailsOpen.value = false
+    report.value = null
+    if (usageProvider.value || usageModel.value) resetFilters()
+    else await loadUsage()
   } catch {
     usageError.value = true
     confirmClear.value = false
@@ -146,142 +173,56 @@ async function clearUsage() {
     clearing.value = false
   }
 }
-watch(provider, () => {
-  quotaRevision++
-  quota.value = null
-  reading.value = false
-  quotaError.value = false
-})
-watch(period, (value) => {
-  if (value !== 'custom') void loadUsage()
-})
-watch([usageProvider, usageModel], () => void loadUsage())
-watch(auto, (enabled, _, cleanup) => {
-  if (!enabled) return
-  const timer = setInterval(() => void readQuota(), 15 * 60_000)
-  cleanup(() => clearInterval(timer))
-})
-onMounted(() => {
-  void accounts.load().catch(() => {})
-  void loadUsage()
-})
-onBeforeUnmount(() => {
-  usageRevision++
-  quotaRevision++
-})
 </script>
 
 <template>
-  <section class="space-y-5 p-5" data-testid="provider-usage-quota">
-    <section class="space-y-2 rounded-lg border border-[var(--border-subtle)] p-3">
-      <h2 class="text-sm font-semibold">{{ $t('providerAccounts.balance') }}</h2>
-      <div class="flex flex-wrap items-end gap-2">
-        <Select
-          v-model="provider"
-          class="min-w-48"
-          :label="$t('providers.title')"
-          :options="providerOptions"
-        />
-        <Button size="sm" :disabled="!provider" :loading="reading" @click="readQuota">{{
-          $t('providerAccounts.refreshQuota')
-        }}</Button>
-        <label class="flex items-center gap-2 text-xs">
-          <Switch v-model="auto" :label="$t('providerAccounts.auto')" />{{
-            $t('providerAccounts.auto')
-          }}
-        </label>
-      </div>
-      <p v-if="quotaError" role="alert" class="text-xs">{{ $t('providerAccounts.loadFailed') }}</p>
-      <div v-if="quota" class="flex flex-wrap items-center gap-3 text-xs">
-        <Badge tone="muted">{{ $t(`providerAccounts.quotaStatus.${quota.status}`) }}</Badge>
-        <span v-for="item in quota.balances" :key="item.currency"
-          >{{ item.available }} {{ item.currency }}</span
-        >
-        <template v-if="quota.keyLimit">
-          <span
-            >{{ $t('providerAccounts.keySpend') }} {{ cost(quota.keyLimit.usage ?? null) }}</span
-          >
-          <span>{{ $t('providerAccounts.keyCap') }} {{ cost(quota.keyLimit.limit ?? null) }}</span>
-          <span
-            >{{ $t('providerAccounts.keyRemaining') }}
-            {{ cost(quota.keyLimit.remaining ?? null) }}</span
-          >
-          <span v-if="quota.keyLimit.resetPeriod">{{
-            $t(`providerAccounts.resetPeriod.${quota.keyLimit.resetPeriod}`)
-          }}</span>
-        </template>
-        <span v-if="quota.checkedAt && quota.source"
-          >{{ $t(`providerAccounts.quotaSource.${quota.source}`) }} ·
-          {{ formatDateTime(quota.checkedAt, locale) }}</span
-        >
-      </div>
-      <ul v-if="quota?.windows?.length" class="space-y-1 text-xs">
-        <li v-for="(window, index) in quota.windows" :key="index" class="flex flex-wrap gap-2">
-          <strong
-            >{{ window.model }} · {{ $t(`providerAccounts.quotaWindow.${window.window}`) }}</strong
-          >
-          <span v-if="window.availability && window.availability !== 'limited'">
-            {{ $t(`providerAccounts.quotaWindow.${window.availability}`) }}
-          </span>
-          <span v-else>
-            {{ $t('providerAccounts.keyRemaining') }}
-            {{ window.remainingPercent === undefined ? '—' : percent(window.remainingPercent) }}
-          </span>
-          <span>
-            {{ $t('providerAccounts.quotaWindow.reset') }}
-            {{ window.resetAt ? formatDateTime(window.resetAt, locale) : '—' }}
-          </span>
-        </li>
-      </ul>
-    </section>
-    <section class="space-y-2 rounded-lg border border-[var(--border-subtle)] p-3">
-      <h2 class="text-sm font-semibold">{{ $t('providerAccounts.subscription') }}</h2>
-      <button
-        class="text-xs text-[var(--accent)] underline"
-        type="button"
-        @click="getApi().system.openExternal('https://chatgpt.com/settings/usage')"
-      >
-        {{ $t('providerAccounts.openChatGptUsage') }}
-      </button>
-    </section>
-    <section class="space-y-3 rounded-lg border border-[var(--border-subtle)] p-3">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <h2 class="text-sm font-semibold">{{ $t('providerAccounts.localUsage') }}</h2>
-        <div class="flex flex-wrap items-center gap-2">
+  <Teleport to="body" :disabled="!expanded">
+    <section
+      class="usage-board"
+      :class="{ 'is-expanded': expanded }"
+      data-testid="provider-usage-quota"
+    >
+      <header class="board-toolbar">
+        <h2 class="board-title">{{ $t('tokenUsage.overview') }}</h2>
+        <div class="board-filters flex flex-wrap items-center gap-2">
+          <Select
+            v-model="usageProvider"
+            class="w-40 max-w-full"
+            size="sm"
+            :aria-label="$t('providers.title')"
+            :options="providerOptions"
+            @update:model-value="usageModel = ''"
+          />
           <Select
             v-model="period"
-            class="min-w-36"
+            class="w-32"
+            size="sm"
             :aria-label="$t('providerAccounts.range')"
             :options="
-              ['1', '7', '30', 'custom'].map((value) => ({
+              ['all', '1', '7', '30', 'custom'].map((value) => ({
                 value,
-                label: $t(`providerAccounts.range_${value}`)
+                label:
+                  value === 'all' ? $t('tokenUsage.allTime') : $t(`providerAccounts.range_${value}`)
               }))
             "
           />
-          <Button size="sm" :loading="loading" @click="loadUsage">{{
-            $t('providerAccounts.refresh')
-          }}</Button>
-          <Button size="sm" :disabled="!report?.retainedRuns" @click="confirmClear = true">
-            {{ $t('providerAccounts.clearUsage') }}
+        </div>
+
+        <div class="board-actions flex flex-wrap items-center gap-2">
+          <Button
+            v-if="report?.retainedRuns || usageModel || detailsOpen"
+            size="sm"
+            :aria-expanded="detailsOpen"
+            @click="detailsOpen = !detailsOpen"
+          >
+            <ListFilter aria-hidden="true" class="size-3.5" />{{ $t('tokenUsage.details') }}
+          </Button>
+          <Button size="sm" :aria-pressed="expanded" @click="expanded = !expanded">
+            <component :is="expanded ? Minimize2 : Maximize2" class="size-3.5" aria-hidden="true" />
+            {{ $t(expanded ? 'tokenUsage.collapse' : 'tokenUsage.expand') }}
           </Button>
         </div>
-      </div>
-      <div v-if="report" class="flex flex-wrap gap-2">
-        <Select
-          v-model="usageProvider"
-          class="min-w-44"
-          :label="$t('providerAccounts.providerFilter')"
-          :options="usageProviderOptions"
-          @update:model-value="usageModel = ''"
-        />
-        <Select
-          v-model="usageModel"
-          class="min-w-44"
-          :label="$t('providerAccounts.modelFilter')"
-          :options="usageModelOptions"
-        />
-      </div>
+      </header>
       <div v-if="period === 'custom'" class="flex flex-wrap gap-3 text-xs">
         <label
           >{{ $t('providerAccounts.from') }}
@@ -294,113 +235,451 @@ onBeforeUnmount(() => {
           >{{ $t('providerAccounts.to') }}
           <input
             v-model="end"
+            :min="start"
             type="date"
             class="rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1"
         /></label>
       </div>
-      <p v-if="usageError" role="alert" class="text-xs">{{ $t('providerAccounts.loadFailed') }}</p>
+      <div v-if="usageModel" class="flex items-center gap-2 text-xs">
+        <span class="truncate">{{ usageModel }}</span>
+        <Button size="sm" @click="usageModel = ''">{{ $t('common.reset') }}</Button>
+      </div>
+      <div v-if="usageError" role="alert" class="flex items-center gap-2 text-xs">
+        {{ $t('providerAccounts.loadFailed') }}
+        <Button size="sm" :loading="loading" @click="loadUsage()">{{
+          $t('providerAccounts.refresh')
+        }}</Button>
+      </div>
+      <p v-else-if="!report && loading" class="text-xs text-[var(--text-secondary)]">
+        {{ $t('common.loading') }}
+      </p>
+
       <template v-if="report">
-        <p class="text-xs text-[var(--text-secondary)]">
-          {{
-            $t('providerAccounts.retained', {
-              count: report.retainedRuns,
-              legacy: report.legacyRuns
-            })
-          }}
-        </p>
-        <dl class="grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
-          <div
-            v-for="(value, label) in {
-              requests: number(report.total.requests),
-              succeeded: number(report.total.succeeded),
-              failed: number(report.total.failed),
-              aborted: number(report.total.aborted),
-              tokens: number(tokens(report.total)),
-              input: number(report.total.input),
-              output: number(report.total.output),
-              cacheRead: number(report.total.cacheRead),
-              cacheWrite: number(report.total.cacheWrite),
-              cost: cost(report.total.estimatedCost)
-            }"
-            :key="label"
+        <div v-if="totalTokens" class="board-stats">
+          <article
+            v-for="(stat, index) in stats"
+            :key="index"
+            class="board-panel metric"
+            :style="{ '--metric': stat.color }"
           >
-            <dt class="text-[var(--text-secondary)]">
-              {{ $t(`providerAccounts.metrics.${label}`) }}
-            </dt>
-            <dd class="font-semibold tabular-nums">{{ value }}</dd>
-          </div>
-        </dl>
-        <div
-          v-if="report.days.length"
-          class="space-y-1 border-t border-[var(--border-subtle)] pt-2 text-xs"
+            <div>
+              <h3>{{ stat.label }}</h3>
+              <div class="metric-number" :data-testid="index === 0 ? 'usage-total' : undefined">
+                {{ stat.value }}
+              </div>
+            </div>
+            <span class="metric-emblem"
+              ><component :is="stat.icon" aria-hidden="true" :stroke-width="1.65"
+            /></span>
+          </article>
+        </div>
+        <UsageCharts v-if="totalTokens" :report="report" :total="totalTokens" />
+        <p
+          v-else
+          class="board-panel px-5 py-4 text-sm text-[var(--text-secondary)]"
+          data-testid="usage-description"
         >
-          <h3 class="font-semibold">{{ $t('providerAccounts.trend') }}</h3>
+          {{ $t('tokenUsage.empty') }}
+        </p>
+      </template>
+      <div v-if="detailsOpen && report" class="board-panel space-y-4 px-5 py-4">
+        <div class="flex flex-wrap gap-2">
+          <Select
+            v-model="usageModel"
+            class="w-52 max-w-full"
+            :label="$t('providerAccounts.modelFilter')"
+            :options="usageModelOptions"
+          />
+        </div>
+        <template v-if="report.retainedRuns">
+          <p v-if="report.legacyRuns" class="text-xs text-[var(--text-secondary)]">
+            {{
+              $t('providerAccounts.retained', {
+                count: report.retainedRuns,
+                legacy: report.legacyRuns
+              })
+            }}
+          </p>
+          <dl class="grid grid-cols-2 gap-3 text-xs sm:grid-cols-5">
+            <div
+              v-for="(value, label) in {
+                requests: number(report.total.requests),
+                succeeded: number(report.total.succeeded),
+                failed: number(report.total.failed),
+                aborted: number(report.total.aborted),
+                cost: cost(report.total.estimatedCost)
+              }"
+              :key="label"
+            >
+              <dt class="text-[var(--text-secondary)]">
+                {{ $t(`providerAccounts.metrics.${label}`) }}
+              </dt>
+              <dd class="font-semibold tabular-nums">{{ value }}</dd>
+            </div>
+          </dl>
           <div
-            v-for="{ day, usage } in report.days"
-            :key="day"
-            class="grid grid-cols-[6rem_1fr_1fr] items-center gap-2"
+            v-if="report.days.length"
+            class="space-y-1 border-t border-[var(--border-subtle)] pt-2 text-xs"
           >
-            <time :datetime="day">{{ day }}</time>
-            <div class="relative isolate rounded bg-[var(--bg-surface)] px-2">
-              <span
-                aria-hidden="true"
-                class="absolute inset-y-0 left-0 -z-10 rounded bg-[var(--accent)] opacity-20"
-                :style="{ width: (tokens(usage) / maxTokens) * 100 + '%' }"
-              />
-              {{ number(tokens(usage)) }} {{ $t('providerAccounts.metrics.tokens') }}
+            <h3 class="font-semibold">{{ $t('providerAccounts.trend') }}</h3>
+            <div
+              v-for="{ day, usage } in report.days"
+              :key="day"
+              class="grid grid-cols-[6rem_1fr_1fr] items-center gap-2"
+            >
+              <time :datetime="day">{{ day }}</time>
+              <div class="relative isolate rounded bg-[var(--bg-surface)] px-2">
+                <span
+                  aria-hidden="true"
+                  class="absolute inset-y-0 left-0 -z-10 rounded bg-[var(--accent)] opacity-20"
+                  :style="{ width: (tokens(usage) / maxTokens) * 100 + '%' }"
+                />
+                {{ number(tokens(usage)) }} {{ $t('providerAccounts.metrics.tokens') }}
+              </div>
+              <div class="relative isolate rounded bg-[var(--bg-surface)] px-2">
+                <span
+                  aria-hidden="true"
+                  class="absolute inset-y-0 left-0 -z-10 rounded bg-[var(--success)] opacity-20"
+                  :style="{ width: ((usage.estimatedCost ?? 0) / maxCost) * 100 + '%' }"
+                />
+                {{ cost(usage.estimatedCost) }}
+              </div>
             </div>
-            <div class="relative isolate rounded bg-[var(--bg-surface)] px-2">
-              <span
-                aria-hidden="true"
-                class="absolute inset-y-0 left-0 -z-10 rounded bg-[var(--success)] opacity-20"
-                :style="{ width: ((usage.estimatedCost ?? 0) / maxCost) * 100 + '%' }"
-              />
-              {{ cost(usage.estimatedCost) }}
-            </div>
+          </div>
+          <details v-if="report.models.length" class="text-xs">
+            <summary class="cursor-pointer font-semibold">
+              {{ $t('providerAccounts.byModel') }}
+            </summary>
+            <dl
+              v-for="{ provider: key, id, usage } in report.models"
+              :key="key + '/' + id"
+              class="flex justify-between gap-2 py-1"
+            >
+              <dt>{{ sources.get(key)?.label ?? key }} / {{ id }}</dt>
+              <dd class="tabular-nums">
+                {{ number(tokens(usage)) }} · {{ cost(usage.estimatedCost) }}
+              </dd>
+            </dl>
+          </details>
+          <div class="flex flex-wrap items-center gap-2">
+            <Button size="sm" :disabled="loading" @click="loadUsage()">
+              {{ $t('providerAccounts.refresh') }}
+            </Button>
+            <Button size="sm" @click="confirmClear = true">
+              {{ $t('providerAccounts.clearUsage') }}
+            </Button>
+          </div>
+        </template>
+      </div>
+      <section class="board-panel bill-panel">
+        <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
+          <h2 class="board-heading">{{ $t('tokenUsage.bills') }}</h2>
+          <div v-if="canRefresh" class="flex flex-wrap items-center gap-3">
+            <Button size="sm" :loading="reading" @click="refresh"
+              ><RefreshCw :size="13" aria-hidden="true" />{{
+                $t('providerAccounts.refreshQuota')
+              }}</Button
+            >
+            <label class="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
+              <Switch v-model="auto" :label="$t('providerAccounts.auto')" />{{
+                $t('providerAccounts.auto')
+              }}
+            </label>
           </div>
         </div>
-        <details v-if="report.providers.length" class="text-xs">
-          <summary class="cursor-pointer font-semibold">
-            {{ $t('providerAccounts.byProvider') }}
-          </summary>
-          <dl
-            v-for="{ id, usage } in report.providers"
-            :key="id"
-            class="flex justify-between gap-2 py-1"
+        <div v-if="bills.length" class="overflow-x-auto">
+          <table class="w-full min-w-[730px] table-fixed text-left text-xs tabular-nums">
+            <thead class="bg-[var(--bg-hover)] text-[var(--text-secondary)]">
+              <tr>
+                <th scope="col" class="w-[21%] py-2 pl-5 pr-2 font-medium">
+                  {{ $t('providerAccounts.providerFilter') }}
+                </th>
+                <th scope="col" class="w-[13%] px-2 py-2 text-right font-medium">
+                  {{ $t('providerAccounts.metrics.tokens') }}
+                </th>
+                <th scope="col" class="w-[20%] px-5 py-2 font-medium">
+                  {{ $t('tokenUsage.share') }}
+                </th>
+                <th scope="col" class="w-[14%] px-2 py-2 text-right font-medium">
+                  {{ $t('providerAccounts.metrics.cost') }}
+                </th>
+                <th scope="col" class="py-2 pl-5 pr-5 font-medium">{{ $t('tokenUsage.quota') }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="bill in bills"
+                :key="bill.id"
+                data-testid="usage-bill"
+                class="border-b border-[var(--border-subtle)] [overflow-wrap:anywhere] hover:bg-[var(--bg-hover)]"
+              >
+                <th scope="row" class="py-2 pl-5 pr-2 font-medium">
+                  <span class="flex items-center gap-2.5">
+                    <ProviderMark
+                      :provider-id="
+                        bill.source === 'chatgpt' || bill.source === 'expired'
+                          ? 'chatgpt'
+                          : (icons.get(bill.id) ?? bill.id)
+                      "
+                      :name="bill.label"
+                    />
+                    {{ bill.label }}
+                  </span>
+                </th>
+                <td class="px-2 py-3 text-right">
+                  {{ bill.usage ? number(tokens(bill.usage)) : '—' }}
+                </td>
+                <td class="px-5 py-2">
+                  <div class="flex items-center gap-3">
+                    <span class="share-rail"
+                      ><span v-if="bill.usage" :style="{ width: share(tokens(bill.usage)) + '%' }"
+                    /></span>
+                    <span class="w-12 text-right text-[var(--text-secondary)]">{{
+                      bill.usage && totalTokens
+                        ? percent.format(share(tokens(bill.usage)) / 100)
+                        : '—'
+                    }}</span>
+                  </div>
+                </td>
+                <td class="px-2 py-3 text-right">{{ cost(bill.usage?.estimatedCost ?? null) }}</td>
+                <td class="px-5 py-3">
+                  <ProviderQuotaCell
+                    :provider="bill.id"
+                    :source="bill.source"
+                    :quota="readings.get(bill.id)"
+                  />
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div
+          class="flex flex-wrap items-center justify-between gap-2 px-5 py-3 text-xs text-[var(--text-secondary)]"
+        >
+          <span v-if="totalTokens" data-testid="usage-description">{{
+            $t('tokenUsage.automatic')
+          }}</span>
+          <button
+            class="inline-flex items-center gap-1 text-xs text-[var(--accent)] hover:underline"
+            type="button"
+            @click="getApi().system.openExternal('https://chatgpt.com/settings/usage')"
           >
-            <dt>{{ providers.items.find((item) => item.key === id)?.displayName ?? id }}</dt>
-            <dd class="tabular-nums">
-              {{ number(tokens(usage)) }} · {{ cost(usage.estimatedCost) }}
-            </dd>
-          </dl>
-        </details>
-        <details v-if="report.models.length" class="text-xs">
-          <summary class="cursor-pointer font-semibold">
-            {{ $t('providerAccounts.byModel') }}
-          </summary>
-          <dl
-            v-for="{ provider: key, id, usage } in report.models"
-            :key="key + '/' + id"
-            class="flex justify-between gap-2 py-1"
-          >
-            <dt>{{ key }} / {{ id }}</dt>
-            <dd class="tabular-nums">
-              {{ number(tokens(usage)) }} · {{ cost(usage.estimatedCost) }}
-            </dd>
-          </dl>
-        </details>
-      </template>
+            {{ $t('providerAccounts.openChatGptUsage') }}
+            <ExternalLink :size="12" aria-hidden="true" />
+          </button>
+        </div>
+      </section>
     </section>
-    <Dialog v-model:open="confirmClear" :title="$t('providerAccounts.clearUsage')">
-      <p class="text-sm">{{ $t('providerAccounts.clearUsageHint') }}</p>
-      <template #footer>
-        <Button size="sm" :disabled="clearing" @click="confirmClear = false">{{
-          $t('common.cancel')
-        }}</Button>
-        <Button size="sm" variant="primary" :loading="clearing" @click="clearUsage">{{
-          $t('providerAccounts.confirm')
-        }}</Button>
-      </template>
-    </Dialog>
-  </section>
+  </Teleport>
+  <Dialog v-model:open="confirmClear" :title="$t('providerAccounts.clearUsage')">
+    <p class="text-sm">{{ $t('providerAccounts.clearUsageHint') }}</p>
+    <template #footer>
+      <Button size="sm" :disabled="clearing" @click="confirmClear = false">{{
+        $t('common.cancel')
+      }}</Button>
+      <Button size="sm" variant="primary" :loading="clearing" @click="clearUsage">{{
+        $t('providerAccounts.confirm')
+      }}</Button>
+    </template>
+  </Dialog>
 </template>
+
+<style scoped>
+.usage-board {
+  --board-gap: clamp(12px, 1vw, 19px);
+  color: var(--text-primary);
+  container-type: inline-size;
+  padding: var(--board-gap) clamp(14px, 1.35vw, 32px) 20px;
+  min-height: 100%;
+  background: radial-gradient(ellipse 50% 240px at 50% 0, var(--accent-tint-soft), transparent);
+}
+.usage-board.is-expanded {
+  background-color: var(--bg-workspace);
+  position: fixed;
+  inset: var(--titlebar-height, 52px) 0 0;
+  z-index: 80;
+  min-height: 0;
+  overflow: auto;
+}
+.usage-board > * + * {
+  margin-top: var(--board-gap);
+}
+.board-toolbar {
+  display: grid;
+  grid-template-columns: 1fr minmax(28%, auto) 1fr;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+}
+.board-title {
+  grid-area: 1 / 2;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  white-space: nowrap;
+  letter-spacing: 0.08em;
+  font-size: clamp(18px, 1.5vw, 27px);
+  font-weight: 650;
+  color: var(--text-primary);
+}
+.board-title::before,
+.board-title::after {
+  content: '';
+  flex: 1;
+  min-width: 30px;
+  height: 12px;
+  background:
+    repeating-linear-gradient(90deg, var(--accent) 0 3px, transparent 3px 6px) right center / 16px
+      9px no-repeat,
+    linear-gradient(90deg, transparent, var(--accent-border)) left center / calc(100% - 22px) 1px
+      no-repeat;
+  transform: skewX(-32deg);
+}
+.board-title::after {
+  transform: scaleX(-1) skewX(-32deg);
+}
+.board-filters {
+  grid-area: 1 / 1;
+}
+.board-actions {
+  grid-area: 1 / 3;
+  justify-content: flex-end;
+}
+.board-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--board-gap);
+}
+.usage-board :deep(.board-panel) {
+  position: relative;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+}
+.usage-board :deep(.board-heading) {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-weight: 600;
+  font-size: 14px;
+}
+.usage-board :deep(.board-heading)::before {
+  content: '';
+  width: 3px;
+  height: 14px;
+  border-radius: 4px;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-tint-soft);
+}
+.board-stats .metric.board-panel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+  gap: 6px;
+  overflow: hidden;
+  padding: clamp(14px, 1.15vw, 21px) clamp(16px, 1.4vw, 26px);
+  background:
+    radial-gradient(
+      ellipse 75% 140% at 100% 5%,
+      color-mix(in srgb, var(--metric) 10%, transparent),
+      transparent
+    ),
+    var(--bg-surface);
+  border-color: color-mix(in srgb, var(--metric) 18%, var(--border-subtle));
+}
+.metric::before {
+  content: '';
+  height: 2px;
+  width: 37%;
+  position: absolute;
+  top: 0;
+  left: 6%;
+  background: linear-gradient(90deg, transparent, var(--metric), transparent);
+}
+.metric h3 {
+  font-size: 13px;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+.metric-number {
+  font-size: clamp(22px, 2.05vw, 38px);
+  font-weight: 640;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.015em;
+  line-height: 1.25;
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+  color: color-mix(in srgb, var(--metric) 82%, var(--text-primary));
+}
+.metric-emblem {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: clamp(39px, 3.2vw, 60px);
+  aspect-ratio: 1;
+  border-radius: var(--radius-md);
+  color: color-mix(in srgb, var(--metric) 82%, var(--text-primary));
+  background: color-mix(in srgb, var(--metric) 9%, transparent);
+  border: 1px solid color-mix(in srgb, var(--metric) 32%, transparent);
+  box-shadow:
+    0 0 28px color-mix(in srgb, var(--metric) 9%, transparent),
+    inset 0 0 12px color-mix(in srgb, var(--metric) 8%, transparent);
+}
+.metric-emblem svg {
+  width: 53%;
+  height: 53%;
+}
+.bill-panel {
+  overflow: hidden;
+}
+.share-rail {
+  display: block;
+  flex: 1;
+  min-width: 32px;
+  height: 6px;
+  background: var(--bg-hover);
+  border-radius: 6px;
+}
+.share-rail span {
+  display: block;
+  height: 100%;
+  border-radius: 6px;
+  background: linear-gradient(
+    90deg,
+    var(--accent),
+    color-mix(in srgb, var(--accent) 60%, var(--bg-surface))
+  );
+}
+@container (max-width: 970px) {
+  .board-toolbar {
+    grid-template-columns: 1fr auto;
+  }
+  .board-title {
+    grid-area: 1 / 1;
+    justify-self: start;
+  }
+  .board-title::before,
+  .board-title::after {
+    display: none;
+  }
+  .board-filters {
+    grid-area: 2 / 1 / 3 / -1;
+  }
+  .board-actions {
+    grid-area: 1 / 2;
+  }
+  .metric-emblem {
+    display: none;
+  }
+}
+@container (max-width: 690px) {
+  .board-stats {
+    grid-template-columns: 1fr 1fr;
+  }
+  .board-title {
+    white-space: normal;
+  }
+}
+</style>

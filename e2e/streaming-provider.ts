@@ -2,31 +2,43 @@ import fs from 'node:fs'
 import path from 'node:path'
 import http from 'node:http'
 
+interface FixtureUsage {
+  prompt_tokens: number
+  completion_tokens: number
+  total_tokens: number
+  prompt_tokens_details?: { cached_tokens: number }
+}
+
 // Keep the local response open until the test has observed the streaming UI.
 export async function openStreamingProvider(
   piAgentDir: string,
   replies: (string | { tool: string; input: unknown } | { text: string })[] = []
 ) {
   const requests: Array<{ messages: Array<{ role: string; content: unknown }> }> = []
-  let finishResponse: (() => void) | undefined
+  let finishResponse: ((usage?: FixtureUsage) => void) | undefined
   const provider = http.createServer(async (request, response) => {
     let body = ''
     for await (const chunk of request) body += chunk
     requests.push(JSON.parse(body))
     response.writeHead(200, { 'Content-Type': 'text/event-stream' })
-    const writeChunk = (delta: Record<string, unknown>, finishReason: string | null) => {
+    const writeChunk = (
+      delta: Record<string, unknown>,
+      finishReason: string | null,
+      usage?: FixtureUsage
+    ) => {
       response.write(
         `data: ${JSON.stringify({
           id: `first-message-${requests.length}`,
           object: 'chat.completion.chunk',
           created: 1,
           model: 'fixture',
+          usage,
           choices: [{ index: 0, delta, finish_reason: finishReason }]
         })}\n\n`
       )
     }
-    finishResponse = () => {
-      writeChunk({}, 'stop')
+    finishResponse = (usage) => {
+      writeChunk({}, 'stop', usage)
       response.end('data: [DONE]\n\n')
     }
     const reply = replies[requests.length - 1] ?? 'Local reply'
@@ -84,9 +96,9 @@ export async function openStreamingProvider(
   return {
     provider,
     requests,
-    finishResponse() {
+    finishResponse(usage?: FixtureUsage) {
       if (!finishResponse) throw new Error('No open fixture response')
-      finishResponse()
+      finishResponse(usage)
       finishResponse = undefined
     }
   }

@@ -206,6 +206,8 @@ export interface UsageReport {
   availableModels: { provider: string; id: string }[]
   total: UsageTotals
   days: { day: string; usage: UsageTotals }[]
+  /** Local hours 00–23, returned only for a single active date. */
+  hourlyTokens?: number[]
   providers: { id: string; usage: UsageTotals }[]
   models: { provider: string; id: string; usage: UsageTotals }[]
   retainedRuns: number

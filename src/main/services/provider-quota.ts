@@ -160,6 +160,15 @@ const quotaAdapters: readonly QuotaAdapter[] = [
   miniMaxPlan('https://api.minimaxi.com')
 ]
 
+function adapterFor(baseUrl: string) {
+  const endpoint = baseUrl.replace(/\/+$/, '')
+  return quotaAdapters.find((entry) => entry.baseUrls.includes(endpoint))
+}
+
+export function supportsProviderQuota(baseUrl: string): boolean {
+  return !!adapterFor(baseUrl)
+}
+
 async function fetchQuota(
   fetcher: typeof fetch,
   adapter: QuotaAdapter,
@@ -206,9 +215,7 @@ export class ProviderQuota {
 
   async read(provider: string): Promise<QuotaReading> {
     const profile = await this.providers.get(provider)
-    const adapter = quotaAdapters.find(
-      (entry) => profile && entry.baseUrls.includes(profile.baseUrl.replace(/\/+$/, ''))
-    )
+    const adapter = profile && adapterFor(profile.baseUrl)
     if (!profile || !adapter) {
       this.cache.delete(provider)
       return { provider, status: 'unsupported' }

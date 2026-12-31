@@ -67,6 +67,8 @@ export interface ProviderProfile {
   apiKey: ApiKeySpec | null
   /** Main recognizes a keyless local Ollama connection without exposing its placeholder. */
   localNoAuth?: boolean
+  /** The endpoint has a quota adapter. Credentials are checked only when reading quota. */
+  supportsQuota?: boolean
   headers: Record<string, string>
   authHeader: boolean
   /** Pi-Harness-only metadata; NOT written to Pi config. */
