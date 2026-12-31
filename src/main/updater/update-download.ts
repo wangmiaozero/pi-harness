@@ -53,6 +53,16 @@ export class UpdateDownload {
       )
     }
   }
+  /** Reuse a completed manual or automatic download only after checking the signed payload. */
+  async verifiedFile(candidate: TrustedCandidate): Promise<string | null> {
+    const { verified } = await this.paths(candidate)
+    try {
+      await verifyInstaller(verified, candidate.installer)
+      return verified
+    } catch {
+      return null
+    }
+  }
   async run(
     candidate: TrustedCandidate,
     signal: AbortSignal,
