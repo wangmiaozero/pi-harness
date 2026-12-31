@@ -1258,4 +1258,56 @@ describe('FileViewer non-UTF-8 read-only guard', () => {
     expect(workspace.fileEditBuffers[fileA]?.revision).toBe('rev-a-2')
     remounted.unmount()
   })
+
+  it('preserves an undone edit across non-UTF-8 reload and later editable V3 recovery', async () => {
+    const { wrapper, workspace } = await openFilesAndMount('a')
+    const pendingWrite = createDeferred<FileWriteResult>()
+    const gbkReload = createDeferred<FilePreview>()
+    writeFile.mockReturnValueOnce(pendingWrite.promise)
+
+    workspace.updateFileEditBuffer(fileA, 'A modified')
+    await flushPromises()
+    await wrapper.get('[data-testid="file-save"]').trigger('click')
+    await flushPromises()
+
+    workspace.updateFileEditBuffer(fileA, 'A initial')
+    workspace.activateTab(`file:${fileB}`)
+    await flushPromises()
+    readFile.mockReturnValueOnce(gbkReload.promise)
+    workspace.activateTab(`file:${fileA}`)
+    await flushPromises()
+
+    pendingWrite.resolve({ path: fileA, size: 10, revision: 'rev-a-2' })
+    await flushPromises()
+    gbkReload.resolve({
+      kind: 'text',
+      path: fileA,
+      name: 'a.txt',
+      size: 6,
+      text: '\uFFFD\uFFFD 1',
+      readOnlyReason: 'encoding'
+    })
+    await flushPromises()
+
+    workspace.activateTab(`file:${fileB}`)
+    await flushPromises()
+    readFile.mockResolvedValueOnce({
+      kind: 'text',
+      path: fileA,
+      name: 'a.txt',
+      size: 13,
+      text: 'A external V3',
+      truncated: false,
+      revision: 'rev-a-3'
+    })
+    workspace.activateTab(`file:${fileA}`)
+    await flushPromises()
+
+    expect(workspace.isFileDirty(fileA)).toBe(true)
+    expect(workspace.fileEditBuffers[fileA]).toEqual({
+      content: 'A initial',
+      savedContent: 'A modified',
+      revision: 'rev-a-2'
+    })
+  })
 })

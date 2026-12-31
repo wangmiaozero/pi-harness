@@ -146,10 +146,20 @@ watch(
           !next.revision
         if (nonEditable) {
           readState.nonEditable.add(path)
-          if (!props.readonly) readState.pendingSaved.delete(path)
-          if (next.path !== path) {
-            readState.nonEditable.add(next.path)
-            if (!props.readonly) readState.pendingSaved.delete(next.path)
+          if (next.path !== path) readState.nonEditable.add(next.path)
+          if (!props.readonly) {
+            const deferred = readState.pendingSaved.get(path) ?? readState.pendingSaved.get(next.path)
+            readState.pendingSaved.delete(path)
+            if (next.path !== path) readState.pendingSaved.delete(next.path)
+            const pendingBuffer = workspace.fileEditBuffers[next.path]
+            if (
+              deferred &&
+              pendingBuffer?.revision === deferred.expectedRevision &&
+              pendingBuffer.content !== deferred.content
+            ) {
+              // Keep the undone edit marked dirty even across a non-UTF-8 reload.
+              workspace.markFileSaved(next.path, deferred.content, deferred.resultRevision)
+            }
           }
         } else {
           readState.nonEditable.delete(path)
@@ -366,10 +376,15 @@ async function writeSnapshot(snapshot: SaveSnapshot, overwrite: boolean): Promis
     const hasPendingReload =
       (readState.completedSeq.get(snapshot.path) ?? 0) <
       (readState.readSeq.get(snapshot.path) ?? 0)
+    const isNonEditable = readState.nonEditable.has(snapshot.path)
+    const currentBuffer = workspace.fileEditBuffers[snapshot.path]
+    const hasUndoneEdit =
+      currentBuffer?.revision === snapshot.revision && currentBuffer.content !== snapshot.content
     if (
-      !readState.nonEditable.has(snapshot.path) &&
+      !isNonEditable &&
       hasPendingReload &&
-      workspace.fileEditBuffers[snapshot.path]?.revision === snapshot.revision
+      !hasUndoneEdit &&
+      currentBuffer?.revision === snapshot.revision
     ) {
       readState.pendingSaved.set(snapshot.path, {
         expectedRevision: snapshot.revision,
@@ -377,11 +392,8 @@ async function writeSnapshot(snapshot: SaveSnapshot, overwrite: boolean): Promis
         resultRevision: result.revision
       })
     }
-    const reloadedReadOnly = readState.nonEditable.has(snapshot.path) || hasPendingReload
-    if (
-      !reloadedReadOnly &&
-      workspace.fileEditBuffers[snapshot.path]?.revision === snapshot.revision
-    ) {
+    const reloadedReadOnly = isNonEditable || hasPendingReload
+    if ((!reloadedReadOnly || hasUndoneEdit) && currentBuffer?.revision === snapshot.revision) {
       readState.pendingSaved.delete(snapshot.path)
       workspace.markFileSaved(snapshot.path, snapshot.content, result.revision)
     }
