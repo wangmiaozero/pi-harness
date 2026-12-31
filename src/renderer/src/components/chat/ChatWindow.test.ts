@@ -173,10 +173,10 @@ it.each([
     sessions.addTransientSession('current', '/project', 'Original')
     sessions.selectSession('current')
     workspace.draft = 'Original'
-    let finish!: (value: string) => void
+    let finish!: (value: string | null) => void
     const send = vi.spyOn(agent, kind === 'image' ? 'sendImage' : 'send').mockImplementation(
       () =>
-        new Promise<string>((resolve) => {
+        new Promise<string | null>((resolve) => {
           finish = resolve
         })
     )
@@ -192,13 +192,73 @@ it.each([
       expect(wrapper.findComponent(MessageHistory).props('generatingImage')).toBe(kind === 'image')
       expect(send).toHaveBeenCalledTimes(1)
       expect(workspace.draft).toBe('Original')
-      if (failure) agent.error = 'Fixture send failed'
-      finish('current')
+      agent.error = failure ? null : 'Unrelated error'
+      finish(failure ? null : 'current')
       await flushPromises()
       expect(composer.props('submitting')).toBe(false)
       expect(wrapper.findComponent(MessageHistory).props('running')).toBe(false)
       expect(wrapper.findComponent(MessageHistory).props('generatingImage')).toBe(false)
       expect(workspace.draft).toBe(failure ? 'Original' : '')
+    } finally {
+      wrapper.unmount()
+    }
+  }
+)
+
+it.each(['unlock', 'round trip', 'text', 'skill', 'image'])(
+  'preserves the replacement draft after an image send during %s',
+  async (change) => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        disconnect() {}
+      }
+    )
+    Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: vi.fn() })
+    window.piSwitch = { on: vi.fn(() => () => undefined) } as unknown as PiSwitchAPI
+    setActivePinia(createPinia())
+    const agent = useAgentStore()
+    const workspace = useWorkspaceStore()
+    workspace.pickedCwd = '/a'
+    workspace.draft = 'Original'
+    const consume = vi.spyOn(workspace, 'consumeDraftSession')
+    let finish!: () => void
+    const send = vi.spyOn(agent, 'sendImage').mockImplementation(
+      () =>
+        new Promise<string>((resolve) => {
+          finish = () => resolve('created')
+        })
+    )
+    const wrapper = shallowMount(ChatWindow, { global: { plugins: [i18n] } })
+    try {
+      wrapper.getComponent<typeof ChatComposer>(ChatComposer).vm.$emit('send', {
+        providerKey: 'fixture',
+        modelId: 'gpt-image-2'
+      })
+      if (change !== 'unlock') {
+        await flushPromises()
+        expect(send).toHaveBeenCalledOnce()
+      }
+      if (change === 'unlock' || change === 'round trip') {
+        workspace.pickedCwd = '/b'
+        agent.error = 'B failed'
+        workspace.pickedCwd = '/a'
+      } else if (change === 'text') workspace.draft = 'Next message'
+      else if (change === 'skill') workspace.draftSkill = 'next'
+      else {
+        workspace.addDraftImages([
+          { type: 'image', id: 'next', name: 'x.png', size: 1, mimeType: 'image/png', data: 'TQ==' }
+        ])
+      }
+      if (change !== 'unlock') finish()
+      await flushPromises()
+      if (change === 'unlock') expect(send).not.toHaveBeenCalled()
+      expect(workspace.draft).toBe(change === 'text' ? 'Next message' : 'Original')
+      if (change === 'skill') expect(workspace.draftSkill).toBe('next')
+      if (change === 'image') expect(workspace.draftImages).toHaveLength(1)
+      expect(consume).not.toHaveBeenCalled()
+      expect(useSessionStore().currentId).toBeNull()
     } finally {
       wrapper.unmount()
     }

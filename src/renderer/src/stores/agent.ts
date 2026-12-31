@@ -1,7 +1,7 @@
 import { FREE_PROVIDER_KEY } from '@shared/providers/free-models'
 import { useCompactionStore } from './compaction'
 import { defineStore } from 'pinia'
-import { computed, ref, shallowRef } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import { indexBranchSiblings } from '@shared/workspace/session-tree'
 import type {
   AgentEvent,
@@ -90,8 +90,6 @@ export const useAgentStore = defineStore('agent', () => {
   const sending = ref(false)
   // True while the selected session's history is being read.
   const loadingSession = ref(false)
-  // Session the in-flight `send()` belongs to, so "busy" UI stays scoped to
-  // that conversation instead of leaking onto whichever session is selected.
   const sendingSessionId = ref<string | null>(null)
   let loadedDetail: SessionDetail | null = null
 
@@ -135,6 +133,74 @@ export const useAgentStore = defineStore('agent', () => {
   let loadedStatsOverride: Partial<SessionStats> | null = null
   let loadedSessionId: string | null = null
   let loadGeneration = 0
+  const viewGeneration = ref(0)
+  const pendingSends = ref(new Map<symbol, string | null>())
+  const temporaryOwners = new Map<string, symbol>()
+
+  function updateSending() {
+    sending.value = [...pendingSends.value.values()].includes(loadedSessionId)
+    sendingSessionId.value = sending.value ? loadedSessionId : null
+  }
+
+  function beginSend(sessionId: string | null) {
+    const workspace = useWorkspaceStore()
+    const view = viewGeneration.value
+    const workspaceView = workspace.viewGeneration
+    const revision = workspace.draftRevision
+    const binding = sessionId ? undefined : workspace.captureSessionBinding()
+    const thinking = thinkingLevel.value
+    const token = Symbol()
+    if (sessionId) temporaryOwners.delete(sessionId)
+    pendingSends.value.set(token, sessionId)
+    updateSending()
+    const current = () =>
+      view === viewGeneration.value &&
+      workspaceView === workspace.viewGeneration &&
+      (sessionId !== null || revision === workspace.draftRevision) &&
+      (loadedSessionId === null || loadedSessionId === pendingSends.value.get(token))
+    // Drafts share a null ID. Stop showing this send on a replacement draft.
+    const stopWatching = sessionId
+      ? undefined
+      : watch(
+          [viewGeneration, () => workspace.viewGeneration],
+          () => {
+            if (pendingSends.value.get(token) !== null) return
+            pendingSends.value.delete(token)
+            updateSending()
+          },
+          { flush: 'sync', once: true }
+        )
+    if (current()) error.value = null
+    return {
+      current,
+      binding,
+      thinking,
+      created(id: string) {
+        if (current() && loadedSessionId === null) loadedSessionId = id
+        pendingSends.value.set(token, id)
+        temporaryOwners.set(id, token)
+        updateSending()
+      },
+      rollback(id: string, deleteEmptySession = false) {
+        if (temporaryOwners.get(id) !== token) return
+        if (deleteEmptySession && transientSessionIds.has(id)) {
+          void getApi().sessions.delete(id).catch(() => undefined)
+        }
+        if (loadedSessionId === id) loadedSessionId = null
+        transientSessionIds.delete(id)
+        composerSelections.delete(id)
+        useSessionStore().removeTransientSession(id)
+      },
+      finish() {
+        stopWatching?.()
+        const id = pendingSends.value.get(token)
+        if (id && temporaryOwners.get(id) === token) temporaryOwners.delete(id)
+        pendingSends.value.delete(token)
+        updateSending()
+      }
+    }
+  }
+
   let activityRevision = 0
   const composerSelections = new Map<string, ComposerSelection>()
   const configuredToolPreset = () =>
@@ -309,7 +375,12 @@ export const useAgentStore = defineStore('agent', () => {
     }
   }
 
-  async function load(sessionId: string | null) {
+  function load(sessionId: string | null) {
+    viewGeneration.value += 1
+    return refreshSession(sessionId)
+  }
+
+  async function refreshSession(sessionId: string | null) {
     loadingSession.value = sessionId !== null
     const pending = loadSession(sessionId)
     const generation = loadGeneration
@@ -335,6 +406,7 @@ export const useAgentStore = defineStore('agent', () => {
       sessionId !== null && sessionId === loadedSessionId && streaming.value.isStreaming
     const generation = ++loadGeneration
     loadedSessionId = sessionId
+    updateSending()
     error.value = null
     if (!sameSession) {
       // Per-session snapshots belong to the previously loaded conversation;
@@ -429,8 +501,10 @@ export const useAgentStore = defineStore('agent', () => {
   }
   function adoptRunningSession(sessionId: string, cwd: string, instruction: string) {
     transientSessionIds.add(sessionId)
+    viewGeneration.value += 1
     useSessionStore().addTransientSession(sessionId, cwd, instruction)
     loadedSessionId = sessionId
+    updateSending()
     messages.value = [{ role: 'user', content: instruction, timestamp: Date.now() }]
     optimisticUserMessages.clear()
     optimisticUserMessages.add(messages.value[0])
@@ -543,9 +617,7 @@ export const useAgentStore = defineStore('agent', () => {
       items: projectReferences.items.map(promptReference)
     }
     if ((!message.trim() && !images.length) || toolUpdates.value.has(sessionId ?? '')) return
-    sending.value = true
-    sendingSessionId.value = sessionId ?? null
-    error.value = null
+    const submission = beginSend(sessionId)
     const imageBlocks: ImageContent[] = images.map((image) => ({
       type: 'image',
       data: image.data,
@@ -561,7 +633,7 @@ export const useAgentStore = defineStore('agent', () => {
       timestamp: Date.now()
     }
     // A session opened while the composer was unlocking must not take this message.
-    const shownHere = loadedSessionId === null || loadedSessionId === sessionId
+    const shownHere = submission.current()
     if (shownHere) {
       if (projectReferences) {
         pendingReferencePrompts.set(
@@ -596,21 +668,17 @@ export const useAgentStore = defineStore('agent', () => {
               ? { chatGptDefault: { id: accountDefault.provider, modelId: accountDefault.modelId } }
               : {}),
             toolNames: getToolNamesForPreset(preset === 'custom' ? configuredToolPreset() : preset),
-            ...(thinkingLevel.value !== 'auto'
-              ? { thinkingLevel: resolveActivePiThinking(thinkingLevel.value, Boolean(freeModel)) }
+            ...(submission.thinking !== 'auto'
+              ? { thinkingLevel: resolveActivePiThinking(submission.thinking, Boolean(freeModel)) }
               : {}),
             ...(permissionMode ? { permissionMode } : {})
           })
         )
-        // A conversation opened while Pi was starting stays selected.
-        if (loadedSessionId === null) {
-          loadedSessionId = started.sessionId
-          toolPreset.value = preset
-        }
-        sendingSessionId.value = started.sessionId
+        submission.created(started.sessionId)
+        if (submission.current()) toolPreset.value = preset
         transientSessionIds.add(started.sessionId)
         composerSelections.set(started.sessionId, {
-          thinkingLevel: thinkingLevel.value,
+          thinkingLevel: submission.thinking,
           toolPreset: preset
         })
         createdSessionId = started.sessionId
@@ -620,7 +688,7 @@ export const useAgentStore = defineStore('agent', () => {
           displayMessage.trim() || '[image]'
         )
         await promptQueuedOrRetry(started.sessionId, message, images, busyBehavior, references)
-        void useWorkspaceStore().bindCurrentSession(started.sessionId)
+        void useWorkspaceStore().bindCurrentSession(started.sessionId, submission.binding)
         return started.sessionId
       }
       const snap = await callApi(() => getApi().agent.state(sessionId))
@@ -655,10 +723,10 @@ export const useAgentStore = defineStore('agent', () => {
                 ? { customToolNames: chosenTools }
                 : {}
               : { toolNames: getToolNamesForPreset(preset) }),
-            ...(thinkingLevel.value !== 'auto'
+            ...(submission.thinking !== 'auto'
               ? {
                   thinkingLevel: resolveActivePiThinking(
-                    thinkingLevel.value,
+                    submission.thinking,
                     snap?.model?.provider === FREE_PROVIDER_KEY
                   )
                 }
@@ -669,23 +737,18 @@ export const useAgentStore = defineStore('agent', () => {
       }
       return sessionId
     } catch (e) {
-      error.value = imageErrorMessage(e, state.value?.model?.id ?? '')
-      optimisticUserMessages.delete(optimistic)
-      messages.value = messages.value.filter((message) => message !== optimistic)
-      if (createdSessionId) {
-        void getApi().sessions.delete(createdSessionId).catch(() => undefined)
-        if (loadedSessionId === createdSessionId) loadedSessionId = null
-        transientSessionIds.delete(createdSessionId)
-        composerSelections.delete(createdSessionId)
-        useSessionStore().removeTransientSession(createdSessionId)
+      if (submission.current()) {
+        error.value = imageErrorMessage(e, state.value?.model?.id ?? '')
+        optimisticUserMessages.delete(optimistic)
+        messages.value = messages.value.filter((message) => message !== optimistic)
       }
+      if (createdSessionId) submission.rollback(createdSessionId, true)
       // Signal this send's own failure through a falsy return value so callers
       // such as the composer queue do not have to read the shared `error` slot,
       // which unrelated events of the same session also write.
       return null
     } finally {
-      sending.value = false
-      sendingSessionId.value = null
+      submission.finish()
     }
   }
 
@@ -698,10 +761,9 @@ export const useAgentStore = defineStore('agent', () => {
     sourceImages: AgentImageAttachment[] = []
   ) {
     const text = prompt.trim()
-    if (!text || sourceImages.length > 1) return sessionId
-    const requestedInSessionId = loadedSessionId
-    sending.value = true
-    error.value = null
+    if (!text || sourceImages.length > 1) return null
+    const submission = beginSend(sessionId)
+    let committedSessionId: string | null = null
     const optimistic: AgentMessage = {
       role: 'user',
       content: [
@@ -715,8 +777,7 @@ export const useAgentStore = defineStore('agent', () => {
       timestamp: Date.now()
     }
     // A session opened while the composer was unlocking must not take this message.
-    if (loadedSessionId === null || loadedSessionId === sessionId)
-      messages.value = [...messages.value, optimistic]
+    if (submission.current()) messages.value = [...messages.value, optimistic]
     let createdSessionId: string | null = null
     try {
       const source = sourceImages[0]
@@ -752,21 +813,20 @@ export const useAgentStore = defineStore('agent', () => {
           getApi().agent.start({
             cwd,
             toolNames: getToolNamesForPreset(preset === 'custom' ? configuredToolPreset() : preset),
-            ...(thinkingLevel.value !== 'auto'
-              ? { thinkingLevel: resolveActivePiThinking(thinkingLevel.value) }
+            ...(submission.thinking !== 'auto'
+              ? { thinkingLevel: resolveActivePiThinking(submission.thinking) }
               : {})
           })
         )
         activeSessionId = started.sessionId
-        if (loadedSessionId === null) loadedSessionId = activeSessionId
+        submission.created(activeSessionId)
         createdSessionId = activeSessionId
         transientSessionIds.add(activeSessionId)
         composerSelections.set(activeSessionId, {
-          thinkingLevel: thinkingLevel.value,
+          thinkingLevel: submission.thinking,
           toolPreset: preset
         })
         useSessionStore().addTransientSession(activeSessionId, started.cwd, text)
-        void useWorkspaceStore().bindCurrentSession(activeSessionId)
       }
 
       const persisted = (await callApi(() =>
@@ -779,6 +839,11 @@ export const useAgentStore = defineStore('agent', () => {
           resultImage: { type: 'image', data: result.base64, mimeType: result.mimeType }
         })
       )) as { userEntryId: string; assistantEntryId: string }
+      committedSessionId = activeSessionId
+      completionCount.value += 1
+      if (createdSessionId) {
+        void useWorkspaceStore().bindCurrentSession(createdSessionId, submission.binding)
+      }
       const assistant: AgentMessage = {
         role: 'assistant',
         content: [{ type: 'image', data: result.base64, mimeType: result.mimeType }],
@@ -788,26 +853,25 @@ export const useAgentStore = defineStore('agent', () => {
         timestamp: Date.now()
       }
       // Only the conversation the image was requested in, or its own new one, shows it.
-      if (loadedSessionId === requestedInSessionId || loadedSessionId === activeSessionId) {
+      if (submission.current()) {
         messages.value = [...messages.value, assistant]
         entryIds.value = [...entryIds.value, persisted.userEntryId, persisted.assistantEntryId]
         loadedStatsOverride = null
         refreshLocalStats()
       }
-      completionCount.value += 1
-      await syncPersistedSession(activeSessionId)
+      await syncPersistedSession(activeSessionId, undefined, submission.current)
       return activeSessionId
     } catch (cause) {
-      error.value = imageErrorMessage(cause, target.modelId)
-      messages.value = messages.value.filter((message) => message !== optimistic)
-      if (createdSessionId) {
-        transientSessionIds.delete(createdSessionId)
-        composerSelections.delete(createdSessionId)
-        useSessionStore().removeTransientSession(createdSessionId)
+      // Once history is committed, a refresh failure must not invite a duplicate generation.
+      if (committedSessionId) return committedSessionId
+      if (submission.current()) {
+        error.value = imageErrorMessage(cause, target.modelId)
+        messages.value = messages.value.filter((message) => message !== optimistic)
       }
-      return sessionId
+      if (createdSessionId) submission.rollback(createdSessionId)
+      return null
     } finally {
-      sending.value = false
+      submission.finish()
     }
   }
 
@@ -816,21 +880,12 @@ export const useAgentStore = defineStore('agent', () => {
     if (target) await callApi(() => getApi().agent.abort(target))
   }
 
-  /**
-   * Whether the given conversation is currently executing a task. Global
-   * signals (`sending`, `streaming`, `state`) only describe the loaded
-   * session, so they are gated on `loadedSessionId`; `runningIds` and
-   * `sendingSessionId` are push-maintained per session and cover the rest.
-   */
   function isBusy(sessionId: string | null): boolean {
+    if ([...pendingSends.value.values()].includes(sessionId)) return true
     if (!sessionId) return false
     if (runningIds.value.includes(sessionId)) return true
     if (loadedSessionId !== sessionId) return false
-    return (
-      sendingSessionId.value === sessionId ||
-      streaming.value.isStreaming ||
-      state.value?.isPromptRunning === true
-    )
+    return streaming.value.isStreaming || state.value?.isPromptRunning === true
   }
 
   async function compact(sessionId: string, instructions?: string) {
@@ -879,12 +934,16 @@ export const useAgentStore = defineStore('agent', () => {
     return inputs.map(composerHistoryText).filter(Boolean)
   }
 
-  async function syncPersistedSession(sessionId: string, terminalError?: string) {
+  async function syncPersistedSession(
+    sessionId: string,
+    terminalError?: string,
+    current = () => true
+  ) {
     const sessions = useSessionStore()
     await sessions.refresh(true)
     if (!sessions.items.some((session) => session.id === sessionId && !session.transient)) return
     transientSessionIds.delete(sessionId)
-    if (loadedSessionId === sessionId) await load(sessionId)
+    if (current() && loadedSessionId === sessionId) await refreshSession(sessionId)
     if (terminalError && loadedSessionId === sessionId) error.value = terminalError
   }
 
@@ -1099,6 +1158,7 @@ export const useAgentStore = defineStore('agent', () => {
     sessionStats,
     completionCount,
     error,
+    viewGeneration,
     sending,
     sendingSessionId,
     loadingSession,

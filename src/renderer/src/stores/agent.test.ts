@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import type { PiSwitchAPI } from '@shared/ipc/api-types'
 import { useAgentStore } from './agent'
+import { useWorkspaceStore } from './workspace'
 import { useChatGptAccounts } from './chatgpt-accounts'
 import { useModelsStore } from './models'
 import { useSessionStore } from './sessions'
@@ -1598,9 +1599,170 @@ describe('agent store new-session handshake', () => {
     expect(agent.toolPreset).toBe('full')
   })
 
+  const imageTarget = { providerKey: 'fixture', modelId: 'image-model' }
+
+  it('rejects invalid image requests without returning the existing session', async () => {
+    const agent = useAgentStore()
+    const source = { type: 'image' as const, mimeType: 'image/png', data: 'TQ==' }
+    expect(await agent.sendImage('a', '/a', ' ', 'default', imageTarget)).toBeNull()
+    expect(
+      await agent.sendImage('a', '/a', 'draw', 'default', imageTarget, [source, source])
+    ).toBeNull()
+    expect(agent.messages).toEqual([])
+  })
+
+  it.each(['image', 'message'])('keeps a pending %s busy across another send and reload', async (kind) => {
+    let rejectFirst!: (cause: Error) => void
+    const pending = new Promise<never>((_, reject) => {
+      rejectFirst = reject
+    })
+    const prompt = vi.fn().mockResolvedValue(null)
+    if (kind === 'message') prompt.mockReturnValueOnce(pending)
+    const invokeImage = vi.fn().mockRejectedValue(new Error('B failed'))
+    if (kind === 'image') invokeImage.mockReturnValueOnce(pending)
+    window.piSwitch = {
+      sessions: { get: vi.fn().mockResolvedValue(sessionDetail('medium')) },
+      models: { invokeImage },
+      agent: {
+        state: vi.fn().mockResolvedValue({ status: 'running' }),
+        running: vi.fn().mockResolvedValue([]),
+        command: vi.fn().mockResolvedValue({}),
+        prompt
+      }
+    } as unknown as PiSwitchAPI
+    const agent = useAgentStore()
+    const image = (id: string) => agent.sendImage(id, '/code', 'draw', 'default', imageTarget)
+    const chat = (id: string) =>
+      agent.send({ sessionId: id, cwd: '/code', message: 'hello', preset: 'default' })
+    await agent.load('a')
+    const first = kind === 'image' ? image('a') : chat('a')
+    await agent.load('b')
+    expect(agent.sending).toBe(false)
+    await (kind === 'image' ? chat('b') : image('b'))
+    expect(agent.isBusy('a')).toBe(true)
+    expect(agent.isBusy('b')).toBe(false)
+    await agent.load('a')
+    expect(agent.sending).toBe(true)
+    expect(agent.sendingSessionId).toBe('a')
+    agent.error = 'Reopened A'
+    rejectFirst(new Error('late failure'))
+    expect(await first).toBeNull()
+    expect(agent.error).toBe('Reopened A')
+    expect(agent.sending).toBe(false)
+  })
+
+  function imageBridge() {
+    const command = vi.fn().mockResolvedValue({ userEntryId: 'u', assistantEntryId: 'a' })
+    const bindSession = vi.fn().mockResolvedValue(undefined)
+    const remove = vi.fn()
+    window.piSwitch = {
+      models: { invokeImage: vi.fn().mockResolvedValue({ mimeType: 'image/png', base64: 'TQ==' }) },
+      sessions: { list: vi.fn().mockResolvedValue([]), delete: remove },
+      workspace: { bindSession },
+      agent: { start: vi.fn().mockResolvedValue({ sessionId: 'new', cwd: '/a' }), command }
+    } as unknown as PiSwitchAPI
+    vi.spyOn(useImageStudio(), 'keep').mockResolvedValue(undefined)
+    const workspace = useWorkspaceStore()
+    workspace.projectRoots = ['/a']
+    workspace.workspaceFile = '/a.code-workspace'
+    return { command, bindSession, remove, workspace }
+  }
+
+  it('binds the original draft only after append and retains it through the binding response', async () => {
+    const { command, bindSession, workspace } = imageBridge()
+    let release!: () => void
+    bindSession.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          release = resolve
+        })
+    )
+    const agent = useAgentStore()
+    const request = agent.sendImage(null, '/a', 'draw', 'default', imageTarget)
+    workspace.workspaceFile = '/b.code-workspace'
+    workspace.projectRoots.splice(0, 1, '/b')
+    expect(agent.sending).toBe(false)
+    expect(agent.isBusy(null)).toBe(false)
+    agent.messages = []
+    expect(await request).toBe('new')
+    expect(agent.isSessionLoaded('new')).toBe(false)
+    expect(agent.messages).toEqual([])
+    expect(command.mock.invocationCallOrder[0]!).toBeLessThan(bindSession.mock.invocationCallOrder[0]!)
+    expect(bindSession).toHaveBeenCalledWith(
+      'new',
+      '/a.code-workspace',
+      [expect.objectContaining({ path: '/a' })],
+      expect.any(String)
+    )
+    workspace.workspaceFile = '/c.code-workspace'
+    workspace.projectRoots.splice(0, 1, '/c')
+    release()
+    await vi.waitFor(() => {
+      expect(workspace.sessionBindings.new).toMatchObject({
+        workspaceId: '/a.code-workspace',
+        mainFolderId: bindSession.mock.calls[0][3],
+        folders: bindSession.mock.calls[0][2]
+      })
+    })
+  })
+
+  it('rolls back only local registration on append failure and permits retry', async () => {
+    const { command, bindSession, remove } = imageBridge()
+    command.mockRejectedValueOnce(new Error('append failed'))
+    const agent = useAgentStore()
+    expect(await agent.sendImage(null, '/a', 'draw', 'default', imageTarget)).toBeNull()
+    expect(agent.error).toBeTruthy()
+    expect(agent.messages).toEqual([])
+    expect(agent.isSessionLoaded('new')).toBe(false)
+    expect(useSessionStore().items).toEqual([])
+    expect(bindSession).not.toHaveBeenCalled()
+    expect(remove).not.toHaveBeenCalled()
+    expect(await agent.sendImage(null, '/a', 'retry', 'default', imageTarget)).toBe('new')
+  })
+
+  it('retains a temporary session claimed by a second send before append fails', async () => {
+    const { command, remove } = imageBridge()
+    let fail!: () => void
+    command.mockImplementationOnce(
+      () =>
+        new Promise<never>((_, reject) => {
+          fail = () => reject(new Error('append failed'))
+        })
+    )
+    Object.assign(window.piSwitch!.agent, {
+      state: vi.fn().mockResolvedValue({ status: 'running' }),
+      prompt: vi.fn().mockResolvedValue(null)
+    })
+    const agent = useAgentStore()
+    const image = agent.sendImage(null, '/a', 'draw', 'default', imageTarget)
+    await vi.waitFor(() => expect(command).toHaveBeenCalledOnce())
+    expect(
+      await agent.send({ sessionId: 'new', cwd: '/a', message: 'next', preset: 'default' })
+    ).toBe('new')
+    expect(agent.isBusy('new')).toBe(true)
+    fail()
+    expect(await image).toBeNull()
+    expect(agent.isSessionLoaded('new')).toBe(true)
+    expect(useSessionStore().items.map((item) => item.id)).toEqual(['new'])
+    expect(remove).not.toHaveBeenCalled()
+  })
+
+  it('keeps the committed result when refreshing history fails', async () => {
+    const { remove } = imageBridge()
+    vi.spyOn(useSessionStore(), 'refresh').mockRejectedValueOnce(new Error('offline'))
+    const agent = useAgentStore()
+    expect(await agent.sendImage(null, '/a', 'draw', 'default', imageTarget)).toBe('new')
+    expect(agent.messages.map((message) => message.role)).toEqual(['user', 'assistant'])
+    expect(agent.completionCount).toBe(1)
+    expect(agent.error).toBeNull()
+    expect(agent.isSessionLoaded('new')).toBe(true)
+    expect(remove).not.toHaveBeenCalled()
+  })
+
   it.each(['finishes', 'fails'])(
     'keeps another session untouched when image generation %s after the user switched away',
     async (outcome) => {
+      vi.spyOn(useImageStudio(), 'keep').mockResolvedValue(undefined)
       let settleImage!: () => void
       const secondUser: AgentMessage = { role: 'user', content: 'second session' }
       window.piSwitch = {
@@ -1654,8 +1816,10 @@ describe('agent store new-session handshake', () => {
         { providerKey: 'step-plan', modelId: 'step-image-edit-2' }
       )
       await agent.load('session-2')
+      agent.error = 'Second session error'
       settleImage()
-      await generating
+      expect(await generating).toBe(outcome === 'fails' ? null : 'session-1')
+      expect(agent.error).toBe('Second session error')
 
       expect(agent.messages).toEqual([secondUser])
       expect(agent.entryIds).toEqual(['e2'])

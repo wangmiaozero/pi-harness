@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PiSwitchAPI } from '@shared/ipc/api-types'
 import { useAgentStore } from './agent'
+import { useWorkspaceStore } from './workspace'
 import {
   useComposerQueueStore,
   type QueuedComposerDraft,
@@ -141,6 +142,46 @@ afterEach(() => {
 })
 
 describe('agent.send request object equivalence', () => {
+  it.each([true, false])('isolates a late draft start across A/B/A (success: %s)', async (success) => {
+    setActivePinia(createPinia())
+    const bridge = mountBridge(false)
+    const agent = useAgentStore()
+    const workspace = useWorkspaceStore()
+    workspace.projectRoots = ['/code/a']
+    workspace.workspaceFile = '/a.code-workspace'
+    const bindSession = vi.fn().mockResolvedValue(undefined)
+    Object.assign(window.piSwitch!, { workspace: { bindSession } })
+    let finish!: () => void
+    bridge.start.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = () => resolve({ sessionId, cwd: '/code/a' })
+        })
+    )
+    if (!success) bridge.prompt.mockRejectedValueOnce(new Error('late failure'))
+    const sending = agent.send({ sessionId: null, cwd: '/code/a', message, preset: 'read-only' })
+    await vi.waitFor(() => expect(bridge.start).toHaveBeenCalledOnce())
+    workspace.projectRoots = ['/code/b']
+    workspace.projectRoots = ['/code/a']
+    agent.error = 'New draft error'
+    agent.toolPreset = 'full'
+    agent.messages = []
+    finish()
+    expect(await sending).toBe(success ? sessionId : null)
+    expect(agent.isSessionLoaded(sessionId)).toBe(false)
+    expect(agent.toolPreset).toBe('full')
+    expect(agent.error).toBe('New draft error')
+    expect(agent.messages).toEqual([])
+    if (success) {
+      expect(bindSession).toHaveBeenCalledWith(
+        sessionId,
+        '/a.code-workspace',
+        [expect.objectContaining({ path: '/code/a' })],
+        expect.any(String)
+      )
+    } else expect(bindSession).not.toHaveBeenCalled()
+  })
+
   it('deletes a new session after first prompt rejection', async () => {
     setActivePinia(createPinia())
     const bridge = mountBridge(false)
