@@ -1,10 +1,30 @@
 import { describe, expect, it } from 'vitest'
 import {
   gitActionSchema,
+  gitCommitDiffSchema,
+  gitFileHistorySchema,
   sessionCleanupExecuteSchema,
   sessionCleanupPreviewSchema,
   startAgentSessionSchema
 } from './workspace'
+
+it('preserves leading and trailing whitespace in Git file path schemas', () => {
+  const cwd = '/repo'
+  for (const filePath of [' [ab].ts', 'a.ts ']) {
+    expect(
+      gitActionSchema.parse({ cwd, action: 'discard-file', target: filePath })
+    ).toMatchObject({ target: filePath })
+    expect(gitCommitDiffSchema.parse({ cwd, hash: 'HEAD', filePath })).toMatchObject({ filePath })
+    expect(gitFileHistorySchema.parse({ cwd, filePath })).toMatchObject({ filePath })
+  }
+  for (const bad of ['', '   ', 'a\0b', 'a\rb', 'a\nb', 'x'.repeat(4097)]) {
+    expect(
+      gitActionSchema.safeParse({ cwd, action: 'discard-file', target: bad }).success
+    ).toBe(false)
+    expect(gitCommitDiffSchema.safeParse({ cwd, hash: 'HEAD', filePath: bad }).success).toBe(false)
+    expect(gitFileHistorySchema.safeParse({ cwd, filePath: bad }).success).toBe(false)
+  }
+})
 
 it('preserves literal stash paths and rejects ambiguous requests before stripping fields', () => {
   const cwd = '/repo'

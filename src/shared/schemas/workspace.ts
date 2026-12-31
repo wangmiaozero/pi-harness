@@ -262,15 +262,19 @@ export const gitCommitDetailsSchema = z.object({
   hash: gitRefSchema
 })
 
+const gitRelativeFilePathSchema = z
+  .string()
+  .min(1)
+  .max(4096)
+  .refine(
+    (value) => value.trim().length > 0 && !/[\0\r\n]/.test(value),
+    'invalid git file path'
+  )
+
 export const gitCommitDiffSchema = z.object({
   cwd: cwdSchema,
   hash: gitRefSchema,
-  filePath: z
-    .string()
-    .trim()
-    .min(1)
-    .max(4096)
-    .refine((value) => !value.includes('\0'))
+  filePath: gitRelativeFilePathSchema
 })
 
 export const gitStashSchema = z.union([
@@ -317,7 +321,6 @@ const otherGitActionSchema = z.object({
     'delete-branch',
     'set-upstream',
     'unset-upstream',
-    'discard-file',
     'discard-all'
   ]),
   target: gitRefSchema.optional(),
@@ -329,6 +332,11 @@ const otherGitActionSchema = z.object({
 export const gitActionSchema = z.union([
   gitStashSchema,
   otherGitActionSchema,
+  z.object({
+    cwd: cwdSchema,
+    action: z.literal('discard-file'),
+    target: gitRelativeFilePathSchema
+  }),
   gitCommitSchema.extend({
     action: z.literal('amend-commit'),
     expectedHead: z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/)
@@ -337,12 +345,7 @@ export const gitActionSchema = z.union([
 
 export const gitFileHistorySchema = z.object({
   cwd: cwdSchema,
-  filePath: z
-    .string()
-    .trim()
-    .min(1)
-    .max(4096)
-    .refine((value) => !value.includes('\0')),
+  filePath: gitRelativeFilePathSchema,
   limit: z.number().int().min(1).max(500).optional().default(100)
 })
 
