@@ -146,10 +146,10 @@ watch(
           !next.revision
         if (nonEditable) {
           readState.nonEditable.add(path)
-          readState.pendingSaved.delete(path)
+          if (!props.readonly) readState.pendingSaved.delete(path)
           if (next.path !== path) {
             readState.nonEditable.add(next.path)
-            readState.pendingSaved.delete(next.path)
+            if (!props.readonly) readState.pendingSaved.delete(next.path)
           }
         } else {
           readState.nonEditable.delete(path)
@@ -161,14 +161,16 @@ watch(
           }
         }
       }
+      const pendingBuffer = workspace.fileEditBuffers[next.path]
       if (
         !props.readonly &&
         deferredSaved &&
         next.kind === 'text' &&
-        next.revision === deferredSaved.resultRevision &&
-        workspace.fileEditBuffers[next.path]?.revision === deferredSaved.expectedRevision
+        pendingBuffer?.revision === deferredSaved.expectedRevision &&
+        (next.revision === deferredSaved.resultRevision ||
+          pendingBuffer.content !== deferredSaved.content)
       ) {
-        // Reconcile before ensureFileEditBuffer so an undo back to savedContent stays dirty.
+        // Reconcile before ensureFileEditBuffer so an undo back to savedContent stays dirty even if disk moved to V3.
         workspace.markFileSaved(next.path, deferredSaved.content, deferredSaved.resultRevision)
       }
       if (version !== loadVersion) return

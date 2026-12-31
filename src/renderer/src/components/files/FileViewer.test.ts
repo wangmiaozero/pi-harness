@@ -1079,7 +1079,7 @@ describe('FileViewer non-UTF-8 read-only guard', () => {
     await wrapper.get('[data-testid="file-save"]').trigger('click')
     await flushPromises()
 
-    workspace.updateFileEditBuffer(fileA, 'A')
+    workspace.updateFileEditBuffer(fileA, 'A initial')
     workspace.activateTab(`file:${fileB}`)
     await flushPromises()
     readFile.mockReturnValueOnce(pendingReload.promise)
@@ -1101,7 +1101,46 @@ describe('FileViewer non-UTF-8 read-only guard', () => {
 
     expect(workspace.isFileDirty(fileA)).toBe(true)
     expect(workspace.fileEditBuffers[fileA]).toEqual({
-      content: 'A',
+      content: 'A initial',
+      savedContent: 'A modified',
+      revision: 'rev-a-2'
+    })
+  })
+
+  it('preserves an undo back to original content when reload returns an external V3 revision', async () => {
+    const { wrapper, workspace } = await openFilesAndMount('a')
+    const pendingWrite = createDeferred<FileWriteResult>()
+    const pendingReload = createDeferred<FilePreview>()
+    writeFile.mockReturnValueOnce(pendingWrite.promise)
+
+    workspace.updateFileEditBuffer(fileA, 'A modified')
+    await flushPromises()
+    await wrapper.get('[data-testid="file-save"]').trigger('click')
+    await flushPromises()
+
+    workspace.updateFileEditBuffer(fileA, 'A initial')
+    workspace.activateTab(`file:${fileB}`)
+    await flushPromises()
+    readFile.mockReturnValueOnce(pendingReload.promise)
+    workspace.activateTab(`file:${fileA}`)
+    await flushPromises()
+
+    pendingWrite.resolve({ path: fileA, size: 10, revision: 'rev-a-2' })
+    await flushPromises()
+    pendingReload.resolve({
+      kind: 'text',
+      path: fileA,
+      name: 'a.txt',
+      size: 13,
+      text: 'A external V3',
+      truncated: false,
+      revision: 'rev-a-3'
+    })
+    await flushPromises()
+
+    expect(workspace.isFileDirty(fileA)).toBe(true)
+    expect(workspace.fileEditBuffers[fileA]).toEqual({
+      content: 'A initial',
       savedContent: 'A modified',
       revision: 'rev-a-2'
     })
@@ -1137,6 +1176,62 @@ describe('FileViewer non-UTF-8 read-only guard', () => {
       text: 'A modified',
       truncated: false,
       revision: 'rev-a-2'
+    })
+    const readonlyViewer = mount(FileViewer, {
+      props: { sourcePath: fileA, readonly: true },
+      global: { plugins: [i18n] }
+    })
+    await flushPromises()
+    readonlyViewer.unmount()
+
+    readFile.mockResolvedValueOnce({
+      kind: 'text',
+      path: fileA,
+      name: 'a.txt',
+      size: 10,
+      text: 'A modified',
+      truncated: false,
+      revision: 'rev-a-2'
+    })
+    wrapper.unmount()
+    const remounted = mount(FileViewer, {
+      global: { plugins: [i18n] }
+    })
+    await flushPromises()
+    expect(workspace.isFileDirty(fileA)).toBe(false)
+    expect(workspace.fileEditBuffers[fileA]?.revision).toBe('rev-a-2')
+    remounted.unmount()
+  })
+
+  it('does not let a non-UTF-8 readonly preview drop a deferred save before editable recovery', async () => {
+    const { wrapper, workspace } = await openFilesAndMount('a')
+    const pendingWrite = createDeferred<FileWriteResult>()
+    const failedReload = createDeferred<FilePreview>()
+    writeFile.mockReturnValueOnce(pendingWrite.promise)
+
+    workspace.updateFileEditBuffer(fileA, 'A modified')
+    await flushPromises()
+    await wrapper.get('[data-testid="file-save"]').trigger('click')
+    await flushPromises()
+
+    workspace.activateTab(`file:${fileB}`)
+    await flushPromises()
+    readFile.mockReturnValueOnce(failedReload.promise)
+    workspace.activateTab(`file:${fileA}`)
+    await flushPromises()
+
+    pendingWrite.resolve({ path: fileA, size: 10, revision: 'rev-a-2' })
+    await flushPromises()
+    failedReload.reject(new Error('temporary read failure'))
+    await flushPromises()
+
+    readFile.mockResolvedValueOnce({
+      kind: 'text',
+      path: fileA,
+      name: 'a.txt',
+      size: 6,
+      text: '\uFFFD\uFFFD 1',
+      readOnlyReason: 'encoding'
     })
     const readonlyViewer = mount(FileViewer, {
       props: { sourcePath: fileA, readonly: true },
