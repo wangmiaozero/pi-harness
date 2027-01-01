@@ -1,3 +1,5 @@
+import type { ObjectDirective } from 'vue'
+
 // Keep the full text and navigation targets available while older turns mount.
 // One queue per renderer prevents several long transcripts filling the same frame.
 const pending = new Map<Element, () => void>()
@@ -43,4 +45,20 @@ export function scheduleHistoryTurn(node: Element, render: () => void) {
   observer.observe(node)
   frame ??= requestAnimationFrame(flush)
   return () => remove(node)
+}
+
+// When a rendered turn leaves the tail, Chromium can use the intrinsic size
+// estimate for a frame before content-visibility remembers its actual height.
+export const vChatTail: ObjectDirective<HTMLElement, boolean> = {
+  beforeMount(el, { value }) {
+    el.toggleAttribute('data-chat-tail', value)
+  },
+  beforeUpdate(el, { value, oldValue }) {
+    if (value === oldValue) return
+    if (!value) {
+      const height = el.getBoundingClientRect().height
+      if (height > 0) el.style.containIntrinsicHeight = `auto ${height}px`
+    }
+    el.toggleAttribute('data-chat-tail', value)
+  }
 }

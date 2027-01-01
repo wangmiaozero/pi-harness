@@ -1,15 +1,28 @@
 // @vitest-environment node
-import { describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { DEFAULT_VOICE } from './voice-service'
 import { createVoiceHost } from './voice-host'
+import { loadPiCodingAgent } from '../agent/pi-sdk'
 import type { PiConfigService } from '../pi/config-service'
 import type { ProviderService } from '../services/provider-service'
 import type { WorkspaceServices } from '../ipc/register-workspace'
 
 describe('voice workspace boundary', () => {
+  const fetcher = vi.fn(async () => {
+    throw new Error('Network is forbidden for this fixture')
+  })
+  // Isolate the native SDK's cold import from the credential lookup.
+  beforeAll(async () => {
+    vi.stubGlobal('fetch', fetcher)
+    await loadPiCodingAgent()
+  })
+  afterAll(() => {
+    vi.unstubAllGlobals()
+  })
+
   function setup() {
     const workspace = {
       sessions: {
@@ -62,10 +75,6 @@ describe('voice workspace boundary', () => {
   }
   it('resolves the existing Pi Codex account without requiring a model catalog refresh', async () => {
     const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'voice-codex-auth-'))
-    const fetcher = vi.fn(async () => {
-      throw new Error('Network is forbidden for this fixture')
-    })
-    vi.stubGlobal('fetch', fetcher)
     try {
       const token =
         'fixture.' +
@@ -97,7 +106,6 @@ describe('voice workspace boundary', () => {
       expect(await host.resolve(settings)).toEqual({ key: token, accountId: 'fixture-account' })
       expect(fetcher).not.toHaveBeenCalled()
     } finally {
-      vi.unstubAllGlobals()
       await fs.rm(directory, { recursive: true, force: true })
     }
   })

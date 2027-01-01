@@ -10,6 +10,7 @@ import { toolOutcome } from './tool-outcome'
 import {
   buildMessagePresentation,
   groupConversationTurns,
+  historyRenderKey,
   withLiveMessage,
   withLiveConversation,
   type ConversationItem,
@@ -242,9 +243,9 @@ const summaries = computed(() => {
 <template>
   <HistoryTurn
     v-for="(turn, index) in conversation"
-    :key="turn.key"
+    :key="historyRenderKey(turn, index)"
     :defer="index < deferredCount"
-    :data-chat-tail="index >= persistedConversation.length - 2 ? '' : undefined"
+    :tail="index >= persistedConversation.length - 2"
     :turn="turn"
     :duration-ms="durations.get(turn.key)"
     :user-name="userName"

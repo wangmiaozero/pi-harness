@@ -22,6 +22,7 @@ import {
   summarizeErrorBody
 } from './provider-helpers'
 import { fetchProvider } from './provider-network'
+import { supportsProviderQuota } from './provider-quota'
 import { sendChatThroughGateway, type ChatGatewayRoute } from './provider-chat-gateway'
 import { providerOffersFastMode, withFastServiceTier } from '@shared/providers/fast-mode'
 import {
@@ -103,12 +104,14 @@ export class ProviderService {
     const meta = await this.metadata.read()
     return Object.entries(snap.models.providers)
       .filter(([key]) => key !== FREE_PROVIDER_KEY)
-      .map(([key, pi]) =>
-        providerToDomain(key, pi, {
+      .map(([key, pi]) => {
+        const profile = providerToDomain(key, pi, {
           ...meta.providers[key],
           enabled: true
         })
-      )
+        profile.supportsQuota = supportsProviderQuota(profile.baseUrl)
+        return profile
+      })
   }
 
   async get(key: string): Promise<ProviderProfile | null> {

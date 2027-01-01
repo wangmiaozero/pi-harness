@@ -1,17 +1,3 @@
-> **Utilisation et cession**
->
-> Toute utilisation commerciale qui dépasse le cadre de la licence [AGPL-3.0](LICENSE) exige l’autorisation écrite de l’auteur du projet. Si vous vendez une version modifiée, renommée ou reconditionnée sous cette licence, vous devez en respecter les conditions, notamment conserver les mentions de droit d’auteur, dater et signaler vos modifications et fournir le code source correspondant.
->
-> **J’engagerai des poursuites contre toute personne qui porte atteinte à mes droits**, notamment par des ventes non autorisées, de fausses autorisations ou la présentation trompeuse d’une version comme officielle. Je demanderai la cessation de l’atteinte, le retrait de la vente des produits concernés et des dommages et intérêts.
->
-> Ce projet ne peut servir à aucune activité illégale ou criminelle, y compris, sans s’y limiter, la fraude, le vol de comptes ou de données, l’accès non autorisé, la diffusion de logiciels malveillants, l’atteinte aux droits d’autrui, ou tout autre acte contraire à la loi.
->
-> Pour obtenir une licence distincte ou discuter de l’achat du projet, contactez [wangmiao](mailto:tuziling84@gmail.com).
->
-> **Clause de non-responsabilité**
->
-> Ce projet est fourni en l’état. L’utilisateur doit juger lui-même si un usage est licite et adapté à son environnement, et il assume toutes les conséquences de l’utilisation, de la modification, de la distribution ou de la dépendance à ce projet. Toute perte, tout litige ou toute responsabilité juridique liés à un usage interdit, illicite, erroné, à une altération ou à un contenu tiers relève uniquement de l’utilisateur et n’engage pas l’auteur. L’auteur n’est pas responsable des pertes directes ou indirectes causées par l’utilisation de ce projet.
-
 <div align="center">
 
 <img src="https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/assets/docs/assets/pi-harness-logo.gif" width="520" alt="Pi-Harness">
@@ -477,3 +463,31 @@ Les PR pour améliorer Pi-Harness sont les bienvenues. Merci à toutes les perso
 [GNU Affero General Public License v3.0 only](LICENSE) (`AGPL-3.0-only`).
 
 Copyright © 2026 [wangmiao](https://github.com/wangmiaozero).
+
+> **Utilisation et distribution**
+>
+> La licence [AGPL-3.0-only](LICENSE) autorise la distribution payante dans le respect de ses conditions. Changer le nom, le logo ou le conditionnement du logiciel, facturer un abonnement ou des services ne vous dispense d’aucune obligation. Pour obtenir des droits supplémentaires, demandez au préalable l’autorisation écrite des titulaires concernés. Le présent avis ne modifie pas la licence.
+>
+> Lors de toute distribution, joignez le texte de la licence et conservez les mentions requises relatives au droit d’auteur, à la licence et à l’absence de garantie. Pour une version modifiée, signalez de manière visible que vous avez modifié le logiciel, indiquez la date et accordez aux destinataires la même licence sur l’ensemble de l’œuvre couverte. Aucun accord de confidentialité ni aucune condition de vente ne doit restreindre leurs droits de modification et de redistribution.
+>
+> **Code source correspondant**
+>
+> Si vous distribuez des programmes d’installation ou des exécutables, fournissez le code source correspondant à cette version dans son intégralité, y compris les scripts de compilation et d’installation requis par les articles 1 et 6. Un code incomplet, un lien rompu ou un simple renvoi au dépôt d’origine sans vos modifications ne suffit pas.
+>
+> Si votre version modifiée permet des interactions à distance par réseau, l’article 13 vous impose de proposer de façon bien visible le code source correspondant à cette version. Toute personne qui interagit avec elle à distance doit pouvoir obtenir ce code gratuitement en ligne.
+>
+> **Il est strictement interdit de falsifier des autorisations, d’usurper l’identité de l’auteur ou de faire passer une version tierce pour une version officielle.** La licence ne vous confère aucun mandat de représentation officielle et n’implique aucune recommandation de produits tiers par l’auteur.
+>
+> Ce projet ne peut servir à aucune activité illégale ou criminelle, y compris, sans s’y limiter, la fraude, le vol de comptes ou de données, l’accès non autorisé, la diffusion de logiciels malveillants, l’atteinte aux droits d’autrui, ou tout autre acte contraire à la loi.
+>
+> **Fin des droits et recours**
+>
+> Si vous propagez ou modifiez une œuvre couverte en violation de la licence, vos droits prennent fin automatiquement en vertu de l’article 8. Ils peuvent être rétablis dans les conditions prévues par cet article après la cessation de toute violation. Les destinataires en aval conservent leur licence.
+>
+> **Je ferai valoir mes droits en cas d’atteinte.** Je conserverai les preuves de toute atteinte à mes droits, en exigerai la cessation et demanderai aux plateformes de retirer les offres litigieuses. Si nécessaire, je saisirai la justice pour obtenir réparation du préjudice et le remboursement des frais raisonnables engagés pour faire cesser l’atteinte. En cas d’atteinte grave et intentionnelle, je réclamerai des dommages-intérêts punitifs lorsque la loi le permet.
+>
+> Pour obtenir une licence distincte ou discuter de l’achat du projet, contactez [wangmiao](mailto:tuziling84@gmail.com).
+>
+> **Clause de non-responsabilité**
+>
+> Ce projet est fourni en l’état. Il vous appartient de vérifier que votre utilisation est licite et adaptée à votre environnement. Vous répondez, conformément au droit applicable, de votre utilisation, de vos modifications et de la distribution du projet. Cela inclut tout usage illicite ou abusif, toute altération et toute utilisation de contenus tiers. Sauf obligation légale ou accord écrit contraire, l’auteur n’accorde aucune garantie expresse ou implicite et décline toute responsabilité pour les dommages directs ou indirects, y compris la perte de données, résultant de l’utilisation du projet ou de l’impossibilité de l’utiliser.

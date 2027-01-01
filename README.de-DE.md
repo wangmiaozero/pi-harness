@@ -1,17 +1,3 @@
-> **Nutzung und Übertragung**
->
-> Für jede kommerzielle Nutzung, die über die Rechte aus der [AGPL-3.0](LICENSE) hinausgeht, ist die schriftliche Zustimmung des Projektautors erforderlich. Auch wer eine geänderte, umbenannte oder neu verpackte Version unter dieser Lizenz verkauft, muss nach deren Vorgaben die Urheberrechtshinweise beibehalten, Änderungen mit Datum kennzeichnen und den zugehörigen Quellcode bereitstellen.
->
-> **Ich werde rechtlich gegen jeden vorgehen, der meine Rechte verletzt**, etwa durch unbefugten Verkauf, gefälschte Genehmigungen oder die falsche Behauptung, eine offizielle Version anzubieten. Ich werde die Unterlassung der Rechtsverletzung, die Entfernung der betreffenden Angebote und Schadensersatz verlangen.
->
-> Das Projekt darf für keinerlei rechtswidrige oder strafbare Handlungen verwendet werden, einschließlich, aber nicht beschränkt auf Betrug, Diebstahl von Konten oder Daten, unbefugten Zugriff, Verbreitung von Schadsoftware, Verletzung der Rechte anderer oder sonstige Gesetzesverstöße.
->
-> Für eine gesonderte Lizenz oder den Kauf des Projekts wenden Sie sich an [wangmiao](mailto:tuziling84@gmail.com).
->
-> **Haftungsausschluss**
->
-> Dieses Projekt wird ohne Mängelgewähr bereitgestellt. Nutzer müssen selbst entscheiden, ob eine Nutzung rechtmäßig und für ihre Umgebung geeignet ist, und tragen alle Folgen aus Nutzung, Änderung, Weitergabe oder Abhängigkeit von diesem Projekt. Verluste, Streitigkeiten oder rechtliche Verantwortung aus verbotener, rechtswidriger oder missbräuchlicher Nutzung, Verfälschung oder Inhalten Dritter liegen allein beim Nutzer und betreffen den Autor nicht. Der Autor haftet nicht für direkte oder indirekte Schäden aus der Nutzung dieses Projekts.
-
 <div align="center">
 
 <img src="https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/assets/docs/assets/pi-harness-logo.gif" width="520" alt="Pi-Harness">
@@ -477,3 +463,31 @@ Pull Requests zur Verbesserung von Pi-Harness sind willkommen. Vielen Dank an al
 [GNU Affero General Public License v3.0 only](LICENSE) (`AGPL-3.0-only`).
 
 Copyright © 2026 [wangmiao](https://github.com/wangmiaozero).
+
+> **Nutzung und Weitergabe**
+>
+> Die [AGPL-3.0-only](LICENSE) erlaubt die entgeltliche Weitergabe unter ihren Bedingungen. Alle Lizenzpflichten gelten auch dann, wenn Sie die Software umbenennen, das Logo ändern, sie neu paketieren oder Mitglieds- oder Servicegebühren erheben. Für weitergehende Rechte holen Sie vorab die schriftliche Zustimmung der jeweiligen Rechteinhaber ein. Dieser Hinweis ändert die Lizenzbedingungen nicht.
+>
+> Legen Sie bei der Weitergabe den Lizenztext bei und bewahren Sie die vorgeschriebenen Urheberrechts- und Lizenzhinweise sowie die Hinweise zum Gewährleistungsausschluss. Kennzeichnen Sie geänderte Fassungen gut sichtbar mit einem Änderungshinweis und dem Datum. Lizenzieren Sie das gesamte von der Lizenz erfasste Werk zu denselben Bedingungen an die Empfänger. Vertraulichkeitsvereinbarungen oder Verkaufsbedingungen dürfen deren Rechte auf Änderung und Weitergabe nicht einschränken.
+>
+> **Zugehöriger Quellcode**
+>
+> Wer Installationspakete oder ausführbare Dateien weitergibt, muss nach den Abschnitten 1 und 6 den vollständigen zugehörigen Quellcode der jeweiligen Fassung einschließlich der erforderlichen Build- und Installationsskripte bereitstellen. Unvollständiger Code, ein defekter Link oder ein bloßer Verweis auf das ursprüngliche Repository ohne Ihre Änderungen genügt nicht.
+>
+> Wenn Sie das Programm ändern und Ihre Fassung die Interaktion über ein Netzwerk unterstützt, müssen Sie nach Abschnitt 13 allen Personen, die auf diesem Weg mit ihr interagieren, gut sichtbar anbieten, den zugehörigen Quellcode dieser Fassung kostenlos über das Netzwerk abzurufen.
+>
+> **Es ist untersagt, Genehmigungen zu fälschen, sich als Autor auszugeben oder eine Fassung Dritter fälschlich als offizielle Veröffentlichung zu bezeichnen.** Die Lizenz verleiht Ihnen keine offizielle Vertretungsbefugnis und enthält keine Empfehlung des Autors für Produkte Dritter.
+>
+> Das Projekt darf für keinerlei rechtswidrige oder strafbare Handlungen verwendet werden, einschließlich, aber nicht beschränkt auf Betrug, Diebstahl von Konten oder Daten, unbefugten Zugriff, Verbreitung von Schadsoftware, Verletzung der Rechte anderer oder sonstige Gesetzesverstöße.
+>
+> **Erlöschen der Rechte und Rechtsdurchsetzung**
+>
+> Wer ein erfasstes Werk lizenzwidrig verbreitet oder ändert, verliert nach Abschnitt 8 automatisch die Rechte aus der Lizenz. Nach Beendigung aller Verstöße können diese Rechte unter den dort genannten Bedingungen wiederaufleben. Die Lizenzen nachfolgender Empfänger bleiben bestehen.
+>
+> **Bei Verletzungen meiner Rechte werde ich rechtlich vorgehen.** Ich werde Beweise sichern, die Unterlassung der Rechtsverletzung verlangen und die betroffenen Plattformen zur Entfernung rechtsverletzender Angebote auffordern. Nötigenfalls werde ich auf Schadensersatz und Erstattung angemessener Kosten der Rechtsdurchsetzung klagen. Bei schwerwiegenden vorsätzlichen Verletzungen werde ich Strafschadensersatz verlangen, soweit das geltende Recht dies zulässt.
+>
+> Für eine gesonderte Lizenz oder den Kauf des Projekts wenden Sie sich an [wangmiao](mailto:tuziling84@gmail.com).
+>
+> **Haftungsausschluss**
+>
+> Das Projekt wird im vorliegenden Zustand bereitgestellt. Sie müssen selbst prüfen, ob Ihre Nutzung rechtmäßig und für Ihre Umgebung geeignet ist. Sie tragen nach geltendem Recht die Verantwortung für die Nutzung, Änderung und Weitergabe des Projekts. Das gilt auch für rechtswidrige Nutzung, Missbrauch, Manipulationen und die Verwendung von Inhalten Dritter. Soweit gesetzlich zulässig und sofern schriftlich nichts anderes vereinbart wurde, übernimmt der Autor weder eine ausdrückliche noch eine stillschweigende Gewährleistung und haftet nicht für unmittelbare oder mittelbare Schäden einschließlich Datenverlust, die durch die Nutzung oder die Unmöglichkeit der Nutzung des Projekts entstehen.

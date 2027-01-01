@@ -233,6 +233,7 @@ export const providerAccountsEn = {
   auto: 'Refresh every 15 minutes',
   quotaSource: {
     deepseek: 'DeepSeek API',
+    moonshot: 'Kimi API',
     openrouter: 'OpenRouter API key',
     minimax: 'MiniMax Token Plan'
   },
@@ -515,6 +516,7 @@ export const providerAccountsZh: typeof providerAccountsEn = {
   auto: '每 15 分钟刷新',
   quotaSource: {
     deepseek: 'DeepSeek API',
+    moonshot: 'Kimi API',
     openrouter: 'OpenRouter API 密钥',
     minimax: 'MiniMax Token Plan'
   },

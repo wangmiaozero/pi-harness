@@ -9,6 +9,7 @@ import * as echarts from 'echarts/core'
 import {
   GaugeChart,
   BarChart,
+  LineChart,
   PieChart,
   type GaugeSeriesOption,
   type BarSeriesOption,
@@ -25,6 +26,7 @@ import { CanvasRenderer } from 'echarts/renderers'
 echarts.use([
   GaugeChart,
   BarChart,
+  LineChart,
   PieChart,
   GridComponent,
   TooltipComponent,

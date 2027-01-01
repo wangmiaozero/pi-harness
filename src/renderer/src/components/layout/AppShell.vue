@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, provide, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, provide, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { useRoute } from 'vue-router'
 import { useSettingsStore } from '@renderer/stores/settings'
 import { normalizeMascotStyle } from '@shared/constants/mascot'
@@ -12,6 +12,7 @@ import ThemeScene from './ThemeScene.vue'
 import DesktopBar from './DesktopBar.vue'
 import { desktopPack, desktopSettings } from '@renderer/utils/desktop'
 import Sidebar from './Sidebar.vue'
+import { usageReceiptAction } from '@renderer/components/providers/useUsageBilling'
 import TitleBar from './TitleBar.vue'
 import StarshipCockpitBackdrop from '@renderer/components/starship/StarshipCockpitBackdrop.vue'
 import StarshipCockpitFrame from '@renderer/components/starship/StarshipCockpitFrame.vue'
@@ -50,6 +51,7 @@ const visualSkin = computed(() => {
 const activeScene=computed(()=>activeThemeScene(settings.settings))
 const ambientStyle=useAmbience(activeScene)
 provide('chat-code-colors', computed(() => !!activeScene.value?.scene.mural))
+provide(usageReceiptAction, shallowRef())
 const artwork = computed(() => {
   const active = activeThemeScene(settings.settings)
   if (!active) return

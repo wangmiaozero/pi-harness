@@ -33,8 +33,10 @@ export function mapAgentEvent(event: AgentEvent, timestamp = Date.now()): Harnes
       ]
     case 'message_start':
       return [{ type: 'message.started', timestamp }]
-    case 'message_end':
-      return mapMessageEnd(event, timestamp)
+    case 'message_end': {
+      const completed = assistantCompletion(event.message, timestamp)
+      return completed ? [completed] : []
+    }
     case 'tool_execution_start':
       return [
         {
@@ -94,58 +96,65 @@ export function mapAgentEvent(event: AgentEvent, timestamp = Date.now()): Harnes
  * tokens, estimated cost and model identity. This is the single source the
  * Run Registry accumulates — never a second bookkeeping pipeline.
  */
-function mapMessageEnd(event: AgentEvent, timestamp: number): HarnessEvent[] {
-  const message = event.message as
-    | {
-        role?: string
-        model?: string
-        provider?: string
-        stopReason?: string
-        usage?: {
-          input?: unknown
-          output?: unknown
-          cacheRead?: unknown
-          cacheWrite?: unknown
-          cost?: { total?: unknown }
-        }
-      }
+export type AssistantCompletion = Extract<
+  HarnessEvent,
+  { type: 'message.started' | 'message.completed' }
+>
+
+export function assistantCompletion(
+  raw: unknown,
+  timestamp: number
+): AssistantCompletion | undefined {
+  const message = raw as
+    | { role?: unknown; model?: unknown; provider?: unknown; stopReason?: unknown; usage?: unknown }
     | undefined
-  if (!message || message.role !== 'assistant') return []
-  const usage = message.usage
-  const number = (value: unknown): number =>
-    typeof value === 'number' && Number.isFinite(value) ? value : 0
-  const cost =
-    typeof usage?.cost?.total === 'number' && Number.isFinite(usage?.cost.total)
-      ? usage?.cost.total
-      : null
-  return [
-    {
-      type: 'message.completed',
-      timestamp,
-      outcome:
-        message.stopReason === 'error'
-          ? 'failed'
-          : message.stopReason === 'aborted'
-            ? 'aborted'
-            : 'succeeded',
-      usage: usage
-        ? {
-            input: number(usage?.input),
-            output: number(usage?.output),
-            cacheRead: number(usage?.cacheRead),
-            cacheWrite: number(usage?.cacheWrite),
-            total:
-              number(usage?.input) +
-              number(usage?.output) +
-              number(usage?.cacheRead) +
-              number(usage?.cacheWrite),
-            cost
-          }
-        : undefined,
-      ...(typeof message.model === 'string' && message.model ? { model: message.model } : {}),
-      ...(typeof message.provider === 'string' && message.provider
-        ? { provider: message.provider }
-        : {})
-    }
-  ]
+  if (message?.role !== 'assistant') return
+  return {
+    type: 'message.completed',
+    timestamp,
+    outcome:
+      message.stopReason === 'error'
+        ? 'failed'
+        : message.stopReason === 'aborted'
+          ? 'aborted'
+          : 'succeeded',
+    usage: piUsage(message.usage),
+    ...(typeof message.model === 'string' && message.model ? { model: message.model } : {}),
+    ...(typeof message.provider === 'string' && message.provider
+      ? { provider: message.provider }
+      : {})
+  }
+}
+
+function count(value: unknown): number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : 0
+}
+
+// Pi already separates cache hits/writes from input and includes reasoning in output.
+// Some adapters only supply a total, or exclude cached tokens from that total.
+function piUsage(raw: unknown): AssistantCompletion['usage'] {
+  if (!raw || typeof raw !== 'object') return
+  const usage = raw as Record<string, unknown>
+  const input = count(usage.input)
+  const output = count(usage.output)
+  const cacheRead = count(usage.cacheRead)
+  const cacheWrite = count(usage.cacheWrite)
+  const reasoning = count(usage.reasoning)
+  const total = Math.max(
+    input + output + cacheRead + cacheWrite,
+    count(usage.totalTokens) || count(usage.total)
+  )
+  const cost = (usage.cost as { total?: unknown } | undefined)?.total
+  return {
+    input,
+    output,
+    cacheRead,
+    cacheWrite,
+    total,
+    ...(reasoning && reasoning <= output ? { reasoning } : {}),
+    cost:
+      typeof cost === 'number' && Number.isFinite(cost) && (cost > 0 || (cost === 0 && total > 0))
+        ? cost
+        : null
+  }
 }

@@ -15,6 +15,7 @@ import type {
   HarnessRunTrace,
   HarnessTraceSpan
 } from '@shared/types/harness'
+import { assistantCompletion } from '../harness-events'
 import { sliceRunEntries } from '../evaluation/evaluation-service'
 import type { TraceService } from '../trace/trace-service'
 
@@ -73,14 +74,6 @@ export class ReplayService {
             model?: string
             provider?: string
             stopReason?: string
-            usage?: {
-              input?: number
-              output?: number
-              cacheRead?: number
-              cacheWrite?: number
-              total?: number
-              cost?: { total?: number | null }
-            }
             command?: string
             exitCode?: number
             cancelled?: boolean
@@ -163,31 +156,8 @@ export class ReplayService {
           if (toolCall.toolCallId) toolNames.set(toolCall.toolCallId, toolCall.toolName)
           push({ type: 'tool.started', timestamp, toolName: toolCall.toolName })
         }
-        const usage = message.usage
-        const completed: HarnessEvent = {
-          type: 'message.completed',
-          timestamp,
-          ...(usage
-            ? {
-                usage: {
-                  input: usage.input ?? 0,
-                  output: usage.output ?? 0,
-                  cacheRead: usage.cacheRead ?? 0,
-                  cacheWrite: usage.cacheWrite ?? 0,
-                  total:
-                    usage.total ??
-                    (usage.input ?? 0) +
-                      (usage.output ?? 0) +
-                      (usage.cacheRead ?? 0) +
-                      (usage.cacheWrite ?? 0),
-                  cost: typeof usage.cost?.total === 'number' ? usage.cost.total : null
-                }
-              }
-            : {}),
-          ...(message.model ? { model: message.model } : {}),
-          ...(message.provider ? { provider: message.provider } : {})
-        }
-        push(completed, span.id)
+        const completed = assistantCompletion(message, timestamp)
+        if (completed) push(completed, span.id)
         continue
       }
 

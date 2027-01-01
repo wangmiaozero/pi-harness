@@ -1,17 +1,3 @@
-> **Uso y cesión**
->
-> Todo uso comercial que exceda lo permitido por la [AGPL-3.0](LICENSE) requiere autorización escrita del autor del proyecto. Si vende una versión modificada, con otra marca o empaquetada de nuevo bajo esta licencia, debe conservar los avisos de derechos de autor, indicar los cambios y sus fechas y facilitar el código fuente correspondiente según lo exija la licencia.
->
-> **Emprenderé acciones legales contra quienes vulneren mis derechos** mediante ventas no autorizadas, autorizaciones falsificadas o la presentación de versiones no oficiales como oficiales. Solicitaré el cese de la infracción, la retirada de los productos infractores y una indemnización por daños y perjuicios.
->
-> Este proyecto no puede usarse en ninguna actividad ilegal o delictiva, incluidos, entre otros, el fraude, el robo de cuentas o datos, el acceso no autorizado, la distribución de software malicioso, la vulneración de derechos de terceros o cualquier otra conducta contraria a la ley.
->
-> Para solicitar otra licencia o consultar la compra del proyecto, contacte con [wangmiao](mailto:tuziling84@gmail.com).
->
-> **Descargo de responsabilidad**
->
-> Este proyecto se ofrece tal cual. El usuario debe decidir por sí mismo si un uso es legal y adecuado para su entorno, y asume todas las consecuencias de usar, modificar, distribuir o depender de este proyecto. Cualquier pérdida, disputa o responsabilidad legal derivada de un uso prohibido, ilegal, indebido, de una alteración o de contenido de terceros corresponde únicamente al usuario y no tiene relación con el autor. El autor no responde de pérdidas directas o indirectas causadas por el uso de este proyecto.
-
 <div align="center">
 
 <img src="https://raw.githubusercontent.com/wangmiaozero/pi-harness-website/main/assets/docs/assets/pi-harness-logo.gif" width="520" alt="Pi-Harness">
@@ -477,3 +463,31 @@ Damos la bienvenida a los pull requests que mejoren Pi-Harness. Gracias a cada c
 [GNU Affero General Public License v3.0 only](LICENSE) (`AGPL-3.0-only`).
 
 Copyright © 2026 [wangmiao](https://github.com/wangmiaozero).
+
+> **Uso y distribución**
+>
+> La licencia [AGPL-3.0-only](LICENSE) permite cobrar por las copias siempre que se cumplan sus condiciones. Cambiar el nombre, la marca o el empaquetado del programa, o cobrar cuotas de suscripción o de servicio, no exime de ninguna obligación. Para obtener otros derechos, solicite previamente autorización por escrito a los titulares correspondientes. Este aviso no modifica la licencia.
+>
+> Al distribuir copias, adjunte la licencia y conserve los avisos exigidos sobre derechos de autor, licencia y ausencia de garantías. Si distribuye una versión modificada, indique de forma visible que la ha modificado y en qué fecha, y conceda a los destinatarios la misma licencia sobre la totalidad de la obra cubierta. No restrinja sus derechos de modificación o redistribución mediante acuerdos de confidencialidad o condiciones de venta.
+>
+> **Código fuente correspondiente**
+>
+> Si distribuye instaladores o ejecutables, facilite el código fuente completo de esa versión conforme a los artículos 1 y 6, incluidos los scripts necesarios para compilarla e instalarla. No basta con ofrecer código incompleto, un enlace roto o un enlace al repositorio original que no incluya sus cambios.
+>
+> Si su versión modificada admite la interacción remota a través de una red, el artículo 13 exige que indique en un lugar destacado cómo obtener el código fuente correspondiente a esa versión. Toda persona que interactúe con ella a distancia debe poder obtenerlo gratuitamente en línea.
+>
+> **Queda prohibido falsificar autorizaciones, suplantar al autor o presentar una versión de terceros como oficial.** La licencia no le otorga la condición de representante oficial ni implica que el autor avale productos de terceros.
+>
+> Este proyecto no puede usarse en ninguna actividad ilegal o delictiva, incluidos, entre otros, el fraude, el robo de cuentas o datos, el acceso no autorizado, la distribución de software malicioso, la vulneración de derechos de terceros o cualquier otra conducta contraria a la ley.
+>
+> **Extinción de derechos y acciones legales**
+>
+> Si propaga o modifica una obra cubierta en contra de los términos de la licencia, sus derechos se extinguen automáticamente conforme al artículo 8. Una vez que cesen todas las infracciones, podrá recuperar esos derechos en las condiciones previstas en dicho artículo. Los destinatarios posteriores conservan sus licencias.
+>
+> **Actuaré por vía legal contra quienes vulneren mis derechos.** Conservaré las pruebas, exigiré el cese de la infracción y solicitaré a las plataformas que retiren los anuncios infractores. Si es necesario, acudiré a los tribunales para reclamar una indemnización por daños y perjuicios y el reembolso de los gastos razonables para poner fin a la infracción. En casos de infracción grave e intencionada, reclamaré daños punitivos cuando la ley lo permita.
+>
+> Para solicitar otra licencia o consultar la compra del proyecto, contacte con [wangmiao](mailto:tuziling84@gmail.com).
+>
+> **Descargo de responsabilidad**
+>
+> Este proyecto se ofrece tal cual. Le corresponde comprobar si su uso es lícito y adecuado para su entorno. Conforme a la legislación aplicable, usted responde del uso, la modificación y la distribución del proyecto, incluidos el uso ilícito o indebido, la manipulación y el uso de contenidos de terceros. Salvo obligación legal o acuerdo escrito en contrario, el autor no ofrece garantías expresas ni implícitas ni responde de daños directos o indirectos, incluida la pérdida de datos, derivados del uso del proyecto o de la imposibilidad de utilizarlo.

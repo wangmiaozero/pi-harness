@@ -134,6 +134,7 @@ export const useChatGptAccounts = defineStore('chatgpt-accounts', () => {
   return {
     items,
     allowances,
+    loadAllowance,
     loadAllowances,
     refreshAllowance,
     draftModel,

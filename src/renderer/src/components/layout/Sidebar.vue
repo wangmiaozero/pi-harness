@@ -26,6 +26,7 @@ import {
   type NavItemId
 } from '@shared/constants/navigation'
 import SkyButton from '@renderer/skydive/SkyButton.vue'
+import UsageReceiptButton from './UsageReceiptButton.vue'
 import NavigationTooltip from './NavigationTooltip.vue'
 import { marketFileUrl } from '@shared/market/urls'
 import { themePackForStyle } from '@shared/market/style-packs'
@@ -185,6 +186,7 @@ function isActive(path: string): boolean {
     <div
       class="relative z-10 flex w-full shrink-0 flex-col items-center justify-center gap-1 px-2 py-3"
     >
+      <UsageReceiptButton />
       <SkyButton />
       <NavigationTooltip :label="catalog.settings.label">
         <RouterLink

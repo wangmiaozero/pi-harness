@@ -177,3 +177,82 @@ it('reports MiniMax Token Plan windows using explicit values and the configured 
     })
   )
 })
+
+it('uses the configured Kimi API region and never shares its balance across regions', async () => {
+  const input = providers('https://api.moonshot.cn/anthropic/')
+  const reply = (available_balance: number) =>
+    Response.json({
+      code: 0,
+      status: true,
+      data: { available_balance, cash_balance: 999, label: 'private' }
+    })
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(reply(49.58894))
+    .mockResolvedValueOnce(reply(0))
+  const quota = new ProviderQuota(input, fetcher)
+  const cn = await quota.read('custom')
+  expect(cn).toMatchObject({
+    source: 'moonshot',
+    kind: 'balance',
+    status: 'ok',
+    balances: [{ currency: 'CNY', available: '49.58894' }]
+  })
+  expect(JSON.stringify(cn)).not.toMatch(/private|999|fixture-secret/)
+  input.get.mockResolvedValue({ baseUrl: 'https://api.moonshot.ai/v1' } as ProviderProfile)
+  expect(await quota.read('custom')).toMatchObject({
+    status: 'insufficient',
+    balances: [{ currency: 'USD', available: '0' }]
+  })
+  expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
+    'https://api.moonshot.cn/v1/users/me/balance',
+    'https://api.moonshot.ai/v1/users/me/balance'
+  ])
+  for (const [, options] of fetcher.mock.calls) {
+    expect(options).toMatchObject({
+      redirect: 'error',
+      headers: { authorization: 'Bearer fixture-secret' }
+    })
+  }
+})
+
+it('does not request a Kimi balance for subscriptions, lookalikes or unexpected paths', async () => {
+  const fetcher = vi.fn<typeof fetch>()
+  for (const url of [
+    'https://api.kimi.com/coding/v1',
+    'https://api.moonshot.ai.example.org/v1',
+    'https://api.moonshot.cn/v1/proxy',
+    'http://api.moonshot.cn/v1'
+  ]) {
+    const input = providers(url)
+    expect(await new ProviderQuota(input, fetcher).read('moonshot')).toMatchObject({
+      status: 'unsupported'
+    })
+    expect(input.readBalanceApiKey).not.toHaveBeenCalled()
+  }
+  expect(fetcher).not.toHaveBeenCalled()
+})
+
+it.each([
+  { code: 1, status: true, data: { available_balance: 42 } },
+  { code: 0, status: false, data: { available_balance: 42 } },
+  { code: 0, status: true, data: { available_balance: 'not an amount' } }
+])('rejects unsuccessful or malformed Kimi responses %#', async (payload) => {
+  const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json(payload))
+  const quota = new ProviderQuota(providers('https://api.moonshot.cn/v1'), fetcher)
+  expect(await quota.read('custom')).toMatchObject({ status: 'failed', balances: undefined })
+})
+
+it('looks up official DeepSeek balances for the Anthropic preset', async () => {
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(
+      Response.json({ balance_infos: [{ currency: 'CNY', total_balance: '1.24' }] })
+    )
+  const quota = new ProviderQuota(providers('https://api.deepseek.com/anthropic'), fetcher)
+  expect(await quota.read('alias')).toMatchObject({ status: 'ok', source: 'deepseek' })
+  expect(fetcher).toHaveBeenCalledExactlyOnceWith(
+    'https://api.deepseek.com/user/balance',
+    expect.objectContaining({ redirect: 'error' })
+  )
+})

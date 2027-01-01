@@ -1234,6 +1234,35 @@ describe('agent store new-session handshake', () => {
     })
   })
 
+  it('recovers from a snapshot when the renderer missed the start of a stream', () => {
+    let onAgentEvent!: (payload: unknown) => void
+    window.piSwitch = {
+      on: (name: string, listener: (payload: unknown) => void) => {
+        if (name === 'agent-event') onAgentEvent = listener
+        return () => undefined
+      }
+    } as unknown as PiSwitchAPI
+    const agent = useAgentStore()
+    agent.adoptRunningSession('running', '/code/project', 'Continue')
+    const dispose = agent.setupListeners()
+    const snapshot = {
+      role: 'assistant',
+      provider: 'p',
+      model: 'm',
+      content: [{ type: 'text', text: 'One two' }]
+    }
+    onAgentEvent({
+      sessionId: 'running',
+      event: {
+        type: 'message_update',
+        message: snapshot,
+        assistantMessageEvent: { type: 'text_delta', contentIndex: 0, delta: ' two' }
+      }
+    })
+    expect(agent.streaming.streamingMessage).toEqual(snapshot)
+    dispose()
+  })
+
   it('applies coalesced event batches in delivery order', async () => {
     let onAgentEvent: ((payload: unknown) => void) | undefined
     window.piSwitch = {
@@ -1259,13 +1288,21 @@ describe('agent store new-session handshake', () => {
         sessionId: 'session-new',
         event: {
           type: 'message_start',
-          message: { role: 'assistant', model: 'm', provider: 'p', content: [] }
+          message: { role: 'assistant', model: 'm', provider: 'p', timestamp: 42, content: [] }
         }
       },
       {
         sessionId: 'session-new',
         event: {
           type: 'message_update',
+          // The provider has already populated the shared snapshot by the time
+          // text_start is forwarded. Its text must not be appended twice.
+          message: {
+            role: 'assistant',
+            model: 'm',
+            provider: 'p',
+            content: [{ type: 'text', text: '批量' }]
+          },
           assistantMessageEvent: { type: 'text_start', contentIndex: 0 }
         }
       },
@@ -1290,6 +1327,7 @@ describe('agent store new-session handshake', () => {
     ])
 
     expect(agent.streaming.streamingMessage?.content).toEqual([{ type: 'text', text: '批量事件' }])
+    expect(agent.streaming.streamingMessage?.timestamp).toBe(42)
     expect(agent.completionCount).toBe(1)
   })
 

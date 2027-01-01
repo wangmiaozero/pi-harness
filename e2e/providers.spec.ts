@@ -1,4 +1,6 @@
 import { test, expect, startFixtureSession } from './fixtures'
+import { openStreamingProvider } from './streaming-provider'
+import { APP_THEMES } from '../src/shared/constants/theme'
 import { IPC_INVOKE } from '../src/shared/ipc/channels'
 import { createServer, request as httpRequest } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -777,33 +779,179 @@ test('ignores an old provider probe after changing dialogs and prevents duplicat
   await expect(dialog.getByRole('button', { name: /开始测试|Run test|Start test/ })).toBeEnabled()
 })
 
+test('counts tokens automatically during normal chat and while viewing usage', async ({
+  page,
+  piAgentDir
+}, info) => {
+  const { provider, requests, finishResponse } = await openStreamingProvider(piAgentDir, [
+    'First fixture reply',
+    'Second fixture reply'
+  ])
+  try {
+    await page.evaluate(async () => {
+      await window.piSwitch.models.list()
+      await window.piSwitch.models.setActive({ providerKey: 'fixture', modelId: 'fixture' })
+    })
+    await page.locator('a[href="#/workspace"]').click()
+    const editor = page.getByTestId('composer-editor')
+    const chat = page.locator('.chat-scroller')
+    await editor.fill('First question')
+    await editor.press('Enter')
+    await expect(chat).toContainText('First fixture reply')
+    finishResponse({
+      prompt_tokens: 1200,
+      completion_tokens: 80,
+      total_tokens: 1280,
+      prompt_tokens_details: { cached_tokens: 400, cache_write_tokens: 100 },
+      completion_tokens_details: { reasoning_tokens: 36 }
+    })
+    await expect(page.getByTestId('composer-abort')).toHaveCount(0)
+    await editor.fill('Second question')
+    await editor.press('Enter')
+    await expect(chat).toContainText('Second fixture reply')
+    await page.locator('a[href="#/models"]').click()
+    await page.getByTestId('provider-tab-usage').click()
+    const usage = page.getByTestId('provider-usage-quota')
+    await expect(usage.getByTestId('usage-total')).toHaveText('1,280')
+    finishResponse({ prompt_tokens: 300, completion_tokens: 120, total_tokens: 420 })
+    await expect(usage.getByTestId('usage-total')).toHaveText('1,700')
+    await expect(usage.getByTestId('usage-input')).toHaveText('1,000')
+    await expect(usage.getByTestId('usage-output')).toHaveText('200')
+    await expect(usage.getByTestId('usage-cacheRead')).toHaveText('400')
+    await expect(usage.getByTestId('usage-cacheWrite')).toHaveText('100')
+    await expect(usage.getByTestId('usage-reasoning')).toHaveText('36')
+    await expect(usage.getByTestId('usage-bill')).toContainText('1,700')
+    await expect(usage.getByTestId('usage-bill')).toContainText('暂不支持查询')
+    await expect(usage.getByText('已记录请求', { exact: true })).toHaveCount(0)
+    await expect(usage.getByTestId('usage-trend').locator('canvas')).toBeVisible()
+    await expect(usage.getByTestId('usage-ring').locator('canvas')).toBeVisible()
+    await usage.screenshot({ path: info.outputPath('token-usage.png'), scale: 'css' })
+    await page.getByTestId('navigation-usage-receipt').click()
+    const receipt = page.getByTestId('usage-receipt')
+    await expect(receipt.getByTestId('receipt-models')).toContainText('fixture / fixture')
+    await expect(receipt.locator('.reasoning')).toContainText('36')
+    await expect(receipt.locator('.totals')).toContainText('1,700')
+    await page.keyboard.press('Escape')
+    await expect(receipt).toHaveCount(0)
+    await usage.getByRole('button', { name: '柱状图' }).click()
+    await expect(usage.getByRole('button', { name: '柱状图' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+    await usage.getByRole('button', { name: '用量明细' }).click()
+    await expect(usage.getByText('已记录请求', { exact: true })).toBeVisible()
+    await usage.getByRole('button', { name: '模型', exact: true }).click()
+    await page.getByRole('option', { name: 'fixture', exact: true }).click()
+    await expect(usage.getByRole('button', { name: '重置', exact: true })).toBeVisible()
+    await expect(usage.getByTestId('usage-total')).toHaveText('1,700')
+    await page.getByTestId('provider-tab-providers').click()
+    await page.getByTestId('provider-tab-usage').click()
+    await expect(usage.getByTestId('usage-total')).toHaveText('1,700')
+    await usage.getByRole('button', { name: '用量明细' }).click()
+    await usage.getByRole('button', { name: '清理用量历史' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: '确认', exact: true }).click()
+    await expect(usage.getByTestId('usage-description')).toContainText('此时段暂无用量')
+    await expect(usage.getByTestId('usage-total')).toHaveCount(0)
+    await page.locator('a[href="#/workspace"]').click()
+    await expect(chat).toContainText('Second fixture reply')
+    await expect(page.getByTestId('composer-abort')).toHaveCount(0)
+    expect(requests).toHaveLength(2)
+  } finally {
+    provider.closeAllConnections()
+    provider.close()
+  }
+})
+
 test('opens local accounts and usage without querying subscription models', async ({
   page,
-  electronApp
-}) => {
+  electronApp,
+  piAgentDir
+}, info) => {
+  fs.writeFileSync(
+    path.join(piAgentDir, 'models.json'),
+    JSON.stringify({
+      providers: {
+        deepseek: { baseUrl: 'https://api.deepseek.com/v1', models: [] },
+        minimax: { baseUrl: 'https://api.minimax.io/v1', models: [] }
+      }
+    })
+  )
   await electronApp.evaluate(({ ipcMain }, channel) => {
     ipcMain.removeHandler(channel)
     ipcMain.handle(channel, (_event, provider: string) => ({
       ok: true,
-      data: {
-        provider,
-        source: 'minimax',
-        kind: 'subscription',
-        status: 'ok',
-        checkedAt: Date.now(),
-        windows: [
-          {
-            model: 'Fixture plan',
-            window: 'current',
-            remainingPercent: 52.25,
-            resetAt: Date.now() + 60_000
-          },
-          { model: 'Fixture plan', window: 'weekly' }
-        ]
-      }
+      data:
+        provider === 'deepseek'
+          ? {
+              provider,
+              source: 'deepseek',
+              kind: 'balance',
+              status: 'ok',
+              checkedAt: Date.now(),
+              balances: [{ available: '24.50', currency: 'CNY' }]
+            }
+          : {
+              provider,
+              source: 'minimax',
+              kind: 'subscription',
+              status: 'ok',
+              checkedAt: Date.now(),
+              windows: [
+                {
+                  model: 'Fixture plan',
+                  window: 'current',
+                  remainingPercent: 52.25,
+                  resetAt: Date.now() + 60_000
+                },
+                { model: 'Fixture plan', window: 'weekly' }
+              ]
+            }
     }))
   }, IPC_INVOKE.providerQuota)
-  await page.locator('a[href="#/models"]').click()
+  // A longer history exercises the daily series alongside both types of remote quota.
+  await electronApp.evaluate(({ ipcMain }, channel) => {
+    const counts = [2, 5, 3, 7, 6, 10, 5, 4, 6, 9, 12, 8, 10, 7]
+    const total = counts.reduce((sum, n) => sum + n, 0)
+    const sample = (n: number) => ({
+      requests: n,
+      succeeded: n,
+      failed: 0,
+      aborted: 0,
+      input: n * 710,
+      unclassified: n * 10,
+      reasoning: n * 25,
+      output: n * 225,
+      cacheRead: n * 320,
+      cacheWrite: n * 45,
+      estimatedCost: n * 0.023
+    })
+    const availableModels = [
+      { provider: 'deepseek', id: 'DeepSeek' },
+      { provider: 'minimax', id: 'MiniMax' }
+    ]
+    ipcMain.removeHandler(channel)
+    ipcMain.handle(channel, (_, range: { provider?: string }) => {
+      const portion = (key: string) => (key === 'deepseek' ? 3 : 1)
+      const factor = range.provider ? portion(range.provider) : 4
+      const models = availableModels
+        .filter(({ provider }) => !range.provider || provider === range.provider)
+        .map((item) => ({ ...item, usage: sample(total * portion(item.provider)) }))
+      return {
+        ok: true,
+        data: {
+          availableModels,
+          models,
+          retainedRuns: total * factor,
+          legacyRuns: 0,
+          total: sample(total * factor),
+          providers: models.map(({ provider, usage }) => ({ id: provider, usage })),
+          days: counts.map((n, i) => ({ day: '2026-12-' + (i + 18), usage: sample(n * factor) }))
+        }
+      }
+    })
+  }, IPC_INVOKE.providerUsage)
+  const nav = page.locator('[data-nav-id="models"]')
+  await nav.click()
   await expect(page.getByTestId('provider-tab-local')).toHaveCount(0)
   await page.getByTestId('add-provider').click()
   const catalog = page.getByTestId('add-provider-catalog')
@@ -878,19 +1026,145 @@ test('opens local accounts and usage without querying subscription models', asyn
   await page.getByRole('dialog').getByRole('button', { name: '关闭', exact: true }).click()
   await page.getByTestId('provider-tab-usage').click()
   const usage = page.getByTestId('provider-usage-quota')
-  await expect(usage.getByText('已记录请求', { exact: true })).toBeVisible()
-  const balanceHeading = usage.getByRole('heading', { name: 'API 余额与额度' })
-  await expect(balanceHeading).toBeVisible()
-  await expect(usage.getByRole('heading', { name: '订阅额度' })).toBeVisible()
-  await usage.getByRole('button', { name: '提供商', exact: true }).click()
-  await page.getByRole('option').first().click()
-  await usage.getByRole('button', { name: '刷新额度', exact: true }).click()
+  await expect(usage.getByRole('heading', { name: 'Token 用量' })).toBeVisible()
+  await expect(usage.getByTestId('usage-description')).toContainText('自动汇总')
+  const picker = usage.getByRole('button', { name: '提供商', exact: true })
+  await expect(picker).toHaveText('全部提供商')
+  await expect(usage.getByRole('button', { name: '时间范围' })).toHaveText('全部时间')
+  await expect(usage.getByRole('heading', { name: '账单概览' })).toBeVisible()
+  const rows = usage.getByTestId('usage-bill')
+  await expect(rows).toHaveCount(2)
+  await expect(rows.filter({ hasText: 'deepseek' })).toContainText('24.50 CNY')
   await expect(usage.getByText('MiniMax Token Plan', { exact: false })).toBeVisible()
   const windows = usage.getByRole('listitem').filter({ hasText: 'Fixture plan' })
   await expect(windows).toHaveCount(2)
   await expect(windows.first()).toContainText('52.25%')
   await expect(windows.last()).toContainText('重置时间 —')
+  await expect(usage.getByTestId('usage-trend').locator('canvas')).toBeVisible()
+  const expand = usage.getByRole('button', { name: '大屏模式' })
+  const collapse = usage.getByRole('button', { name: '退出大屏' })
+  const tabs = page.getByTestId('provider-tab-usage')
+  const line = usage.getByRole('button', { name: '折线图' })
+  const bar = usage.getByRole('button', { name: '柱状图' })
+  await expect(line).toHaveAttribute('aria-pressed', 'true')
+  await bar.hover()
+  const selectedColor = await line.evaluate((button) => getComputedStyle(button).backgroundColor)
+  await expect(bar).not.toHaveCSS('background-color', selectedColor)
+  await bar.click()
+  await expect(line).toHaveAttribute('aria-pressed', 'false')
+  await expect(bar).toHaveAttribute('aria-pressed', 'true')
+  await expand.click()
+  await expect(collapse).toBeFocused()
+  await expect(bar).toHaveAttribute('aria-pressed', 'true')
+  await picker.click()
+  await expect(page.getByRole('listbox')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('listbox')).toHaveCount(0)
+  await expect(collapse).toBeVisible()
+  await line.click()
+  await expect(line).toHaveAttribute('aria-pressed', 'true')
+  await expect(bar).toHaveAttribute('aria-pressed', 'false')
+  // The same mounted canvas must repaint when the application palette changes.
+  for (const theme of APP_THEMES) {
+    await page.evaluate(async (theme) => {
+      type Host = {
+        __vue_app__: {
+          config: {
+            globalProperties: {
+              $pinia: { _s: Map<string, { patch: (values: unknown) => Promise<unknown> }> }
+            }
+          }
+        }
+      }
+      const host = document.getElementById('app') as unknown as Host
+      await host.__vue_app__.config.globalProperties.$pinia._s.get('settings')!.patch({ theme })
+    }, theme)
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    // Translucent themes must show only the artwork behind the expanded dashboard.
+    await expect(nav).toBeHidden()
+    await expect(tabs).toBeHidden()
+    const palette = await usage.evaluate((board) => {
+      const root = getComputedStyle(document.documentElement)
+      const accent = root.getPropertyValue('--accent').trim()
+      const canvas = board.querySelector<HTMLCanvasElement>('[data-testid="usage-ring"] canvas')!
+      const ctx = canvas.getContext('2d')!
+      const size = Math.min(canvas.width, canvas.height)
+      // The first input slice covers the right-hand midpoint, between the two radii.
+      const pixel = ctx.getImageData(canvas.width / 2 + size * 0.38, canvas.height / 2, 1, 1).data
+      const color =
+        '#' + Array.from(pixel.slice(0, 3), (value) => value.toString(16).padStart(2, '0')).join('')
+      return {
+        accent,
+        color,
+        text: getComputedStyle(board).getPropertyValue('--text-primary'),
+        expected: root.getPropertyValue('--text-primary')
+      }
+    })
+    expect(palette.text, theme).toBe(palette.expected)
+    expect(palette.color, theme).toBe(palette.accent.toLowerCase())
+    if (theme === 'soft-light' || theme === 'soft-dark')
+      await usage.screenshot({ path: info.outputPath('bills-' + theme + '.png'), scale: 'css' })
+  }
+  await usage.getByTestId('usage-receipt-open').click()
+  const receipt = page.getByTestId('usage-receipt')
+  await expect(receipt).toContainText('pi-harness')
+  await expect(receipt).toContainText('https://github.com/wangmiaozero/pi-harness')
+  await expect(receipt).toContainText('492,560')
+  await expect(receipt).toContainText('未分类')
+  await expect(receipt).toContainText('3,760')
+  await expect(receipt).toContainText('9,400')
+  await expect(receipt.getByTestId('receipt-models')).toContainText('deepseek / DeepSeek')
+  await expect(receipt).toContainText('deepseek')
+  await expect(receipt).toContainText('minimax')
+  await expect(receipt).not.toContainText('24.50 CNY')
+  const destination = info.outputPath('usage-receipt.png')
+  await electronApp.evaluate(({ BrowserWindow }, output) => {
+    const main = BrowserWindow.getAllWindows().find((window) => window.isVisible())!
+    main.webContents.session.once('will-download', (_event, item) => {
+      item.setSavePath(output)
+      item.once('done', (_event, state) => {
+        Reflect.set(globalThis, 'receiptDownload', { filename: item.getFilename(), state })
+      })
+    })
+  }, destination)
+  await page.getByTestId('usage-receipt-download').click()
+  await expect
+    .poll(() => electronApp.evaluate(() => Reflect.get(globalThis, 'receiptDownload')))
+    .toEqual({ filename: expect.stringMatching(/^pi-harness-.*\.png$/), state: 'completed' })
+  const png = fs.readFileSync(destination)
+  expect(png.subarray(1, 4).toString()).toBe('PNG')
+  const height = await receipt.evaluate((paper) => paper.offsetHeight)
+  expect(png.readUInt32BE(20)).toBeGreaterThanOrEqual(height)
+  await page.keyboard.press('Escape')
+  await expect(receipt).toHaveCount(0)
+  await expect(collapse).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(expand).toBeFocused()
+  await expect(nav).toBeVisible()
+  await expect(tabs).toBeVisible()
+  await picker.click()
+  await page.getByRole('option', { name: 'deepseek', exact: true }).click()
+  await expect(rows).toHaveCount(1)
+  await expect(rows).toContainText('24.50 CNY')
+  const printer = page.getByTestId('navigation-usage-receipt')
+  await printer.click()
+  await expect(receipt).toContainText('369,420')
+  await expect(receipt).toContainText('deepseek')
+  await expect(receipt).not.toContainText('minimax')
+  await page.keyboard.press('Escape')
+  await expect(receipt).toHaveCount(0)
+  await expect(picker).toHaveText('deepseek')
+  await usage.getByRole('button', { name: '刷新额度', exact: true }).click()
+  await picker.click()
+  await page.getByRole('option', { name: '全部提供商' }).click()
+  await expect(rows).toHaveCount(2)
   await page.getByTestId('provider-tab-providers').click()
+  await expect(page.getByTestId('provider-row')).toHaveCount(2)
+  await printer.press('Enter')
+  await expect(receipt).toContainText('492,560')
+  await expect(receipt).toContainText('minimax')
+  await page.keyboard.press('Escape')
+  await expect(receipt).toHaveCount(0)
   await expect(page.getByTestId('provider-row')).toHaveCount(2)
 })
 

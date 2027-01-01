@@ -1,0 +1,158 @@
+/* Shared by the preview and the self-contained PNG renderer. */
+.usage-slip,
+.usage-slip * {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+.usage-slip th {
+  text-align: inherit;
+}
+.usage-slip {
+  position: relative;
+  isolation: isolate;
+  padding: 18px 20px 15px;
+  color: #171717;
+  font:
+    11px/1.5 ui-monospace,
+    'SF Mono',
+    'Cascadia Mono',
+    Consolas,
+    monospace;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.usage-slip::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: repeating-linear-gradient(#00000004 0 1px, transparent 1px 3px), #f9f9f8;
+  mask:
+    radial-gradient(circle at left 112px, transparent 6px, black 7px) left / 51% 100% no-repeat,
+    radial-gradient(circle at right 112px, transparent 6px, black 7px) right / 51% 100% no-repeat;
+}
+.usage-slip .serration {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  width: 100%;
+  height: 6px;
+}
+.usage-slip header svg {
+  display: block;
+  width: 28px;
+  height: 28px;
+  margin: 0 auto 5px;
+  padding: 6px;
+  background: #0000000d;
+  border-radius: 50%;
+}
+.usage-slip header,
+.usage-slip footer {
+  text-align: center;
+  break-inside: avoid;
+}
+.usage-slip strong {
+  display: block;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  line-height: 1.2;
+}
+.usage-slip h3 {
+  margin: 3px 0 1px;
+  font-size: 10px;
+  opacity: 0.65;
+}
+.usage-slip dl,
+.usage-slip table,
+.usage-slip footer {
+  margin-top: 8px;
+  border-top: 1px dashed #aaa;
+  padding-top: 8px;
+}
+.usage-slip dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  break-inside: avoid;
+}
+.usage-slip dd {
+  text-align: right;
+}
+.usage-slip .model-lines dd {
+  flex: none;
+}
+.usage-slip .model-heading {
+  font-weight: 700;
+  break-after: avoid;
+}
+.usage-slip .reasoning {
+  padding-left: 10px;
+  font-size: 10px;
+  color: #555;
+}
+.usage-slip table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font: inherit;
+  table-layout: fixed;
+  text-align: right;
+}
+.usage-slip tr,
+.usage-slip .totals {
+  break-inside: avoid;
+}
+.usage-slip :is(th, td):first-child {
+  text-align: left;
+  width: 38%;
+}
+.usage-slip :is(th, td):last-child {
+  width: 36%;
+}
+.usage-slip .totals {
+  font-size: 13px;
+  font-weight: 700;
+}
+.usage-slip footer {
+  font-size: 10px;
+}
+.usage-slip .repository {
+  display: block;
+  width: 100%;
+  color: inherit;
+  margin: 3px 0 0;
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+}
+.usage-slip .repository:hover {
+  text-decoration: underline;
+}
+.usage-slip .codes {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 auto 5px;
+  max-width: 270px;
+}
+.usage-slip .codes div {
+  flex: 1;
+  min-width: 0;
+}
+.usage-slip .codes img {
+  width: 74px;
+  height: 74px;
+}
+.usage-slip .barcode {
+  display: block;
+  width: 100%;
+  height: 28px;
+  margin-bottom: 5px;
+}

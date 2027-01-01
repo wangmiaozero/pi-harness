@@ -178,6 +178,24 @@ it('migrates only unchanged application-managed keys and preserves unknown Pi fi
   }
 })
 
+it('marks only recognized quota endpoints when listing providers, without resolving keys', async () => {
+  const providers = {
+    alias: { ...piProvider, baseUrl: 'https://api.deepseek.com/v1/' },
+    deepseek: { ...piProvider, baseUrl: 'https://api.deepseek.com.example.test/v1' },
+    local: piProvider
+  }
+  const config = { read: async () => ({ models: { providers } }) }
+  const metadata = { read: async () => ({ providers: {} }) }
+  const service = new ProviderService(config as never, metadata as never)
+  const keys = vi.spyOn(service, 'readBalanceApiKey')
+  expect((await service.list()).map(({ supportsQuota }) => supportsQuota)).toEqual([
+    true,
+    false,
+    false
+  ])
+  expect(keys).not.toHaveBeenCalled()
+})
+
 describe('ProviderService enabled-state invariant', () => {
   it.each([
     {},

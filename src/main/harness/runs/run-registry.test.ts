@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { HarnessEvent, HarnessPolicyBudget, HarnessRun } from '@shared/types/harness'
 import type { SessionEntry } from '@shared/types/workspace'
+import { usageTokens } from '@shared/providers/account-management'
+import { mapAgentEvent } from '../harness-events'
+import { summarizeUsage } from './usage-report'
+import { buildRunsFromEntries } from './runs-from-session'
 import { RunRegistry, type RunRegistryHooks } from './run-registry'
 
 const unlimitedBudget: HarnessPolicyBudget = {
@@ -295,7 +299,6 @@ it('counts confirmed request outcomes per account and includes cache writes in t
   const { registry } = createRegistry({
     getBudget: () => ({ ...unlimitedBudget, maxTokens: 15 })
   })
-  const { summarizeUsage } = await import('./usage-report')
   registry.handleEvent('s1', promptEvent('private prompt', 1_000))
   registry.handleEvent('s1', {
     type: 'message.completed',
@@ -323,6 +326,14 @@ it('counts confirmed request outcomes per account and includes cache writes in t
   const runs = registry.listAllLiveRuns()
   expect(runs[0].budgetExceeded).toBeTruthy()
   const report = summarizeUsage([runs[0], ...runs], { start: 1, end: 2000, timeZone: 'UTC' })
+  expect(report.hourlyTokens?.[0]).toBe(16)
+  expect(
+    summarizeUsage(runs, { start: 1, end: 2000, timeZone: 'Asia/Shanghai' }).hourlyTokens?.[8]
+  ).toBe(16)
+  const nextDay = { ...runs[0], id: 'tomorrow', startedAt: 86_400_000 }
+  expect(
+    summarizeUsage([...runs, nextDay], { start: 1, end: 86_401_000, timeZone: 'UTC' }).hourlyTokens
+  ).toBeUndefined()
   expect(report.total).toMatchObject({
     requests: 3,
     succeeded: 1,
@@ -350,4 +361,100 @@ it('counts confirmed request outcomes per account and includes cache writes in t
     { provider: 'account-one', id: 'fixture' },
     { provider: 'account-two', id: 'fixture' }
   ])
+})
+
+it('reconciles partial Pi usage across providers, history, filters, hourly totals and budgets', () => {
+  const { registry } = createRegistry({ getBudget: () => ({ ...unlimitedBudget, maxTokens: 149 }) })
+  const entries = [sessionMessage('u', null, new Date(1000).toISOString(), { role: 'user' })]
+  registry.handleEvent('s', promptEvent('test', 1000))
+  const messages = [
+    {
+      provider: 'custom',
+      model: 'team/model:v2',
+      usage: { input: 20, output: 30, reasoning: 12, cacheRead: 10, cacheWrite: 5, totalTokens: 65 }
+    },
+    { provider: 'custom', model: 'team/model:v2', usage: { totalTokens: 85 } },
+    {
+      provider: 'local',
+      model: 'team/model:v2',
+      usage: { input: 20, output: 10, cacheRead: 6, cacheWrite: 4, totalTokens: 30 }
+    },
+    { provider: 'removed', usage: { input: 2, totalTokens: 10 } },
+    { model: 'standalone', usage: { totalTokens: 50 } },
+    { provider: 'custom', model: 'unmetered', usage: { totalTokens: 0, cost: { total: 0 } } },
+    { stopReason: 'error' }
+  ]
+  for (const [i, part] of messages.entries()) {
+    const message = { role: 'assistant', ...part }
+    entries.push(
+      sessionMessage(String(i), entries.at(-1)!.id, new Date(1001 + i).toISOString(), message)
+    )
+    for (const event of mapAgentEvent({ type: 'message_end', message }, 1001 + i))
+      registry.handleEvent('s', event)
+    if (i === 1) expect(registry.getCurrentRun('s')?.budgetExceeded).toBeTruthy()
+  }
+  const [live] = registry.listAllLiveRuns()
+  expect(live.usage.totalTokens).toBe(250)
+  expect(buildRunsFromEntries(entries)[0].run.usage).toEqual(live.usage)
+  const range = { start: 0, end: 2000, timeZone: 'UTC' }
+  const report = summarizeUsage([live, live], range)
+  expect(report.total).toMatchObject({
+    requests: 7,
+    failed: 1,
+    unreported: 2,
+    reasoning: 12,
+    unclassified: 143,
+    estimatedCost: null
+  })
+  expect(usageTokens(report.total)).toBe(250)
+  expect(usageTokens(report.days[0].usage)).toBe(250)
+  expect(report.hourlyTokens?.[0]).toBe(250)
+  expect(report.unattributed).toMatchObject({ requests: 2, unclassified: 50, failed: 1 })
+  expect(report.providers.map(({ id, usage }) => [id, usageTokens(usage)])).toEqual([
+    ['custom', 150],
+    ['local', 40],
+    ['removed', 10]
+  ])
+  expect(report.models.map((model) => model.id)).not.toContain('')
+  const both = summarizeUsage([live], { ...range, modelId: 'team/model:v2' })
+  expect(both.models).toHaveLength(2)
+  expect(usageTokens(both.total)).toBe(190)
+  const selected = summarizeUsage([live], {
+    ...range,
+    provider: 'custom',
+    modelId: 'team/model:v2'
+  })
+  expect(selected.total).toMatchObject({ requests: 2, unclassified: 85, reasoning: 12 })
+  expect(usageTokens(selected.total)).toBe(150)
+  expect(selected.unattributed).toBeUndefined()
+})
+
+it('keeps legacy totals out of model filters and ignores invalid token counts', () => {
+  const { registry } = createRegistry()
+  registry.handleEvent('s', promptEvent('test', 1000))
+  const usage = {
+    input: -1,
+    output: 1.2,
+    cacheRead: Infinity,
+    cacheWrite: '10',
+    totalTokens: 60,
+    reasoning: 7,
+    cost: { total: -1 }
+  }
+  const [event] = mapAgentEvent({ type: 'message_end', message: { role: 'assistant', usage } })
+  registry.handleEvent('s', event)
+  const [run] = registry.listAllLiveRuns()
+  expect(run.usage).toMatchObject({
+    totalTokens: 60,
+    inputTokens: 0,
+    cachedTokens: 0,
+    outputTokens: 0,
+    estimatedCost: null
+  })
+  delete run.usage.byModel
+  const range = { start: 0, end: 2000, timeZone: 'UTC' }
+  const report = summarizeUsage([run], range)
+  expect(report.legacyRuns).toBe(1)
+  expect(report.unattributed?.unclassified).toBe(60)
+  expect(usageTokens(summarizeUsage([run], { ...range, provider: 'custom' }).total)).toBe(0)
 })
