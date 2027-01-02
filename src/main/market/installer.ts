@@ -86,9 +86,8 @@ class DirectoryChanges {
       if (!(await fs.lstat(target)).isDirectory()) throw new MarketPackageError('Invalid pet directory')
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
-      const result = await apply()
       this.changes.push({ target, replaced: true })
-      return result
+      return apply()
     }
     try {
       await fs.cp(target, backup, { recursive: true, verbatimSymlinks: true })
@@ -102,7 +101,7 @@ class DirectoryChanges {
 
   async rollback(error: unknown): Promise<never> {
     const failures: string[] = []
-    for (const { target, backup, replaced } of this.changes.reverse()) {
+    for (const { target, backup, replaced } of [...this.changes].reverse()) {
       try {
         if (replaced) await fs.rm(target, { recursive: true, force: true })
         if (backup) await fs.rename(backup, target)
@@ -275,14 +274,17 @@ export class MarketInstaller {
     return this.withIndexTransaction(async (index, dirs) => {
       const main = Object.values(index.pets).find((item) => item.name === selected.partOf)
       if (!main) throw new MarketPackageError(`Install ${selected.partOf} before this action pack`)
-      const sourcePet = petDirectory(petRoot, main.packId)
+      let sourcePet: string
       try {
-        await fs.access(sourcePet)
-      } catch {
-        throw new MarketPackageError(`Install ${selected.partOf} before this action pack`)
+        sourcePet = await assertContainedPetDirectory(petRoot, main.packId)
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+          throw new MarketPackageError(`Install ${selected.partOf} before this action pack`)
+        }
+        throw error
       }
       const work = path.join(staging, 'merged-pet')
-      await fs.cp(sourcePet, work, { recursive: true, verbatimSymlinks: false })
+      await fs.cp(sourcePet, work, { recursive: true, verbatimSymlinks: true })
       const previous = index.addons[name]
       if (previous?.packId === main.packId) await removeClipDefinitions(work, previous.clips)
       await mergeClipDefinitions(work, clips)
@@ -324,10 +326,12 @@ export class MarketInstaller {
       id: string
       license?: string
     }
+    if (typeof manifest?.id !== 'string') throw new MarketPackageError('Invalid pet pack id')
     return this.withIndexTransaction(async (index, dirs) => {
       const installed = await dirs.changePet(this.options.petRoot, manifest.id, () =>
         this.options.pets.install({ kind: 'directory', path: packageRoot, budget: OFFICIAL_PET_BUDGET })
       )
+      if (installed.id !== manifest.id) throw new MarketPackageError('Pet installer changed the pet id')
       index.pets[installed.id] = record(name, selected, installed.id, manifest.license ?? selected.license)
       return { name, version: selected.version, packId: installed.id, updated: installed.updated }
     })
@@ -416,7 +420,8 @@ export class MarketInstaller {
     const staging = path.join(this.options.root, 'staging', randomBytes(8).toString('hex'))
     const work = path.join(staging, 'merged-pet')
     try {
-      await fs.cp(petDirectory(this.options.petRoot, addon.packId), work, { recursive: true, verbatimSymlinks: false })
+      const sourcePet = await assertContainedPetDirectory(this.options.petRoot, addon.packId)
+      await fs.cp(sourcePet, work, { recursive: true, verbatimSymlinks: true })
       await removeClipDefinitions(work, addon.clips)
       await dirs.moveAside(this.addonPath(name))
       await dirs.changePet(this.options.petRoot, addon.packId, () =>
@@ -433,7 +438,13 @@ export class MarketInstaller {
   }
 
   private addonPath(name: string): string {
-    return path.join(this.options.root, 'addons', encodeURIComponent(name))
+    if (!parseMarketPackageName(name)) throw new MarketPackageError(`Invalid addon package name: ${name}`)
+    const addonsRoot = path.resolve(this.options.root, 'addons')
+    const destination = path.resolve(addonsRoot, encodeURIComponent(name))
+    if (!destination.startsWith(addonsRoot + path.sep)) {
+      throw new MarketPackageError(`Invalid addon package path: ${name}`)
+    }
+    return destination
   }
 
   private async download(name: string, selected: CatalogPackage, file: string, signal: AbortSignal): Promise<void> {
@@ -516,8 +527,21 @@ function record(name: string, selected: CatalogPackage, packId: string, license:
 }
 
 function petDirectory(root: string, id: string): string {
-  if (!/^[\w-]{1,64}$/.test(id)) throw new MarketPackageError('Invalid pet pack id')
+  if (typeof id !== 'string' || !/^[\w-]{1,64}$/.test(id)) throw new MarketPackageError('Invalid pet pack id')
   return path.join(root, id)
+}
+
+async function assertContainedPetDirectory(petRoot: string, id: string): Promise<string> {
+  const target = petDirectory(petRoot, id)
+  const stat = await fs.lstat(target)
+  if (stat.isSymbolicLink() || !stat.isDirectory()) {
+    throw new MarketPackageError('Invalid pet directory')
+  }
+  const [realRoot, realTarget] = await Promise.all([fs.realpath(petRoot), fs.realpath(target)])
+  if (!realTarget.startsWith(realRoot + path.sep)) {
+    throw new MarketPackageError('Invalid pet directory')
+  }
+  return target
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -547,6 +571,7 @@ function normalizeAddons(value: unknown): Record<string, AddonRecord> {
   if (!value || typeof value !== 'object') return {}
   const addons: Record<string, AddonRecord> = {}
   for (const [name, item] of Object.entries(value)) {
+    if (!parseMarketPackageName(name)) continue
     if (!item || typeof item !== 'object') continue
     const entry = item as Partial<AddonRecord>
     if (typeof entry.name !== 'string' || typeof entry.packId !== 'string' || typeof entry.sha256 !== 'string' || !Array.isArray(entry.clips)) {

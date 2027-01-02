@@ -397,7 +397,6 @@ describe('market installer', () => {
     const destination = path.join(root, 'themes', 'deepseek')
     const marker = path.join(destination, 'old.txt')
     await fs.writeFile(marker, 'old')
-    await installer.readIndex()
     vi.spyOn(fs, 'readFile').mockRejectedValueOnce(Object.assign(new Error('locked'), { code: 'EBUSY' }))
     await expect(installer.removeTheme('deepseek')).rejects.toThrow(file)
     await expect(fs.readFile(marker, 'utf8')).resolves.toBe('old')
@@ -717,5 +716,134 @@ describe('market installer', () => {
     await zipStarted
     installer.cancel('@piharness/theme-deepseek')
     await expect(pending).rejects.toThrow(/cancelled/)
+  })
+
+  async function singlePetInstaller(
+    manifestId: unknown,
+    installPet: (petRoot: string, sourcePath: string) => Promise<{ id: string; version: string; updated: boolean }>
+  ) {
+    const dir = await temporary()
+    const petRoot = path.join(dir, 'pets')
+    const root = path.join(dir, 'user')
+    const built = packed([
+      { name: 'package.json', data: Buffer.from(JSON.stringify({ name: '@piharness/pet-bigfish', version: '1.0.2' })) },
+      { name: 'pet-pack.json', data: Buffer.from(JSON.stringify({ id: manifestId, license: 'MIT', clips: {} })) }
+    ])
+    let base = ''
+    base = await listen((request, response) => {
+      if (request.url === '/pet.zip') {
+        response.end(built.zip)
+        return
+      }
+      response.setHeader('content-type', 'application/json')
+      response.end(
+        JSON.stringify({
+          schemaVersion: 1,
+          packages: [
+            catalogPackage(base, 'pet.zip', built, {
+              name: '@piharness/pet-bigfish',
+              kind: 'pet',
+              version: '1.0.2'
+            })
+          ]
+        })
+      )
+    })
+    const installer = new MarketInstaller({
+      root,
+      petRoot,
+      appVersion: '2.4.0',
+      client: new MarketCatalogClient({ appVersion: '2.4.0', catalogUrl: `${base}/catalog.json`, ttlMs: 0 }),
+      pets: { install: (source) => installPet(petRoot, source.path) }
+    })
+    return { dir, root, petRoot, installer }
+  }
+
+  it('cleans up a partially created pet directory when initial install throws', async () => {
+    const { petRoot, installer } = await singlePetInstaller('bigfish', async (targetRoot) => {
+      const target = path.join(targetRoot, 'bigfish')
+      await fs.mkdir(target, { recursive: true })
+      await fs.writeFile(path.join(target, 'partial.txt'), 'partial')
+      throw new Error('install crashed')
+    })
+    await expect(installer.install('@piharness/pet-bigfish')).rejects.toThrow('install crashed')
+    await expect(fs.access(path.join(petRoot, 'bigfish'))).rejects.toMatchObject({ code: 'ENOENT' })
+  })
+
+  it('rejects and rolls back when pet installer returns a mismatched id or manifest id is not a string', async () => {
+    const mismatch = await singlePetInstaller('bigfish', async (targetRoot) => {
+      const target = path.join(targetRoot, 'bigfish')
+      await fs.mkdir(target, { recursive: true })
+      await fs.writeFile(path.join(target, 'partial.txt'), 'partial')
+      return { id: 'other', version: '1.0.0', updated: false }
+    })
+    await expect(mismatch.installer.install('@piharness/pet-bigfish')).rejects.toThrow(/pet id/i)
+    await expect(fs.access(path.join(mismatch.petRoot, 'bigfish'))).rejects.toMatchObject({ code: 'ENOENT' })
+    await expect(mismatch.installer.readIndex()).resolves.toEqual({ themes: {}, pets: {}, addons: {} })
+
+    const installSpy = vi.fn(async () => ({ id: 'bigfish', version: '1.0.0', updated: false }))
+    const nonString = await singlePetInstaller(123, installSpy)
+    await expect(nonString.installer.install('@piharness/pet-bigfish')).rejects.toThrow(/Invalid pet pack id/)
+    expect(installSpy).not.toHaveBeenCalled()
+  })
+
+  it('ignores invalid addon keys and blocks path traversal without touching the market root', async () => {
+    const { root, installer } = await singlePetInstaller('bigfish', async () => ({
+      id: 'bigfish',
+      version: '1.0.0',
+      updated: false
+    }))
+    await fs.mkdir(root, { recursive: true })
+    const keep = path.join(root, 'keep.txt')
+    await fs.writeFile(keep, 'safe')
+    const file = path.join(root, 'index.json')
+    const badKeyIndex = JSON.stringify({
+      schemaVersion: 1,
+      themes: {},
+      pets: {},
+      addons: {
+        '..': { name: '..', version: '1.0.0', sha256: 'a'.repeat(64), packId: 'bigfish', license: 'MIT', clips: [] }
+      }
+    })
+    await fs.writeFile(file, badKeyIndex)
+    await expect(installer.readIndex()).resolves.toEqual({ themes: {}, pets: {}, addons: {} })
+    await expect(installer.removeAddon('..')).rejects.toThrow(/not installed/)
+    await expect(fs.readFile(keep, 'utf8')).resolves.toBe('safe')
+    await expect(fs.readFile(file, 'utf8')).resolves.toBe(badKeyIndex)
+
+    const badNameIndex = JSON.stringify({
+      schemaVersion: 1,
+      themes: {},
+      pets: {
+        bigfish: { name: '@piharness/pet-bigfish', version: '1.0.2', sha256: 'a'.repeat(64), packId: 'bigfish', license: 'MIT' }
+      },
+      addons: {
+        '@piharness/pet-bigfish-3': {
+          name: '..',
+          version: '1.0.2',
+          sha256: 'a'.repeat(64),
+          packId: 'bigfish',
+          license: 'MIT',
+          clips: []
+        }
+      }
+    })
+    await fs.writeFile(file, badNameIndex)
+    await expect(installer.install('@piharness/pet-bigfish')).rejects.toThrow(/Invalid addon package name/)
+    await expect(fs.readFile(keep, 'utf8')).resolves.toBe('safe')
+    await expect(fs.readFile(file, 'utf8')).resolves.toBe(badNameIndex)
+  })
+
+  it('refuses addon install and removal when the source pet directory is a symlink', async () => {
+    const { service, petRoot } = await actionPackFixture()
+    await service.install('@piharness/pet-bigfish-3')
+    const original = path.join(petRoot, 'bigfish')
+    const outside = await temporary()
+    const moved = path.join(outside, 'bigfish')
+    await fs.rename(original, moved)
+    await fs.symlink(moved, original, process.platform === 'win32' ? 'junction' : 'dir')
+    await expect(service.uninstall('@piharness/pet-bigfish-3')).rejects.toThrow(/Invalid pet directory/)
+    await expect(service.install('@piharness/pet-bigfish-3')).rejects.toThrow(/Invalid pet directory/)
+    await expect(fs.access(path.join(moved, 'pet-pack.json'))).resolves.toBeUndefined()
   })
 })

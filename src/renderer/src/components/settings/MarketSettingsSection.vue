@@ -165,7 +165,7 @@ async function load(refresh = false): Promise<void> {
       return
     }
     const [nextInstalled, nextSearch] = await Promise.all([
-      installedPromise.catch(() => null),
+      installedPromise.catch(() => installed.value),
       getApi().market.search(query.value, requested, refresh)
     ])
     if (generation !== loadGeneration) return

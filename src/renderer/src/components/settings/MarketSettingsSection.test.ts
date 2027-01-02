@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { flushPromises, mount } from '@vue/test-utils'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { toast } from 'vue-sonner'
 import type { InstalledMarketPackage } from '@shared/market/types'
 import MarketSettingsSection from './MarketSettingsSection.vue'
@@ -107,6 +107,10 @@ function mountSection() {
   readInstalled.mockResolvedValue(installed)
   return mount(MarketSettingsSection, { global: { mocks: { $t: (key: string) => key } } })
 }
+
+afterEach(() => {
+  readInstalled.mockReset()
+})
 
 describe('MarketSettingsSection', () => {
   it('keeps both catalogs visible when only the installed list fails', async () => {
