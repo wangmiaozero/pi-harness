@@ -51,7 +51,13 @@ export function createVerifiedNsisClass(Base: typeof NsisUpdater): new () => {
       // Community behavior. Fail closed if a future library removes this hook.
       const verifier = Reflect.get(this, 'verifySignature') as
         ((file: string) => Promise<unknown>) | undefined
-      if (typeof verifier !== 'function' || (await verifier.call(this, file)) !== null)
+      let result: unknown
+      try {
+        result = await verifier?.call(this, file)
+      } catch {
+        result = false
+      }
+      if (result !== null)
         throw new UpdateError(
           'INSTALL_SIGNATURE_FAILED',
           'The Windows publisher signature could not be verified.'
@@ -63,6 +69,14 @@ export function createVerifiedNsisClass(Base: typeof NsisUpdater): new () => {
         throw new UpdateError('INSTALL_LAUNCH_FAILED', 'The installer could not be started.', true)
       await this.launch
     }
+  }
+}
+
+async function recheckInstaller(file: string, candidate: TrustedCandidate) {
+  try {
+    await verifyInstaller(file, candidate.installer)
+  } catch {
+    throw new UpdateError('INTEGRITY_FAILED', 'The installer failed SHA-256 verification.')
   }
 }
 
@@ -83,7 +97,7 @@ export async function installVerifiedUpdate(options: {
 }) {
   const { candidate, platform, arch, variant, currentVersion, file } = options
   if (options.interactive && platform === 'darwin') {
-    await verifyInstaller(file, candidate.installer)
+    await recheckInstaller(file, candidate)
     if (!options.bundle)
       throw new UpdateError(
         'INSTALL_UNSUPPORTED',
@@ -103,7 +117,7 @@ export async function installVerifiedUpdate(options: {
       'INSTALL_UNVERIFIED',
       'Automatic installation has not passed native upgrade verification for this platform. Use the verified manual installer.'
     )
-  await verifyInstaller(file, candidate.installer)
+  await recheckInstaller(file, candidate)
   const pending: PendingUpgrade = {
     schemaVersion: 1,
     fromVersion: currentVersion,

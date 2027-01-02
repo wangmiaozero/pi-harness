@@ -3,6 +3,7 @@ import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
 import { verifyInstaller } from './security/manifest.mjs'
+import { UpdateError } from './update-error'
 /** Linux-only file transaction. Never use AppImageUpdater's unlink-before-move. */
 export async function stageAppImage(current, verified, candidate) {
   if (!path.isAbsolute(current) || !current.endsWith('.AppImage'))
@@ -35,7 +36,11 @@ export async function stageAppImage(current, verified, candidate) {
     replaced = false
   try {
     await fs.copyFile(verified, staging, constants.COPYFILE_EXCL)
-    await verifyInstaller(staging, candidate.installer)
+    try {
+      await verifyInstaller(staging, candidate.installer)
+    } catch {
+      throw new UpdateError('INTEGRITY_FAILED', 'The staged AppImage failed SHA-256 verification.')
+    }
     await fs.chmod(staging, (stat.mode & 0o777) | 0o100)
     const synced = await fs.open(staging, 'r+')
     try {

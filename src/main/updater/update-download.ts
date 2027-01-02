@@ -67,7 +67,8 @@ export class UpdateDownload {
     candidate: TrustedCandidate,
     signal: AbortSignal,
     progress: (value: DownloadProgress) => void,
-    verifying: () => void
+    verifying: () => void,
+    onDownloading?: () => void
   ): Promise<string> {
     const paths = await this.paths(candidate)
     const item = candidate.installer
@@ -82,6 +83,7 @@ export class UpdateDownload {
       } catch {
         await fs.unlink(paths.verified)
         await fs.rm(paths.partial, { force: true })
+        onDownloading?.()
       }
     }
     const partial = await fs.lstat(paths.partial).catch(() => null)

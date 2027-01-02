@@ -326,7 +326,14 @@ export class UpdateManager {
             bytesPerSecond: speed,
             downloadProgress: (received / total) * 100
           }),
-        () => this.set({ status: 'verifying', integrity: 'verifying', bytesPerSecond: 0 })
+        () => this.set({ status: 'verifying', integrity: 'verifying', bytesPerSecond: 0 }),
+        () =>
+          this.set({
+            status: 'downloading',
+            integrity: 'unchecked',
+            bytesReceived: 0,
+            downloadProgress: 0
+          })
       )
       await atomicWriteJson(this.lastDownload, {
         resource: `${selected.version}/${selected.installer.file}`
@@ -394,30 +401,43 @@ export class UpdateManager {
   retry() {
     return this.lastAction === 'download' && this.candidate ? this.download() : this.check()
   }
+  private invalidate(failure: ReturnType<typeof updateFailure>) {
+    this.file = null
+    return this.set({
+      status: 'failed',
+      downloaded: false,
+      canInstall: false,
+      downloadProgress: null,
+      canResume: false,
+      bytesPerSecond: 0,
+      bytesReceived: 0,
+      integrity:
+        failure.code === 'INTEGRITY_FAILED' || failure.code === 'CACHE_REJECTED'
+          ? 'invalid'
+          : 'unchecked',
+      signature: failure.code === 'INSTALL_SIGNATURE_FAILED' ? 'invalid' : this.state.signature,
+      error: failure
+    })
+  }
   async reveal() {
     if (!this.candidate || !this.file || !this.state.downloaded)
       throw new UpdateError('DOWNLOAD_REQUIRED', 'Download and verify the installer first.')
     try {
       await this.options.downloader.revalidate(this.candidate, this.file)
-      await atomicWriteJson(path.join(this.options.directory, 'upgrade.json'), {
-        schemaVersion: 1,
-        fromVersion: this.options.currentVersion,
-        toVersion: this.candidate.version,
-        variant: this.options.variant,
-        status: 'prepared',
-        mode: 'manual'
-      })
-      this.options.reveal(this.file)
     } catch (error) {
-      this.set({
-        status: 'failed',
-        downloaded: false,
-        integrity: 'invalid',
-        canInstall: false,
-        error: updateFailure(error)
-      })
+      this.invalidate(updateFailure(error))
+      this.schedule()
       throw error
     }
+    await atomicWriteJson(path.join(this.options.directory, 'upgrade.json'), {
+      schemaVersion: 1,
+      fromVersion: this.options.currentVersion,
+      toVersion: this.candidate.version,
+      variant: this.options.variant,
+      status: 'prepared',
+      mode: 'manual'
+    })
+    this.options.reveal(this.file)
   }
   async install() {
     if (
@@ -431,26 +451,7 @@ export class UpdateManager {
         'INSTALL_UNVERIFIED',
         'Automatic installation is unavailable. Use the verified manual installer.'
       )
-    const candidate = this.candidate,
-      file = this.file
-    this.task = (async () => {
-      try {
-        this.set({ status: 'verifying', integrity: 'verifying', canInstall: false })
-        await this.options.downloader.revalidate(candidate, file)
-        this.set({ status: 'installing', integrity: 'verified' })
-        await this.options.install(candidate, file)
-        return this.set({ status: 'restarting' })
-      } catch (error) {
-        return this.set({
-          status: 'manual_fallback',
-          error: updateFailure(error),
-          canInstall: false
-        })
-      }
-    })().finally(() => {
-      this.task = null
-    })
-    await this.task
+    await this.runInstall(this.candidate, this.file, false)
   }
   async applyInteractive() {
     if (!this.options.packaged)
@@ -467,26 +468,30 @@ export class UpdateManager {
         'INSTALL_UNVERIFIED',
         'Download and verify the update before restarting into it.'
       )
-    const candidate = this.candidate
-    const file = this.file
+    return this.runInstall(this.candidate, this.file, true)
+  }
+  private runInstall(candidate: TrustedCandidate, file: string, interactive: boolean) {
     this.task = (async () => {
+      this.set({ status: 'verifying', integrity: 'verifying', canInstall: false })
       try {
-        this.set({ status: 'verifying', integrity: 'verifying', canInstall: false })
         await this.options.downloader.revalidate(candidate, file)
-        this.set({ status: 'installing', integrity: 'verified' })
-        await this.options.install(candidate, file, { interactive: true })
+      } catch (error) {
+        return this.invalidate(updateFailure(error))
+      }
+      this.set({ status: 'installing', integrity: 'verified' })
+      try {
+        if (interactive) await this.options.install(candidate, file, { interactive: true })
+        else await this.options.install(candidate, file)
         return this.set({ status: 'restarting' })
       } catch (error) {
-        return this.set({
-          status: 'manual_fallback',
-          downloaded: true,
-          integrity: 'verified',
-          error: updateFailure(error),
-          canInstall: false
-        })
+        const failure = updateFailure(error)
+        if (['INTEGRITY_FAILED', 'CACHE_REJECTED', 'INSTALL_SIGNATURE_FAILED'].includes(failure.code))
+          return this.invalidate(failure)
+        return this.set({ status: 'manual_fallback', error: failure })
       }
     })().finally(() => {
       this.task = null
+      this.schedule()
     })
     return this.task
   }

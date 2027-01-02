@@ -7,10 +7,13 @@ import { signingFixture } from './security/signing-fixture'
 import { ReleaseProvider } from './update-provider'
 import { UpdateDownload } from './update-download'
 import { UpdateManager } from './update-manager'
-import { validatedUpgradeEvidence, installCapability } from './update-capabilities'
+import * as capabilities from './update-capabilities'
+import { createVerifiedNsisClass, installVerifiedUpdate } from './update-installer'
 import type { UpdateStatus } from '@shared/update'
+const { validatedUpgradeEvidence, installCapability } = capabilities
 const temporary: string[] = []
 afterEach(async () => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
   for (const dir of temporary.splice(0)) await fs.rm(dir, { recursive: true, force: true })
 })
@@ -136,6 +139,136 @@ it.each([
   expect(state.canInstall).toBe(false)
   expect(fetcher.mock.calls.some(([url]) => url.endsWith('.dmg'))).toBe(false)
 })
+async function ready() {
+  vi.spyOn(capabilities, 'installCapability').mockReturnValue({
+    canInstall: true,
+    readiness: 'AUTO_INSTALL_VERIFIED',
+    format: 'dmg'
+  })
+  const fixture = await setup('darwin', 'arm64', 'standard', 'automatic')
+  await fixture.manager.preferences({ autoCheck: true, autoDownload: true })
+  expect(await fixture.manager.check()).toMatchObject({ status: 'ready_to_install', canInstall: true })
+  return fixture
+}
+
+it.each(['applyInteractive', 'install', 'reveal'] as const)(
+  '%s invalidates changed files, resumes checks and waits for explicit retry',
+  async (action) => {
+    const { manager, options, directory, fetcher, states } = await ready()
+    await manager.reveal()
+    const file = options.reveal.mock.calls[0][0]
+    await fs.writeFile(file, 'corrupt')
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    manager.start()
+    try {
+      if (action === 'reveal')
+        await expect(manager.reveal()).rejects.toMatchObject({ reason: 'INTEGRITY_FAILED' })
+      else await manager[action]()
+      expect(options.install).not.toHaveBeenCalled()
+      expect(options.reveal).toHaveBeenCalledOnce()
+      await expect(manager.reveal()).rejects.toMatchObject({ reason: 'DOWNLOAD_REQUIRED' })
+      expect(manager.snapshot()).toMatchObject({
+        status: 'failed',
+        downloaded: false,
+        canInstall: false,
+        integrity: 'invalid',
+        downloadProgress: null,
+        bytesPerSecond: 0,
+        canResume: false,
+        error: { code: 'INTEGRITY_FAILED' }
+      })
+      expect(vi.getTimerCount()).toBe(1)
+      await expect(fs.access(path.join(directory, 'last-download.json'))).resolves.toBeUndefined()
+      fetcher.mockClear()
+      expect(await manager.check()).toMatchObject({ status: 'available', downloaded: false })
+      expect(fetcher.mock.calls.some(([url]) => url.endsWith('/releases/latest'))).toBe(true)
+      states.length = 0
+      expect(await manager.retry()).toMatchObject({ downloaded: true, downloadProgress: 100 })
+      expect(states.slice(0, 3)).toEqual(['downloading', 'verifying', 'downloading'])
+    } finally {
+      manager.stop()
+    }
+  }
+)
+
+it.each(['applyInteractive', 'install'] as const)('%s distinguishes read errors from launch failures', async (action) => {
+  const { manager, options } = await ready()
+  vi.spyOn(options.downloader, 'revalidate').mockRejectedValueOnce(new Error('EACCES'))
+  await manager[action]()
+  expect(options.install).not.toHaveBeenCalled()
+  expect(manager.snapshot()).toMatchObject({
+    status: 'failed',
+    downloaded: false,
+    integrity: 'unchecked'
+  })
+  await manager.retry()
+  options.install.mockRejectedValueOnce(new Error('spawn'))
+  await manager[action]()
+  expect(manager.snapshot()).toMatchObject({
+    status: 'manual_fallback',
+    downloaded: true,
+    integrity: 'verified',
+    canInstall: false,
+    error: { code: 'UPDATE_FAILED' }
+  })
+})
+
+it.each(['applyInteractive', 'install'] as const)('%s rejects a changed installer after revalidation', async (action) => {
+  const { manager, options, directory } = await ready()
+  options.install.mockImplementation(async (candidate, file, mode) => {
+    await fs.writeFile(file, 'changed')
+    await installVerifiedUpdate({
+      ...options,
+      candidate,
+      file,
+      ...mode,
+      journal: path.join(directory, 'upgrade.json'),
+      relaunch: vi.fn(),
+      quit: vi.fn()
+    })
+  })
+  await manager[action]()
+  expect(manager.snapshot()).toMatchObject({
+    status: 'failed',
+    downloaded: false,
+    integrity: 'invalid',
+    error: { code: 'INTEGRITY_FAILED' }
+  })
+})
+
+it.each(['reject', 'mismatch'])('invalidates a Windows publisher %s', async (result) => {
+  const { manager, options } = await ready()
+  class Base {
+    async verifySignature() {
+      if (result === 'reject') throw new Error('tool failed')
+      return 'mismatch'
+    }
+  }
+  const Verified = createVerifiedNsisClass(
+    Base as unknown as Parameters<typeof createVerifiedNsisClass>[0]
+  )
+  options.install.mockImplementation((_candidate, file) => new Verified().start(file))
+  await manager.install()
+  expect(manager.snapshot()).toMatchObject({
+    status: 'failed',
+    downloaded: false,
+    signature: 'invalid',
+    integrity: 'unchecked',
+    error: { code: 'INSTALL_SIGNATURE_FAILED' }
+  })
+})
+
+it.each(['journal', 'reveal'])('keeps a verified download after %s failure', async (step) => {
+  const { manager, options, directory } = await ready()
+  if (step === 'journal') await fs.mkdir(path.join(directory, 'upgrade.json'))
+  else
+    options.reveal.mockImplementation(() => {
+      throw new Error('reveal failed')
+    })
+  await expect(manager.reveal()).rejects.toThrow()
+  expect(manager.snapshot()).toMatchObject({ downloaded: true, integrity: 'verified' })
+})
+
 it('rejects post-download tampering on reveal and never calls install', async () => {
   const { manager, options } = await setup()
   await manager.check()
