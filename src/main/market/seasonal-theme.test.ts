@@ -66,6 +66,15 @@ describe('SeasonalThemeService', () => {
     expect(removed.market.prefetch).not.toHaveBeenCalled()
   })
 
+  it('stops before downloading when the installed index cannot be read', async () => {
+    const { service, market, onError } = setup()
+    const error = new Error('Cannot read index.json')
+    market.installed.mockRejectedValueOnce(error)
+    await expect(service.prefetch()).resolves.toBe(false)
+    expect(market.prefetch).not.toHaveBeenCalled()
+    expect(onError).toHaveBeenCalledWith(error)
+  })
+
   it('shares one download between concurrent callers', async () => {
     const { service, market } = setup()
     const results = await Promise.all([service.prefetch(), service.prefetch()])

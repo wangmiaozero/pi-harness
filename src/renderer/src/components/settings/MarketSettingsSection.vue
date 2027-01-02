@@ -159,16 +159,18 @@ async function load(refresh = false): Promise<void> {
   if (requested !== 'installed') searchResult.value = null
   try {
     const installedPromise = refresh ? getApi().market.refresh() : getApi().market.installed()
-    const searchPromise =
-      requested === 'installed' ? null : getApi().market.search(query.value, requested, refresh)
-    const nextInstalled = await installedPromise
+    if (requested === 'installed') {
+      const nextInstalled = await installedPromise
+      if (generation === loadGeneration) installed.value = nextInstalled
+      return
+    }
+    const [nextInstalled, nextSearch] = await Promise.all([
+      installedPromise.catch(() => null),
+      getApi().market.search(query.value, requested, refresh)
+    ])
     if (generation !== loadGeneration) return
     installed.value = nextInstalled
-    if (searchPromise) {
-      const nextSearch = await searchPromise
-      if (generation !== loadGeneration) return
-      searchResult.value = nextSearch
-    }
+    searchResult.value = nextSearch
   } catch (reason) {
     if (generation !== loadGeneration) return
     error.value = message(reason)

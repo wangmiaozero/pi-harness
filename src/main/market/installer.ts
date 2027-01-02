@@ -12,6 +12,7 @@ import type { CatalogPackage } from '@shared/market/catalog'
 import { extractMarketZip, MarketPackageError, readPackageRoot } from './extract'
 import { sha256File } from './hash'
 import { MARKET_LIMITS } from './limits'
+import { atomicWriteJson, readTextFile } from '../services/storage'
 import { MarketCatalogClient } from './catalog-client'
 
 /** Catalog packages are already capped; the pet importer's zip budget is for local imports. */
@@ -56,9 +57,75 @@ interface MarketIndex {
   addons: Record<string, AddonRecord>
 }
 
+// Keep backups beside their originals until the index replacement succeeds.
+class DirectoryChanges {
+  private readonly changes: Array<{ target: string; backup?: string; replaced: boolean }> = []
+
+  async moveAside(target: string): Promise<void> {
+    const backup = `${target}.backup-${randomBytes(8).toString('hex')}`
+    try {
+      await fs.rename(target, backup)
+      this.changes.push({ target, backup, replaced: false })
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+    }
+  }
+
+  async replace(target: string, install: () => Promise<void>): Promise<void> {
+    await this.moveAside(target)
+    await install()
+    this.changes.push({ target, replaced: true })
+  }
+
+  // The pet registry needs the original in place to validate removals and detect updates.
+  async changePet<T>(root: string | undefined, id: string, apply: () => Promise<T>): Promise<T> {
+    if (!root) return apply()
+    const target = petDirectory(root, id)
+    const backup = path.join(root, `.backup-${id}-${randomBytes(8).toString('hex')}`)
+    try {
+      if (!(await fs.lstat(target)).isDirectory()) throw new MarketPackageError('Invalid pet directory')
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+      const result = await apply()
+      this.changes.push({ target, replaced: true })
+      return result
+    }
+    try {
+      await fs.cp(target, backup, { recursive: true, verbatimSymlinks: true })
+    } catch (error) {
+      await fs.rm(backup, { recursive: true, force: true }).catch(() => undefined)
+      throw error
+    }
+    this.changes.push({ target, backup, replaced: true })
+    return apply()
+  }
+
+  async rollback(error: unknown): Promise<never> {
+    const failures: string[] = []
+    for (const { target, backup, replaced } of this.changes.reverse()) {
+      try {
+        if (replaced) await fs.rm(target, { recursive: true, force: true })
+        if (backup) await fs.rename(backup, target)
+      } catch (reason) {
+        failures.push(`${backup ?? target}: ${String(reason)}`)
+      }
+    }
+    if (failures.length) {
+      throw new MarketPackageError(`${String(error)}. Failed to restore directories: ${failures.join(', ')}`)
+    }
+    throw error
+  }
+
+  async finish(): Promise<void> {
+    for (const { backup } of this.changes) {
+      if (backup) await fs.rm(backup, { recursive: true, force: true }).catch(() => undefined)
+    }
+  }
+}
+
 export class MarketInstaller {
   private readonly jobs = new Map<string, AbortController>()
-  private indexWrites = Promise.resolve()
+  private indexWrites: Promise<unknown> = Promise.resolve()
   private active = 0
   private readonly waiters: Array<() => void> = []
 
@@ -150,29 +217,19 @@ export class MarketInstaller {
     if (!semver.satisfies(semver.coerce(this.options.appVersion)!, manifest.compatiblePiHarness)) {
       throw new MarketPackageError('Theme pack is not compatible with this Pi-Harness version')
     }
-    const index = await this.readIndex()
-    const previous = index.themes[manifest.id]
     const destination = path.join(this.options.root, 'themes', manifest.id)
-    const backup = `${destination}.backup-${randomBytes(4).toString('hex')}`
     const staged = `${destination}.next-${randomBytes(4).toString('hex')}`
-    await fs.cp(packageRoot, staged, { recursive: true, verbatimSymlinks: false })
-    let moved = false
     try {
-      if (previous) await fs.rename(destination, backup).catch(() => undefined)
-      await fs.rename(staged, destination)
-      moved = true
-      await this.updateIndex((latest) => {
-        latest.themes[manifest.id] = record(name, selected, manifest.id, manifest.license)
+      await fs.cp(packageRoot, staged, { recursive: true, verbatimSymlinks: false })
+      return await this.withIndexTransaction(async (index, dirs) => {
+        const previous = index.themes[manifest.id]
+        await dirs.replace(destination, () => fs.rename(staged, destination))
+        index.themes[manifest.id] = record(name, selected, manifest.id, manifest.license)
+        return { name, version: selected.version, packId: manifest.id, updated: Boolean(previous) }
       })
-      await fs.rm(backup, { recursive: true, force: true }).catch(() => undefined)
-    } catch (error) {
-      if (moved) await fs.rm(destination, { recursive: true, force: true }).catch(() => undefined)
-      await fs.rename(backup, destination).catch(() => undefined)
-      throw error
     } finally {
       await fs.rm(staged, { recursive: true, force: true }).catch(() => undefined)
     }
-    return { name, version: selected.version, packId: manifest.id, updated: Boolean(previous) }
   }
 
   private async mergePetParts(
@@ -210,41 +267,39 @@ export class MarketInstaller {
     if (!selected.partOf) throw new MarketPackageError('Action pack has no main package')
     if (!this.options.petRoot) throw new MarketPackageError('Pet directory is unavailable')
     const clips = await readClipPack(packageRoot)
-    let index = await this.readIndex()
-    let main = Object.values(index.pets).find((item) => item.name === selected.partOf)
-    if (!main) {
+    const petRoot = this.options.petRoot
+    const current = await this.readIndex()
+    if (!Object.values(current.pets).some((item) => item.name === selected.partOf)) {
       await this.installHeld(selected.partOf, undefined, signal)
-      index = await this.readIndex()
-      main = Object.values(index.pets).find((item) => item.name === selected.partOf)
     }
-    if (!main) throw new MarketPackageError(`Install ${selected.partOf} before this action pack`)
-    const sourcePet = path.join(this.options.petRoot, main.packId)
-    try {
-      await fs.access(sourcePet)
-    } catch {
-      throw new MarketPackageError(`Install ${selected.partOf} before this action pack`)
-    }
-    const work = path.join(staging, 'merged-pet')
-    await fs.cp(sourcePet, work, { recursive: true, verbatimSymlinks: false })
-    const previous = index.addons[name]
-    if (previous?.packId === main.packId) await removeClipDefinitions(work, previous.clips)
-    await mergeClipDefinitions(work, clips)
-    await mergeClipDirectory(packageRoot, work)
-    const installed = await this.options.pets.install({
-      kind: 'directory',
-      path: work,
-      budget: OFFICIAL_PET_BUDGET
-    })
-    if (installed.id !== main.packId) throw new MarketPackageError('Action pack changed the pet id')
-    await fs.rm(this.addonPath(name), { recursive: true, force: true })
-    await fs.cp(packageRoot, this.addonPath(name), { recursive: true, verbatimSymlinks: false })
-    await this.updateIndex((latest) => {
-      latest.addons[name] = {
+    return this.withIndexTransaction(async (index, dirs) => {
+      const main = Object.values(index.pets).find((item) => item.name === selected.partOf)
+      if (!main) throw new MarketPackageError(`Install ${selected.partOf} before this action pack`)
+      const sourcePet = petDirectory(petRoot, main.packId)
+      try {
+        await fs.access(sourcePet)
+      } catch {
+        throw new MarketPackageError(`Install ${selected.partOf} before this action pack`)
+      }
+      const work = path.join(staging, 'merged-pet')
+      await fs.cp(sourcePet, work, { recursive: true, verbatimSymlinks: false })
+      const previous = index.addons[name]
+      if (previous?.packId === main.packId) await removeClipDefinitions(work, previous.clips)
+      await mergeClipDefinitions(work, clips)
+      await mergeClipDirectory(packageRoot, work)
+      const installed = await dirs.changePet(petRoot, main.packId, () =>
+        this.options.pets.install({ kind: 'directory', path: work, budget: OFFICIAL_PET_BUDGET })
+      )
+      if (installed.id !== main.packId) throw new MarketPackageError('Action pack changed the pet id')
+      const destination = this.addonPath(name)
+      await fs.mkdir(path.dirname(destination), { recursive: true })
+      await dirs.replace(destination, () => fs.rename(packageRoot, destination))
+      index.addons[name] = {
         ...record(name, selected, installed.id, selected.license || 'MIT'),
         clips: Object.keys(clips)
       }
+      return { name, version: selected.version, packId: installed.id, updated: Boolean(previous) }
     })
-    return { name, version: selected.version, packId: installed.id, updated: Boolean(previous) }
   }
 
   private async reapplyAddons(name: string, packageRoot: string): Promise<void> {
@@ -265,110 +320,109 @@ export class MarketInstaller {
     selected: CatalogPackage,
     packageRoot: string
   ): Promise<MarketInstallResult> {
-    await fs.access(path.join(packageRoot, 'pet-pack.json'))
-    const installed = await this.options.pets.install({
-      kind: 'directory',
-      path: packageRoot,
-      budget: OFFICIAL_PET_BUDGET
-    })
     const manifest = JSON.parse(await fs.readFile(path.join(packageRoot, 'pet-pack.json'), 'utf8')) as {
+      id: string
       license?: string
     }
-    await this.updateIndex((index) => {
+    return this.withIndexTransaction(async (index, dirs) => {
+      const installed = await dirs.changePet(this.options.petRoot, manifest.id, () =>
+        this.options.pets.install({ kind: 'directory', path: packageRoot, budget: OFFICIAL_PET_BUDGET })
+      )
       index.pets[installed.id] = record(name, selected, installed.id, manifest.license ?? selected.license)
+      return { name, version: selected.version, packId: installed.id, updated: installed.updated }
     })
-    return {
-      name,
-      version: selected.version,
-      packId: installed.id,
-      updated: installed.updated
-    }
   }
 
   async readIndex(): Promise<MarketIndex> {
+    const file = this.indexPath()
     try {
-      const raw = JSON.parse(await fs.readFile(this.indexPath(), 'utf8')) as MarketIndex & { schemaVersion?: number }
-      if (raw.schemaVersion !== 1) return { themes: {}, pets: {}, addons: {} }
+      const text = await readTextFile(file)
+      if (text === null || !text.trim()) return { themes: {}, pets: {}, addons: {} }
+      const raw: unknown = JSON.parse(text)
+      if (!isObject(raw) || raw.schemaVersion !== 1) throw new Error('Expected schemaVersion 1')
+      for (const key of ['themes', 'pets', 'addons']) {
+        if (key in raw && !isObject(raw[key])) throw new Error(`Expected an object for ${key}`)
+      }
       return {
         themes: normalizeRecords(raw.themes),
         pets: normalizeRecords(raw.pets),
         addons: normalizeAddons(raw.addons)
       }
-    } catch {
-      return { themes: {}, pets: {}, addons: {} }
+    } catch (error) {
+      throw new MarketPackageError(`Cannot read market index ${file}: ${String(error)}`)
     }
   }
 
-  // Serialize only index changes. A background theme must not overwrite a user's
-  // concurrent install or removal using a snapshot taken before extraction.
-  private updateIndex(change: (index: MarketIndex) => void): Promise<void> {
-    const write = this.indexWrites.then(async () => {
+  // Never enqueue another transaction or install a dependency inside change.
+  private withIndexTransaction<T>(change: (index: MarketIndex, dirs: DirectoryChanges) => Promise<T>): Promise<T> {
+    const task = this.indexWrites.then(async (): Promise<T> => {
       const index = await this.readIndex()
-      change(index)
-      await this.writeIndex(index)
+      const dirs = new DirectoryChanges()
+      try {
+        const result = await change(index, dirs)
+        await this.writeIndex(index)
+        await dirs.finish()
+        return result
+      } catch (error) {
+        return dirs.rollback(error)
+      }
     })
-    this.indexWrites = write.catch(() => undefined)
-    return write
+    this.indexWrites = task.catch(() => undefined)
+    return task
   }
 
   private async writeIndex(index: MarketIndex): Promise<void> {
-    const file = this.indexPath()
-    await fs.mkdir(path.dirname(file), { recursive: true })
-    const temporary = `${file}.${randomBytes(4).toString('hex')}.tmp`
-    await fs.writeFile(temporary, JSON.stringify({ schemaVersion: 1, ...index }, null, 2))
-    await fs.rename(temporary, file)
+    await atomicWriteJson(this.indexPath(), { schemaVersion: 1, ...index })
   }
 
   async removeTheme(packId: string): Promise<void> {
-    if (!/^[a-z0-9][a-z0-9-]*$/.test(packId)) throw new MarketPackageError('Invalid theme id')
-    const destination = path.join(this.options.root, 'themes', packId)
-    await fs.rm(destination, { recursive: true, force: true })
-    await this.updateIndex((index) => {
-      delete index.themes[packId]
-    })
+    await this.withIndexTransaction((index, dirs) => this.stageThemeRemoval(index, dirs, packId))
   }
 
-  async removeByPackageName(name: string): Promise<void> {
-    const index = await this.readIndex()
-    const theme = Object.entries(index.themes).find(([, record]) => record.name === name)
-    if (theme) {
-      await this.removeTheme(theme[0])
-      return
-    }
-    if (index.addons[name]) {
-      await this.removeAddon(name)
-      return
-    }
-    const pet = Object.entries(index.pets).find(([, record]) => record.name === name)
-    if (!pet) throw new MarketPackageError(`Package is not installed: ${name}`)
-    const removed: string[] = []
-    for (const [addonName, addon] of Object.entries(index.addons)) {
-      if (addon.packId !== pet[0]) continue
-      removed.push(addonName)
-      await fs.rm(this.addonPath(addonName), { recursive: true, force: true })
-    }
-    await this.updateIndex((latest) => {
-      delete latest.pets[pet[0]]
-      for (const addonName of removed) delete latest.addons[addonName]
+  private async stageThemeRemoval(index: MarketIndex, dirs: DirectoryChanges, packId: string): Promise<void> {
+    if (!/^[a-z0-9][a-z0-9-]*$/.test(packId)) throw new MarketPackageError('Invalid theme id')
+    await dirs.moveAside(path.join(this.options.root, 'themes', packId))
+    delete index.themes[packId]
+  }
+
+  async removeByPackageName(name: string, removePet?: (id: string) => Promise<void>): Promise<void> {
+    await this.withIndexTransaction(async (index, dirs) => {
+      const theme = Object.entries(index.themes).find(([, record]) => record.name === name)
+      if (theme) return this.stageThemeRemoval(index, dirs, theme[0])
+      if (index.addons[name]) return this.stageAddonRemoval(index, dirs, name)
+      const pet = Object.entries(index.pets).find(([, record]) => record.name === name)
+      if (!pet) throw new MarketPackageError(`Package is not installed: ${name}`)
+      for (const [addonName, addon] of Object.entries(index.addons)) {
+        if (addon.packId !== pet[0]) continue
+        await dirs.moveAside(this.addonPath(addonName))
+        delete index.addons[addonName]
+      }
+      if (removePet) {
+        const id = pet[1].packId
+        await dirs.changePet(this.options.petRoot, id, () => removePet(id))
+      }
+      delete index.pets[pet[0]]
     })
   }
 
   async removeAddon(name: string): Promise<void> {
+    await this.withIndexTransaction((index, dirs) => this.stageAddonRemoval(index, dirs, name))
+  }
+
+  private async stageAddonRemoval(index: MarketIndex, dirs: DirectoryChanges, name: string): Promise<void> {
     if (!this.options.petRoot) throw new MarketPackageError('Pet directory is unavailable')
-    const index = await this.readIndex()
     const addon = index.addons[name]
     if (!addon) throw new MarketPackageError(`Package is not installed: ${name}`)
-    const sourcePet = path.join(this.options.petRoot, addon.packId)
     const staging = path.join(this.options.root, 'staging', randomBytes(8).toString('hex'))
     const work = path.join(staging, 'merged-pet')
     try {
-      await fs.cp(sourcePet, work, { recursive: true, verbatimSymlinks: false })
+      await fs.cp(petDirectory(this.options.petRoot, addon.packId), work, { recursive: true, verbatimSymlinks: false })
       await removeClipDefinitions(work, addon.clips)
-      await this.options.pets.install({ kind: 'directory', path: work, budget: OFFICIAL_PET_BUDGET })
-      await this.updateIndex((latest) => {
-        delete latest.addons[name]
-      })
-      await fs.rm(this.addonPath(name), { recursive: true, force: true })
+      await dirs.moveAside(this.addonPath(name))
+      await dirs.changePet(this.options.petRoot, addon.packId, () =>
+        this.options.pets.install({ kind: 'directory', path: work, budget: OFFICIAL_PET_BUDGET })
+      )
+      delete index.addons[name]
     } finally {
       await fs.rm(staging, { recursive: true, force: true }).catch(() => undefined)
     }
@@ -459,6 +513,15 @@ export class MarketInstaller {
 
 function record(name: string, selected: CatalogPackage, packId: string, license: string): IndexRecord {
   return { name, version: selected.version, sha256: selected.sha256, packId, license }
+}
+
+function petDirectory(root: string, id: string): string {
+  if (!/^[\w-]{1,64}$/.test(id)) throw new MarketPackageError('Invalid pet pack id')
+  return path.join(root, id)
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
 function normalizeRecords(value: unknown): Record<string, IndexRecord> {
