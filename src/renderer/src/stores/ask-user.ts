@@ -5,6 +5,7 @@ import { getApi } from '@renderer/composables/useApi'
 import { useSessionStore } from './sessions'
 import {
   normalizeQuestions,
+  validChoice,
   OTHER_ID,
   MAX_ANSWER,
   type AskChoice,
@@ -34,80 +35,117 @@ export function answerFor(choice: AskDraft['choices'][number]): AskChoice {
 // A reload can precede the first JSONL flush. Store only editable fields in
 // this tab, once on pagehide. Always recover the identity from Main.
 const resumeKey = 'pi-harness:ask-user:reload'
-const resumeSchema = z.object({
-  active: z.string().nullable(),
-  drafts: z.array(
-    z.object({
-      id: z.string().uuid(),
-      step: z.number().int().min(0),
-      collapsed: z.boolean(),
-      choices: z
-        .array(
-          z.object({
-            questionId: z.string(),
-            skipped: z.boolean(),
-            selectedOptionIds: z.array(z.string()).max(26),
-            customAnswer: z.string().max(MAX_ANSWER)
-          })
-        )
-        .max(12)
-    })
-  )
+const draftSchema = z.object({
+  id: z.string().uuid(),
+  step: z.number().int().min(0),
+  collapsed: z.boolean(),
+  choices: z
+    .array(
+      z.object({
+        questionId: z.string(),
+        skipped: z.boolean(),
+        selectedOptionIds: z.array(z.string()).max(26),
+        customAnswer: z.string().max(MAX_ANSWER)
+      })
+    )
+    .max(12)
 })
+
+type SavedDraft = z.infer<typeof draftSchema>
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function matchesDraft(draft: AskDraft, item: SavedDraft) {
+  if (item.step >= draft.choices.length || draft.choices.length !== item.choices.length)
+    return false
+  return item.choices.every(
+    (c, i) =>
+      c.questionId === draft.choices[i].questionId &&
+      c.selectedOptionIds.every((id) =>
+        draft.request.questions[i].options.some((o) => o.optionId === id)
+      ) &&
+      (i >= item.step || validChoice(draft.request.questions[i], answerFor(c)))
+  )
+}
 
 export const useAskUserStore = defineStore('ask-user', () => {
   const drafts = shallowReactive(new Map<string, AskDraft>())
   let revision = -1
   let ready = Promise.resolve()
   let resumeSession: string | null = null
+  let recovered = false
 
   function saveForReload() {
     if (!drafts.size) return
+    const active = useSessionStore().currentId
+    const saved: { sessionId: string; entry: SavedDraft }[] = []
+    for (const draft of drafts.values()) {
+      const parsed = draftSchema.safeParse({
+        id: draft.request.requestId,
+        step: draft.step,
+        collapsed: draft.collapsed,
+        choices: draft.choices
+      })
+      if (!parsed.success || !matchesDraft(draft, parsed.data)) continue
+      saved.push({ sessionId: draft.request.sessionId, entry: parsed.data })
+    }
+    if (!saved.length) {
+      if (recovered) {
+        try {
+          sessionStorage.removeItem(resumeKey)
+        } catch {
+          /* Main still owns the live request if tab storage is unavailable. */
+        }
+      }
+      return
+    }
+    saved.sort((a, b) => Number(b.sessionId === active) - Number(a.sessionId === active))
+    const write = (entries: SavedDraft[]) =>
+      sessionStorage.setItem(resumeKey, JSON.stringify({ active, drafts: entries }))
     try {
-      sessionStorage.setItem(
-        resumeKey,
-        JSON.stringify({
-          active: useSessionStore().currentId,
-          drafts: [...drafts.values()].map(({ request, step, collapsed, choices }) => ({
-            id: request.requestId,
-            step,
-            collapsed,
-            choices
-          }))
-        })
-      )
+      write(saved.map((item) => item.entry))
     } catch {
-      /* Main still owns the live request if tab storage is unavailable. */
+      const activeDraft = saved.find((item) => item.sessionId === active)
+      if (activeDraft && saved.length > 1) {
+        try {
+          write([activeDraft.entry])
+        } catch {
+          /* Main still owns the live request if tab storage is unavailable. */
+        }
+      }
     }
   }
 
   function recover() {
-    const raw = sessionStorage.getItem(resumeKey)
-    sessionStorage.removeItem(resumeKey)
+    let raw: string | null
+    try {
+      raw = sessionStorage.getItem(resumeKey)
+      sessionStorage.removeItem(resumeKey)
+    } catch {
+      return
+    }
+    recovered = true
     if (!raw || !drafts.size) return
-    const saved = resumeSchema.parse(JSON.parse(raw))
-    for (const item of saved.drafts) {
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(raw)
+    } catch {
+      return
+    }
+    if (!isPlainObject(parsed) || !Array.isArray(parsed.drafts)) return
+    const active = typeof parsed.active === 'string' ? parsed.active : null
+    for (const rawItem of parsed.drafts) {
+      const result = draftSchema.safeParse(rawItem)
+      if (!result.success) continue
+      const item = result.data
       const draft = drafts.get(item.id)
-      if (
-        !draft ||
-        item.step >= draft.choices.length ||
-        draft.choices.length !== item.choices.length
-      )
-        continue
-      if (
-        item.choices.some(
-          (c, i) =>
-            c.questionId !== draft.choices[i].questionId ||
-            c.selectedOptionIds.some(
-              (id) => !draft.request.questions[i].options.some((o) => o.optionId === id)
-            )
-        )
-      )
-        continue
+      if (!draft || !matchesDraft(draft, item)) continue
       draft.choices = item.choices
       draft.step = item.step
       draft.collapsed = item.collapsed
-      if (draft.request.sessionId === saved.active) resumeSession = saved.active
+      if (draft.request.sessionId === active) resumeSession = active
     }
   }
 
