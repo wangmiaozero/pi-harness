@@ -12,6 +12,12 @@ import { atomicWriteJson, readJsonFile } from '../services/storage'
 import { reservePrefetch } from '../services/prefetch-limit'
 import { log } from '../services/logger'
 
+const INVALIDATING_ERROR_CODES = new Set([
+  'INTEGRITY_FAILED',
+  'CACHE_REJECTED',
+  'INSTALL_SIGNATURE_FAILED'
+])
+
 export interface UpdateManagerOptions {
   currentVersion: string
   platform: string
@@ -485,7 +491,7 @@ export class UpdateManager {
         return this.set({ status: 'restarting' })
       } catch (error) {
         const failure = updateFailure(error)
-        if (['INTEGRITY_FAILED', 'CACHE_REJECTED', 'INSTALL_SIGNATURE_FAILED'].includes(failure.code))
+        if (INVALIDATING_ERROR_CODES.has(failure.code))
           return this.invalidate(failure)
         return this.set({ status: 'manual_fallback', error: failure })
       }

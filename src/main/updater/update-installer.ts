@@ -49,13 +49,14 @@ export function createVerifiedNsisClass(Base: typeof NsisUpdater): new () => {
       this.autoRunAppAfterInstall = true
       // Preserve the pinned 6.8.10 publisher verification, including unsigned
       // Community behavior. Fail closed if a future library removes this hook.
-      const verifier = Reflect.get(this, 'verifySignature') as
-        ((file: string) => Promise<unknown>) | undefined
-      let result: unknown
-      try {
-        result = await verifier?.call(this, file)
-      } catch {
-        result = false
+      const verifier = Reflect.get(this, 'verifySignature')
+      let result: unknown = false
+      if (typeof verifier === 'function') {
+        try {
+          result = await (verifier as (file: string) => Promise<unknown>).call(this, file)
+        } catch {
+          result = false
+        }
       }
       if (result !== null)
         throw new UpdateError(
@@ -75,8 +76,10 @@ export function createVerifiedNsisClass(Base: typeof NsisUpdater): new () => {
 async function recheckInstaller(file: string, candidate: TrustedCandidate) {
   try {
     await verifyInstaller(file, candidate.installer)
-  } catch {
-    throw new UpdateError('INTEGRITY_FAILED', 'The installer failed SHA-256 verification.')
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException)?.code === 'INTEGRITY_FAILED')
+      throw new UpdateError('INTEGRITY_FAILED', 'The installer failed SHA-256 verification.')
+    throw error
   }
 }
 
@@ -142,7 +145,14 @@ export async function installVerifiedUpdate(options: {
       !process.env.SNAP &&
       !process.env.FLATPAK_ID
     ) {
-      const result = await stageAppImage(await fs.realpath(options.appImage), file, candidate)
+      let result: Awaited<ReturnType<typeof stageAppImage>>
+      try {
+        result = await stageAppImage(await fs.realpath(options.appImage), file, candidate)
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException)?.code === 'INTEGRITY_FAILED')
+          throw new UpdateError('INTEGRITY_FAILED', (error as Error).message)
+        throw error
+      }
       Object.assign(pending, result)
       await atomicWriteJson(options.journal, pending)
       options.relaunch(result.target)

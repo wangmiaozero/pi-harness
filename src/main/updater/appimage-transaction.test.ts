@@ -75,7 +75,7 @@ it('preserves the installed container and cleans staging when the downloaded byt
   await fs.writeFile(f.verified, corrupt)
   const result = stageAppImage(f.current, f.verified, f.candidate)
   await expect(result).rejects.toThrow('SHA-256')
-  await expect(result).rejects.toMatchObject({ reason: 'INTEGRITY_FAILED' })
+  await expect(result).rejects.toMatchObject({ code: 'INTEGRITY_FAILED' })
   expect(await fs.readFile(f.current)).toEqual(f.old)
   expect((await fs.readdir(f.directory)).sort()).toEqual([
     'Pi-Harness.AppImage',

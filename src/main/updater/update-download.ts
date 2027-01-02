@@ -46,11 +46,13 @@ export class UpdateDownload {
       throw new UpdateError('CACHE_REJECTED', 'The update is outside its verified cache.')
     try {
       await verifyInstaller(file, candidate.installer)
-    } catch {
-      throw new UpdateError(
-        'INTEGRITY_FAILED',
-        'The installer has changed or is damaged. Download it again.'
-      )
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException)?.code === 'INTEGRITY_FAILED')
+        throw new UpdateError(
+          'INTEGRITY_FAILED',
+          'The installer has changed or is damaged. Download it again.'
+        )
+      throw error
     }
   }
   /** Reuse a completed manual or automatic download only after checking the signed payload. */
@@ -83,6 +85,7 @@ export class UpdateDownload {
       } catch {
         await fs.unlink(paths.verified)
         await fs.rm(paths.partial, { force: true })
+        signal.throwIfAborted()
         onDownloading?.()
       }
     }

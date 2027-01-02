@@ -9,6 +9,8 @@ import { UpdateDownload } from './update-download'
 import { UpdateManager } from './update-manager'
 import * as capabilities from './update-capabilities'
 import { createVerifiedNsisClass, installVerifiedUpdate } from './update-installer'
+import { UpdateError } from './update-error'
+import { selectInstaller, verifiedManifest } from './security/manifest.mjs'
 import type { UpdateStatus } from '@shared/update'
 const { validatedUpgradeEvidence, installCapability } = capabilities
 const temporary: string[] = []
@@ -234,6 +236,74 @@ it.each(['applyInteractive', 'install'] as const)('%s rejects a changed installe
     integrity: 'invalid',
     error: { code: 'INTEGRITY_FAILED' }
   })
+})
+
+it('preserves EACCES from UpdateDownload.revalidate as unchecked instead of integrity failure', async () => {
+  const { manager, options } = await ready()
+  await manager.reveal()
+  const file = options.reveal.mock.calls[0][0]
+  const realLstat = fs.lstat.bind(fs)
+  vi.spyOn(fs, 'lstat').mockImplementation((async (
+    target: Parameters<typeof fs.lstat>[0],
+    opts?: Parameters<typeof fs.lstat>[1]
+  ) => {
+    if (target === file)
+      throw Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' })
+    return realLstat(target, opts)
+  }) as typeof fs.lstat)
+  await manager.install()
+  expect(options.install).not.toHaveBeenCalled()
+  expect(manager.snapshot()).toMatchObject({
+    status: 'failed',
+    downloaded: false,
+    integrity: 'unchecked',
+    error: { code: 'UPDATE_FAILED' }
+  })
+})
+
+it('converts stageAppImage integrity errors into UpdateError in installVerifiedUpdate', async () => {
+  vi.spyOn(capabilities, 'installCapability').mockReturnValue({
+    canInstall: true,
+    readiness: 'AUTO_INSTALL_VERIFIED',
+    format: 'AppImage'
+  })
+  const { directory, f, options } = await setup('linux', 'x64', 'standard', 'automatic')
+  const appImage = path.join(directory, 'Pi-Harness.AppImage')
+  const file = path.join(directory, 'verified.AppImage')
+  const header = Buffer.from('7f454c4600000000414902', 'hex')
+  await fs.writeFile(appImage, Buffer.concat([header, Buffer.from('old')]), { mode: 0o755 })
+  await fs.writeFile(file, f.payload)
+  const manifest = verifiedManifest(f.bytes, f.signature, f.trust, f.manifest.version)
+  const candidate = {
+    bytes: f.bytes,
+    signature: f.signature,
+    manifest,
+    version: manifest.version,
+    installer: selectInstaller(manifest, 'linux', 'x64', 'standard')
+  }
+  const realCopyFile = fs.copyFile.bind(fs)
+  vi.spyOn(fs, 'copyFile').mockImplementation(async (src, dest, mode) => {
+    await realCopyFile(src, dest, mode)
+    const corrupt = Buffer.from(f.payload)
+    corrupt[corrupt.length - 1] ^= 1
+    await fs.writeFile(dest, corrupt)
+  })
+  const journal = path.join(directory, 'upgrade.json')
+  const attempt = installVerifiedUpdate({
+    platform: 'linux',
+    arch: 'x64',
+    variant: 'standard',
+    currentVersion: options.currentVersion,
+    candidate,
+    file,
+    journal,
+    appImage,
+    relaunch: vi.fn(),
+    quit: vi.fn()
+  })
+  await expect(attempt).rejects.toBeInstanceOf(UpdateError)
+  await expect(attempt).rejects.toMatchObject({ reason: 'INTEGRITY_FAILED' })
+  expect(JSON.parse(await fs.readFile(journal, 'utf8')).status).toBe('failed')
 })
 
 it.each(['reject', 'mismatch'])('invalidates a Windows publisher %s', async (result) => {
