@@ -165,18 +165,7 @@ export class MarketService {
   }
 
   async uninstall(name: string): Promise<void> {
-    const index = await this.installer.readIndex()
-    if (index.addons[name]) {
-      await this.installer.removeAddon(name)
-      return
-    }
-    const pet = Object.values(index.pets).find((record) => record.name === name)
-    if (pet) {
-      await this.options.pets.remove(pet.packId)
-      await this.installer.removeByPackageName(name)
-      return
-    }
-    await this.installer.removeByPackageName(name)
+    await this.installer.removeByPackageName(name, (id) => this.options.pets.remove(id))
   }
 
   cancel(name: string): void {
