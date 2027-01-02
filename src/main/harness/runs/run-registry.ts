@@ -506,19 +506,20 @@ export class RunRegistry {
     if (!this.hooks.getEntries) return
     try {
       const entries = await this.hooks.getEntries(sessionId)
-      const startBoundary = live.run.startedAt - ANCHOR_MATCH_TOLERANCE_MS
-      for (const entry of entries) {
-        if (entry.type !== 'message') continue
-        const message = entry.message as { role?: string } | undefined
-        if (message?.role !== 'user') continue
-        const timestamp = Date.parse(entry.timestamp)
-        if (!Number.isFinite(timestamp)) continue
-        if (timestamp >= startBoundary) {
-          live.anchorEntryId = entry.id
-          live.run.anchorEntryId = entry.id
-          return
-        }
+      let persisted: HarnessRun[] | null = []
+      try {
+        if (this.hooks.listPersistedRuns) persisted = await this.hooks.listPersistedRuns(sessionId)
+      } catch {
+        persisted = null
       }
+      // Recheck ownership after both reads: another turn may have settled in between.
+      if (live.finalized) return
+      const runs = this.sessions.get(sessionId) ?? []
+      const index = runs.indexOf(live)
+      if (index < 0) return
+      const anchor = matchAnchor(entries, runs, index, persisted)
+      live.anchorEntryId = anchor
+      live.run.anchorEntryId = anchor
     } catch {
       /* anchor matching is best-effort; without it the run stays live-sourced */
     }
@@ -642,4 +643,66 @@ export class RunRegistry {
       null
     )
   }
+}
+
+function matchAnchor(
+  entries: SessionEntry[],
+  runs: LiveRun[],
+  index: number,
+  persisted: HarnessRun[] | null
+): string | null {
+  const run = runs[index].run
+  const { startedAt, finishedAt } = run
+  if (finishedAt === null) return null
+  const occupied = new Set<string>()
+  let earliest = startedAt - ANCHOR_MATCH_TOLERANCE_MS
+  let nextStart = runs[index + 1]?.run.startedAt ?? Infinity
+  const known = new Map(persisted?.map((item) => [item.id, item]))
+  for (const live of runs) known.set(live.run.id, live.run)
+  for (const other of known.values()) {
+    if (other.id === run.id) continue
+    if (other.anchorEntryId) occupied.add(other.anchorEntryId)
+    if (other.startedAt > startedAt) {
+      nextStart = Math.min(nextStart, other.startedAt)
+    } else {
+      earliest = Math.max(earliest, (other.finishedAt ?? Infinity) + 1)
+    }
+  }
+
+  const inTurn = (time: number) => time >= startedAt && time <= finishedAt && time < nextStart
+  let direct: string | null = null
+  let hasUser = false
+  let early: string | null = null
+  let earlyCount = 0
+  let confirmed: string | null = null
+  for (const entry of entries) {
+    if (entry.type !== 'message') continue
+    const role = (entry.message as { role?: string } | undefined)?.role
+    const time = Date.parse(entry.timestamp)
+    // Only the first assistant reply before the next prompt can corroborate an early write.
+    if (role === 'assistant' && early) {
+      if (inTurn(time)) confirmed = early
+      early = null
+    }
+    if (role !== 'user') continue
+    early = null
+    if (inTurn(time)) {
+      hasUser = true
+      if (!entry.id || occupied.has(entry.id)) continue
+      if (persisted) return entry.id
+      if (direct) return null
+      direct = entry.id
+    } else if (
+      persisted &&
+      time >= earliest &&
+      time < startedAt &&
+      entry.id &&
+      !occupied.has(entry.id)
+    ) {
+      earlyCount++
+      early = entry.id
+    }
+  }
+  if (hasUser) return direct
+  return earlyCount === 1 ? confirmed : null
 }

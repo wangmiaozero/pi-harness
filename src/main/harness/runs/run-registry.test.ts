@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { HarnessEvent, HarnessPolicyBudget, HarnessRun } from '@shared/types/harness'
 import type { SessionEntry } from '@shared/types/workspace'
 import { usageTokens } from '@shared/providers/account-management'
@@ -294,6 +294,222 @@ function sessionMessage(
 ): SessionEntry {
   return { type: 'message', id, parentId, timestamp, message } as unknown as SessionEntry
 }
+
+function message(id: string, time: number, role = 'user') {
+  return sessionMessage(id, null, new Date(time).toISOString(), { role, content: 'again' })
+}
+
+function recordRuns(entries: SessionEntry[], hooks: Partial<RunRegistryHooks> = {}) {
+  const settled: HarnessRun[] = []
+  const saved: HarnessRun[] = []
+  const { registry } = createRegistry(
+    {
+      onRunSettled: async (run) => {
+        settled.push(structuredClone(run))
+      },
+      onRunFinalized: async (run) => {
+        saved.push(structuredClone(run))
+      },
+      ...hooks
+    },
+    entries
+  )
+
+  function start(time: number, session = 's1') {
+    vi.setSystemTime(time)
+    registry.handleEvent(session, promptEvent('again', time))
+    return registry.getCurrentRun(session)!.id
+  }
+
+  async function finish(id: string, time: number, session = 's1') {
+    vi.setSystemTime(time)
+    registry.handleEvent(session, { type: 'prompt.completed', timestamp: time })
+    await vi.waitFor(() => expect(saved.some((run) => run.id === id)).toBe(true))
+    return saved.find((run) => run.id === id)!
+  }
+  return { registry, start, finish, saved, settled }
+}
+
+describe('run history anchors', () => {
+  const base = Date.parse('2024-01-01T00:00:00Z')
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: base })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it.each([3000, 5000, 5001])('keeps two identical prompts %i ms apart distinct', async (gap) => {
+    const entries = [message('A', base)]
+    const { registry, start, finish } = recordRuns(entries)
+    const first = start(base)
+    await finish(first, base + 1000)
+    const second = start(base + gap)
+    entries.push(message('B', base + gap))
+    await finish(second, base + gap + 1000)
+
+    const expected = [
+      { id: second, anchorEntryId: 'B', prompt: 'again', status: 'success' },
+      { id: first, anchorEntryId: 'A', prompt: 'again', status: 'success' }
+    ]
+    expect(await registry.listRuns('s1')).toMatchObject(expected)
+    for (const run of expected) expect(await registry.getRun('s1', run.id)).toMatchObject(run)
+  })
+
+  it('retains independent history when reloading between prompts and after both saves', async () => {
+    const entries = [message('H', base - 9000), message('A', base)]
+    const original = recordRuns(entries)
+    const first = await original.finish(original.start(base), base + 1000)
+    const saved = [first]
+    const resumed = recordRuns(entries, { listPersistedRuns: async () => saved })
+    entries.push(message('B', base + 3000))
+    const second = await resumed.finish(resumed.start(base + 3000), base + 4000)
+    saved.push(second)
+    const restored = createRegistry({ listPersistedRuns: async () => [first, second] }, entries)
+    for (const { registry } of [resumed, restored]) {
+      expect(await registry.listRuns('s1')).toMatchObject([
+        { id: second.id, anchorEntryId: 'B' },
+        { id: first.id, anchorEntryId: 'A' },
+        { id: 'h:H', anchorEntryId: 'H' }
+      ])
+    }
+  })
+
+  it('excludes occupied entries after a restart even inside the direct window', async () => {
+    const original = recordRuns([message('A', base)])
+    const first = await original.finish(original.start(base), base + 1000)
+    const { start, finish } = recordRuns([message('A', base + 3000), message('B', base + 3100)], {
+      listPersistedRuns: async () => [first]
+    })
+    expect((await finish(start(base + 3000), base + 4000)).anchorEntryId).toBe('B')
+  })
+
+  it.each([true, false])(
+    'bounds late reads at the next start (first message present: %s)',
+    async (hasA) => {
+      let release!: (entries: SessionEntry[]) => void
+      const delayed = new Promise<SessionEntry[]>((resolve) => {
+        release = resolve
+      })
+      const b = message('B', base + 3000)
+      const entries = hasA ? [message('A', base), b] : [b]
+      const { start, finish, saved, settled, registry } = recordRuns(entries, {
+        getEntries: vi.fn(async () => entries).mockReturnValueOnce(delayed)
+      })
+      const first = start(base)
+      if (hasA) {
+        vi.setSystemTime(base + 1000)
+        registry.handleEvent('s1', { type: 'prompt.completed', timestamp: base + 1000 })
+      }
+      const second = start(base + 3000)
+      await finish(second, base + 4000)
+      release(entries)
+      await vi.waitFor(() => expect(saved).toHaveLength(2))
+      for (const snapshots of [settled, saved]) {
+        expect(snapshots).toMatchObject([
+          { id: second, anchorEntryId: 'B' },
+          { id: first, anchorEntryId: hasA ? 'A' : null }
+        ])
+      }
+      expect(await registry.getRun('s1', second)).toMatchObject({
+        status: 'success',
+        anchorEntryId: 'B'
+      })
+    }
+  )
+
+  it.each([
+    [5000, 'A'],
+    [5001, null],
+    [-6000, 'A']
+  ] as const)(
+    'matches a message %i ms before the start with a reply in the turn',
+    async (lead, anchor) => {
+      const { start, finish } = recordRuns([
+        message('A', base - lead),
+        message('reply', base + 6100, 'assistant')
+      ])
+      expect((await finish(start(base), base + 7000)).anchorEntryId).toBe(anchor)
+    }
+  )
+
+  it('does not claim an isolated historical message or ambiguous early messages', async () => {
+    const history = message('H', base - 1000)
+    const { registry, start, finish } = recordRuns([history])
+    expect((await finish(start(base), base + 1000)).anchorEntryId).toBeNull()
+    expect(await registry.listRuns('s1')).toMatchObject([{ anchorEntryId: null }, { id: 'h:H' }])
+    const ambiguous = recordRuns([
+      history,
+      message('A', base - 500),
+      message('reply', base, 'assistant')
+    ])
+    expect((await ambiguous.finish(ambiguous.start(base), base + 1000)).anchorEntryId).toBeNull()
+  })
+
+  it('uses only the first reply before the next user message to confirm an early anchor', async () => {
+    const history = message('H', base - 1000)
+    const reply = message('reply', base + 100, 'assistant')
+    for (const other of [message('old', base - 1, 'assistant'), message('later', base + 2000)]) {
+      const { start, finish } = recordRuns([history, other, reply])
+      expect((await finish(start(base), base + 1000)).anchorEntryId).toBeNull()
+    }
+  })
+
+  it('does not reach past a previous run with a pending anchor', async () => {
+    const entries = [message('A', base - 1000), message('reply', base + 3000, 'assistant')]
+    const { registry, start, finish, saved } = recordRuns(entries, {
+      getEntries: vi.fn(async () => entries).mockResolvedValueOnce([])
+    })
+    start(base)
+    vi.setSystemTime(base + 1000)
+    registry.handleEvent('s1', { type: 'prompt.completed', timestamp: base + 1000 })
+    expect((await finish(start(base + 3000), base + 4000)).anchorEntryId).toBeNull()
+    expect(saved).toHaveLength(2)
+  })
+
+  it('keeps same entry IDs independent across sessions', async () => {
+    const { start, finish } = recordRuns([message('A', base)])
+    for (const session of ['s1', 's2']) {
+      expect((await finish(start(base, session), base + 1000, session)).anchorEntryId).toBe('A')
+    }
+  })
+
+  it('accepts only an unambiguous direct match when persisted runs are unavailable', async () => {
+    const hooks = {
+      listPersistedRuns: async () => {
+        throw new Error('unavailable')
+      }
+    }
+    const entries = [message('A', base), message('reply', base + 100, 'assistant')]
+    const direct = recordRuns(entries, hooks)
+    expect((await direct.finish(direct.start(base), base + 1000)).anchorEntryId).toBe('A')
+    for (const candidates of [
+      [message('B', base + 50), ...entries],
+      [message('H', base - 1), entries[1]]
+    ]) {
+      const { start, finish } = recordRuns(candidates, hooks)
+      expect((await finish(start(base), base + 1000)).anchorEntryId).toBeNull()
+    }
+  })
+
+  it('preserves failed and aborted runs when entries are invalid or unreadable', async () => {
+    const entries = [message('', base), { ...message('bad', base), timestamp: 'invalid' }]
+    const { registry, start, saved } = recordRuns(entries, {
+      getEntries: vi.fn(async () => entries).mockRejectedValueOnce(new Error('unavailable'))
+    })
+    start(base)
+    registry.handleEvent('s1', { type: 'runtime.error', message: 'failed', timestamp: base })
+    await vi.waitFor(() => expect(saved).toHaveLength(1))
+    start(base + 1000)
+    registry.handleEvent('s1', { type: 'runtime.aborted', timestamp: base + 1000 })
+    await vi.waitFor(() =>
+      expect(saved).toMatchObject([
+        { status: 'failed', anchorEntryId: null },
+        { status: 'aborted', anchorEntryId: null }
+      ])
+    )
+  })
+})
 
 it('counts confirmed request outcomes per account and includes cache writes in the budget', async () => {
   const { registry } = createRegistry({
