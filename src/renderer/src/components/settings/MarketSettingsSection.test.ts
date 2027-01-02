@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { flushPromises, mount } from '@vue/test-utils'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { toast } from 'vue-sonner'
 import type { InstalledMarketPackage } from '@shared/market/types'
 import MarketSettingsSection from './MarketSettingsSection.vue'
@@ -37,6 +37,7 @@ vi.mock('vue-i18n', () => ({
   })
 }))
 vi.mock('vue-sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
+const readInstalled = vi.hoisted(() => vi.fn())
 vi.mock('@renderer/composables/useApi', () => ({
   getErrorMessage: (error: unknown) => {
     if (error && typeof error === 'object' && 'userMessage' in error) {
@@ -52,7 +53,7 @@ vi.mock('@renderer/composables/useApi', () => ({
   getApi: () => ({
     on: () => () => undefined,
     market: {
-      installed: vi.fn().mockResolvedValue(installed),
+      installed: readInstalled,
       install: vi.fn().mockRejectedValue({
         code: 'APP_ERROR',
         message: 'The pet directory contains too many files',
@@ -103,10 +104,31 @@ vi.mock('@renderer/stores/settings', () => ({
 }))
 
 function mountSection() {
+  readInstalled.mockResolvedValue(installed)
   return mount(MarketSettingsSection, { global: { mocks: { $t: (key: string) => key } } })
 }
 
+afterEach(() => {
+  readInstalled.mockReset()
+})
+
 describe('MarketSettingsSection', () => {
+  it('keeps both catalogs visible when only the installed list fails', async () => {
+    readInstalled.mockRejectedValueOnce(new Error('index.json'))
+    const wrapper = mountSection()
+    await flushPromises()
+    expect(wrapper.find('[data-market-package="@piharness/theme-deepseek"]').exists()).toBe(true)
+    readInstalled.mockRejectedValueOnce(new Error('index.json'))
+    await wrapper.get('[data-testid="market-tab-pet"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-market-package="@piharness/pet-bigfish-12"]').exists()).toBe(true)
+    readInstalled.mockRejectedValueOnce(new Error('index.json'))
+    await wrapper.get('[data-testid="market-tab-installed"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('index.json')
+    wrapper.unmount()
+  })
+
   it('shows catalog cards with readable names and the localized description', async () => {
     const wrapper = mountSection()
     await flushPromises()

@@ -35,7 +35,15 @@ export async function stageAppImage(current, verified, candidate) {
     replaced = false
   try {
     await fs.copyFile(verified, staging, constants.COPYFILE_EXCL)
-    await verifyInstaller(staging, candidate.installer)
+    try {
+      await verifyInstaller(staging, candidate.installer)
+    } catch (error) {
+      if (error?.code === 'INTEGRITY_FAILED')
+        throw Object.assign(new Error('The staged AppImage failed SHA-256 verification.'), {
+          code: 'INTEGRITY_FAILED'
+        })
+      throw error
+    }
     await fs.chmod(staging, (stat.mode & 0o777) | 0o100)
     const synced = await fs.open(staging, 'r+')
     try {

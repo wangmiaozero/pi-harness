@@ -146,8 +146,12 @@ export function selectInstaller(manifest, platform, arch, variant) {
 
 export async function verifyInstaller(file, item) {
   const stat = await fs.lstat(file)
-  if (!stat.isFile() || stat.size !== item.size) throw new Error('Installer size/type mismatch')
+  if (!stat.isFile() || stat.size !== item.size)
+    throw Object.assign(new Error('Installer size/type mismatch'), { code: 'INTEGRITY_FAILED' })
   const hash = createHash('sha256')
   for await (const chunk of createReadStream(file)) hash.update(chunk)
-  if (hash.digest('hex') !== item.sha256) throw new Error('Installer SHA-256 integrity mismatch')
+  if (hash.digest('hex') !== item.sha256)
+    throw Object.assign(new Error('Installer SHA-256 integrity mismatch'), {
+      code: 'INTEGRITY_FAILED'
+    })
 }
