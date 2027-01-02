@@ -147,7 +147,7 @@ it('cancels a streaming download, retains safe partial bytes and prevents promot
   expect(files).not.toContain(candidate.installer.file)
 })
 it('does not trust a verified filename after cached bytes have changed', async () => {
-  const { candidate, downloader } = await setup()
+  const { candidate, downloader, fetcher } = await setup()
   const file = await downloader.run(candidate, new AbortController().signal, progress, progress)
   await fs.writeFile(file, 'tampered')
   await expect(downloader.revalidate(candidate, file)).rejects.toMatchObject({
@@ -156,4 +156,9 @@ it('does not trust a verified filename after cached bytes have changed', async (
   await expect(
     downloader.revalidate(candidate, path.join(path.dirname(file), '../other'))
   ).rejects.toMatchObject({ reason: 'CACHE_REJECTED' })
+  const downloading = vi.fn()
+  fetcher.mockClear()
+  await downloader.run(candidate, new AbortController().signal, progress, progress, downloading)
+  expect(downloading).toHaveBeenCalledOnce()
+  expect(downloading.mock.invocationCallOrder[0]).toBeLessThan(fetcher.mock.invocationCallOrder[0])
 })
